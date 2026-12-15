@@ -31,6 +31,8 @@ export const DEMO_PROVIDERS: readonly MockProviderConfig[] = [
     accounts: [account("mtn-momo-main", "MTN MoMo", 1_250)],
     directory: DEMO_DIRECTORY,
     fee: DEMO_FEE,
+    // Demo only: lets the balance-sweep rule run. Real mandate support is unconfirmed (PRD §17).
+    capabilities: ["link_account", "verify_recipient", "balance", "quote", "authorise", "submit", "status", "mandates"],
   },
   {
     providerId: "telecel-cash",
@@ -55,7 +57,7 @@ export const DEMO_PROVIDERS: readonly MockProviderConfig[] = [
     accounts: [account("gcb-savings", "GCB Savings", 3_000)],
     directory: DEMO_DIRECTORY,
     fee: { basisPoints: 50, min: cedis(1), max: cedis(15) },
-    // Mandates (automatic debits) are supported by this demo bank only.
+    // Mandates (automatic debits): demo bank and demo MTN wallet only.
     capabilities: ["link_account", "verify_recipient", "balance", "quote", "authorise", "submit", "status", "mandates"],
   },
 ];

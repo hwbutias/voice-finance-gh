@@ -3,6 +3,7 @@
  * (src/provider); activity and rules are static samples until later steps
  * (automation is step 6). Everything here is simulated.
  */
+import type { RuleStatus } from "../../src/automation.js";
 
 import { cedis, pesewas, type Pesewas } from "../../src/money.js";
 import type { DisputeParty, ProviderCallback } from "../../src/dispute.js";
@@ -61,6 +62,8 @@ export type DemoRule = {
   threshold: Pesewas;
   destination: string;
   active: boolean;
+  /** Exact status when known (from the automation store). */
+  status?: RuleStatus;
 };
 
 export const DEMO_RULES: readonly DemoRule[] = [

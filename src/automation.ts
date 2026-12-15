@@ -158,7 +158,9 @@ export function createBalanceCapRule(input: BalanceCapInput): AutomationResult<B
 }
 
 export function addRule(state: AutomationState, rule: AutomationRule): AutomationState {
-  return { ...state, rules: [...state.rules.filter((r) => r.id !== rule.id), rule] };
+  // Replacing a rule (an edit) keeps its place in the list.
+  const exists = state.rules.some((r) => r.id === rule.id);
+  return { ...state, rules: exists ? state.rules.map((r) => (r.id === rule.id ? rule : r)) : [...state.rules, rule] };
 }
 
 // ---------------------------------------------------------------------------

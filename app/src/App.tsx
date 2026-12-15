@@ -1,6 +1,9 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { Moon, Sun } from "lucide-react";
 import { BottomNav } from "./components/BottomNav";
+import { AutomationScreen } from "./components/automation/AutomationScreen";
+import { AutomationStore } from "./automation/store";
+import { cedis, formatCedis, type Pesewas } from "../../src/money.js";
 import { HomeScreen } from "./components/HomeScreen";
 import { TransactionDetailScreen } from "./components/TransactionDetailScreen";
 import { DEMO_DELAYED, DEMO_DELAYED_ACTIVITY_ID } from "./demo";
@@ -35,6 +38,19 @@ export function App() {
     fromQuery("screen", ["voice"] as const) ? new VoiceSession() : null,
   );
   const [outcome, setOutcome] = useState<MockOutcome>("successful");
+  const [tab, setTab] = useState<"home" | "automation">(() => (fromQuery("screen", ["automation"] as const) ? "automation" : "home"));
+  const [automation] = useState(() => new AutomationStore());
+  useEffect(() => void automation.seedDemoRule(), [automation]);
+  const automationState = useSyncExternalStore(automation.subscribe, automation.getState);
+  const homeRules = automationState.automation.rules.map((r) => ({
+    id: r.id,
+    name: r.name,
+    source: automation.accountName(r.sourceAccountId),
+    destination: automation.accountName(r.destinationAccountId),
+    threshold: r.maxBalance,
+    active: r.status === "active",
+    status: r.status,
+  }));
   const [detail, setDetail] = useState<string | null>(() => (fromQuery("screen", ["detail"] as const) ? DEMO_DELAYED_ACTIVITY_ID : null));
 
   // ?screen=voice&state=prepared opens the assistant at a given state (for screenshots).
@@ -79,6 +95,7 @@ export function App() {
         </button>
       </div>
 
+      {!voice && !detail && tab === "automation" && <AutomationControls store={automation} />}
       {voice && <VoiceControls session={voice} outcome={outcome} onJump={jumpTo} onOutcome={changeOutcome} />}
 
       <div className="relative flex min-h-0 w-full max-w-[390px] flex-1 flex-col overflow-hidden bg-canvas sm:h-[844px] sm:flex-none sm:rounded-[44px] sm:border sm:border-line sm:shadow-2xl">
@@ -86,6 +103,13 @@ export function App() {
           <VoiceScreen session={voice} t={t} language={language} onClose={() => setVoice(null)} />
         ) : detail === DEMO_DELAYED_ACTIVITY_ID ? (
           <TransactionDetailScreen item={DEMO_DELAYED} t={t} onBack={() => setDetail(null)} />
+        ) : tab === "automation" ? (
+          <>
+            <div className="min-h-0 flex-1">
+              <AutomationScreen store={automation} t={t} />
+            </div>
+            <BottomNav active="automation" t={t} onVoice={openVoice} onTab={(next) => next === "home" && setTab("home")} />
+          </>
         ) : (
           <>
             <main className="flex-1 overflow-y-auto">
@@ -95,9 +119,11 @@ export function App() {
                 onLanguageChange={setLanguage}
                 now={new Date()}
                 onOpenActivity={setDetail}
+                {...(automationState.automation.rules.length > 0 ? { rules: homeRules } : {})}
+                onOpenRules={() => setTab("automation")}
               />
             </main>
-            <BottomNav active="home" t={t} onVoice={openVoice} />
+            <BottomNav active="home" t={t} onVoice={openVoice} onTab={(next) => next === "automation" && setTab("automation")} />
           </>
         )}
       </div>
@@ -153,6 +179,39 @@ function VoiceControls({
           <span>(then tap “Check status”)</span>
         </span>
       )}
+    </div>
+  );
+}
+
+/** Prototype controls for automation: simulate provider notifications of incoming money. */
+function AutomationControls({ store }: { store: AutomationStore }) {
+  const { accounts, lastEvent } = useSyncExternalStore(store.subscribe, store.getState);
+  const [accountId, setAccountId] = useState("mtn-momo-main");
+  const [amount, setAmount] = useState<Pesewas>(cedis(4_000));
+  const select = "min-h-8 rounded-lg border border-line bg-surface px-1.5 text-ink";
+  return (
+    <div className="flex w-full max-w-[390px] flex-wrap items-center gap-x-2 gap-y-1 px-4 pb-2 text-xs text-muted sm:px-0">
+      <span>Money arrives:</span>
+      <select className={select} value={amount} onChange={(e) => setAmount(Number(e.target.value) as Pesewas)} aria-label="Amount">
+        {[300, 1_000, 4_000].map((c) => (
+          <option key={c} value={cedis(c)}>
+            {formatCedis(cedis(c))}
+          </option>
+        ))}
+      </select>
+      <select className={select} value={accountId} onChange={(e) => setAccountId(e.target.value)} aria-label="Account">
+        {accounts.map((a) => (
+          <option key={a.id} value={a.id}>
+            {a.name}
+          </option>
+        ))}
+      </select>
+      <button type="button" className={`${select} px-2`} onClick={() => store.receive(accountId, amount)}>
+        Receive
+      </button>
+      <button type="button" className={`${select} px-2`} disabled={!lastEvent} onClick={() => store.resendLastEvent()}>
+        Resend last notification
+      </button>
     </div>
   );
 }

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { summarizeBalances } from "../../../src/balances.js";
-import { DEMO_ACTIVITY, DEMO_DELAYED_ACTIVITY_ID, DEMO_RULES, loadDemoAccounts, type DemoAccount } from "../demo";
+import { DEMO_ACTIVITY, DEMO_DELAYED_ACTIVITY_ID, DEMO_RULES, loadDemoAccounts, type DemoAccount, type DemoRule } from "../demo";
 import type { Language, Strings } from "../i18n";
 import { AccountsStrip } from "./AccountsStrip";
 import { BalanceCard } from "./BalanceCard";
@@ -15,9 +15,12 @@ type Props = {
   onLanguageChange: (language: Language) => void;
   now: Date;
   onOpenActivity: (id: string) => void;
+  /** Live rules from the automation store; falls back to the static demo rule. */
+  rules?: readonly DemoRule[];
+  onOpenRules?: () => void;
 };
 
-export function HomeScreen({ t, language, onLanguageChange, now, onOpenActivity }: Props) {
+export function HomeScreen({ t, language, onLanguageChange, now, onOpenActivity, rules = DEMO_RULES, onOpenRules }: Props) {
   const [accounts, setAccounts] = useState<DemoAccount[] | null>(null);
   const [hidden, setHidden] = useState(false);
 
@@ -52,7 +55,7 @@ export function HomeScreen({ t, language, onLanguageChange, now, onOpenActivity 
           </div>
           <QuickActions t={t} />
           <AccountsStrip accounts={accounts} hidden={hidden} t={t} />
-          <RulesPreview rules={DEMO_RULES} hidden={hidden} t={t} />
+          <RulesPreview rules={rules} hidden={hidden} t={t} onSeeAll={onOpenRules} />
           <RecentActivity
             items={DEMO_ACTIVITY}
             hidden={hidden}

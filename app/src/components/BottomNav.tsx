@@ -4,10 +4,11 @@ import { ICON } from "./icon";
 
 export type Tab = "home" | "activity" | "voice" | "automation" | "profile";
 
-export function BottomNav({ active, t, onVoice }: { active: Tab; t: Strings; onVoice: () => void }) {
+export function BottomNav({ active, t, onVoice, onTab }: { active: Tab; t: Strings; onVoice: () => void; onTab?: (tab: Tab) => void }) {
   const side = (tab: Exclude<Tab, "voice">, Icon: typeof House) => (
     <button
       type="button"
+      onClick={() => onTab?.(tab)}
       aria-current={active === tab ? "page" : undefined}
       className={`flex min-h-14 flex-1 flex-col items-center justify-center gap-1 text-[11px] font-medium ${
         active === tab ? "text-ink" : "text-muted hover:text-ink"

@@ -75,11 +75,12 @@ describe("capabilities", () => {
     expect(await provider.revokeMandate(mandate.mandateId)).toMatchObject({ ok: false, error: "mandate_not_found" });
   });
 
-  it("the demo bank supports mandates, demo wallets do not", () => {
-    const bank = DEMO_PROVIDERS.find((p) => p.providerId === "gcb-bank");
-    const momo = DEMO_PROVIDERS.find((p) => p.providerId === "mtn-momo");
-    expect(bank?.capabilities).toContain("mandates");
-    expect(momo?.capabilities).toBeUndefined();
+  it("demo mandates: GCB and MTN support them, Telecel and AT do not", () => {
+    const supports = (id: string) => (DEMO_PROVIDERS.find((p) => p.providerId === id)?.capabilities ?? []).includes("mandates");
+    expect(supports("gcb-bank")).toBe(true);
+    expect(supports("mtn-momo")).toBe(true);
+    expect(supports("telecel-cash")).toBe(false);
+    expect(supports("at-money")).toBe(false);
   });
 });
 
