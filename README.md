@@ -23,13 +23,18 @@ npm install
 npm test          # run the test suite
 npm run typecheck # check types without building
 npm run build     # compile to dist/
+npm run dev       # run the prototype app at http://localhost:5173
 ```
+
+Prototype tips: add `?theme=dark` or `?lang=tw` to the URL to open it in dark
+mode or Twi. The Twi text is an unreviewed draft and needs native-speaker review.
 
 ## Project layout
 
 ```
 docs/    product and design notes
-src/     library source code
+app/     React + Tailwind prototype (uses the core in src/)
+src/     core library: money, phone, lifecycle, intents, providers
 tests/   automated tests (Vitest)
 ```
 
@@ -42,4 +47,10 @@ tests/   automated tests (Vitest)
 5. [x] Mock provider adapter
 6. [ ] Automation rules engine (e.g. keep GH₵1,000, sweep the rest)
 7. [ ] Database and internal API
-8. [ ] Text assistant, then voice/Twi, then mobile screens
+8. [ ] Prototype screens, one at a time
+   - [x] Home
+   - [ ] Voice assistant
+   - [ ] Confirmation and dispute cards
+   - [ ] Smart automation
+   - [ ] Agent dashboard
+9. [ ] Text assistant, then voice/Twi

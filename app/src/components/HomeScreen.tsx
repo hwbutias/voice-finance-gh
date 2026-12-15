@@ -1,0 +1,64 @@
+import { useEffect, useMemo, useState } from "react";
+import { summarizeBalances } from "../../../src/balances.js";
+import { DEMO_ACTIVITY, DEMO_RULES, loadDemoAccounts, type DemoAccount } from "../demo";
+import type { Language, Strings } from "../i18n";
+import { AccountsStrip } from "./AccountsStrip";
+import { BalanceCard } from "./BalanceCard";
+import { Header } from "./Header";
+import { QuickActions } from "./QuickActions";
+import { RecentActivity } from "./RecentActivity";
+import { RulesPreview } from "./RulesPreview";
+
+type Props = {
+  t: Strings;
+  language: Language;
+  onLanguageChange: (language: Language) => void;
+  now: Date;
+};
+
+export function HomeScreen({ t, language, onLanguageChange, now }: Props) {
+  const [accounts, setAccounts] = useState<DemoAccount[] | null>(null);
+  const [hidden, setHidden] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    loadDemoAccounts().then((loaded) => {
+      if (!cancelled) setAccounts(loaded);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const summary = useMemo(() => (accounts ? summarizeBalances(accounts) : null), [accounts]);
+
+  return (
+    <>
+      <Header
+        name="Akua"
+        t={t}
+        language={language}
+        onLanguageChange={onLanguageChange}
+        hidden={hidden}
+        onToggleHidden={() => setHidden(!hidden)}
+        unread={2}
+        now={now}
+      />
+      {accounts && summary ? (
+        <>
+          <div className="mt-2">
+            <BalanceCard summary={summary} accounts={accounts} hidden={hidden} t={t} />
+          </div>
+          <QuickActions t={t} />
+          <AccountsStrip accounts={accounts} hidden={hidden} t={t} />
+          <RulesPreview rules={DEMO_RULES} hidden={hidden} t={t} />
+          <RecentActivity items={DEMO_ACTIVITY} hidden={hidden} t={t} />
+        </>
+      ) : (
+        <p className="px-5 py-10 text-center text-muted" role="status">
+          {t.loading}
+        </p>
+      )}
+    </>
+  );
+}

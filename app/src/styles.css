@@ -1,0 +1,92 @@
+@import "tailwindcss";
+@import "@fontsource-variable/inter";
+
+/* Dark mode is switched by a "dark" class on <html>. */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/*
+ * Design tokens from UI/UX spec v1.1 (docs/design-direction.md §10).
+ * Contrast fixes from our check:
+ *  - --hero-warning: amber used ON the Indigo hero card in both themes
+ *    (#B45309 on #171C46 is only 3.24:1; #FBBF24 is 9.74:1).
+ *  - Mint is only ever paired with dark (Indigo) text or icons.
+ */
+:root {
+  --brand-primary: #171c46;
+  --brand-accent: #34d6a0;
+  --bg-canvas: #f7f8fa;
+  --bg-surface: #ffffff;
+  --text-primary: #151922;
+  --text-secondary: #667085;
+  --status-success: #087a55;
+  --status-warning: #b45309;
+  --status-error: #c62828;
+  --border: #eaecf0;
+  --hero-text: #ffffff;
+  --hero-muted: #c3c6d9;
+  --hero-warning: #fbbf24;
+  --page: #e9ebf2;
+}
+
+.dark {
+  --brand-primary: #1e2559;
+  --brand-accent: #34d6a0;
+  --bg-canvas: #0b0f1f;
+  --bg-surface: #141933;
+  --text-primary: #f7f8fa;
+  --text-secondary: #98a2b3;
+  --status-success: #34d6a0;
+  --status-warning: #fbbf24;
+  --status-error: #f87171;
+  --border: #232a4d;
+  --hero-text: #f7f8fa;
+  --hero-muted: #b4b9d1;
+  --hero-warning: #fbbf24;
+  --page: #05070f;
+}
+
+@theme inline {
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --color-brand: var(--brand-primary);
+  --color-accent: var(--brand-accent);
+  --color-canvas: var(--bg-canvas);
+  --color-surface: var(--bg-surface);
+  --color-ink: var(--text-primary);
+  --color-muted: var(--text-secondary);
+  --color-success: var(--status-success);
+  --color-warning: var(--status-warning);
+  --color-error: var(--status-error);
+  --color-line: var(--border);
+  --color-hero-text: var(--hero-text);
+  --color-hero-muted: var(--hero-muted);
+  --color-hero-warning: var(--hero-warning);
+  --color-page: var(--page);
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  font-family: var(--font-sans);
+  background: var(--page);
+  color: var(--text-primary);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Every GH₵ figure uses fixed-width digits so amounts line up and never shift. */
+.money {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

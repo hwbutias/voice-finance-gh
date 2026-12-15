@@ -1,0 +1,68 @@
+import { useState } from "react";
+import { ChevronDown, TriangleAlert } from "lucide-react";
+import type { BalanceSummary } from "../../../src/balances.js";
+import type { DemoAccount } from "../demo";
+import { formatTime, type Strings } from "../i18n";
+import { ICON } from "./icon";
+import { Money } from "./Money";
+
+type Props = { summary: BalanceSummary; accounts: DemoAccount[]; hidden: boolean; t: Strings };
+
+export function BalanceCard({ summary, accounts, hidden, t }: Props) {
+  const [open, setOpen] = useState(false);
+
+  return (
+    <section aria-label={t.totalBalance} className="mx-5 rounded-[20px] bg-brand p-5 text-hero-text shadow-[0_8px_24px_-12px_rgba(23,28,70,0.6)]">
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-sm text-hero-muted">{t.totalBalance}</p>
+        {/* Amber on Indigo: uses the bright amber (#FBBF24, 9.74:1), not #B45309 (3.24:1). */}
+        <span className="rounded-full border border-hero-warning/50 px-2 py-0.5 text-[11px] font-semibold tracking-wide text-hero-warning uppercase">
+          {t.demoMode}
+        </span>
+      </div>
+
+      <p className="mt-2 text-[36px] leading-tight font-bold tracking-[-0.02em]">
+        <Money amount={summary.total} hidden={hidden} />
+      </p>
+
+      {!summary.complete && (
+        <p className="mt-2 flex items-start gap-1.5 text-xs text-hero-warning" role="status">
+          <TriangleAlert {...ICON} size={14} className="mt-px shrink-0" />
+          <span>
+            {t.partialTotal} ({summary.unavailable.join(", ")})
+          </span>
+        </p>
+      )}
+
+      <div className="mt-4 flex items-center justify-between">
+        <p className="text-xs text-hero-muted">
+          {summary.asOf ? `${t.lastSynced} ${formatTime(summary.asOf)}` : ""}
+        </p>
+        <button
+          type="button"
+          onClick={() => setOpen(!open)}
+          aria-expanded={open}
+          className="flex min-h-9 items-center gap-1 rounded-full px-2 text-xs font-medium text-hero-text hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-accent"
+        >
+          {open ? t.hideBreakdown : t.showBreakdown}
+          <ChevronDown {...ICON} size={16} className={`transition-transform ${open ? "rotate-180" : ""}`} />
+        </button>
+      </div>
+
+      {open && (
+        <ul className="mt-3 space-y-2 border-t border-white/15 pt-3 text-sm">
+          {accounts.map((account) => (
+            <li key={account.accountId} className="flex justify-between">
+              <span className="text-hero-muted">{account.displayName}</span>
+              {account.status === "available" ? (
+                <Money amount={account.balance} hidden={hidden} />
+              ) : (
+                <span className="text-hero-warning">{t.unavailable}</span>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
