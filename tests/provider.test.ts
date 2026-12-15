@@ -198,7 +198,7 @@ describe("authorisation (PIN stays with the provider)", () => {
     const { provider } = makeProvider();
     const { authorisationId } = await approvedPayment(provider);
     provider.declineAuthorisation(authorisationId);
-    expect(await provider.submitTransaction("tx-1", authorisationId)).toMatchObject({ ok: false, error: "authorisation_not_approved" });
+    expect(await provider.submitTransaction("tx-1", authorisationId)).toMatchObject({ ok: false, error: "authorisation_declined" });
     expect(await balanceOf(provider)).toBe(cedis(600));
   });
 

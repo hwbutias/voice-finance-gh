@@ -1,0 +1,278 @@
+import type { Server } from "node:http";
+import type { AddressInfo } from "node:net";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { AccountRepository, openDatabase, TransactionRepository, type Database } from "../src/db/index.js";
+import { cedis } from "../src/money.js";
+import { DEMO_PROVIDERS } from "../src/provider/demo-data.js";
+import { MockProvider } from "../src/provider/mock.js";
+import { serve, MAX_BODY_BYTES } from "../src/server/http.js";
+import { createPaymentsApi } from "../src/server/payments.js";
+
+const NOW = new Date("2026-12-15T10:00:00Z");
+const AMA = "0558800487"; // Ama Mensah in the demo directory
+const TOKENS: Record<string, string> = { "token-u1": "u1", "token-u2": "u2" };
+
+let db: Database;
+let server: Server;
+let base: string;
+let providers: Record<string, MockProvider>;
+let counter = 0;
+
+beforeEach(async () => {
+  db = openDatabase();
+  providers = Object.fromEntries(DEMO_PROVIDERS.map((c) => [c.providerId, new MockProvider(c)]));
+  const accounts = new AccountRepository(db);
+  accounts.addUser({ id: "u1", displayName: "Akua", preferredLanguage: "en" }, NOW);
+  accounts.addUser({ id: "u2", displayName: "Kwame", preferredLanguage: "en" }, NOW);
+  const link = (id: string, userId: string, providerId: string, ref: string) =>
+    accounts.linkAccount({ id, userId, providerId, kind: "mobile_money", displayName: id, identifierMasked: "020 ••• 4321", providerAccountRef: ref }, NOW);
+  link("acc-telecel", "u1", "telecel-cash", "telecel-cash-main"); // GH₵600
+  link("acc-at", "u1", "at-money", "at-money-main"); // GH₵0
+  link("acc-u2", "u2", "mtn-momo", "mtn-momo-main");
+
+  const handler = createPaymentsApi({
+    db,
+    providers,
+    authenticate: (r) => TOKENS[(r.headers.authorization ?? "").replace(/^Bearer /, "")] ?? null,
+    now: () => NOW,
+    newId: () => `tx_${++counter}`,
+  });
+  server = await serve(handler, 0);
+  base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+});
+
+afterEach(() => new Promise<void>((resolve) => server.close(() => resolve())));
+
+type Options = { token?: string | null; body?: unknown; key?: string; raw?: string; contentType?: string };
+async function call(method: string, path: string, options: Options = {}) {
+  const headers: Record<string, string> = {};
+  const token = options.token === undefined ? "token-u1" : options.token;
+  if (token) headers.authorization = `Bearer ${token}`;
+  if (options.key) headers["idempotency-key"] = options.key;
+  let body: string | undefined;
+  if (options.raw !== undefined || options.body !== undefined) {
+    headers["content-type"] = options.contentType ?? "application/json";
+    body = options.raw ?? JSON.stringify(options.body);
+  }
+  const res = await fetch(base + path, { method, headers, ...(body === undefined ? {} : { body }) });
+  return { status: res.status, body: (await res.json()) as any, text: "" };
+}
+
+const prepare = (overrides: Record<string, unknown> = {}, key = "key-00000001", token?: string) =>
+  call("POST", "/transactions/prepare", { key, ...(token ? { token } : {}), body: { source_account_id: "acc-telecel", recipient_phone: AMA, amount_minor: cedis(100), ...overrides } });
+
+const authorisationId = (id: string) => new TransactionRepository(db).getContext(id)!.authorisationId!;
+const telecelBalance = async () => {
+  const r = await providers["telecel-cash"]!.getBalance("telecel-cash-main");
+  return r.ok ? r.value.available : null;
+};
+
+/** Prepare → confirm → authorise. Returns the transaction ID. */
+async function readyToSubmit(key = "key-ready-0001") {
+  const p = await prepare({}, key);
+  await call("POST", `/transactions/${p.body.id}/confirm`, { body: { amount_minor: p.body.amount_minor, fee_minor: p.body.fee_minor } });
+  await call("POST", `/transactions/${p.body.id}/authorise`);
+  return p.body.id as string;
+}
+
+describe("sign-in", () => {
+  it("every endpoint needs a signed-in user", async () => {
+    expect((await call("GET", "/accounts", { token: null })).status).toBe(401);
+    expect((await call("GET", "/transactions", { token: "made-up" })).status).toBe(401);
+    expect((await prepare({}, "key-00000001", "nope")).status).toBe(401);
+  });
+
+  it("lists only the user's accounts, masked", async () => {
+    const r = await call("GET", "/accounts");
+    expect(r.body.accounts.map((a: any) => a.id).sort()).toEqual(["acc-at", "acc-telecel"]);
+    expect(r.body.accounts[0].masked).toBe("020 ••• 4321");
+  });
+});
+
+describe("a payment from start to finish", () => {
+  it("prepare verifies the recipient, quotes the fee and asks to confirm", async () => {
+    const r = await prepare();
+    expect(r.status).toBe(201);
+    expect(r.body).toMatchObject({
+      status: "awaiting_confirmation",
+      amount_minor: cedis(100),
+      fee_minor: cedis(1),
+      total_minor: cedis(101),
+      recipient: { name: "Ama Mensah", network: "MTN", phone_masked: "055 ••• 0487" },
+      next_step: "confirm",
+    });
+  });
+
+  it("confirm → authorise → (user approves on the provider) → submit", async () => {
+    const p = await prepare();
+    const confirmed = await call("POST", `/transactions/${p.body.id}/confirm`, { body: { amount_minor: cedis(100), fee_minor: cedis(1) } });
+    expect(confirmed.body).toMatchObject({ status: "awaiting_authentication", next_step: "authorise" });
+
+    const auth = await call("POST", `/transactions/${p.body.id}/authorise`);
+    expect(auth.body.instructions).toContain("never asks for your PIN");
+    expect(auth.body.next_step).toBe("approve_on_provider_prompt_then_submit");
+
+    const early = await call("POST", `/transactions/${p.body.id}/submit`);
+    expect(early.status).toBe(202);
+    expect(early.body).toMatchObject({ waiting_for_approval: true, status: "awaiting_authentication" });
+
+    providers["telecel-cash"]!.approveAuthorisation(authorisationId(p.body.id));
+    const done = await call("POST", `/transactions/${p.body.id}/submit`);
+    expect(done.body).toMatchObject({ status: "successful", provider_reference: expect.stringMatching(/^DEMO-TELECEL-CASH-REF-/) });
+    expect(done.body.history.map((h: any) => h.to)).toEqual([
+      "validating", "recipient_verified", "recipient_verified", "awaiting_confirmation", "awaiting_authentication", "authorised", "submitted", "successful",
+    ]);
+    expect(await telecelBalance()).toBe(cedis(600 - 101));
+  });
+
+  it("the user declining on the provider's prompt fails the payment; nothing is debited", async () => {
+    const id = await readyToSubmit();
+    providers["telecel-cash"]!.declineAuthorisation(authorisationId(id));
+    const r = await call("POST", `/transactions/${id}/submit`);
+    expect(r.body).toMatchObject({ status: "failed", retry_safe: true });
+    expect(await telecelBalance()).toBe(cedis(600));
+  });
+
+  it("submitting twice never debits twice", async () => {
+    const id = await readyToSubmit();
+    providers["telecel-cash"]!.approveAuthorisation(authorisationId(id));
+    const [a, b] = await Promise.all([call("POST", `/transactions/${id}/submit`), call("POST", `/transactions/${id}/submit`)]);
+    expect([a.body.status, b.body.status]).toEqual(["successful", "successful"]);
+    expect((await call("POST", `/transactions/${id}/submit`)).body.status).toBe("successful");
+    expect(await telecelBalance()).toBe(cedis(499));
+  });
+
+  it("a delayed payment: pending, then the status check picks up the result", async () => {
+    providers["telecel-cash"]!.queueOutcome("pending");
+    const id = await readyToSubmit();
+    providers["telecel-cash"]!.approveAuthorisation(authorisationId(id));
+    const submitted = await call("POST", `/transactions/${id}/submit`);
+    expect(submitted.body).toMatchObject({ status: "pending", next_step: "check_status", retry_safe: false });
+
+    expect((await call("GET", `/transactions/${id}/status`)).body.status).toBe("pending");
+    providers["telecel-cash"]!.settle(submitted.body.provider_reference, "successful");
+    expect((await call("GET", `/transactions/${id}/status`)).body.status).toBe("successful");
+    expect(new TransactionRepository(db).callbacks(id).map((c) => `${c.channel}:${c.status}`)).toEqual([
+      "submit_response:pending",
+      "status_query:pending",
+      "status_query:successful",
+    ]);
+  });
+});
+
+describe("changing and confirming", () => {
+  it("confirm must repeat the amount and fee the user saw", async () => {
+    const p = await prepare();
+    const wrong = await call("POST", `/transactions/${p.body.id}/confirm`, { body: { amount_minor: cedis(100), fee_minor: 0 } });
+    expect(wrong.status).toBe(409);
+    expect(wrong.body.error).toBe("details_changed");
+    expect((await call("POST", `/transactions/${p.body.id}/confirm`, { body: {} })).status).toBe(400);
+  });
+
+  it("changing the amount gets a new fee and needs a new confirmation", async () => {
+    const p = await prepare();
+    await call("POST", `/transactions/${p.body.id}/confirm`, { body: { amount_minor: cedis(100), fee_minor: cedis(1) } });
+    const changed = await call("POST", `/transactions/${p.body.id}/change`, { body: { amount_minor: cedis(200) } });
+    expect(changed.body).toMatchObject({ status: "awaiting_confirmation", amount_minor: cedis(200), fee_minor: cedis(2), confirmed: false });
+    // The old confirmation doesn't carry over.
+    expect((await call("POST", `/transactions/${p.body.id}/confirm`, { body: { amount_minor: cedis(100), fee_minor: cedis(1) } })).status).toBe(409);
+  });
+
+  it("details can't change after approval starts being submitted", async () => {
+    const id = await readyToSubmit();
+    providers["telecel-cash"]!.approveAuthorisation(authorisationId(id));
+    await call("POST", `/transactions/${id}/submit`);
+    const r = await call("POST", `/transactions/${id}/change`, { body: { amount_minor: cedis(5) } });
+    expect(r.status).toBe(409);
+    expect(r.body.error).toBe("details_locked");
+  });
+
+  it("cancel works before sending, not after", async () => {
+    const p = await prepare();
+    expect((await call("POST", `/transactions/${p.body.id}/cancel`)).body.status).toBe("cancelled");
+    const id = await readyToSubmit();
+    providers["telecel-cash"]!.approveAuthorisation(authorisationId(id));
+    await call("POST", `/transactions/${id}/submit`);
+    expect((await call("POST", `/transactions/${id}/cancel`)).status).toBe(409);
+  });
+});
+
+describe("provider problems", () => {
+  it("an unknown number: 422, the payment goes back to draft, fix it and carry on", async () => {
+    const r = await prepare({ recipient_phone: "0599999999" });
+    expect(r.status).toBe(422);
+    expect(r.body).toMatchObject({ error: "recipient_not_found", transaction: { status: "draft", next_step: "change_details" } });
+    const fixed = await call("POST", `/transactions/${r.body.transaction.id}/change`, { body: { recipient_phone: AMA } });
+    expect(fixed.body).toMatchObject({ status: "awaiting_confirmation", recipient: { name: "Ama Mensah" } });
+  });
+
+  it("too little money: 422 at the quote, nothing sent", async () => {
+    const r = await prepare({ source_account_id: "acc-at" }, "key-at-0001");
+    expect(r.status).toBe(422);
+    expect(r.body).toMatchObject({ error: "insufficient_funds", transaction: { status: "recipient_verified", next_step: "change_details" } });
+  });
+
+  it("provider down: 503, nothing sent, the payment stays editable", async () => {
+    providers["telecel-cash"]!.setAvailable(false);
+    const r = await prepare();
+    expect(r.status).toBe(503);
+    expect(r.body.transaction.status).toBe("draft");
+    providers["telecel-cash"]!.setAvailable(true);
+    expect((await call("POST", `/transactions/${r.body.transaction.id}/change`, { body: { amount_minor: cedis(100) } })).body.status).toBe("awaiting_confirmation");
+  });
+});
+
+describe("retries, privacy and bad requests", () => {
+  it("the same Idempotency-Key returns the same payment; a different payment with it is refused", async () => {
+    const first = await prepare();
+    const retry = await prepare();
+    expect(retry.status).toBe(200);
+    expect(retry.body).toMatchObject({ id: first.body.id, replayed: true });
+    expect((await prepare({ amount_minor: cedis(5) })).status).toBe(409);
+    expect((await call("GET", "/transactions")).body.transactions).toHaveLength(1);
+  });
+
+  it("prepare needs an Idempotency-Key", async () => {
+    const r = await call("POST", "/transactions/prepare", { body: { source_account_id: "acc-telecel", recipient_phone: AMA, amount_minor: 100 } });
+    expect(r.body.error).toBe("idempotency_key_required");
+  });
+
+  it("another user's payment or account reads as not found", async () => {
+    const p = await prepare();
+    expect((await call("GET", `/transactions/${p.body.id}`, { token: "token-u2" })).status).toBe(404);
+    expect((await call("POST", `/transactions/${p.body.id}/cancel`, { token: "token-u2" })).status).toBe(404);
+    expect((await prepare({ source_account_id: "acc-u2" })).status).toBe(404);
+    expect((await call("GET", "/transactions", { token: "token-u2" })).body.transactions).toEqual([]);
+  });
+
+  it.each([
+    ["a decimal amount", { amount_minor: 10.5 }],
+    ["an amount as text", { amount_minor: "100" }],
+    ["a zero amount", { amount_minor: 0 }],
+    ["an extra field such as a PIN", { pin: "1234" }],
+  ])("rejects %s", async (_name, overrides) => {
+    const r = await prepare(overrides);
+    expect(r.status).toBe(400);
+    expect(r.body.error).toBe("invalid_request");
+  });
+
+  it("rejects a bad phone number, bad JSON, the wrong content type and huge bodies", async () => {
+    expect((await prepare({ recipient_phone: "12345" })).body.error).toBe("invalid_phone");
+    expect((await call("POST", "/transactions/prepare", { key: "key-00000009", raw: "{not json" })).status).toBe(400);
+    expect((await call("POST", "/transactions/prepare", { key: "key-00000009", raw: "{}", contentType: "text/plain" })).status).toBe(400);
+    expect((await call("POST", "/transactions/prepare", { key: "key-00000009", raw: JSON.stringify({ x: "a".repeat(MAX_BODY_BYTES) }) })).status).toBe(413);
+    expect((await call("POST", "/transactions/x/authorise", { body: { otp: "123456" } })).status).toBe(400);
+  });
+
+  it("never returns full phone numbers", async () => {
+    const p = await prepare();
+    const all = JSON.stringify([p.body, (await call("GET", "/transactions")).body]);
+    expect(all).not.toContain("558800487");
+    expect(all).toContain("055 ••• 0487");
+  });
+
+  it("unknown paths are 404, wrong methods 405", async () => {
+    expect((await call("GET", "/nope")).status).toBe(404);
+    expect((await call("DELETE", "/transactions")).status).toBe(405);
+  });
+});

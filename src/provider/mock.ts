@@ -249,8 +249,11 @@ export class MockProvider implements FinancialProviderAdapter {
     if (!authorisation || authorisation.transactionId !== transactionId) {
       return this.fail("authorisation_not_found", "No matching authorisation for this transaction.");
     }
+    if (authorisation.state === "declined") {
+      return this.fail("authorisation_declined", "The user declined on the provider's prompt.");
+    }
     if (authorisation.state !== "approved") {
-      return this.fail("authorisation_not_approved", `Authorisation is ${authorisation.state}.`);
+      return this.fail("authorisation_not_approved", "Still waiting for the user to approve on the provider's prompt.");
     }
     const stored = this.quotes.get(authorisation.quoteId);
     if (!stored) return this.fail("quote_not_found", "The quote for this authorisation is missing.");

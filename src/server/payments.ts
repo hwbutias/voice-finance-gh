@@ -1,0 +1,409 @@
+/**
+ * Payment endpoints (PRD §24 API sketch):
+ *
+ *   GET  /accounts
+ *   POST /transactions/prepare           verify recipient, get the fee, ask the user to confirm
+ *   POST /transactions/:id/change        change amount or recipient (needs a fresh confirmation)
+ *   POST /transactions/:id/confirm       the user confirms exactly what they saw
+ *   POST /transactions/:id/authorise     start the provider's own approval prompt
+ *   POST /transactions/:id/submit        submit once the provider says the user approved
+ *   POST /transactions/:id/cancel
+ *   GET  /transactions, /transactions/:id, /transactions/:id/status
+ *
+ * Safety:
+ *  - Every request needs a signed-in user; another user's data reads as "not found".
+ *  - The server never decides the user approved: it asks the provider to
+ *    submit, and the provider refuses until the user approved on its prompt.
+ *  - Confirm must repeat the amount and fee the user saw; if anything changed
+ *    since, it is refused.
+ *  - Prepare needs an Idempotency-Key, so a retried request can't create a
+ *    second payment; submitting twice never debits twice.
+ *  - Responses never include full phone or account numbers, and no endpoint
+ *    accepts a PIN, password or OTP (unknown fields are rejected).
+ */
+
+import { randomUUID } from "node:crypto";
+import { z } from "zod";
+import {
+  createTransaction,
+  isSafeToRetry,
+  type TransactionEvent,
+  type TransactionStatus,
+} from "../lifecycle.js";
+import { add, pesewas } from "../money.js";
+import { maskPhone, normalizeGhanaPhone } from "../phone.js";
+import type { FinancialProviderAdapter, ProviderError } from "../provider/types.js";
+import { AccountRepository, TransactionRepository, type AccountRecord, type Database, type ProviderContext, type RepoResult, type Stored } from "../db/index.js";
+import { json, problem, Router, type ApiRequest, type ApiResponse, type Handler } from "./http.js";
+
+export type PaymentsDeps = {
+  db: Database;
+  /** Provider adapters by provider ID (the account's providerId). */
+  providers: Readonly<Record<string, FinancialProviderAdapter>>;
+  /** Returns the signed-in user's ID, or null. Real sign-in is not decided yet (PRD: identity provider). */
+  authenticate: (request: ApiRequest) => string | null;
+  now?: () => Date;
+  newId?: () => string;
+};
+
+const IN_FLIGHT: readonly TransactionStatus[] = ["submitted", "processing", "pending", "unknown"];
+const SUBMITTED_OR_LATER: readonly TransactionStatus[] = [...IN_FLIGHT, "successful", "failed", "reversed", "disputed"];
+
+const amountMinor = z.number().int().positive().max(Number.MAX_SAFE_INTEGER);
+const PrepareBody = z.strictObject({ source_account_id: z.string().min(1).max(100), recipient_phone: z.string().min(1).max(30), amount_minor: amountMinor });
+const ChangeBody = z
+  .strictObject({ amount_minor: amountMinor.optional(), recipient_phone: z.string().min(1).max(30).optional() })
+  .refine((b) => b.amount_minor !== undefined || b.recipient_phone !== undefined, "Send amount_minor or recipient_phone.");
+const ConfirmBody = z.strictObject({ amount_minor: amountMinor, fee_minor: z.number().int().min(0) });
+const EmptyBody = z.union([z.undefined(), z.strictObject({})]);
+
+export function createPaymentsApi(deps: PaymentsDeps): Handler {
+  const now = deps.now ?? (() => new Date());
+  const newId = deps.newId ?? (() => `tx_${randomUUID()}`);
+  const accounts = new AccountRepository(deps.db);
+  const transactions = new TransactionRepository(deps.db);
+
+  // ---- helpers ------------------------------------------------------------------
+
+  type Ctx = { userId: string };
+  const withUser =
+    (handle: (request: ApiRequest, params: Record<string, string>, ctx: Ctx) => Promise<ApiResponse>) =>
+    async (request: ApiRequest, params: Record<string, string>): Promise<ApiResponse> => {
+      const userId = deps.authenticate(request);
+      if (!userId) return problem(401, "unauthenticated", "Sign in first.");
+      return handle(request, params, { userId });
+    };
+
+  const ownAccount = (userId: string, accountId: string): AccountRecord | undefined =>
+    accounts.accountsOf(userId).find((a) => a.id === accountId);
+
+  /** The user's own transaction, or null (another user's reads as not found). */
+  const ownTransaction = (userId: string, id: string): Stored | null => {
+    const stored = transactions.get(id);
+    return stored && stored.userId === userId ? stored : null;
+  };
+
+  const view = (stored: Stored, extra: Record<string, unknown> = {}) => {
+    const tx = stored.transaction;
+    const context = transactions.getContext(tx.id);
+    const account = ownAccount(stored.userId, tx.details.sourceAccountId);
+    const phone = normalizeGhanaPhone(tx.details.recipientId);
+    return {
+      id: tx.id,
+      status: tx.status,
+      currency: "GHS",
+      amount_minor: tx.details.amount,
+      fee_minor: tx.details.fee,
+      total_minor: tx.details.fee === null ? null : add(tx.details.amount, tx.details.fee),
+      source: account ? { account_id: account.id, name: account.displayName, masked: account.identifierMasked } : null,
+      recipient: {
+        name: context?.recipientName ?? null,
+        network: context?.recipientNetwork ?? null,
+        phone_masked: phone.ok ? maskPhone(phone.phone) : null,
+      },
+      confirmed: tx.confirmedDetails !== null,
+      provider_reference: tx.providerReference,
+      retry_safe: isSafeToRetry(tx),
+      next_step: nextStep(tx.status, context),
+      history: tx.history,
+      ...extra,
+    };
+  };
+
+  const fromRepo = (result: Extract<RepoResult<unknown>, { ok: false }>): ApiResponse => {
+    const status = result.error === "not_found" ? 404 : 409;
+    return problem(status, result.error, result.message);
+  };
+
+  const providerProblem = (error: ProviderError, message: string, stored?: Stored): ApiResponse => {
+    const status =
+      error === "provider_unavailable" ? 503 : error === "recipient_not_found" || error === "insufficient_funds" ? 422 : error === "quote_expired" ? 409 : 502;
+    return problem(status, error, message, stored ? { transaction: view(stored) } : {});
+  };
+
+  /** Apply one event, or return the API error. */
+  const apply = (id: string, event: TransactionEvent): RepoResult<Stored> => transactions.apply(id, event, now());
+
+  /**
+   * From draft: verify the recipient with the provider, get the fee, then ask
+   * the user to confirm. On a provider refusal the payment goes back to draft
+   * (nothing was sent) so the user can fix it and try again.
+   */
+  const prepareWithProvider = async (stored: Stored, account: AccountRecord): Promise<ApiResponse> => {
+    const provider = deps.providers[account.providerId];
+    if (!provider) return problem(503, "provider_unavailable", "This account's provider is not available.");
+    const tx = stored.transaction;
+
+    const validating = apply(tx.id, { type: "start_validation" });
+    if (!validating.ok) return fromRepo(validating);
+
+    const backToDraft = (reason: string) => {
+      const r = apply(tx.id, { type: "validation_failed", reason });
+      return r.ok ? r.value : validating.value;
+    };
+
+    const recipient = await provider.verifyRecipient({ phoneE164: tx.details.recipientId });
+    if (!recipient.ok) return providerProblem(recipient.error, recipient.message, backToDraft(recipient.error));
+
+    const verified = apply(tx.id, { type: "recipient_verified" });
+    if (!verified.ok) return fromRepo(verified);
+
+    const quote = await provider.quoteTransaction({
+      transactionId: tx.id,
+      sourceAccountId: account.providerAccountRef,
+      amount: tx.details.amount,
+      recipientPhoneE164: tx.details.recipientId,
+    });
+    const base: ProviderContext = {
+      providerId: account.providerId,
+      recipientName: recipient.value.registeredName,
+      recipientNetwork: recipient.value.network,
+      quoteId: null,
+      quoteExpiresAt: null,
+      authorisationId: null,
+    };
+    if (!quote.ok) {
+      transactions.setContext(tx.id, base, now());
+      // Nothing was sent. The payment stays "recipient_verified" until the user changes the details.
+      return providerProblem(quote.error, quote.message, verified.value);
+    }
+    transactions.setContext(tx.id, { ...base, quoteId: quote.value.quoteId, quoteExpiresAt: quote.value.expiresAt }, now());
+
+    const fee = apply(tx.id, { type: "fee_quoted", fee: quote.value.fee });
+    if (!fee.ok) return fromRepo(fee);
+    const asking = apply(tx.id, { type: "request_confirmation" });
+    if (!asking.ok) return fromRepo(asking);
+    return json(200, view(asking.value));
+  };
+
+  // ---- routes -------------------------------------------------------------------
+
+  const router = new Router();
+
+  router.add(
+    "GET",
+    "/accounts",
+    withUser(async (_r, _p, { userId }) =>
+      json(200, {
+        accounts: accounts.accountsOf(userId).map((a) => ({ id: a.id, name: a.displayName, kind: a.kind, provider_id: a.providerId, masked: a.identifierMasked })),
+      }),
+    ),
+  );
+
+  router.add(
+    "POST",
+    "/transactions/prepare",
+    withUser(async (request, _p, { userId }) => {
+      const key = request.headers["idempotency-key"];
+      if (!key || key.length < 8 || key.length > 100) {
+        return problem(400, "idempotency_key_required", "Send an Idempotency-Key header (8–100 characters), the same one on every retry.");
+      }
+      const body = PrepareBody.safeParse(request.body);
+      if (!body.success) return problem(400, "invalid_request", "The request is not valid.", { issues: body.error.issues.map((i) => i.message) });
+
+      const account = ownAccount(userId, body.data.source_account_id);
+      if (!account) return problem(404, "account_not_found", "No such account.");
+      const phone = normalizeGhanaPhone(body.data.recipient_phone);
+      if (!phone.ok) return problem(400, "invalid_phone", "That doesn't look like a Ghana mobile number.", { reason: phone.error });
+
+      const draft = createTransaction(newId(), {
+        amount: pesewas(body.data.amount_minor),
+        fee: null,
+        sourceAccountId: account.id,
+        recipientId: phone.phone.e164,
+      });
+      const created = transactions.create(userId, draft, { now: now(), idempotencyKey: key });
+      if (!created.ok) return fromRepo(created);
+      if (!created.value.created) return json(200, view(created.value, { replayed: true }));
+
+      const prepared = await prepareWithProvider(created.value, account);
+      return prepared.status === 200 ? json(201, (prepared.body as object)) : prepared;
+    }),
+  );
+
+  router.add(
+    "POST",
+    "/transactions/:id/change",
+    withUser(async (request, { id }, { userId }) => {
+      const stored = ownTransaction(userId, id!);
+      if (!stored) return problem(404, "not_found", "No such transaction.");
+      const body = ChangeBody.safeParse(request.body);
+      if (!body.success) return problem(400, "invalid_request", "The request is not valid.", { issues: body.error.issues.map((i) => i.message) });
+
+      const changes: { amount?: ReturnType<typeof pesewas>; recipientId?: string } = {};
+      if (body.data.amount_minor !== undefined) changes.amount = pesewas(body.data.amount_minor);
+      if (body.data.recipient_phone !== undefined) {
+        const phone = normalizeGhanaPhone(body.data.recipient_phone);
+        if (!phone.ok) return problem(400, "invalid_phone", "That doesn't look like a Ghana mobile number.", { reason: phone.error });
+        changes.recipientId = phone.phone.e164;
+      }
+      // The old fee no longer applies: it is quoted again below.
+      const changed = apply(id!, { type: "change_details", changes: { ...changes, fee: null } });
+      if (!changed.ok) return fromRepo(changed);
+      if (changed.value.transaction.status !== "draft") return json(200, view(changed.value));
+
+      const account = ownAccount(userId, changed.value.transaction.details.sourceAccountId);
+      if (!account) return problem(404, "account_not_found", "No such account.");
+      return prepareWithProvider(changed.value, account);
+    }),
+  );
+
+  router.add(
+    "POST",
+    "/transactions/:id/confirm",
+    withUser(async (request, { id }, { userId }) => {
+      const stored = ownTransaction(userId, id!);
+      if (!stored) return problem(404, "not_found", "No such transaction.");
+      const body = ConfirmBody.safeParse(request.body);
+      if (!body.success) {
+        return problem(400, "invalid_request", "Confirm by sending back the amount_minor and fee_minor the user saw.");
+      }
+      const d = stored.transaction.details;
+      if (body.data.amount_minor !== d.amount || body.data.fee_minor !== d.fee) {
+        return problem(409, "details_changed", "The amount or fee changed since the user saw it. Show the new details and ask again.", {
+          transaction: view(stored),
+        });
+      }
+      const confirmed = apply(id!, { type: "user_confirmed" });
+      return confirmed.ok ? json(200, view(confirmed.value)) : fromRepo(confirmed);
+    }),
+  );
+
+  router.add(
+    "POST",
+    "/transactions/:id/authorise",
+    withUser(async (request, { id }, { userId }) => {
+      if (!EmptyBody.safeParse(request.body).success) return problem(400, "invalid_request", "This request takes no body.");
+      const stored = ownTransaction(userId, id!);
+      if (!stored) return problem(404, "not_found", "No such transaction.");
+      if (stored.transaction.status !== "awaiting_authentication") {
+        return problem(409, "event_not_allowed", `The payment is "${stored.transaction.status}"; confirm it first.`);
+      }
+      const context = transactions.getContext(id!);
+      if (!context?.quoteId) return problem(409, "quote_not_found", "There is no fee quote for this payment.");
+      if (context.authorisationId) return json(200, view(stored, { instructions: null }));
+
+      const provider = deps.providers[context.providerId];
+      if (!provider) return problem(503, "provider_unavailable", "This account's provider is not available.");
+      const started = await provider.initiateAuthorisation({ transactionId: id!, quoteId: context.quoteId });
+      if (!started.ok) return providerProblem(started.error, started.message, stored);
+      transactions.setContext(id!, { ...context, authorisationId: started.value.authorisationId }, now());
+      return json(200, view(stored, { instructions: started.value.instructions }));
+    }),
+  );
+
+  router.add(
+    "POST",
+    "/transactions/:id/submit",
+    withUser(async (request, { id }, { userId }) => {
+      if (!EmptyBody.safeParse(request.body).success) return problem(400, "invalid_request", "This request takes no body.");
+      const stored = ownTransaction(userId, id!);
+      if (!stored) return problem(404, "not_found", "No such transaction.");
+      // Already submitted (or finished): report it, never send again.
+      if (SUBMITTED_OR_LATER.includes(stored.transaction.status)) return json(200, view(stored));
+      const context = transactions.getContext(id!);
+      if (stored.transaction.status !== "awaiting_authentication" || !context?.authorisationId) {
+        return problem(409, "event_not_allowed", "Start the provider approval first.");
+      }
+      const provider = deps.providers[context.providerId];
+      if (!provider) return problem(503, "provider_unavailable", "This account's provider is not available.");
+
+      const result = await provider.submitTransaction(id!, context.authorisationId);
+      if (!result.ok) {
+        if (result.error === "authorisation_not_approved") {
+          return json(202, view(stored, { waiting_for_approval: true }));
+        }
+        if (result.error === "authorisation_declined") {
+          const declined = apply(id!, { type: "authorisation_declined" });
+          return declined.ok ? json(200, view(declined.value)) : fromRepo(declined);
+        }
+        return providerProblem(result.error, result.message, stored);
+      }
+
+      const at = now().toISOString();
+      transactions.recordCallback(id!, { providerReference: result.value.providerReference, status: result.value.status, channel: "submit_response", receivedAt: at });
+      let latest: RepoResult<Stored> = apply(id!, { type: "authorisation_approved", authorisationReference: context.authorisationId });
+      if (latest.ok) latest = apply(id!, { type: "submitted", providerReference: result.value.providerReference });
+      if (latest.ok) latest = apply(id!, { type: "provider_status", status: result.value.status, providerReference: result.value.providerReference });
+      if (!latest.ok) {
+        // Another request recorded the submission first; report what is stored.
+        const current = transactions.get(id!);
+        return current ? json(200, view(current)) : fromRepo(latest);
+      }
+      return json(200, view(latest.value));
+    }),
+  );
+
+  router.add(
+    "POST",
+    "/transactions/:id/cancel",
+    withUser(async (request, { id }, { userId }) => {
+      if (!EmptyBody.safeParse(request.body).success) return problem(400, "invalid_request", "This request takes no body.");
+      if (!ownTransaction(userId, id!)) return problem(404, "not_found", "No such transaction.");
+      const cancelled = apply(id!, { type: "cancel" });
+      if (!cancelled.ok) {
+        return problem(409, cancelled.error, "This payment can no longer be cancelled here: it was already sent or finished.");
+      }
+      return json(200, view(cancelled.value));
+    }),
+  );
+
+  router.add(
+    "GET",
+    "/transactions",
+    withUser(async (_r, _p, { userId }) => json(200, { transactions: transactions.listByUser(userId).map((s) => view(s)) })),
+  );
+
+  router.add(
+    "GET",
+    "/transactions/:id",
+    withUser(async (_r, { id }, { userId }) => {
+      const stored = ownTransaction(userId, id!);
+      return stored ? json(200, view(stored)) : problem(404, "not_found", "No such transaction.");
+    }),
+  );
+
+  router.add(
+    "GET",
+    "/transactions/:id/status",
+    withUser(async (_r, { id }, { userId }) => {
+      const stored = ownTransaction(userId, id!);
+      if (!stored) return problem(404, "not_found", "No such transaction.");
+      const reference = stored.transaction.providerReference;
+      if (!reference || !IN_FLIGHT.includes(stored.transaction.status)) return json(200, view(stored));
+      const context = transactions.getContext(id!);
+      const provider = context ? deps.providers[context.providerId] : undefined;
+      if (!provider) return problem(503, "provider_unavailable", "This account's provider is not available.");
+
+      const status = await provider.getTransactionStatus(reference);
+      if (!status.ok) return providerProblem(status.error, status.message, stored);
+      transactions.recordCallback(id!, { providerReference: reference, status: status.value.status, channel: "status_query", receivedAt: now().toISOString() });
+      const updated = apply(id!, { type: "provider_status", status: status.value.status, providerReference: reference });
+      return updated.ok ? json(200, view(updated.value)) : fromRepo(updated);
+    }),
+  );
+
+  return router.handler();
+}
+
+/** A hint for the app: what the user (or app) should do next. */
+function nextStep(status: TransactionStatus, context: ProviderContext | null): string | null {
+  switch (status) {
+    case "draft":
+    case "recipient_verified":
+      // A provider check failed (e.g. unknown number, low balance): fix the details and try again.
+      return "change_details";
+    case "awaiting_confirmation":
+      return "confirm";
+    case "awaiting_authentication":
+      return context?.authorisationId ? "approve_on_provider_prompt_then_submit" : "authorise";
+    case "submitted":
+    case "processing":
+    case "pending":
+    case "unknown":
+      return "check_status";
+    default:
+      return null;
+  }
+}
+

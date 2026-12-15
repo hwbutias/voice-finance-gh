@@ -14,7 +14,8 @@
     "test:watch": "vitest",
     "dev": "vite app",
     "build:app": "vite build app",
-    "preview": "vite preview app"
+    "preview": "vite preview app",
+    "api": "tsc -p tsconfig.json && node dist/src/server/main.js"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",

@@ -47,7 +47,10 @@ export type ProviderError =
   | "quote_not_found"
   | "quote_expired"
   | "authorisation_not_found"
+  /** The user has not answered the provider's prompt yet: keep waiting. */
   | "authorisation_not_approved"
+  /** The user refused on the provider's prompt: this payment cannot go ahead. */
+  | "authorisation_declined"
   | "transaction_not_found"
   | "mandate_not_found";
 

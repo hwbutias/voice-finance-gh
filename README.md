@@ -53,10 +53,12 @@ tests/   automated tests (Vitest)
 7. [ ] Database and internal API
    - [x] 7a: structure, users/accounts, transactions with history, callbacks (`src/db/`)
    - [x] 7b: automation rules, executions and agent records
-   - [ ] 7c: internal API (`POST /transactions/prepare`, `/confirm`, `/authorise`, `/submit`, status)
+   - [x] 7c: internal API for payments (`src/server/`): prepare, change, confirm, authorise, submit, cancel, status
+   - [ ] 7c (later): automation and agent endpoints
    - [ ] 7d: prototype reads and writes through the API
 
-   Development uses Node's built-in SQLite (no install). The production database
+   Run the development API with `npm run api` (port 8787; prints a demo sign-in
+   token; not for production). Development uses Node's built-in SQLite (no install). The production database
    is not decided; database code stays behind repositories so it can be swapped.
 8. [ ] Prototype screens, one at a time
    - [x] Home
