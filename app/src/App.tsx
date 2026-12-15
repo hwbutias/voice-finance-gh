@@ -3,6 +3,8 @@ import { Moon, Sun } from "lucide-react";
 import { BottomNav } from "./components/BottomNav";
 import { AutomationScreen } from "./components/automation/AutomationScreen";
 import { AutomationStore } from "./automation/store";
+import { AgentScreen } from "./components/agent/AgentScreen";
+import { AgentStore, type FloatReport } from "./agent/store";
 import { cedis, formatCedis, type Pesewas } from "../../src/money.js";
 import { HomeScreen } from "./components/HomeScreen";
 import { TransactionDetailScreen } from "./components/TransactionDetailScreen";
@@ -38,6 +40,8 @@ export function App() {
     fromQuery("screen", ["voice"] as const) ? new VoiceSession() : null,
   );
   const [outcome, setOutcome] = useState<MockOutcome>("successful");
+  const [mode, setMode] = useState<"personal" | "agent">(() => fromQuery("mode", ["personal", "agent"] as const) ?? "personal");
+  const [agent] = useState(() => new AgentStore());
   const [tab, setTab] = useState<"home" | "automation">(() => (fromQuery("screen", ["automation"] as const) ? "automation" : "home"));
   const [automation] = useState(() => new AutomationStore());
   useEffect(() => void automation.seedDemoRule(), [automation]);
@@ -84,7 +88,14 @@ export function App() {
     <div className="flex h-full flex-col items-center sm:h-auto sm:min-h-full sm:py-6">
       {/* Prototype controls: outside the "phone", not part of the product. */}
       <div className="flex w-full max-w-[390px] items-center justify-between px-4 py-2 text-xs text-muted sm:px-0">
-        <span>Prototype · simulated data only</span>
+        <span className="flex items-center gap-2">
+          Prototype · simulated data only
+          {!voice && !detail && mode === "personal" && (
+            <button type="button" onClick={() => setMode("agent")} className="min-h-8 rounded-full border border-line bg-surface px-2.5 font-medium text-ink">
+              Agent mode
+            </button>
+          )}
+        </span>
         <button
           type="button"
           onClick={() => setTheme(theme === "light" ? "dark" : "light")}
@@ -95,11 +106,14 @@ export function App() {
         </button>
       </div>
 
-      {!voice && !detail && tab === "automation" && <AutomationControls store={automation} />}
+      {!voice && !detail && mode === "personal" && tab === "automation" && <AutomationControls store={automation} />}
+      {mode === "agent" && <AgentControls store={agent} />}
       {voice && <VoiceControls session={voice} outcome={outcome} onJump={jumpTo} onOutcome={changeOutcome} />}
 
       <div className="relative flex min-h-0 w-full max-w-[390px] flex-1 flex-col overflow-hidden bg-canvas sm:h-[844px] sm:flex-none sm:rounded-[44px] sm:border sm:border-line sm:shadow-2xl">
-        {voice ? (
+        {mode === "agent" ? (
+          <AgentScreen store={agent} t={t} onSwitchToPersonal={() => setMode("personal")} />
+        ) : voice ? (
           <VoiceScreen session={voice} t={t} language={language} onClose={() => setVoice(null)} />
         ) : detail === DEMO_DELAYED_ACTIVITY_ID ? (
           <TransactionDetailScreen item={DEMO_DELAYED} t={t} onBack={() => setDetail(null)} />
@@ -212,6 +226,37 @@ function AutomationControls({ store }: { store: AutomationStore }) {
       <button type="button" className={`${select} px-2`} disabled={!lastEvent} onClick={() => store.resendLastEvent()}>
         Resend last notification
       </button>
+    </div>
+  );
+}
+
+/** Prototype controls for agent mode: answer for pending transactions, and choose what providers report. */
+function AgentControls({ store }: { store: AgentStore }) {
+  const { ledger, floatReport } = useSyncExternalStore(store.subscribe, store.getState);
+  const pending = ledger.transactions.find((tx) => tx.status === "pending");
+  const select = "min-h-8 rounded-lg border border-line bg-surface px-1.5 text-ink";
+  return (
+    <div className="flex w-full max-w-[390px] flex-wrap items-center gap-x-2 gap-y-1 px-4 pb-2 text-xs text-muted sm:px-0">
+      {pending ? (
+        <span className="flex items-center gap-1.5">
+          Network answers {pending.id.slice(-4)}:
+          {(["confirmed", "failed"] as const).map((o) => (
+            <button key={o} type="button" className={`${select} px-2`} onClick={() => store.settle(pending.id, o)}>
+              {o}
+            </button>
+          ))}
+        </span>
+      ) : (
+        <span>No pending transactions</span>
+      )}
+      <label className="flex items-center gap-1.5">
+        Float report
+        <select className={select} value={floatReport} onChange={(e) => store.setFloatReport(e.target.value as FloatReport)}>
+          <option value="matches">matches records</option>
+          <option value="mtn_short">MTN GH₵50 short</option>
+          <option value="at_unreachable">AT unreachable</option>
+        </select>
+      </label>
     </div>
   );
 }

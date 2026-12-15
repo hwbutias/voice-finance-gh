@@ -28,7 +28,8 @@ npm run dev       # run the prototype app at http://localhost:5173
 
 Prototype tips: add `?theme=dark` or `?lang=tw` to the URL to open it in dark
 mode or Twi, `?screen=voice&state=prepared` to open the assistant at a state, and
-`?screen=automation` to open Smart automation (use "Money arrives" above the phone to
+`?mode=agent` for Agent mode (prototype controls above the phone answer for
+pending transactions and change what networks report), `?screen=automation` to open Smart automation (use "Money arrives" above the phone to
 simulate incoming money; sweeps are applied to demo balances directly).
 The Twi text is an unreviewed draft and needs native-speaker review.
 
@@ -55,5 +56,5 @@ tests/   automated tests (Vitest)
    - [x] Voice assistant (scripted phrases; real microphone and AI come later)
    - [x] Confirmation and dispute cards (dispute dossier, status checks)
    - [x] Smart automation
-   - [ ] Agent dashboard (core logic: `src/agent.ts` done)
+   - [x] Agent dashboard
 9. [ ] Text assistant, then voice/Twi
