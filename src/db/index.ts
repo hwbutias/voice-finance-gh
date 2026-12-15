@@ -1,0 +1,5 @@
+/** Server-only: database access. Never import this from browser code. */
+export * from "./database.js";
+export * from "./schema.js";
+export * from "./accounts.js";
+export * from "./transactions.js";

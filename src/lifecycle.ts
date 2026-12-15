@@ -21,23 +21,26 @@
 
 import type { Pesewas } from "./money.js";
 
-export type TransactionStatus =
-  | "draft"
-  | "validating"
-  | "recipient_verified"
-  | "awaiting_confirmation"
-  | "awaiting_authentication"
-  | "authorised"
-  | "submitted"
-  | "processing"
-  | "successful"
-  | "failed"
-  | "pending"
-  | "unknown"
-  | "cancelled"
-  | "expired"
-  | "reversed"
-  | "disputed";
+export const TRANSACTION_STATUSES = [
+  "draft",
+  "validating",
+  "recipient_verified",
+  "awaiting_confirmation",
+  "awaiting_authentication",
+  "authorised",
+  "submitted",
+  "processing",
+  "successful",
+  "failed",
+  "pending",
+  "unknown",
+  "cancelled",
+  "expired",
+  "reversed",
+  "disputed",
+] as const;
+
+export type TransactionStatus = (typeof TRANSACTION_STATUSES)[number];
 
 /** The details a user confirms. Changing any of them needs a fresh confirmation. */
 export type TransactionDetails = {

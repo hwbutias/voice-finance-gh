@@ -51,6 +51,13 @@ tests/   automated tests (Vitest)
 5. [x] Mock provider adapter
 6. [x] Automation rules engine (e.g. keep GH₵1,000, sweep the rest)
 7. [ ] Database and internal API
+   - [x] 7a: structure, users/accounts, transactions with history, callbacks (`src/db/`)
+   - [ ] 7b: automation rules, executions and agent records
+   - [ ] 7c: internal API (`POST /transactions/prepare`, `/confirm`, `/authorise`, `/submit`, status)
+   - [ ] 7d: prototype reads and writes through the API
+
+   Development uses Node's built-in SQLite (no install). The production database
+   is not decided; database code stays behind repositories so it can be swapped.
 8. [ ] Prototype screens, one at a time
    - [x] Home
    - [x] Voice assistant (scripted phrases; real microphone and AI come later)
