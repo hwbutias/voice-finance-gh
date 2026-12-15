@@ -1,0 +1,369 @@
+/**
+ * Structured AI intents (PRD §31, §34).
+ *
+ * The AI never executes anything. It only proposes a structured intent, and this
+ * module decides whether that proposal is acceptable. "AI interprets;
+ * deterministic services validate and execute."
+ *
+ * Two layers:
+ *  1. Shape: Zod checks the JSON has exactly the allowed fields and types.
+ *     Unknown fields are rejected, and status must be "draft".
+ *  2. Rules: we work out missing fields and the verification / confirmation /
+ *     authentication requirements ourselves from fixed tables. The AI's own
+ *     values for these are never trusted; disagreements are reported as warnings.
+ *
+ * Text fields (names, references) are treated as data, never as instructions.
+ */
+
+import { z } from "zod";
+import { pesewas, type Pesewas } from "./money.js";
+import { normalizeGhanaPhone } from "./phone.js";
+
+// ---------------------------------------------------------------------------
+// Intents
+// ---------------------------------------------------------------------------
+
+export const INTENTS = [
+  "money_transfer",
+  "own_account_transfer",
+  "cash_in",
+  "cash_out",
+  "balance_enquiry",
+  "transaction_search",
+  "bill_payment",
+  "airtime_purchase",
+  "data_purchase",
+  "merchant_payment",
+  "payment_request",
+  "create_automation",
+  "pause_automation",
+  "modify_automation",
+  "financial_summary",
+  "agent_float_enquiry",
+  "agent_reconciliation",
+  "fraud_report",
+  "transaction_dispute",
+  "cancel_action",
+  "help_request",
+] as const;
+
+export type IntentName = (typeof INTENTS)[number];
+
+export const RECIPIENT_TYPES = [
+  "phone_number",
+  "contact_name",
+  "bank_account",
+  "merchant",
+  "biller",
+  "own_account",
+  "self",
+] as const;
+
+export type RecipientType = (typeof RECIPIENT_TYPES)[number];
+
+type Field = "amount_minor" | "source_account_id" | "recipient";
+
+type IntentRule = {
+  required: readonly Field[];
+  /** Recipient types allowed for this intent (empty = no recipient expected). */
+  recipients: readonly RecipientType[];
+  requiresConfirmation: boolean;
+  requiresAuthentication: boolean;
+};
+
+const MONEY_OUT = { requiresConfirmation: true, requiresAuthentication: true } as const;
+const CONFIRM_ONLY = { requiresConfirmation: true, requiresAuthentication: false } as const;
+const READ_ONLY = { requiresConfirmation: false, requiresAuthentication: false } as const;
+
+/**
+ * Fixed rules per intent. Anything that moves money needs confirmation AND
+ * provider authentication. Automation changes need confirmation because the AI
+ * must never activate rules on its own (PRD §18.3); creating or modifying a
+ * rule also needs a provider mandate, i.e. authentication.
+ * Details of automation rules arrive in step 6.
+ */
+export const INTENT_RULES: Record<IntentName, IntentRule> = {
+  money_transfer: {
+    required: ["amount_minor", "source_account_id", "recipient"],
+    recipients: ["phone_number", "contact_name", "bank_account"],
+    ...MONEY_OUT,
+  },
+  own_account_transfer: {
+    required: ["amount_minor", "source_account_id", "recipient"],
+    recipients: ["own_account"],
+    ...MONEY_OUT,
+  },
+  cash_in: {
+    required: ["amount_minor", "recipient"],
+    recipients: ["phone_number", "contact_name", "self"],
+    ...MONEY_OUT,
+  },
+  cash_out: { required: ["amount_minor", "source_account_id"], recipients: [], ...MONEY_OUT },
+  bill_payment: {
+    // The amount can come from the biller's own bill lookup.
+    required: ["source_account_id", "recipient"],
+    recipients: ["biller"],
+    ...MONEY_OUT,
+  },
+  airtime_purchase: {
+    required: ["amount_minor", "source_account_id", "recipient"],
+    recipients: ["phone_number", "contact_name", "self"],
+    ...MONEY_OUT,
+  },
+  data_purchase: {
+    required: ["amount_minor", "source_account_id", "recipient"],
+    recipients: ["phone_number", "contact_name", "self"],
+    ...MONEY_OUT,
+  },
+  merchant_payment: {
+    required: ["amount_minor", "source_account_id", "recipient"],
+    recipients: ["merchant"],
+    ...MONEY_OUT,
+  },
+  payment_request: {
+    required: ["amount_minor", "recipient"],
+    recipients: ["phone_number", "contact_name"],
+    ...CONFIRM_ONLY,
+  },
+  create_automation: { required: [], recipients: [], ...MONEY_OUT },
+  modify_automation: { required: [], recipients: [], ...MONEY_OUT },
+  pause_automation: { required: [], recipients: [], ...CONFIRM_ONLY },
+  fraud_report: { required: [], recipients: [], ...CONFIRM_ONLY },
+  transaction_dispute: { required: [], recipients: [], ...CONFIRM_ONLY },
+  balance_enquiry: { required: [], recipients: [], ...READ_ONLY },
+  transaction_search: { required: [], recipients: [], ...READ_ONLY },
+  financial_summary: { required: [], recipients: [], ...READ_ONLY },
+  agent_float_enquiry: { required: [], recipients: [], ...READ_ONLY },
+  agent_reconciliation: { required: [], recipients: [], ...READ_ONLY },
+  cancel_action: { required: [], recipients: [], ...READ_ONLY },
+  help_request: { required: [], recipients: [], ...READ_ONLY },
+};
+
+/** Recipients that are other people or organisations must be verified by the provider. */
+const THIRD_PARTY: readonly RecipientType[] = [
+  "phone_number",
+  "contact_name",
+  "bank_account",
+  "merchant",
+  "biller",
+];
+
+// ---------------------------------------------------------------------------
+// Layer 1: shape (what the AI is allowed to send)
+// ---------------------------------------------------------------------------
+
+const text = (max: number) => z.string().trim().min(1).max(max);
+/** Not provided yet: either omitted or null. */
+const maybe = <T extends z.ZodType>(schema: T) => schema.nullable().optional();
+
+const RecipientSchema = z.discriminatedUnion("type", [
+  z.strictObject({ type: z.literal("phone_number"), phone_number: text(32) }),
+  z.strictObject({ type: z.literal("contact_name"), name: text(100) }),
+  z.strictObject({
+    type: z.literal("bank_account"),
+    bank_code: maybe(text(20)),
+    account_number: maybe(z.string().regex(/^\d{6,20}$/, "account number must be 6-20 digits")),
+  }),
+  z.strictObject({ type: z.literal("merchant"), merchant_id: text(50) }),
+  z.strictObject({
+    type: z.literal("biller"),
+    biller_name: text(100),
+    customer_reference: maybe(text(50)),
+  }),
+  z.strictObject({ type: z.literal("own_account"), account_id: text(64) }),
+  z.strictObject({ type: z.literal("self") }),
+]);
+
+export const AiIntentSchema = z.strictObject({
+  intent: z.enum(INTENTS),
+  language: z.enum(["en", "tw", "mixed"]),
+  currency: z.literal("GHS"),
+  amount_minor: maybe(
+    z.number().int("amount must be whole pesewas").positive().max(Number.MAX_SAFE_INTEGER),
+  ),
+  source_account_id: maybe(text(64)),
+  recipient: maybe(RecipientSchema),
+  reference: maybe(text(140)),
+  missing_fields: z.array(z.string().max(64)).max(20).optional(),
+  requires_recipient_verification: z.boolean().optional(),
+  requires_confirmation: z.boolean().optional(),
+  requires_authentication: z.boolean().optional(),
+  /** The AI can only ever propose a draft. */
+  status: z.literal("draft"),
+});
+
+export type AiIntent = z.infer<typeof AiIntentSchema>;
+export type AiRecipient = z.infer<typeof RecipientSchema>;
+
+// ---------------------------------------------------------------------------
+// Layer 2: rules (what we decide)
+// ---------------------------------------------------------------------------
+
+/** Recipient after validation; phone numbers are normalised to +233 form. */
+export type ValidatedRecipient =
+  | { type: "phone_number"; e164: string; national: string }
+  | Exclude<AiRecipient, { type: "phone_number" }>;
+
+export type ValidatedIntent = {
+  intent: IntentName;
+  language: AiIntent["language"];
+  currency: "GHS";
+  amountMinor: Pesewas | null;
+  sourceAccountId: string | null;
+  recipient: ValidatedRecipient | null;
+  reference: string | null;
+  /** Computed by us, e.g. ["amount_minor", "recipient.customer_reference"]. */
+  missingFields: string[];
+  requiresRecipientVerification: boolean;
+  requiresConfirmation: boolean;
+  requiresAuthentication: boolean;
+  status: "draft";
+  /** Places the AI disagreed with our rules (useful for monitoring AI quality). */
+  warnings: string[];
+};
+
+export type IntentErrorCode =
+  | "invalid_json"
+  | "invalid_shape"
+  | "invalid_phone_number"
+  | "recipient_type_not_allowed"
+  | "unknown_source_account";
+
+export type IntentError = { path: string; code: IntentErrorCode; message: string };
+
+export type IntentResult =
+  | { ok: true; intent: ValidatedIntent }
+  | { ok: false; errors: IntentError[] };
+
+export type ValidationContext = {
+  /** The user's own linked account IDs. If given, source and own-account IDs must be in it. */
+  accountIds?: readonly string[];
+};
+
+/**
+ * Validate an AI proposal. Accepts the raw model output: either a JSON string
+ * or an already-parsed value.
+ */
+export function validateIntent(raw: unknown, context: ValidationContext = {}): IntentResult {
+  let data = raw;
+  if (typeof raw === "string") {
+    try {
+      data = JSON.parse(raw);
+    } catch {
+      return { ok: false, errors: [{ path: "", code: "invalid_json", message: "Not valid JSON." }] };
+    }
+  }
+
+  const parsed = AiIntentSchema.safeParse(data);
+  if (!parsed.success) {
+    return {
+      ok: false,
+      errors: parsed.error.issues.map((issue) => ({
+        path: issue.path.join("."),
+        code: "invalid_shape" as const,
+        message: issue.message,
+      })),
+    };
+  }
+
+  const ai = parsed.data;
+  const rule = INTENT_RULES[ai.intent];
+  const errors: IntentError[] = [];
+  const warnings: string[] = [];
+
+  // Recipient: allowed type for this intent, and a valid phone number if it is one.
+  let recipient: ValidatedRecipient | null = null;
+  if (ai.recipient) {
+    if (!rule.recipients.includes(ai.recipient.type)) {
+      errors.push({
+        path: "recipient.type",
+        code: "recipient_type_not_allowed",
+        message: `"${ai.recipient.type}" is not a valid recipient for ${ai.intent}.`,
+      });
+    } else if (ai.recipient.type === "phone_number") {
+      const phone = normalizeGhanaPhone(ai.recipient.phone_number);
+      if (phone.ok) {
+        recipient = { type: "phone_number", ...phone.phone };
+      } else {
+        errors.push({
+          path: "recipient.phone_number",
+          code: "invalid_phone_number",
+          message: `Phone number problem: ${phone.error}.`,
+        });
+      }
+    } else {
+      recipient = ai.recipient;
+    }
+  }
+
+  // Accounts must belong to the user (when we know the user's accounts).
+  if (context.accountIds) {
+    const owned = new Set(context.accountIds);
+    if (ai.source_account_id && !owned.has(ai.source_account_id)) {
+      errors.push({
+        path: "source_account_id",
+        code: "unknown_source_account",
+        message: "Source account is not one of the user's linked accounts.",
+      });
+    }
+    if (ai.recipient?.type === "own_account" && !owned.has(ai.recipient.account_id)) {
+      errors.push({
+        path: "recipient.account_id",
+        code: "unknown_source_account",
+        message: "Destination account is not one of the user's linked accounts.",
+      });
+    }
+  }
+
+  if (errors.length > 0) return { ok: false, errors };
+
+  // Missing fields: computed by us, not taken from the AI.
+  const present: Record<Field, boolean> = {
+    amount_minor: ai.amount_minor != null,
+    source_account_id: ai.source_account_id != null,
+    recipient: recipient !== null,
+  };
+  const missingFields: string[] = rule.required.filter((field) => !present[field]);
+  if (recipient?.type === "biller" && recipient.customer_reference == null) {
+    missingFields.push("recipient.customer_reference");
+  }
+  if (recipient?.type === "bank_account") {
+    if (recipient.bank_code == null) missingFields.push("recipient.bank_code");
+    if (recipient.account_number == null) missingFields.push("recipient.account_number");
+  }
+
+  const requiresRecipientVerification = recipient !== null && THIRD_PARTY.includes(recipient.type);
+
+  // Report where the AI disagreed with our rules. Our values always win.
+  const aiMissing = [...(ai.missing_fields ?? [])].sort();
+  if (ai.missing_fields && aiMissing.join() !== [...missingFields].sort().join()) {
+    warnings.push("missing_fields_overridden");
+  }
+  const flagChecks: [keyof AiIntent, boolean][] = [
+    ["requires_recipient_verification", requiresRecipientVerification],
+    ["requires_confirmation", rule.requiresConfirmation],
+    ["requires_authentication", rule.requiresAuthentication],
+  ];
+  for (const [key, ours] of flagChecks) {
+    if (ai[key] !== undefined && ai[key] !== ours) warnings.push(`${key}_overridden`);
+  }
+
+  return {
+    ok: true,
+    intent: {
+      intent: ai.intent,
+      language: ai.language,
+      currency: "GHS",
+      amountMinor: ai.amount_minor != null ? pesewas(ai.amount_minor) : null,
+      sourceAccountId: ai.source_account_id ?? null,
+      recipient,
+      reference: ai.reference ?? null,
+      missingFields,
+      requiresRecipientVerification,
+      requiresConfirmation: rule.requiresConfirmation,
+      requiresAuthentication: rule.requiresAuthentication,
+      status: "draft",
+      warnings,
+    },
+  };
+}
