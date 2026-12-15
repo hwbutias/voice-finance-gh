@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import { AccountRepository, openDatabase, schemaVersion, TransactionRepository, type Database } from "../src/db/index.js";
+import { AccountRepository, MIGRATIONS, openDatabase, schemaVersion, TransactionRepository, type Database } from "../src/db/index.js";
 import { createTransaction, transition, type Transaction, type TransactionEvent } from "../src/lifecycle.js";
 import { cedis, pesewas } from "../src/money.js";
 
@@ -50,10 +50,10 @@ describe("structure", () => {
     try {
       const path = join(dir, "test.db");
       const first = openDatabase(path);
-      expect(schemaVersion(first)).toBe(1);
+      expect(schemaVersion(first)).toBe(MIGRATIONS.length);
       first.close();
       const again = openDatabase(path);
-      expect(schemaVersion(again)).toBe(1);
+      expect(schemaVersion(again)).toBe(MIGRATIONS.length);
       again.close();
     } finally {
       rmSync(dir, { recursive: true, force: true });

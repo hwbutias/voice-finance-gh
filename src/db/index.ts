@@ -3,3 +3,5 @@ export * from "./database.js";
 export * from "./schema.js";
 export * from "./accounts.js";
 export * from "./transactions.js";
+export * from "./automation.js";
+export * from "./agent.js";

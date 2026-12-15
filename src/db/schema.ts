@@ -86,4 +86,111 @@ export const MIGRATIONS: readonly string[] = [
   ) STRICT;
   CREATE INDEX provider_callbacks_tx ON provider_callbacks(transaction_id, received_at);
   `,
+  // 2: automation rules and executions; agent float, cash, transactions and reconciliations
+  `
+  CREATE TABLE automation_rules (
+    id                     TEXT PRIMARY KEY,
+    user_id                TEXT NOT NULL REFERENCES users(id),
+    kind                   TEXT NOT NULL CHECK (kind = 'balance_cap'),
+    name                   TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 60),
+    source_account_id      TEXT NOT NULL REFERENCES financial_accounts(id),
+    destination_account_id TEXT NOT NULL REFERENCES financial_accounts(id),
+    max_balance_minor      INTEGER NOT NULL CHECK (max_balance_minor >= 0),
+    min_transfer_minor     INTEGER NOT NULL CHECK (min_transfer_minor >= 0),
+    max_per_transfer_minor INTEGER CHECK (max_per_transfer_minor IS NULL OR max_per_transfer_minor > 0),
+    daily_limit_minor      INTEGER CHECK (daily_limit_minor IS NULL OR daily_limit_minor > 0),
+    fee_handling           TEXT NOT NULL CHECK (fee_handling IN ('from_transfer', 'from_source')),
+    status                 TEXT NOT NULL CHECK (status IN ('draft', 'active', 'paused', 'suspended')),
+    priority               INTEGER NOT NULL,
+    mandate_id             TEXT,
+    mandate_expires_at     TEXT,
+    position               INTEGER NOT NULL,
+    deleted_at             TEXT,
+    created_at             TEXT NOT NULL,
+    updated_at             TEXT NOT NULL,
+    CHECK (source_account_id <> destination_account_id),
+    -- A rule can only run with a provider mandate (PRD §18.3).
+    CHECK (status <> 'active' OR (mandate_id IS NOT NULL AND mandate_expires_at IS NOT NULL))
+  ) STRICT;
+  CREATE INDEX automation_rules_user ON automation_rules(user_id, position);
+
+  CREATE TABLE automation_processed_events (
+    user_id      TEXT NOT NULL REFERENCES users(id),
+    event_id     TEXT NOT NULL,
+    processed_at TEXT NOT NULL,
+    PRIMARY KEY (user_id, event_id)
+  ) STRICT;
+
+  -- Kept when a rule is deleted (for reconciliation), so rule_id has no foreign key.
+  CREATE TABLE automation_executions (
+    id       TEXT PRIMARY KEY,
+    user_id  TEXT NOT NULL REFERENCES users(id),
+    rule_id  TEXT NOT NULL,
+    event_id TEXT NOT NULL,
+    at       TEXT NOT NULL,
+    status   TEXT NOT NULL CHECK (status IN ('planned', 'skipped')),
+    amount_minor INTEGER NOT NULL CHECK (amount_minor >= 0),
+    fee_minor    INTEGER NOT NULL CHECK (fee_minor >= 0),
+    reason   TEXT CHECK (reason IS NULL OR reason IN ('nothing_to_send', 'below_minimum', 'daily_limit_reached', 'fee_exceeds_excess', 'mandate_expired')),
+    CHECK ((status = 'planned') = (reason IS NULL))
+  ) STRICT;
+  CREATE INDEX automation_executions_user ON automation_executions(user_id, at);
+  CREATE TRIGGER automation_executions_no_update BEFORE UPDATE ON automation_executions
+  BEGIN SELECT RAISE(ABORT, 'automation executions are append-only'); END;
+  CREATE TRIGGER automation_executions_no_delete BEFORE DELETE ON automation_executions
+  BEGIN SELECT RAISE(ABORT, 'automation executions are append-only'); END;
+
+  CREATE TABLE agent_profiles (
+    id          TEXT PRIMARY KEY,
+    user_id     TEXT NOT NULL UNIQUE REFERENCES users(id),
+    cash_minor  INTEGER NOT NULL CHECK (cash_minor >= 0),
+    created_at  TEXT NOT NULL,
+    updated_at  TEXT NOT NULL
+  ) STRICT;
+
+  CREATE TABLE agent_networks (
+    agent_id          TEXT NOT NULL REFERENCES agent_profiles(id),
+    network           TEXT NOT NULL CHECK (network IN ('mtn', 'telecel', 'at')),
+    float_minor       INTEGER NOT NULL CHECK (float_minor >= 0),
+    commission_bps    INTEGER NOT NULL CHECK (commission_bps >= 0),
+    commission_min_minor INTEGER NOT NULL CHECK (commission_min_minor >= 0),
+    commission_max_minor INTEGER NOT NULL CHECK (commission_max_minor >= commission_min_minor),
+    alert_threshold_minor INTEGER CHECK (alert_threshold_minor IS NULL OR alert_threshold_minor >= 0),
+    PRIMARY KEY (agent_id, network)
+  ) STRICT;
+
+  CREATE TABLE agent_transactions (
+    id                 TEXT PRIMARY KEY,
+    agent_id           TEXT NOT NULL REFERENCES agent_profiles(id),
+    kind               TEXT NOT NULL CHECK (kind IN ('cash_in', 'cash_out')),
+    network            TEXT NOT NULL CHECK (network IN ('mtn', 'telecel', 'at')),
+    amount_minor       INTEGER NOT NULL CHECK (amount_minor > 0),
+    commission_minor   INTEGER NOT NULL CHECK (commission_minor >= 0),
+    customer_phone_e164 TEXT NOT NULL CHECK (customer_phone_e164 GLOB '+233[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]'),
+    status             TEXT NOT NULL CHECK (status IN ('pending', 'confirmed', 'failed')),
+    provider_reference TEXT UNIQUE,
+    created_at         TEXT NOT NULL,
+    settled_at         TEXT,
+    position           INTEGER NOT NULL,
+    CHECK ((status = 'pending') = (settled_at IS NULL))
+  ) STRICT;
+  CREATE INDEX agent_transactions_agent ON agent_transactions(agent_id, position);
+  -- Confirmed and failed are final: only a pending transaction may change, and never its amount.
+  CREATE TRIGGER agent_transactions_final BEFORE UPDATE ON agent_transactions
+  WHEN OLD.status <> 'pending' OR NEW.amount_minor <> OLD.amount_minor OR NEW.kind <> OLD.kind
+    OR NEW.network <> OLD.network OR NEW.customer_phone_e164 <> OLD.customer_phone_e164
+  BEGIN SELECT RAISE(ABORT, 'agent transaction is final or its details are locked'); END;
+  CREATE TRIGGER agent_transactions_no_delete BEFORE DELETE ON agent_transactions
+  BEGIN SELECT RAISE(ABORT, 'agent transactions cannot be deleted'); END;
+
+  CREATE TABLE agent_reconciliations (
+    id          INTEGER PRIMARY KEY,
+    agent_id    TEXT NOT NULL REFERENCES agent_profiles(id),
+    at          TEXT NOT NULL,
+    status      TEXT NOT NULL CHECK (status IN ('balanced', 'variance', 'incomplete')),
+    result_json TEXT NOT NULL
+  ) STRICT;
+  CREATE TRIGGER agent_reconciliations_no_update BEFORE UPDATE ON agent_reconciliations
+  BEGIN SELECT RAISE(ABORT, 'reconciliation records are append-only'); END;
+  `,
 ];
