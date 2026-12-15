@@ -73,6 +73,7 @@ export type TransactionEvent =
   | { type: "start_validation" }
   | { type: "validation_failed"; reason: string }
   | { type: "recipient_verified" }
+  | { type: "fee_quoted"; fee: Pesewas }
   | { type: "request_confirmation" }
   | { type: "user_confirmed" }
   | { type: "change_details"; changes: Partial<TransactionDetails> }
@@ -199,6 +200,13 @@ export function transition(
 
     case "recipient_verified":
       return is("validating") ? moveTo(tx, "recipient_verified", event, now) : notAllowed(tx, event);
+
+    case "fee_quoted":
+      // The provider's quote arrives during preparation, before the user has
+      // seen or confirmed anything, so it needs no reset. A fee that changes
+      // after confirmation is requested must go through change_details instead.
+      if (!is("validating", "recipient_verified")) return notAllowed(tx, event);
+      return moveTo(tx, tx.status, event, now, { details: { ...tx.details, fee: event.fee } });
 
     case "request_confirmation":
       if (!is("recipient_verified")) return notAllowed(tx, event);

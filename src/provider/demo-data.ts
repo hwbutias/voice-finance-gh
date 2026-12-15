@@ -1,0 +1,61 @@
+/**
+ * Demo data for the simulated providers. Every name and number here is
+ * fictional and exists only so the prototype has something to show.
+ */
+
+import { cedis, pesewas } from "../money.js";
+import type { MockAccount, MockProviderConfig, MockRegisteredNumber } from "./mock.js";
+
+/** A shared "registered names" directory, standing in for provider name lookups. */
+export const DEMO_DIRECTORY: readonly MockRegisteredNumber[] = [
+  { phoneE164: "+233558800487", registeredName: "Ama Mensah", network: "MTN" },
+  { phoneE164: "+233201234567", registeredName: "Ama Boateng", network: "Telecel" },
+  { phoneE164: "+233241112233", registeredName: "Kofi Asante", network: "MTN" },
+  { phoneE164: "+233265554433", registeredName: "Akosua Owusu", network: "AT" },
+];
+
+const account = (id: string, displayName: string, balanceCedis: number): MockAccount => ({
+  id,
+  displayName,
+  balance: cedis(balanceCedis),
+});
+
+/** Default fee: 1% with a GH₵0.50 minimum and GH₵10 maximum (made up for the demo). */
+const DEMO_FEE = { basisPoints: 100, min: pesewas(50), max: cedis(10) } as const;
+
+export const DEMO_PROVIDERS: readonly MockProviderConfig[] = [
+  {
+    providerId: "mtn-momo",
+    providerName: "MTN MoMo",
+    kind: "mobile_money",
+    accounts: [account("mtn-momo-main", "MTN MoMo", 1_250)],
+    directory: DEMO_DIRECTORY,
+    fee: DEMO_FEE,
+  },
+  {
+    providerId: "telecel-cash",
+    providerName: "Telecel Cash",
+    kind: "mobile_money",
+    accounts: [account("telecel-cash-main", "Telecel Cash", 600)],
+    directory: DEMO_DIRECTORY,
+    fee: DEMO_FEE,
+  },
+  {
+    providerId: "at-money",
+    providerName: "AT Money",
+    kind: "mobile_money",
+    accounts: [account("at-money-main", "AT Money", 0)],
+    directory: DEMO_DIRECTORY,
+    fee: DEMO_FEE,
+  },
+  {
+    providerId: "gcb-bank",
+    providerName: "GCB Bank",
+    kind: "bank",
+    accounts: [account("gcb-savings", "GCB Savings", 3_000)],
+    directory: DEMO_DIRECTORY,
+    fee: { basisPoints: 50, min: cedis(1), max: cedis(15) },
+    // Mandates (automatic debits) are supported by this demo bank only.
+    capabilities: ["link_account", "verify_recipient", "balance", "quote", "authorise", "submit", "status", "mandates"],
+  },
+];

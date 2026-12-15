@@ -39,7 +39,7 @@ tests/   automated tests (Vitest)
 2. [x] Money (pesewas) and Ghanaian phone number utilities
 3. [x] Transaction lifecycle state machine
 4. [x] Structured AI intent schema and validator
-5. [ ] Mock provider adapter
+5. [x] Mock provider adapter
 6. [ ] Automation rules engine (e.g. keep GH₵1,000, sweep the rest)
 7. [ ] Database and internal API
 8. [ ] Text assistant, then voice/Twi, then mobile screens

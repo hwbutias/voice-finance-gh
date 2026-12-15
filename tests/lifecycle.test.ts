@@ -111,6 +111,7 @@ describe("events that are not allowed", () => {
       { type: "validation_failed", reason: "x" },
       { type: "change_details", changes: { amount: cedis(1) } },
       { type: "authorisation_declined" },
+      { type: "fee_quoted", fee: pesewas(1) },
       { type: "cancel" },
       { type: "expire" },
       { type: "open_dispute" },
@@ -170,6 +171,19 @@ describe("confirmation and changed details (PRD §10.3)", () => {
     const noFee = createTransaction("tx-2", { ...DETAILS, fee: null });
     const result = transition(run(noFee, { type: "start_validation" }, { type: "recipient_verified" }), { type: "request_confirmation" }, NOW);
     expect(result).toMatchObject({ ok: false, error: "fee_not_quoted" });
+  });
+
+  it("a fee quoted during preparation is recorded without a reset", () => {
+    const noFee = createTransaction("tx-3", { ...DETAILS, fee: null });
+    const tx = run(noFee, { type: "start_validation" }, { type: "recipient_verified" }, { type: "fee_quoted", fee: pesewas(100) });
+    expect(tx.status).toBe("recipient_verified");
+    expect(tx.details.fee).toBe(100);
+    expect(run(tx, { type: "request_confirmation" }).status).toBe("awaiting_confirmation");
+  });
+
+  it("a new fee quote cannot slip in once confirmation is requested", () => {
+    const result = transition(awaitingConfirmation(), { type: "fee_quoted", fee: pesewas(999) }, NOW);
+    expect(result).toMatchObject({ ok: false, error: "event_not_allowed" });
   });
 
   it("failed validation returns to draft so details can be fixed", () => {
