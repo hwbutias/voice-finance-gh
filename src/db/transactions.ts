@@ -17,7 +17,6 @@
 
 import { pesewas } from "../money.js";
 import {
-  sameDetails,
   transition,
   type HistoryEntry,
   type ProviderStatus,
@@ -31,6 +30,16 @@ import type { ProviderCallback } from "../dispute.js";
 import { inTransaction, type Database } from "./database.js";
 
 export type Stored = { transaction: Transaction; version: number; userId: string };
+
+/** What the provider told us while preparing the payment. Names come from the provider, never guessed. */
+export type ProviderContext = {
+  providerId: string;
+  recipientName: string | null;
+  recipientNetwork: string | null;
+  quoteId: string | null;
+  quoteExpiresAt: string | null;
+  authorisationId: string | null;
+};
 
 export type RepositoryError =
   | "not_found"
@@ -76,12 +85,13 @@ export class TransactionRepository {
     return inTransaction(this.db, () => {
       if (options.idempotencyKey !== undefined) {
         const existing = this.db
-          .prepare("SELECT id FROM transactions WHERE user_id = ? AND idempotency_key = ?")
-          .get(userId, options.idempotencyKey) as { id: string } | undefined;
+          .prepare("SELECT id, idempotency_fingerprint FROM transactions WHERE user_id = ? AND idempotency_key = ?")
+          .get(userId, options.idempotencyKey) as { id: string; idempotency_fingerprint: string | null } | undefined;
         if (existing) {
           const stored = this.load(existing.id);
           if (!stored) return fail("not_found", "Transaction not found.");
-          if (!sameDetails(stored.transaction.details, transaction.details)) {
+          // Compare with the original request: the payment itself may have moved on (fee quoted, amount changed).
+          if (existing.idempotency_fingerprint !== fingerprint(transaction.details)) {
             return fail("idempotency_conflict", "This request key was already used for a different transaction.");
           }
           return { ok: true, value: { ...stored, created: false } };
@@ -91,8 +101,8 @@ export class TransactionRepository {
       this.db
         .prepare(
           `INSERT INTO transactions (id, user_id, status, amount_minor, fee_minor, source_account_id, recipient_id,
-             confirmed_details_json, authorisation_reference, provider_reference, idempotency_key, version, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`,
+             confirmed_details_json, authorisation_reference, provider_reference, idempotency_key, idempotency_fingerprint, version, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`,
         )
         .run(
           transaction.id,
@@ -106,6 +116,7 @@ export class TransactionRepository {
           transaction.authorisationReference,
           transaction.providerReference,
           options.idempotencyKey ?? null,
+          options.idempotencyKey === undefined ? null : fingerprint(transaction.details),
           at,
           at,
         );
@@ -165,6 +176,27 @@ export class TransactionRepository {
       .prepare("SELECT provider_reference, status, channel, received_at FROM provider_callbacks WHERE transaction_id = ? ORDER BY received_at, id")
       .all(transactionId) as Array<{ provider_reference: string; status: ProviderStatus; channel: ProviderCallback["channel"]; received_at: string }>;
     return rows.map((r) => ({ providerReference: r.provider_reference, status: r.status, channel: r.channel, receivedAt: r.received_at }));
+  }
+
+  setContext(transactionId: string, context: ProviderContext, now: Date): void {
+    this.db
+      .prepare(
+        `INSERT INTO transaction_provider_context (transaction_id, provider_id, recipient_name, recipient_network, quote_id, quote_expires_at, authorisation_id, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT (transaction_id) DO UPDATE SET provider_id = excluded.provider_id, recipient_name = excluded.recipient_name,
+           recipient_network = excluded.recipient_network, quote_id = excluded.quote_id, quote_expires_at = excluded.quote_expires_at,
+           authorisation_id = excluded.authorisation_id, updated_at = excluded.updated_at`,
+      )
+      .run(transactionId, context.providerId, context.recipientName, context.recipientNetwork, context.quoteId, context.quoteExpiresAt, context.authorisationId, now.toISOString());
+  }
+
+  getContext(transactionId: string): ProviderContext | null {
+    const r = this.db.prepare("SELECT * FROM transaction_provider_context WHERE transaction_id = ?").get(transactionId) as
+      | { provider_id: string; recipient_name: string | null; recipient_network: string | null; quote_id: string | null; quote_expires_at: string | null; authorisation_id: string | null }
+      | undefined;
+    return r
+      ? { providerId: r.provider_id, recipientName: r.recipient_name, recipientNetwork: r.recipient_network, quoteId: r.quote_id, quoteExpiresAt: r.quote_expires_at, authorisationId: r.authorisation_id }
+      : null;
   }
 
   // ---- internals ------------------------------------------------------------------
@@ -240,6 +272,11 @@ export class TransactionRepository {
     };
     return { transaction, version: row.version, userId: row.user_id };
   }
+}
+
+/** What identifies a "create" request: what the user asked for, before any fee was quoted. */
+function fingerprint(details: TransactionDetails): string {
+  return JSON.stringify([details.amount, details.sourceAccountId, details.recipientId]);
 }
 
 function sameEntry(a: HistoryEntry, b: HistoryEntry | undefined): boolean {

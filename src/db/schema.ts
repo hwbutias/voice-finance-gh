@@ -193,4 +193,21 @@ export const MIGRATIONS: readonly string[] = [
   CREATE TRIGGER agent_reconciliations_no_update BEFORE UPDATE ON agent_reconciliations
   BEGIN SELECT RAISE(ABORT, 'reconciliation records are append-only'); END;
   `,
+  // 3: what the provider told us while preparing a payment
+  `
+  CREATE TABLE transaction_provider_context (
+    transaction_id     TEXT PRIMARY KEY REFERENCES transactions(id),
+    provider_id        TEXT NOT NULL,
+    recipient_name     TEXT,
+    recipient_network  TEXT,
+    quote_id           TEXT,
+    quote_expires_at   TEXT,
+    authorisation_id   TEXT,
+    updated_at         TEXT NOT NULL
+  ) STRICT;
+  `,
+  // 4: compare idempotent retries with the original request, not the payment's current state
+  `
+  ALTER TABLE transactions ADD COLUMN idempotency_fingerprint TEXT;
+  `,
 ];

@@ -195,6 +195,14 @@ describe("retries and duplicates", () => {
     expect(repo.listByUser("u1")).toHaveLength(1);
   });
 
+  it("a retry still matches after the payment moved on (fee quoted)", () => {
+    repo.create("u1", draft("tx1"), { now: NOW, idempotencyKey: "req-1" });
+    repo.apply("tx1", { type: "start_validation" }, later(1));
+    repo.apply("tx1", { type: "recipient_verified" }, later(2));
+    repo.apply("tx1", { type: "fee_quoted", fee: pesewas(100) }, later(3));
+    expect(repo.create("u1", draft("tx1-retry"), { now: later(4), idempotencyKey: "req-1" })).toMatchObject({ ok: true, value: { created: false, transaction: { id: "tx1" } } });
+  });
+
   it("the same key with different details is refused", () => {
     repo.create("u1", draft("tx1", cedis(100)), { now: NOW, idempotencyKey: "req-1" });
     expect(repo.create("u1", draft("tx2", cedis(500)), { now: NOW, idempotencyKey: "req-1" })).toMatchObject({ ok: false, error: "idempotency_conflict" });
