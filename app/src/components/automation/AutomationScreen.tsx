@@ -1,14 +1,14 @@
 import { useState, useSyncExternalStore } from "react";
 import { ArrowDown, CirclePause, Pencil, Plus, ShieldCheck, Trash2, TriangleAlert } from "lucide-react";
 import type { BalanceCapRule } from "../../../../src/automation.js";
-import type { AutomationStore, LogEntry } from "../../automation/store";
+import type { AutomationBackend, LogEntry } from "../../automation/store";
 import { formatTime, type Strings } from "../../i18n";
 import { ICON } from "../icon";
 import { Money } from "../Money";
 import { formatCedis } from "../../../../src/money.js";
 import { RuleEditor } from "./RuleEditor";
 
-type Props = { store: AutomationStore; t: Strings };
+type Props = { store: AutomationBackend; t: Strings };
 
 const STATUS_STYLE: Record<BalanceCapRule["status"], string> = {
   active: "bg-success/10 text-success",
@@ -42,7 +42,7 @@ export function AutomationScreen({ store, t }: Props) {
           </button>
           <button
             type="button"
-            onClick={() => store.emergencyPause()}
+            onClick={() => void store.emergencyPause()}
             disabled={!anyActive}
             className="flex min-h-11 items-center gap-2 rounded-xl border border-line bg-surface px-4 font-medium text-ink disabled:opacity-50"
           >
@@ -86,6 +86,7 @@ export function AutomationScreen({ store, t }: Props) {
 
               <ul className="mt-3 space-y-0.5 text-xs text-muted">
                 <li>{rule.feeHandling === "from_transfer" ? a.feeFromTransfer : a.feeFromSource}</li>
+                <li>{rule.dailyLimit === null ? a.noLimit : a.dailyLimitLine(formatCedis(rule.dailyLimit))}</li>
                 <li>
                   {rule.status === "suspended"
                     ? a.suspendedNote
@@ -100,7 +101,7 @@ export function AutomationScreen({ store, t }: Props) {
                 <div className="mt-3 rounded-xl bg-canvas p-3 text-sm">
                   <p>{a.confirmDelete}</p>
                   <div className="mt-2 flex gap-2">
-                    <button type="button" className="min-h-10 flex-1 rounded-lg bg-error px-3 font-medium text-white dark:text-[#171C46]" onClick={() => (store.remove(rule.id), setConfirmDelete(null))}>
+                    <button type="button" className="min-h-10 flex-1 rounded-lg bg-error px-3 font-medium text-white dark:text-[#171C46]" onClick={() => (void store.remove(rule.id), setConfirmDelete(null))}>
                       {a.delete}
                     </button>
                     <button type="button" className="min-h-10 flex-1 rounded-lg border border-line bg-surface px-3 font-medium" onClick={() => setConfirmDelete(null)}>
@@ -111,10 +112,10 @@ export function AutomationScreen({ store, t }: Props) {
               ) : (
                 <div className="mt-3 flex flex-wrap gap-2">
                   {rule.status === "active" && (
-                    <ActionButton onClick={() => store.pause(rule.id)}>{a.pause}</ActionButton>
+                    <ActionButton onClick={() => void store.pause(rule.id)}>{a.pause}</ActionButton>
                   )}
                   {rule.status === "paused" && (
-                    <ActionButton primary onClick={() => store.resume(rule.id)}>{a.resume}</ActionButton>
+                    <ActionButton primary onClick={() => void store.resume(rule.id)}>{a.resume}</ActionButton>
                   )}
                   {(rule.status === "draft" || rule.status === "suspended") && (
                     <ActionButton primary onClick={() => void store.activate(rule.id)}>{a.turnOn}</ActionButton>
@@ -192,7 +193,7 @@ function logText(entry: LogEntry, t: Strings): string {
     case "incoming":
       return l.incoming(formatCedis(entry.amount), entry.accountName);
     case "planned":
-      return l.planned(entry.ruleName, formatCedis(entry.amount), formatCedis(entry.fee), entry.destinationName);
+      return (entry.sent ? l.planned : l.plannedNotSent)(entry.ruleName, formatCedis(entry.amount), formatCedis(entry.fee), entry.destinationName);
     case "skipped":
       return l.skipped(entry.ruleName, t.automation.reasons[entry.reason as keyof Strings["automation"]["reasons"]] ?? "");
     case "duplicate":

@@ -18,6 +18,7 @@ import { maskPhone, type GhanaPhone } from "../../../src/phone.js";
 import { DEMO_PROVIDERS } from "../../../src/provider/demo-data.js";
 import { MockProvider, type MockOutcome } from "../../../src/provider/mock.js";
 import type { ProviderError } from "../../../src/provider/types.js";
+import { ApiClient, type ApiAnswer as ClientAnswer, type Fetch } from "../api/client";
 
 export type Quote = {
   transaction: Transaction;
@@ -222,7 +223,6 @@ type TxView = {
   history: Transaction["history"];
 };
 
-type Fetch = typeof fetch;
 
 export class ApiGateway implements PaymentGateway {
   readonly mode = "api" as const;
@@ -232,11 +232,11 @@ export class ApiGateway implements PaymentGateway {
    * @param baseUrl "/api" in the browser (the Vite proxy adds sign-in); a full URL in tests.
    * @param headers extra headers, e.g. Authorization in tests.
    */
-  constructor(
-    private readonly baseUrl = "/api",
-    private readonly headers: Record<string, string> = {},
-    private readonly fetchFn: Fetch = (...args) => fetch(...args),
-  ) {}
+  private readonly client: ApiClient;
+
+  constructor(baseUrl = "/api", headers: Record<string, string> = {}, fetchFn?: Fetch) {
+    this.client = new ApiClient(baseUrl, headers, fetchFn);
+  }
 
   async accountInfo(accountId: string) {
     const account = (await this.loadAccounts()).get(accountId);
@@ -308,12 +308,8 @@ export class ApiGateway implements PaymentGateway {
   }
 
   /** True if the API answers with this sign-in. */
-  async reachable(): Promise<boolean> {
-    try {
-      return (await this.call("GET", "/accounts")).ok;
-    } catch {
-      return false;
-    }
+  reachable(): Promise<boolean> {
+    return this.client.reachable();
   }
 
   // ---- helpers ------------------------------------------------------------------
@@ -352,12 +348,8 @@ export class ApiGateway implements PaymentGateway {
   }
 
   private async call<T>(method: string, path: string, body?: unknown, extraHeaders: Record<string, string> = {}): Promise<ApiAnswer<T>> {
-    const headers: Record<string, string> = { ...this.headers, ...extraHeaders };
-    if (body !== undefined) headers["Content-Type"] = "application/json";
-    const res = await this.fetchFn(this.baseUrl + path, { method, headers, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
-    const json = (await res.json().catch(() => ({}))) as Record<string, unknown>;
-    if (res.ok) return { ok: true, status: res.status, body: json as T };
-    return { ok: false, status: res.status, error: String(json.error ?? "failed"), transaction: (json.transaction as TxView | undefined) ?? null };
+    const r: ClientAnswer<T> = await this.client.call<T>(method, path, body, extraHeaders);
+    return r.ok ? r : { ok: false, status: r.status, error: r.error, transaction: (r.body.transaction as TxView | undefined) ?? null };
   }
 }
 

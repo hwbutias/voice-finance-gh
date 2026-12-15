@@ -141,6 +141,8 @@ const en = {
     feeFromTransfer: "Fee comes out of the swept amount",
     feeFromSource: "Fee is paid on top, from the source account",
     approvedUntil: (date: string) => `Approved until ${date}`,
+    dailyLimitLine: (amount: string) => `Moves at most ${amount} a day`,
+    noLimit: "No daily limit yet: needed before it can be turned on",
     notApproved: "Not approved yet: nothing will move",
     suspendedNote: "The approval expired, so this rule stopped. Approve it again to restart it.",
     pause: "Pause",
@@ -156,6 +158,8 @@ const en = {
     log: {
       incoming: (amount: string, account: string) => `${amount} arrived in ${account}`,
       planned: (rule: string, amount: string, fee: string, to: string) => `${rule}: moved ${amount} to ${to} (fee ${fee})`,
+      plannedNotSent: (rule: string, amount: string, fee: string, to: string) =>
+        `${rule}: will move ${amount} to ${to} (fee ${fee}). Planned, not sent yet`,
       skipped: (rule: string, reason: string) => `${rule}: nothing moved. ${reason}`,
       duplicate: "Same notification received again: ignored, nothing moved twice",
       activated: (rule: string) => `${rule} approved and turned on`,
@@ -192,6 +196,8 @@ const en = {
         `Turning it on asks ${provider} for a standing approval (mandate). In this demo it is approved instantly. You will never be asked for your PIN here.`,
       editWarning: "Saving changes switches this rule off until you approve it again.",
       invalidAmount: "Enter an amount like 1,000 or 1000.50",
+      dailyLimit: "Daily limit (GH₵)",
+      dailyLimitHint: "The most it can move in one day. Needed before you can turn the rule on.",
     },
   },
   voice: {
@@ -392,6 +398,8 @@ const tw: Strings = {
     feeFromTransfer: "Ka no fi sika a ɛrekɔ no mu",
     feeFromSource: "Ka no fi akawnt a sika fi mu no so",
     approvedUntil: (date: string) => `Wopene so kosi ${date}`,
+    dailyLimitLine: (amount: string) => `Ɛde ${amount} pɛ na ɛbɛkɔ da koro`,
+    noLimit: "Da biara anohyeto nni hɔ: ɛho hia ansa na woasɔ no",
     notApproved: "Wonnya mpenee so: biribiara renkɔ",
     suspendedNote: "Ɔpene no bere atwam, enti mmara no agyina. Pene so bio na ɛnkɔ so.",
     pause: "Gyae kakra",
@@ -407,6 +415,8 @@ const tw: Strings = {
     log: {
       incoming: (amount: string, account: string) => `${amount} aba ${account} mu`,
       planned: (rule: string, amount: string, fee: string, to: string) => `${rule}: ɛde ${amount} akɔ ${to} (ka ${fee})`,
+      plannedNotSent: (rule: string, amount: string, fee: string, to: string) =>
+        `${rule}: ɛbɛde ${amount} akɔ ${to} (ka ${fee}). Yɛahyehyɛ, nanso ɛnkɔɔ ɛ`,
       skipped: (rule: string, reason: string) => `${rule}: sika biara ankɔ. ${reason}`,
       duplicate: "Nkra koro no ara aba bio: yɛampɛ, sika ankɔ mprenu",
       activated: (rule: string) => `Wopenee ${rule} so na ɛreyɛ adwuma`,
@@ -443,6 +453,8 @@ const tw: Strings = {
         `Sɛ wosɔ a, yɛbisa ${provider} sɛ ɔmpene so daa (mandate). Demo yi mu no, ɛpene so ntɛm. Yɛremmisa wo PIN wɔ ha da.`,
       editWarning: "Sɛ wokora nsakrae no a, mmara no bɛgyina kosi sɛ wobɛpene so bio.",
       invalidAmount: "Kyerɛw sika te sɛ 1,000 anaa 1000.50",
+      dailyLimit: "Da biara anohyeto (GH₵)",
+      dailyLimitHint: "Sika dodoɔ a ɛbɛtumi akɔ da koro. Ɛho hia ansa na woasɔ mmara no.",
     },
   },
   voice: {

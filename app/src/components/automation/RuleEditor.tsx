@@ -1,19 +1,12 @@
-import { useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { X } from "lucide-react";
-import { createBalanceCapRule, evaluateBalanceCap, type BalanceCapRule, type FeeHandling } from "../../../../src/automation.js";
-import { cedis, formatCedis, parseCedis, type Pesewas } from "../../../../src/money.js";
-import type { AutomationStore } from "../../automation/store";
+import type { BalanceCapRule, FeeHandling } from "../../../../src/automation.js";
+import { formatCedis, parseCedis } from "../../../../src/money.js";
+import type { AutomationBackend, DraftInput, PreviewDecision, PreviewResult } from "../../automation/store";
 import type { Strings } from "../../i18n";
 import { ICON } from "../icon";
 
-type Props = { store: AutomationStore; t: Strings; rule: BalanceCapRule | null; onClose: () => void };
-
-/** The PRD's worked examples: [starting balance, money arriving]. */
-const SCENARIOS: ReadonlyArray<readonly [Pesewas, Pesewas]> = [
-  [cedis(0), cedis(4_000)],
-  [cedis(600), cedis(4_000)],
-  [cedis(200), cedis(300)],
-];
+type Props = { store: AutomationBackend; t: Strings; rule: BalanceCapRule | null; onClose: () => void };
 
 /** Create or edit a balance-cap rule, with a live preview of where the money goes. */
 export function RuleEditor({ store, t, rule, onClose }: Props) {
@@ -23,6 +16,8 @@ export function RuleEditor({ store, t, rule, onClose }: Props) {
   const [source, setSource] = useState(rule?.sourceAccountId ?? "mtn-momo-main");
   const [destination, setDestination] = useState(rule?.destinationAccountId ?? "gcb-savings");
   const [keep, setKeep] = useState(rule ? (rule.maxBalance / 100).toString() : "1000");
+  // A rule needs a limit before it can be switched on (the provider's standing approval needs a ceiling).
+  const [limit, setLimit] = useState(rule ? (rule.dailyLimit === null ? "" : (rule.dailyLimit / 100).toString()) : "5000");
   const [feeHandling, setFeeHandling] = useState<FeeHandling>(rule?.feeHandling ?? "from_transfer");
   const [busy, setBusy] = useState(false);
   // After a first save, later saves update the same rule instead of adding duplicates.
@@ -30,17 +25,33 @@ export function RuleEditor({ store, t, rule, onClose }: Props) {
   const { error } = useSyncExternalStore(store.subscribe, store.getState);
 
   const parsed = parseCedis(keep);
-  const input = parsed.ok ? { name, sourceAccountId: source, destinationAccountId: destination, maxBalance: parsed.pesewas, feeHandling } : null;
-  const preview = input ? createBalanceCapRule({ ...input, id: "preview" }) : null;
+  const parsedLimit = limit.trim() === "" ? null : parseCedis(limit);
+  const limitOk = parsedLimit === null || (parsedLimit.ok && parsedLimit.pesewas > 0);
+  const input: DraftInput | null =
+    parsed.ok && limitOk
+      ? { name, sourceAccountId: source, destinationAccountId: destination, maxBalance: parsed.pesewas, dailyLimit: parsedLimit?.ok ? parsedLimit.pesewas : null, feeHandling }
+      : null;
+  const inputKey = JSON.stringify(input);
   const sourceName = store.accountName(source);
   const destinationName = store.accountName(destination);
-  const currentBalance = accounts.find((acc) => acc.id === source)?.balance ?? cedis(0);
-  const fee = (amount: Pesewas) => store.feeFor(source, amount);
+
+  // The preview comes from the store: computed in the browser, or by the server in API mode.
+  const [preview, setPreview] = useState<PreviewResult | null>(null);
+  useEffect(() => {
+    if (!input) return setPreview(null);
+    let live = true;
+    const timer = setTimeout(() => void store.preview(input).then((result) => live && setPreview(result)), store.mode === "api" ? 200 : 0);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+    // inputKey stands for input (a new object every render)
+  }, [store, inputKey]);
 
   const save = async (activate: boolean) => {
     if (!input) return;
     setBusy(true);
-    const id = store.saveDraft(input, savedId ?? undefined);
+    const id = await store.saveDraft(input, savedId ?? undefined);
     if (id) setSavedId(id);
     const ok = id !== null && (!activate || (await store.activate(id)));
     setBusy(false);
@@ -48,10 +59,12 @@ export function RuleEditor({ store, t, rule, onClose }: Props) {
   };
 
   const field = "mt-1 min-h-11 w-full rounded-xl border border-line bg-canvas px-3 text-ink";
-  const rows: Array<{ label: string; balance: Pesewas }> = [
-    { label: e.now(formatCedis(currentBalance)), balance: currentBalance },
-    ...SCENARIOS.map(([start, incoming]) => ({ label: e.scenario(formatCedis(start), formatCedis(incoming)), balance: (start + incoming) as Pesewas })),
-  ];
+  const rows: Array<{ label: string; decision: PreviewDecision }> = preview?.ok
+    ? [
+        ...(preview.now ? [{ label: e.now(formatCedis(preview.now.balance)), decision: preview.now.decision }] : []),
+        ...preview.scenarios.map((s) => ({ label: e.scenario(formatCedis(s.start), formatCedis(s.incoming)), decision: s.decision })),
+      ]
+    : [];
 
   return (
     <div className="absolute inset-0 z-30 flex items-end bg-black/40" role="dialog" aria-modal="true" aria-labelledby="rule-editor-title">
@@ -92,6 +105,13 @@ export function RuleEditor({ store, t, rule, onClose }: Props) {
           <input className={`${field} money`} inputMode="decimal" value={keep} onChange={(ev) => setKeep(ev.target.value)} aria-invalid={!parsed.ok} />
         </label>
         {!parsed.ok && <p className="mt-1 text-sm text-error">{e.invalidAmount}</p>}
+        <label className="mt-3 block text-sm font-medium">
+          {e.dailyLimit}
+          <input className={`${field} money`} inputMode="decimal" value={limit} onChange={(ev) => setLimit(ev.target.value)} aria-invalid={!limitOk} aria-describedby="limit-hint" />
+        </label>
+        <p id="limit-hint" className={`mt-1 text-sm ${limitOk ? "text-muted" : "text-error"}`}>
+          {limitOk ? e.dailyLimitHint : e.invalidAmount}
+        </p>
 
         <fieldset className="mt-3">
           <legend className="text-sm font-medium">{e.fee}</legend>
@@ -111,24 +131,20 @@ export function RuleEditor({ store, t, rule, onClose }: Props) {
             <>
               <p className="mt-1 text-sm text-muted">{e.previewIntro}</p>
               <ul className="mt-2 space-y-2 text-sm">
-                {preview?.ok &&
-                  rows.map((row) => {
-                    const decision = evaluateBalanceCap(preview.value, row.balance, fee);
-                    return (
-                      <li key={row.label} className="rounded-xl bg-surface px-3 py-2">
-                        <p className="font-medium">{row.label}</p>
-                        {decision.action === "transfer" ? (
-                          <p className="money text-muted">
-                            {e.sends(formatCedis(decision.amount), formatCedis(decision.fee), destinationName)} · {e.keeps(formatCedis(decision.retained))}
-                          </p>
-                        ) : (
-                          <p className="text-muted">
-                            {e.nothing}: {t.automation.reasons[decision.reason]}
-                          </p>
-                        )}
-                      </li>
-                    );
-                  })}
+                {rows.map(({ label, decision }) => (
+                  <li key={label} className="rounded-xl bg-surface px-3 py-2">
+                    <p className="font-medium">{label}</p>
+                    {decision.moves ? (
+                      <p className="money text-muted">
+                        {e.sends(formatCedis(decision.amount), formatCedis(decision.fee), destinationName)} · {e.keeps(formatCedis(decision.keeps))}
+                      </p>
+                    ) : (
+                      <p className="text-muted">
+                        {e.nothing}: {t.automation.reasons[decision.reason]}
+                      </p>
+                    )}
+                  </li>
+                ))}
               </ul>
             </>
           )}

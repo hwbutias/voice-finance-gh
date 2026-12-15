@@ -2,7 +2,8 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { Moon, Sun } from "lucide-react";
 import { BottomNav } from "./components/BottomNav";
 import { AutomationScreen } from "./components/automation/AutomationScreen";
-import { AutomationStore } from "./automation/store";
+import { AutomationStore, type AutomationBackend } from "./automation/store";
+import { ApiAutomationStore } from "./automation/api-store";
 import { AgentScreen } from "./components/agent/AgentScreen";
 import { AgentStore, type FloatReport } from "./agent/store";
 import { cedis, formatCedis, type Pesewas } from "../../src/money.js";
@@ -17,7 +18,7 @@ import { ICON } from "./components/icon";
 import { STRINGS, type Language } from "./i18n";
 
 type Theme = "light" | "dark";
-/** Where voice payments go: the in-browser mock, or the local dev API server (npm run dev:full). */
+/** Where voice payments and automation rules live: the in-browser mock, or the local dev API server (npm run dev:full). */
 type DataSource = "local" | "api";
 type ApiStatus = "checking" | "connected" | "unreachable";
 
@@ -51,8 +52,10 @@ export function App() {
   const [mode, setMode] = useState<"personal" | "agent">(() => fromQuery("mode", ["personal", "agent"] as const) ?? "personal");
   const [agent] = useState(() => new AgentStore());
   const [tab, setTab] = useState<"home" | "automation">(() => (fromQuery("screen", ["automation"] as const) ? "automation" : "home"));
-  const [automation] = useState(() => new AutomationStore());
-  useEffect(() => void automation.seedDemoRule(), [automation]);
+  const [localAutomation] = useState(() => new AutomationStore());
+  const [apiAutomation] = useState(() => new ApiAutomationStore());
+  const automation: AutomationBackend = data === "api" ? apiAutomation : localAutomation;
+  useEffect(() => void localAutomation.seedDemoRule(), [localAutomation]);
   const automationState = useSyncExternalStore(automation.subscribe, automation.getState);
   const homeRules = automationState.automation.rules.map((r) => ({
     id: r.id,
@@ -87,11 +90,15 @@ export function App() {
     if (data !== "api") return;
     let live = true;
     setApiStatus("checking");
-    void apiGateway.reachable().then((ok) => live && setApiStatus(ok ? "connected" : "unreachable"));
+    void apiGateway.reachable().then((ok) => {
+      if (!live) return;
+      setApiStatus(ok ? "connected" : "unreachable");
+      if (ok) void apiAutomation.load();
+    });
     return () => {
       live = false;
     };
-  }, [data, apiGateway]);
+  }, [data, apiGateway, apiAutomation]);
   const changeOutcome = (next: MockOutcome) => {
     setOutcome(next);
     voice?.setNextOutcome(next);
@@ -180,7 +187,7 @@ function DataControls({ data, status, onChange }: { data: DataSource; status: Ap
   return (
     <div className="flex w-full max-w-[390px] flex-wrap items-center gap-x-2 gap-y-1 px-4 pb-2 text-xs text-muted sm:px-0">
       <label className="flex items-center gap-1.5">
-        Voice payments use
+        Payments and rules use
         <select className={select} value={data} onChange={(e) => onChange(e.target.value as DataSource)} aria-label="Data source">
           <option value="local">Local demo (in browser)</option>
           <option value="api">Dev API server</option>
@@ -248,7 +255,7 @@ function VoiceControls({
 }
 
 /** Prototype controls for automation: simulate provider notifications of incoming money. */
-function AutomationControls({ store }: { store: AutomationStore }) {
+function AutomationControls({ store }: { store: AutomationBackend }) {
   const { accounts, lastEvent } = useSyncExternalStore(store.subscribe, store.getState);
   const [accountId, setAccountId] = useState("mtn-momo-main");
   const [amount, setAmount] = useState<Pesewas>(cedis(4_000));
@@ -270,10 +277,10 @@ function AutomationControls({ store }: { store: AutomationStore }) {
           </option>
         ))}
       </select>
-      <button type="button" className={`${select} px-2`} onClick={() => store.receive(accountId, amount)}>
+      <button type="button" className={`${select} px-2`} onClick={() => void store.receive(accountId, amount)}>
         Receive
       </button>
-      <button type="button" className={`${select} px-2`} disabled={!lastEvent} onClick={() => store.resendLastEvent()}>
+      <button type="button" className={`${select} px-2`} disabled={!lastEvent} onClick={() => void store.resendLastEvent()}>
         Resend last notification
       </button>
     </div>

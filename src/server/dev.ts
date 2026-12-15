@@ -7,6 +7,7 @@
  */
 
 import { z } from "zod";
+import type { IncomingEvent } from "../automation.js";
 import { AGENT_NETWORKS, createLedger, setFloatAlert } from "../agent.js";
 import { AccountRepository, AgentRepository, TransactionRepository, type Database } from "../db/index.js";
 import { cedis, pesewas } from "../money.js";
@@ -78,6 +79,8 @@ export function createDevServer(db: Database, authenticate: Authenticate, option
     },
   });
   let eventCounter = 0;
+  /** Each user's last "money arrived" notice, so it can be sent again (providers do resend). */
+  const lastEvents = new Map<string, IncomingEvent>();
 
   // Dev-only: stand in for the user answering the provider's prompt, and for the network settling.
   const transactions = new TransactionRepository(db);
@@ -119,8 +122,18 @@ export function createDevServer(db: Database, authenticate: Authenticate, option
       if (!account || !provider) return problem(404, "account_not_found", "No such account.");
       const balanceAfter = provider.receive(account.providerAccountRef, pesewas(body.data.amount_minor));
       const event = { eventId: `DEV-EVENT-${Date.now()}-${++eventCounter}`, accountId: account.id, amount: pesewas(body.data.amount_minor), balanceAfter, at: new Date().toISOString() };
+      lastEvents.set(userId, event);
       const result = api.receiveIncoming(userId, event);
       return json(200, { event_id: event.eventId, balance_after_minor: balanceAfter, duplicate: result.duplicate, executions: result.executions });
+    })
+    // The provider sends the same notice again: rules must not run twice.
+    .add("POST", "/dev/incoming/resend-last", async (r) => {
+      const userId = authenticate(r);
+      if (!userId) return problem(401, "unauthenticated", "Sign in first.");
+      const event = lastEvents.get(userId);
+      if (!event) return problem(404, "not_found", "No notice to resend yet.");
+      const result = api.receiveIncoming(userId, event);
+      return json(200, { event_id: event.eventId, balance_after_minor: event.balanceAfter, duplicate: result.duplicate, executions: result.executions });
     })
     // The network confirms or fails an agent's cash-in / cash-out.
     .add("POST", "/dev/agent/transactions/:id/:outcome", async (r, { id, outcome }) => {

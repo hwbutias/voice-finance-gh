@@ -285,3 +285,28 @@ describe("retries, privacy and bad requests", () => {
     expect((await call("DELETE", "/transactions")).status).toBe(405);
   });
 });
+
+describe("balances", () => {
+  it("each account's balance from its provider, with the total", async () => {
+    const r = await call("GET", "/balances");
+    expect(r.status).toBe(200);
+    expect(r.body).toMatchObject({ total_minor: cedis(600), complete: true, unavailable: [] });
+    expect(r.body.accounts.map((a: any) => [a.account_id, a.available_minor])).toEqual([
+      ["acc-at", 0],
+      ["acc-telecel", cedis(600)],
+    ]);
+  });
+
+  it("a provider that doesn't answer makes the total partial, never silently complete", async () => {
+    providers["at-money"]!.setAvailable(false);
+    const r = await call("GET", "/balances");
+    expect(r.body).toMatchObject({ total_minor: cedis(600), complete: false, unavailable: ["acc-at"] });
+    expect(r.body.accounts.find((a: any) => a.account_id === "acc-at")).toMatchObject({ status: "unavailable", reason: "provider_unavailable" });
+  });
+
+  it("only the signed-in user's accounts", async () => {
+    const r = await call("GET", "/balances", { token: "token-u2" });
+    expect(r.body.accounts.map((a: any) => a.account_id)).toEqual(["acc-u2"]);
+    expect((await call("GET", "/balances", { token: null })).status).toBe(401);
+  });
+});

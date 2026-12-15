@@ -58,7 +58,9 @@ tests/   automated tests (Vitest)
      and agent endpoints (dashboard, cash-in/out, alerts, reconcile)
    - [ ] 7d: prototype reads and writes through the API
      - [x] Voice payments (choose "Dev API server" above the phone, or open `?data=api`)
-     - [ ] Automation screen
+     - [x] Automation screen (rules, previews, balances and history from the server).
+       In API mode a planned sweep is recorded but not sent yet: sending sweeps
+       through the payment lifecycle with the rule's mandate is a later step.
      - [ ] Agent dashboard
 
    Run the development API with `npm run api` (port 8787; prints a demo sign-in

@@ -5,6 +5,9 @@
  * Simplification for the demo: planned sweeps are applied straight to demo
  * balances. In the real product each sweep goes through the transaction
  * lifecycle and provider, using the rule's mandate.
+ *
+ * The screen talks to an AutomationBackend: this in-browser store, or
+ * ApiAutomationStore (api-store.ts), which saves everything on the dev server.
  */
 
 import {
@@ -15,12 +18,14 @@ import {
   EMPTY_STATE,
   pauseAll,
   pauseRule,
+  evaluateBalanceCap,
   processIncoming,
   resumeRule,
   type AutomationState,
   type BalanceCapInput,
   type BalanceCapRule,
   type IncomingEvent,
+  type SkipReason,
 } from "../../../src/automation.js";
 import { add, cedis, subtract, type Pesewas } from "../../../src/money.js";
 import { DEMO_PROVIDERS } from "../../../src/provider/demo-data.js";
@@ -31,7 +36,8 @@ export type DemoAccountInfo = { id: string; name: string; kind: ProviderKind; ba
 
 export type LogEntry =
   | { kind: "incoming"; at: string; accountName: string; amount: Pesewas }
-  | { kind: "planned"; at: string; ruleName: string; amount: Pesewas; fee: Pesewas; destinationName: string }
+  /** sent: the demo moved the money. Not sent: the server planned it; sending sweeps comes in a later step. */
+  | { kind: "planned"; at: string; ruleName: string; amount: Pesewas; fee: Pesewas; destinationName: string; sent: boolean }
   | { kind: "skipped"; at: string; ruleName: string; reason: string }
   | { kind: "duplicate"; at: string }
   | { kind: "activated" | "paused" | "resumed" | "deleted" | "edited"; at: string; ruleName: string }
@@ -48,9 +54,53 @@ export type StoreState = {
 
 export type DraftInput = Omit<BalanceCapInput, "id">;
 
+/** What a rule would do with a given balance. */
+export type PreviewDecision = { moves: true; amount: Pesewas; fee: Pesewas; keeps: Pesewas } | { moves: false; reason: SkipReason; keeps: Pesewas };
+export type PreviewResult =
+  | {
+      ok: true;
+      now: { balance: Pesewas; decision: PreviewDecision } | null;
+      scenarios: Array<{ start: Pesewas; incoming: Pesewas; decision: PreviewDecision }>;
+    }
+  | { ok: false; message: string };
+
+/** Everything the automation screens need, whoever keeps the rules. */
+export interface AutomationBackend {
+  readonly mode: "local" | "api";
+  getState: () => StoreState;
+  subscribe: (listener: () => void) => () => void;
+  accountName(id: string): string;
+  ruleName(id: string): string;
+  clearError(): void;
+  /** What the rule would do now and in the PRD's examples (before saving). */
+  preview(input: DraftInput): Promise<PreviewResult>;
+  /** Save a new rule, or an edit, as a draft. Returns the rule ID, or null with an error set. */
+  saveDraft(input: DraftInput, editingId?: string): Promise<string | null>;
+  activate(ruleId: string): Promise<boolean>;
+  pause(ruleId: string): Promise<void>;
+  resume(ruleId: string): Promise<void>;
+  remove(ruleId: string): Promise<void>;
+  emergencyPause(): Promise<void>;
+  /** Demo: money arrives in an account, as a provider notification would report it. */
+  receive(accountId: string, amount: Pesewas): Promise<void>;
+  /** Demo: the provider sends the same notification again. */
+  resendLastEvent(): Promise<void>;
+}
+
+/** The PRD's worked examples: (starting balance, money arriving). */
+export const PREVIEW_SCENARIOS: ReadonlyArray<{ start: Pesewas; incoming: Pesewas }> = [
+  { start: cedis(0), incoming: cedis(4_000) },
+  { start: cedis(600), incoming: cedis(4_000) },
+  { start: cedis(200), incoming: cedis(300) },
+];
+
+/** Same rule and wording as the server: the mandate must have a ceiling. */
+export const LIMIT_REQUIRED = "Set a per-transfer or daily limit first, so the automatic-debit approval has a ceiling.";
+
 const MANDATE_YEARS = 1;
 
-export class AutomationStore {
+export class AutomationStore implements AutomationBackend {
+  readonly mode = "local" as const;
   private state: StoreState;
   private readonly listeners = new Set<() => void>();
   private readonly providers = new Map<string, { provider: MockProvider; config: MockProviderConfig }>();
@@ -75,11 +125,12 @@ export class AutomationStore {
   async seedDemoRule(): Promise<void> {
     if (this.seeded) return; // React StrictMode runs effects twice in development
     this.seeded = true;
-    const id = this.saveDraft({
+    const id = await this.saveDraft({
       name: "Wallet Balance Protection",
       sourceAccountId: "mtn-momo-main",
       destinationAccountId: "gcb-savings",
       maxBalance: cedis(1_000),
+      dailyLimit: cedis(5_000),
       feeHandling: "from_transfer",
     });
     if (id) await this.activate(id);
@@ -106,8 +157,23 @@ export class AutomationStore {
     return this.state.automation.rules.find((r) => r.id === id)?.name ?? id;
   }
 
+  async preview(input: DraftInput): Promise<PreviewResult> {
+    const rule = createBalanceCapRule({ ...input, id: "preview" });
+    if (!rule.ok) return { ok: false, message: this.readable(rule.message) };
+    const decide = (balance: Pesewas): PreviewDecision => {
+      const d = evaluateBalanceCap(rule.value, balance, (amount) => this.feeFor(input.sourceAccountId, amount));
+      return d.action === "transfer" ? { moves: true, amount: d.amount, fee: d.fee, keeps: d.retained } : { moves: false, reason: d.reason, keeps: d.retained };
+    };
+    const balance = this.state.accounts.find((a) => a.id === input.sourceAccountId)?.balance;
+    return {
+      ok: true,
+      now: balance === undefined ? null : { balance, decision: decide(balance) },
+      scenarios: PREVIEW_SCENARIOS.map((s) => ({ ...s, decision: decide(add(s.start, s.incoming)) })),
+    };
+  }
+
   /** The fee the source provider would charge for a sweep of `amount`. */
-  feeFor(sourceAccountId: string, amount: Pesewas): Pesewas {
+  private feeFor(sourceAccountId: string, amount: Pesewas): Pesewas {
     const entry = this.providers.get(sourceAccountId);
     return entry ? calculateFee(amount, entry.config.fee) : (0 as Pesewas);
   }
@@ -121,7 +187,7 @@ export class AutomationStore {
    * off until the user approves it again: its mandate covered the old settings.
    * Returns the rule ID, or null with an error set.
    */
-  saveDraft(input: DraftInput, editingId?: string): string | null {
+  async saveDraft(input: DraftInput, editingId?: string): Promise<string | null> {
     const id = editingId ?? `rule-${++this.counter}`;
     const created = createBalanceCapRule({ ...input, id });
     if (!created.ok) {
@@ -143,12 +209,14 @@ export class AutomationStore {
     const rule = this.state.automation.rules.find((r) => r.id === ruleId);
     const entry = rule ? this.providers.get(rule.sourceAccountId) : undefined;
     if (!rule || !entry) return this.error("Rule or account not found.");
+    const ceiling = rule.maxPerTransfer ?? rule.dailyLimit;
+    if (ceiling === null) return this.error(LIMIT_REQUIRED);
 
     const expires = new Date(this.now());
     expires.setFullYear(expires.getFullYear() + MANDATE_YEARS);
     const mandate = await entry.provider.createMandate({
       sourceAccountId: rule.sourceAccountId,
-      maxAmountPerDebit: rule.maxPerTransfer ?? rule.dailyLimit ?? cedis(10_000),
+      maxAmountPerDebit: ceiling,
       expiresAt: expires.toISOString(),
     });
     if (!mandate.ok) {
@@ -173,19 +241,19 @@ export class AutomationStore {
     return true;
   }
 
-  pause(ruleId: string): void {
+  async pause(ruleId: string): Promise<void> {
     const result = pauseRule(this.state.automation, ruleId);
     if (!result.ok) return void this.error(result.message);
     this.set({ automation: result.value, error: null, log: [{ kind: "paused", at: this.at(), ruleName: this.ruleName(ruleId) }, ...this.state.log] });
   }
 
-  resume(ruleId: string): void {
+  async resume(ruleId: string): Promise<void> {
     const result = resumeRule(this.state.automation, ruleId, this.now());
     if (!result.ok) return void this.error(result.message);
     this.set({ automation: result.value, error: null, log: [{ kind: "resumed", at: this.at(), ruleName: this.ruleName(ruleId) }, ...this.state.log] });
   }
 
-  remove(ruleId: string): void {
+  async remove(ruleId: string): Promise<void> {
     const name = this.ruleName(ruleId);
     const rule = this.state.automation.rules.find((r) => r.id === ruleId);
     const result = deleteRule(this.state.automation, ruleId);
@@ -194,12 +262,11 @@ export class AutomationStore {
     this.set({ automation: result.value, error: null, log: [{ kind: "deleted", at: this.at(), ruleName: name }, ...this.state.log] });
   }
 
-  emergencyPause(): void {
+  async emergencyPause(): Promise<void> {
     this.set({ automation: pauseAll(this.state.automation), error: null, log: [{ kind: "paused_all", at: this.at() }, ...this.state.log] });
   }
 
-  /** Demo: money arrives in an account, as a provider notification would report it. */
-  receive(accountId: string, amount: Pesewas): void {
+  async receive(accountId: string, amount: Pesewas): Promise<void> {
     const account = this.state.accounts.find((a) => a.id === accountId);
     if (!account) return;
     const balanceAfter = add(account.balance, amount);
@@ -208,8 +275,8 @@ export class AutomationStore {
     this.process(event, [{ kind: "incoming", at: event.at, accountName: account.name, amount }]);
   }
 
-  /** Demo: the provider sends the same notification again. The engine must ignore it. */
-  resendLastEvent(): void {
+  /** The engine must ignore a notification it has already seen. */
+  async resendLastEvent(): Promise<void> {
     if (this.state.lastEvent) this.process(this.state.lastEvent, []);
   }
 
@@ -229,7 +296,7 @@ export class AutomationStore {
       if (execution.status === "planned" && rule) {
         // Demo: apply the sweep to balances directly (see the note at the top).
         accounts = this.move(accounts, rule.sourceAccountId, rule.destinationAccountId, execution.amount, execution.fee);
-        log.push({ kind: "planned", at: execution.at, ruleName, amount: execution.amount, fee: execution.fee, destinationName: this.accountName(rule.destinationAccountId) });
+        log.push({ kind: "planned", at: execution.at, ruleName, amount: execution.amount, fee: execution.fee, destinationName: this.accountName(rule.destinationAccountId), sent: true });
       } else {
         log.push({ kind: "skipped", at: execution.at, ruleName, reason: execution.reason ?? "" });
       }
@@ -248,14 +315,23 @@ export class AutomationStore {
   }
 
   private error(message: string): false {
-    // Show account names, not internal IDs ("mtn-momo-main → gcb-savings" → "MTN MoMo → GCB Savings").
-    let readable = message;
-    for (const account of this.state.accounts) readable = readable.split(account.id).join(account.name);
-    this.set({ error: readable });
+    this.set({ error: this.readable(message) });
     return false;
+  }
+
+  /** Show account names, not internal IDs ("mtn-momo-main → gcb-savings" → "MTN MoMo → GCB Savings"). */
+  private readable(message: string): string {
+    return readableMessage(message, this.state.accounts);
   }
 
   private at(): string {
     return this.now().toISOString();
   }
+}
+
+/** Replace account IDs in an engine message with the accounts' names. */
+export function readableMessage(message: string, accounts: ReadonlyArray<{ id: string; name: string }>): string {
+  let readable = message;
+  for (const account of accounts) readable = readable.split(account.id).join(account.name);
+  return readable;
 }

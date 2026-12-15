@@ -34,7 +34,7 @@ const saved = (id: string) => new TransactionRepository(db).get(id);
 describe("voice assistant over the API", () => {
   it("reaches the API with this sign-in", async () => {
     expect(await gateway.reachable()).toBe(true);
-    expect(await new ApiGateway(gateway["baseUrl"], { Authorization: "Bearer wrong" }).reachable()).toBe(false);
+    expect(await new ApiGateway(gateway["client"].baseUrl, { Authorization: "Bearer wrong" }).reachable()).toBe(false);
   });
 
   it("'Send Ama 100 cedis': which Ama, confirm, approve on the provider, saved as successful", async () => {

@@ -2,6 +2,7 @@
  * Payment endpoints (PRD §24 API sketch):
  *
  *   GET  /accounts
+ *   GET  /balances                      each account's balance from its provider, and the total
  *   POST /recipients/verify             the name and network registered to a number (before choosing)
  *   POST /transactions/prepare           verify recipient, get the fee, ask the user to confirm
  *   POST /transactions/:id/change        change amount or recipient (needs a fresh confirmation)
@@ -32,6 +33,7 @@ import {
   type TransactionStatus,
 } from "../lifecycle.js";
 import { add, pesewas } from "../money.js";
+import { summarizeBalances, type AccountBalance } from "../balances.js";
 import { maskPhone, normalizeGhanaPhone } from "../phone.js";
 import type { FinancialProviderAdapter, ProviderError } from "../provider/types.js";
 import { AccountRepository, TransactionRepository, type AccountRecord, type Database, type ProviderContext, type RepoResult, type Stored } from "../db/index.js";
@@ -185,6 +187,34 @@ export function createPaymentsApi(deps: PaymentsDeps): Handler {
         accounts: accounts.accountsOf(userId).map((a) => ({ id: a.id, name: a.displayName, kind: a.kind, provider_id: a.providerId, masked: a.identifierMasked })),
       }),
     ),
+  );
+
+  // An account whose provider doesn't answer is shown as unavailable, and the total says it is partial.
+  router.add(
+    "GET",
+    "/balances",
+    withUser(async (_r, _p, { userId }) => {
+      const balances: AccountBalance[] = await Promise.all(
+        accounts.accountsOf(userId).map(async (a): Promise<AccountBalance> => {
+          const result = await deps.providers[a.providerId]?.getBalance(a.providerAccountRef);
+          return result?.ok
+            ? { accountId: a.id, displayName: a.displayName, status: "available", balance: result.value.available, asOf: result.value.asOf }
+            : { accountId: a.id, displayName: a.displayName, status: "unavailable", reason: result ? result.error : "provider_unavailable" };
+        }),
+      );
+      const summary = summarizeBalances(balances);
+      return json(200, {
+        accounts: balances.map((b) =>
+          b.status === "available"
+            ? { account_id: b.accountId, name: b.displayName, status: b.status, available_minor: b.balance, as_of: b.asOf }
+            : { account_id: b.accountId, name: b.displayName, status: b.status, reason: b.reason },
+        ),
+        total_minor: summary.total,
+        complete: summary.complete,
+        unavailable: summary.unavailable,
+        as_of: summary.asOf,
+      });
+    }),
   );
 
   // Note for production: this reveals registered names, so it needs rate limiting (as provider apps do).
