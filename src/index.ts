@@ -15,3 +15,4 @@ export * from "./provider/mock.js";
 export * from "./provider/demo-data.js";
 export * from "./balances.js";
 export * from "./dispute.js";
+export * from "./automation.js";

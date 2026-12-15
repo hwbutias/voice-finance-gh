@@ -35,7 +35,7 @@ The Twi text is an unreviewed draft and needs native-speaker review.
 ```
 docs/    product and design notes
 app/     React + Tailwind prototype (uses the core in src/)
-src/     core library: money, phone, lifecycle, intents, providers, disputes
+src/     core library: money, phone, lifecycle, intents, providers, disputes, automation
 tests/   automated tests (Vitest)
 ```
 
@@ -46,7 +46,7 @@ tests/   automated tests (Vitest)
 3. [x] Transaction lifecycle state machine
 4. [x] Structured AI intent schema and validator
 5. [x] Mock provider adapter
-6. [ ] Automation rules engine (e.g. keep GH₵1,000, sweep the rest)
+6. [x] Automation rules engine (e.g. keep GH₵1,000, sweep the rest)
 7. [ ] Database and internal API
 8. [ ] Prototype screens, one at a time
    - [x] Home
