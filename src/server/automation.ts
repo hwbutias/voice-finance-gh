@@ -12,6 +12,8 @@
  *
  * "Money arrived" notices are not a user endpoint: they come from providers.
  * receiveIncoming() is for the provider-notification side (and the dev server).
+ * Planned transfers are then sent by the sweep runner (sweeps.ts); each
+ * execution shows the payment that carries it.
  *
  * Activation is a user action on this endpoint. The assistant (step 9) may
  * only create drafts; it must never call activate.
@@ -39,7 +41,7 @@ import {
 } from "../automation.js";
 import { add, cedis, pesewas, type Pesewas } from "../money.js";
 import type { FinancialProviderAdapter } from "../provider/types.js";
-import { AccountRepository, AutomationRepository, type Database } from "../db/index.js";
+import { AccountRepository, AutomationRepository, TransactionRepository, type Database, type SweepTransfer } from "../db/index.js";
 import { badRequest, json, problem, Router, signedIn, type ApiResponse, type Authenticate, type Handler } from "./http.js";
 
 export type AutomationDeps = {
@@ -82,6 +84,7 @@ export function createAutomationApi(deps: AutomationDeps): { handler: Handler; r
   const newId = deps.newId ?? (() => `rule_${randomUUID()}`);
   const accounts = new AccountRepository(deps.db);
   const repo = new AutomationRepository(deps.db);
+  const transactions = new TransactionRepository(deps.db);
   const signed = signedIn(deps.authenticate);
 
   const providerOf = (userId: string, accountId: string) => {
@@ -112,7 +115,13 @@ export function createAutomationApi(deps: AutomationDeps): { handler: Handler; r
     fee_handling: r.feeHandling,
     mandate: r.mandateId ? { id: r.mandateId, expires_at: r.mandateExpiresAt } : null,
   });
-  const executionView = (e: Execution) => ({
+  /** A planned transfer's payment: its status, or why it wasn't sent. */
+  const transferView = (t: SweepTransfer | undefined) => {
+    if (!t) return null;
+    const tx = t.transactionId ? transactions.get(t.transactionId)?.transaction : undefined;
+    return { transaction_id: t.transactionId, status: tx?.status ?? null, reason: t.reason };
+  };
+  const executionView = (e: Execution, transfers: Map<string, SweepTransfer>) => ({
     id: e.id,
     rule_id: e.ruleId,
     event_id: e.eventId,
@@ -121,11 +130,15 @@ export function createAutomationApi(deps: AutomationDeps): { handler: Handler; r
     amount_minor: e.amount,
     fee_minor: e.fee,
     reason: e.reason,
+    transfer: e.status === "planned" ? transferView(transfers.get(e.id)) : null,
   });
-  const stateView = (userId: string, s: AutomationState) => ({
-    rules: s.rules.map((r) => ruleView(userId, r)),
-    executions: s.executions.slice(-50).reverse().map(executionView),
-  });
+  const stateView = (userId: string, s: AutomationState) => {
+    const transfers = repo.transfers(userId);
+    return {
+      rules: s.rules.map((r) => ruleView(userId, r)),
+      executions: s.executions.slice(-50).reverse().map((e) => executionView(e, transfers)),
+    };
+  };
 
   const toInput = (b: z.infer<typeof RuleBody>, id: string) => ({
     id,

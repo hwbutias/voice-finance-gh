@@ -306,3 +306,37 @@ describe("disputes and reversals (addendum §2)", () => {
     expect(transition(reversed, { type: "cancel" }, NOW).ok).toBe(false);
   });
 });
+
+describe("automatic transfers under a mandate (smart automation)", () => {
+  const verified = () => run(fresh(), { type: "start_validation" }, { type: "recipient_verified" });
+  const mandate: TransactionEvent = { type: "mandate_authorised", mandateId: "MANDATE-1" };
+
+  it("goes from preparation straight to authorised, and the history says it was by mandate", () => {
+    const tx = run(verified(), mandate);
+    expect(tx).toMatchObject({ status: "authorised", authorisationReference: "MANDATE-1", confirmedDetails: DETAILS });
+    expect(tx.history.at(-1)).toMatchObject({ from: "recipient_verified", to: "authorised", event: "mandate_authorised" });
+    // Then it is an ordinary payment: only the provider can make it successful.
+    expect(run(tx, SUBMIT, status("successful")).status).toBe("successful");
+  });
+
+  it("needs the fee first", () => {
+    const noFee = run(createTransaction("tx-2", { ...DETAILS, fee: null }), { type: "start_validation" }, { type: "recipient_verified" });
+    expect(transition(noFee, mandate, NOW)).toMatchObject({ ok: false, error: "fee_not_quoted" });
+  });
+
+  it("needs a mandate reference", () => {
+    expect(transition(verified(), { type: "mandate_authorised", mandateId: " " }, NOW)).toMatchObject({ ok: false, error: "missing_reference" });
+  });
+
+  it("can't skip a confirmation the user was already asked for, or apply twice", () => {
+    expect(transition(awaitingConfirmation(), mandate, NOW)).toMatchObject({ ok: false, error: "event_not_allowed" });
+    expect(transition(authorised(), mandate, NOW)).toMatchObject({ ok: false, error: "event_not_allowed" });
+    expect(transition(fresh(), mandate, NOW)).toMatchObject({ ok: false, error: "event_not_allowed" });
+  });
+
+  it("details are locked once authorised by mandate; it can still be cancelled before submission", () => {
+    const tx = run(verified(), mandate);
+    expect(transition(tx, { type: "change_details", changes: { amount: cedis(5) } }, NOW)).toMatchObject({ ok: false, error: "details_locked" });
+    expect(run(tx, { type: "cancel" }).status).toBe("cancelled");
+  });
+});

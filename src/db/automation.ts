@@ -26,6 +26,14 @@ import { pesewas } from "../money.js";
 import { inTransaction, type Database } from "./database.js";
 
 export type AutomationRepoError = "account_not_owned";
+
+/** What happened to a planned automatic transfer. */
+export type SweepTransfer = {
+  executionId: string;
+  /** The payment that carries it; null when it was never sent (reason says why). */
+  transactionId: string | null;
+  reason: string | null;
+};
 export type AutomationRepoResult<T> =
   | { ok: true; value: T }
   | { ok: false; error: AutomationRepoError | Extract<AutomationResult<T>, { ok: false }>["error"]; message: string };
@@ -98,6 +106,47 @@ export class AutomationRepository {
    * Run the user's rules for money that arrived. Safe to call again with the
    * same event: it is recognised and nothing runs twice.
    */
+  /**
+   * Planned transfers that still need work: never started, or whose payment
+   * was authorised but not yet submitted (e.g. the provider was down, or the
+   * server stopped in between). Oldest first.
+   */
+  sweepsToRun(userId: string): Execution[] {
+    const rows = this.db
+      .prepare(
+        `SELECT e.* FROM automation_executions e
+           LEFT JOIN automation_transfers t ON t.execution_id = e.id
+           LEFT JOIN transactions x ON x.id = t.transaction_id
+         WHERE e.user_id = ? AND e.status = 'planned'
+           AND (t.execution_id IS NULL OR (t.transaction_id IS NOT NULL AND x.status = 'authorised'))
+         ORDER BY e.at, e.id`,
+      )
+      .all(userId) as ExecutionRow[];
+    return rows.map(toExecution);
+  }
+
+  /** Link a planned transfer to its payment, or record why it was not sent. Recording twice keeps the first. */
+  recordTransfer(userId: string, transfer: SweepTransfer, now: Date): void {
+    this.db
+      .prepare(
+        `INSERT INTO automation_transfers (execution_id, user_id, transaction_id, reason, created_at)
+         VALUES (?, ?, ?, ?, ?) ON CONFLICT (execution_id) DO NOTHING`,
+      )
+      .run(transfer.executionId, userId, transfer.transactionId, transfer.reason, now.toISOString());
+  }
+
+  /** Note why the provider refused a payment that was already created. */
+  setTransferReason(executionId: string, reason: string): void {
+    this.db.prepare("UPDATE automation_transfers SET reason = ? WHERE execution_id = ?").run(reason, executionId);
+  }
+
+  transfers(userId: string): Map<string, SweepTransfer> {
+    const rows = this.db
+      .prepare("SELECT execution_id, transaction_id, reason FROM automation_transfers WHERE user_id = ?")
+      .all(userId) as Array<{ execution_id: string; transaction_id: string | null; reason: string | null }>;
+    return new Map(rows.map((r) => [r.execution_id, { executionId: r.execution_id, transactionId: r.transaction_id, reason: r.reason }]));
+  }
+
   processIncoming(userId: string, event: IncomingEvent, fee: FeeQuote, now: Date): ProcessResult {
     return inTransaction(this.db, () => {
       const before = this.load(userId);

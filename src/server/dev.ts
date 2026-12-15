@@ -59,6 +59,8 @@ export function seedDemoData(db: Database, now: Date): void {
 export function createDevServer(db: Database, authenticate: Authenticate, options: { now?: () => Date } = {}) {
   const accounts = new AccountRepository(db);
   const providers = Object.fromEntries(DEMO_PROVIDERS.map((c) => [c.providerId, new MockProvider(c)]));
+  // Automatic transfers move money between the user's own accounts at different (simulated) providers.
+  for (const provider of Object.values(providers)) provider.connect(providers);
   /** Dev: what networks report at reconciliation ("matches", or a simulated problem). */
   let floatReport: "matches" | "mtn_short" | "at_unreachable" = "matches";
   const api = createApi({
@@ -125,7 +127,8 @@ export function createDevServer(db: Database, authenticate: Authenticate, option
       const event = { eventId: `DEV-EVENT-${Date.now()}-${++eventCounter}`, accountId: account.id, amount: pesewas(body.data.amount_minor), balanceAfter, at: new Date().toISOString() };
       lastEvents.set(userId, event);
       const result = api.receiveIncoming(userId, event);
-      return json(200, { event_id: event.eventId, balance_after_minor: balanceAfter, duplicate: result.duplicate, executions: result.executions });
+      const transfers = await api.runSweeps(userId);
+      return json(200, { event_id: event.eventId, balance_after_minor: balanceAfter, duplicate: result.duplicate, executions: result.executions, transfers });
     })
     // The provider sends the same notice again: rules must not run twice.
     .add("POST", "/dev/incoming/resend-last", async (r) => {
@@ -134,7 +137,8 @@ export function createDevServer(db: Database, authenticate: Authenticate, option
       const event = lastEvents.get(userId);
       if (!event) return problem(404, "not_found", "No notice to resend yet.");
       const result = api.receiveIncoming(userId, event);
-      return json(200, { event_id: event.eventId, balance_after_minor: event.balanceAfter, duplicate: result.duplicate, executions: result.executions });
+      const transfers = await api.runSweeps(userId);
+      return json(200, { event_id: event.eventId, balance_after_minor: event.balanceAfter, duplicate: result.duplicate, executions: result.executions, transfers });
     })
     // The network confirms or fails an agent's cash-in / cash-out.
     .add("POST", "/dev/agent/transactions/:id/:outcome", async (r, { id, outcome }) => {

@@ -98,20 +98,40 @@ describe("automation over the API", () => {
     if (!preview.ok) expect(preview.message).not.toContain("mtn-momo-main");
   });
 
-  it("money arrives: the rule plans a sweep (not sent yet); a resent notice is ignored", async () => {
+  it("money arrives: the excess really moves to savings; a resent notice is ignored", async () => {
     const store = await loaded();
     await store.activate((await store.saveDraft(WALLET))!);
     await store.receive("mtn-momo-main", cedis(4_000));
     expect(store.getState().log.slice(0, 2)).toMatchObject([
-      { kind: "planned", amount: cedis(4_240), fee: cedis(10), destinationName: "GCB Savings", sent: false },
+      { kind: "planned", amount: cedis(4_240), fee: cedis(10), destinationName: "GCB Savings", result: "moved" },
       { kind: "incoming", amount: cedis(4_000), accountName: "MTN MoMo" },
     ]);
-    // Planned only: balances show what the provider holds.
-    expect(balance(store, "mtn-momo-main")).toBe(cedis(5_250));
+    // Balances come from the providers: MTN back to the limit, savings up by the amount sent.
+    expect(balance(store, "mtn-momo-main")).toBe(cedis(1_000));
+    expect(balance(store, "gcb-savings")).toBe(cedis(3_000 + 4_240));
 
     await store.resendLastEvent();
     expect(store.getState().log[0]).toMatchObject({ kind: "duplicate" });
     expect(saved().executions).toHaveLength(1);
+    expect(balance(store, "gcb-savings")).toBe(cedis(3_000 + 4_240));
+  });
+
+  it("a transfer the provider refuses shows as not sent, with the reason", async () => {
+    const store = await loaded();
+    const id = (await store.saveDraft(WALLET))!;
+    await store.activate(id);
+    await store.pause(id);
+    await store.receive("mtn-momo-main", cedis(4_000)); // paused: the rule doesn't plan anything
+    expect(store.getState().log[0]).toMatchObject({ kind: "incoming" });
+
+    // Planned while active, then the rule is paused before it can send.
+    await store.resume(id);
+    const repo = new AutomationRepository(db);
+    repo.processIncoming(DEMO_USER, { eventId: "E-X", accountId: "mtn-momo-main", amount: cedis(1), balanceAfter: cedis(9_000), at: new Date().toISOString() }, () => cedis(10), new Date());
+    await store.pause(id);
+    await store.receive("mtn-momo-main", cedis(1)); // the next notice runs pending transfers
+    const again = await loaded();
+    expect(again.getState().log.find((e) => e.kind === "planned")).toMatchObject({ result: "not_sent", reason: "rule_not_active" });
   });
 
   it("history comes back from the server after a reload", async () => {
@@ -119,7 +139,7 @@ describe("automation over the API", () => {
     await first.activate((await first.saveDraft(WALLET))!);
     await first.receive("mtn-momo-main", cedis(4_000));
     const again = await loaded();
-    expect(again.getState().log).toMatchObject([{ kind: "planned", ruleName: "Wallet Balance Protection", sent: false }]);
+    expect(again.getState().log).toMatchObject([{ kind: "planned", ruleName: "Wallet Balance Protection", result: "moved" }]);
   });
 
   it("emergency stop pauses every active rule", async () => {

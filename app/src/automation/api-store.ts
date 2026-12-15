@@ -4,9 +4,9 @@
  *
  * Differences from the in-browser demo, on purpose:
  *  - Balances come from the providers on the server (GET /balances).
- *  - A planned sweep is recorded, not sent: sending sweeps through the
- *    payment lifecycle with the rule's mandate is a later step. The history
- *    says "planned, not sent yet" and balances don't change.
+ *  - A planned transfer is sent by the server as a payment under the rule's
+ *    mandate. The history shows what happened: moved, waiting for the
+ *    network, or not sent (and why).
  *  - "Money arrives" uses the dev-only /dev/incoming route (a stand-in for a
  *    provider notification).
  */
@@ -39,7 +39,18 @@ type RuleView = {
   fee_handling: FeeHandling;
   mandate: { id: string; expires_at: string | null } | null;
 };
-type ExecutionView = { id: string; rule_id: string; event_id: string; at: string; status: "planned" | "skipped"; amount_minor: number; fee_minor: number; reason: SkipReason | null };
+type TransferView = { transaction_id: string | null; status: string | null; reason: string | null };
+type ExecutionView = {
+  id: string;
+  rule_id: string;
+  event_id: string;
+  at: string;
+  status: "planned" | "skipped";
+  amount_minor: number;
+  fee_minor: number;
+  reason: SkipReason | null;
+  transfer: TransferView | null;
+};
 type StateView = { rules: RuleView[]; executions: ExecutionView[] };
 type DecisionView = { moves: true; amount_minor: number; fee_minor: number; keeps_minor: number } | { moves: false; reason: SkipReason; keeps_minor: number };
 type PreviewView = {
@@ -182,9 +193,16 @@ export class ApiAutomationStore implements AutomationBackend {
 
   private async afterNotice(body: IncomingView): Promise<void> {
     if (body.duplicate) this.log({ kind: "duplicate", at: this.at() });
-    for (const e of body.executions) this.log(this.executionEntry(toExecutionView(e)));
+    // The server's view of these executions includes what happened to each transfer.
     const rules = await this.client.call<StateView>("GET", "/automation/rules");
-    if (rules.ok) this.applyState(rules.body); // a rule can be suspended by the run (e.g. expired mandate)
+    if (rules.ok) {
+      this.applyState(rules.body); // a rule can be suspended by the run (e.g. expired mandate)
+      const views = new Map(rules.body.executions.map((e) => [e.id, e]));
+      for (const e of body.executions) {
+        const view = views.get(e.id);
+        if (view) this.log(this.executionEntry(view));
+      }
+    }
     await this.refreshBalances();
     this.set({ error: null });
   }
@@ -232,9 +250,18 @@ export class ApiAutomationStore implements AutomationBackend {
   private executionEntry(e: ExecutionView): LogEntry {
     const rule = this.state.automation.rules.find((r) => r.id === e.rule_id);
     const ruleName = rule?.name ?? "A deleted rule";
-    return e.status === "planned"
-      ? { kind: "planned", at: e.at, ruleName, amount: pesewas(e.amount_minor), fee: pesewas(e.fee_minor), destinationName: rule ? this.accountName(rule.destinationAccountId) : "", sent: false }
-      : { kind: "skipped", at: e.at, ruleName, reason: e.reason ?? "" };
+    if (e.status !== "planned") return { kind: "skipped", at: e.at, ruleName, reason: e.reason ?? "" };
+    const { result, reason } = transferResult(e.transfer);
+    return {
+      kind: "planned",
+      at: e.at,
+      ruleName,
+      amount: pesewas(e.amount_minor),
+      fee: pesewas(e.fee_minor),
+      destinationName: rule ? this.accountName(rule.destinationAccountId) : "",
+      result,
+      ...(reason ? { reason } : {}),
+    };
   }
 
   /** Newest first, like the in-browser store. */
@@ -292,7 +319,12 @@ function toDecision(d: DecisionView): PreviewDecision {
     : { moves: false, reason: d.reason, keeps: pesewas(d.keeps_minor) };
 }
 
-/** /dev/incoming returns the engine's executions as they are (camelCase). */
-function toExecutionView(e: Execution): ExecutionView {
-  return { id: e.id, rule_id: e.ruleId, event_id: e.eventId, at: e.at, status: e.status, amount_minor: e.amount, fee_minor: e.fee, reason: e.reason };
+/** What happened to a planned transfer, from its payment's status. */
+function transferResult(t: TransferView | null): { result: Extract<LogEntry, { kind: "planned" }>["result"]; reason: string | null } {
+  if (!t) return { result: "planned", reason: null };
+  if (t.status === "successful") return { result: "moved", reason: null };
+  if (t.status === null || t.status === "cancelled" || t.status === "failed" || t.status === "expired") {
+    return { result: "not_sent", reason: t.reason ?? (t.status === "failed" ? "failed" : null) };
+  }
+  return { result: "waiting", reason: null }; // authorised (waiting to send), submitted, processing, pending, unknown
 }

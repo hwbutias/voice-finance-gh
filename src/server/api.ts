@@ -6,6 +6,7 @@ import { createAgentApi } from "./agent.js";
 import { createAutomationApi } from "./automation.js";
 import type { Handler } from "./http.js";
 import { createPaymentsApi, type PaymentsDeps } from "./payments.js";
+import { createSweepRunner } from "./sweeps.js";
 
 export type ApiDeps = PaymentsDeps & {
   transferFee: (providerId: string, amount: Pesewas) => Pesewas;
@@ -16,12 +17,15 @@ export function createApi(deps: ApiDeps) {
   const payments = createPaymentsApi(deps);
   const automation = createAutomationApi(deps);
   const agent = createAgentApi(deps);
+  const sweeps = createSweepRunner(deps);
   const handler: Handler = (request) =>
     request.path.startsWith("/automation/") ? automation.handler(request) : request.path.startsWith("/agent/") ? agent.handler(request) : payments(request);
   return {
     handler,
     /** Provider side: money arrived in a user's account (never called by the app). */
     receiveIncoming: automation.receiveIncoming,
+    /** Send the automatic transfers rules have planned (after money arrives, and to resume after an outage). */
+    runSweeps: sweeps.run,
     /** Provider side: the network confirmed or failed an agent transaction (never called by the app). */
     settleAgentTransaction: agent.settle,
   };

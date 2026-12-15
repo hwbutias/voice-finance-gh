@@ -36,8 +36,20 @@ export type DemoAccountInfo = { id: string; name: string; kind: ProviderKind; ba
 
 export type LogEntry =
   | { kind: "incoming"; at: string; accountName: string; amount: Pesewas }
-  /** sent: the demo moved the money. Not sent: the server planned it; sending sweeps comes in a later step. */
-  | { kind: "planned"; at: string; ruleName: string; amount: Pesewas; fee: Pesewas; destinationName: string; sent: boolean }
+  /**
+   * A transfer a rule decided on, and what happened to it:
+   * moved; planned (not sent yet); waiting (sent, network hasn't confirmed, or waiting to send); not_sent (reason says why).
+   */
+  | {
+      kind: "planned";
+      at: string;
+      ruleName: string;
+      amount: Pesewas;
+      fee: Pesewas;
+      destinationName: string;
+      result: "moved" | "planned" | "waiting" | "not_sent";
+      reason?: string;
+    }
   | { kind: "skipped"; at: string; ruleName: string; reason: string }
   | { kind: "duplicate"; at: string }
   | { kind: "activated" | "paused" | "resumed" | "deleted" | "edited"; at: string; ruleName: string }
@@ -296,7 +308,7 @@ export class AutomationStore implements AutomationBackend {
       if (execution.status === "planned" && rule) {
         // Demo: apply the sweep to balances directly (see the note at the top).
         accounts = this.move(accounts, rule.sourceAccountId, rule.destinationAccountId, execution.amount, execution.fee);
-        log.push({ kind: "planned", at: execution.at, ruleName, amount: execution.amount, fee: execution.fee, destinationName: this.accountName(rule.destinationAccountId), sent: true });
+        log.push({ kind: "planned", at: execution.at, ruleName, amount: execution.amount, fee: execution.fee, destinationName: this.accountName(rule.destinationAccountId), result: "moved" });
       } else {
         log.push({ kind: "skipped", at: execution.at, ruleName, reason: execution.reason ?? "" });
       }

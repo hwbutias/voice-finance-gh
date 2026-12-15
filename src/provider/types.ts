@@ -52,7 +52,13 @@ export type ProviderError =
   /** The user refused on the provider's prompt: this payment cannot go ahead. */
   | "authorisation_declined"
   | "transaction_not_found"
-  | "mandate_not_found";
+  | "mandate_not_found"
+  /** The standing approval has ended: the user must approve the rule again. */
+  | "mandate_expired"
+  /** More than the standing approval allows per debit. */
+  | "mandate_limit_exceeded"
+  /** The provider's fee is not the fee we expected (and showed): don't go ahead. */
+  | "fee_changed";
 
 export type ProviderResult<T> =
   | { ok: true; value: T }
@@ -107,6 +113,19 @@ export type MandateRequest = {
 };
 export type MandateResult = { mandateId: string; status: "active" };
 
+/** Move money out of an account under a standing approval (an automatic transfer to the user's own account). */
+export type MandateDebitRequest = {
+  mandateId: string;
+  /** Our transaction ID: the provider must never debit twice for the same one. */
+  transactionId: string;
+  sourceAccountId: string;
+  amount: Pesewas;
+  /** The fee we expect; the provider refuses if its fee differs. */
+  fee: Pesewas;
+  /** Where the money goes: the user's account at the destination provider. */
+  destination: { providerId: string; accountId: string };
+};
+
 export interface FinancialProviderAdapter {
   getCapabilities(): Promise<ProviderCapabilities>;
   linkAccount(request: LinkAccountRequest): Promise<ProviderResult<LinkResult>>;
@@ -121,4 +140,6 @@ export interface FinancialProviderAdapter {
   getTransactionStatus(providerReference: string): Promise<ProviderResult<TransactionStatusResult>>;
   createMandate(request: MandateRequest): Promise<ProviderResult<MandateResult>>;
   revokeMandate(mandateId: string): Promise<ProviderResult<void>>;
+  /** Idempotent per transactionId, like submitTransaction. */
+  debitUnderMandate(request: MandateDebitRequest): Promise<ProviderResult<TransactionResult>>;
 }

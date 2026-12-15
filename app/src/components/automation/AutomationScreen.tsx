@@ -192,8 +192,21 @@ function logText(entry: LogEntry, t: Strings): string {
   switch (entry.kind) {
     case "incoming":
       return l.incoming(formatCedis(entry.amount), entry.accountName);
-    case "planned":
-      return (entry.sent ? l.planned : l.plannedNotSent)(entry.ruleName, formatCedis(entry.amount), formatCedis(entry.fee), entry.destinationName);
+    case "planned": {
+      const [amount, fee] = [formatCedis(entry.amount), formatCedis(entry.fee)];
+      switch (entry.result) {
+        case "moved":
+          return l.planned(entry.ruleName, amount, fee, entry.destinationName);
+        case "waiting":
+          return l.sweepWaiting(entry.ruleName, amount, fee, entry.destinationName);
+        case "not_sent": {
+          const reasons: Record<string, string> = t.automation.sweepReasons;
+          return l.sweepNotSent(entry.ruleName, amount, entry.destinationName, reasons[entry.reason ?? "failed"] ?? t.automation.sweepReasons.failed);
+        }
+        default:
+          return l.plannedNotSent(entry.ruleName, amount, fee, entry.destinationName);
+      }
+    }
     case "skipped":
       return l.skipped(entry.ruleName, t.automation.reasons[entry.reason as keyof Strings["automation"]["reasons"]] ?? "");
     case "duplicate":

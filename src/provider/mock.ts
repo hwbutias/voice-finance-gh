@@ -7,6 +7,7 @@
  *   - setAvailable(false)          provider outage
  *   - approveAuthorisation(id)     stands in for the user approving on the provider's prompt
  *   - settle(ref, "successful")    a pending/unknown transaction finally resolves
+ *   - connect(providers)           lets automatic transfers reach accounts at other mock providers
  *
  * Everything it returns is labelled as demo. It never asks for or accepts a PIN.
  */
@@ -21,6 +22,7 @@ import type {
   FinancialProviderAdapter,
   LinkAccountRequest,
   LinkResult,
+  MandateDebitRequest,
   MandateRequest,
   MandateResult,
   ProviderCapabilities,
@@ -87,7 +89,10 @@ type StoredSubmission = {
   status: ProviderStatus;
   sourceAccountId: string;
   debited: Pesewas;
+  /** Automatic transfers to the user's own account elsewhere: credited when it succeeds. */
+  delivery?: { providerId: string; accountId: string; amount: Pesewas };
 };
+type StoredMandate = { sourceAccountId: string; maxAmountPerDebit: Pesewas; expiresAt: string };
 
 export class MockProvider implements FinancialProviderAdapter {
   private readonly config: MockProviderConfig;
@@ -98,7 +103,8 @@ export class MockProvider implements FinancialProviderAdapter {
   private readonly authorisations = new Map<string, StoredAuthorisation>();
   private readonly submissions = new Map<string, StoredSubmission>();
   private readonly referenceToTransaction = new Map<string, string>();
-  private readonly mandates = new Set<string>();
+  private readonly mandates = new Map<string, StoredMandate>();
+  private network: Readonly<Record<string, MockProvider>> = {};
   private readonly outcomes: MockOutcome[] = [];
   private available = true;
   private counter = 0;
@@ -139,6 +145,11 @@ export class MockProvider implements FinancialProviderAdapter {
     return this.balances.get(accountId) as Pesewas;
   }
 
+  /** The other simulated providers, so an automatic transfer can credit the destination account. */
+  connect(providers: Readonly<Record<string, MockProvider>>): void {
+    this.network = providers;
+  }
+
   /** Resolve a pending/unknown transaction. A failure refunds the debit. */
   settle(providerReference: string, outcome: "successful" | "failed"): void {
     const transactionId = this.referenceToTransaction.get(providerReference);
@@ -152,6 +163,7 @@ export class MockProvider implements FinancialProviderAdapter {
       submission.debited = pesewas(0);
     }
     submission.status = outcome;
+    if (outcome === "successful") this.deliver(submission);
   }
 
   // ---- adapter interface ----------------------------------------------------
@@ -303,7 +315,7 @@ export class MockProvider implements FinancialProviderAdapter {
       return this.fail("account_not_found", "No such account at this provider.");
     }
     const mandateId = this.nextId("MANDATE");
-    this.mandates.add(mandateId);
+    this.mandates.set(mandateId, { sourceAccountId: request.sourceAccountId, maxAmountPerDebit: request.maxAmountPerDebit, expiresAt: request.expiresAt });
     return this.ok({ mandateId, status: "active" });
   }
 
@@ -312,6 +324,48 @@ export class MockProvider implements FinancialProviderAdapter {
     if (blocked) return blocked;
     if (!this.mandates.delete(mandateId)) return this.fail("mandate_not_found", "No such mandate.");
     return this.ok(undefined);
+  }
+
+  async debitUnderMandate(request: MandateDebitRequest): Promise<ProviderResult<TransactionResult>> {
+    const blocked = this.guard("mandates");
+    if (blocked) return blocked;
+
+    // Idempotent: the same transaction never debits twice.
+    const existing = this.submissions.get(request.transactionId);
+    if (existing) return this.ok({ providerReference: existing.providerReference, status: existing.status });
+
+    const mandate = this.mandates.get(request.mandateId);
+    if (!mandate || mandate.sourceAccountId !== request.sourceAccountId) return this.fail("mandate_not_found", "No such mandate for this account.");
+    if (this.now().getTime() >= new Date(mandate.expiresAt).getTime()) return this.fail("mandate_expired", "The standing approval has ended.");
+    if (request.amount <= 0) return this.fail("invalid_request", "Amount must be positive.");
+    if (request.amount > mandate.maxAmountPerDebit) return this.fail("mandate_limit_exceeded", "More than the standing approval allows per debit.");
+    const fee = calculateFee(request.amount, this.config.fee);
+    if (fee !== request.fee) return this.fail("fee_changed", "The fee is different from the one expected.");
+    if (!this.network[request.destination.providerId]?.hasAccount(request.destination.accountId)) {
+      return this.fail("account_not_found", "The destination account can't be reached.");
+    }
+    const total = add(request.amount, fee);
+    if ((this.balances.get(request.sourceAccountId) ?? pesewas(0)) < total) return this.fail("insufficient_funds", "Balance is too low for amount plus fee.");
+
+    const outcome = this.outcomes.shift() ?? "successful";
+    const debited = outcome === "failed" ? pesewas(0) : total;
+    this.credit(request.sourceAccountId, pesewas(-debited));
+    const providerReference = this.nextId("REF");
+    const submission: StoredSubmission = {
+      providerReference,
+      status: outcome,
+      sourceAccountId: request.sourceAccountId,
+      debited,
+      delivery: { ...request.destination, amount: request.amount },
+    };
+    this.submissions.set(request.transactionId, submission);
+    this.referenceToTransaction.set(providerReference, request.transactionId);
+    if (outcome === "successful") this.deliver(submission);
+    return this.ok({ providerReference, status: outcome });
+  }
+
+  hasAccount(accountId: string): boolean {
+    return this.balances.has(accountId);
   }
 
   // ---- helpers --------------------------------------------------------------
@@ -330,6 +384,14 @@ export class MockProvider implements FinancialProviderAdapter {
     const authorisation = this.authorisations.get(authorisationId);
     if (!authorisation) throw new Error(`Unknown authorisation ${authorisationId}`);
     return authorisation;
+  }
+
+  /** An automatic transfer succeeded: the money arrives at the destination provider (once). */
+  private deliver(submission: StoredSubmission): void {
+    if (!submission.delivery) return;
+    const { providerId, accountId, amount } = submission.delivery;
+    delete submission.delivery;
+    this.network[providerId]?.receive(accountId, amount);
   }
 
   private credit(accountId: string, amount: Pesewas): void {

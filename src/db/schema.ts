@@ -210,4 +210,20 @@ export const MIGRATIONS: readonly string[] = [
   `
   ALTER TABLE transactions ADD COLUMN idempotency_fingerprint TEXT;
   `,
+  // 5: each planned automatic transfer becomes at most one payment
+  `
+  CREATE TABLE automation_transfers (
+    execution_id   TEXT PRIMARY KEY REFERENCES automation_executions(id),
+    user_id        TEXT NOT NULL REFERENCES users(id),
+    transaction_id TEXT UNIQUE REFERENCES transactions(id),
+    -- Why it was not sent, or why the provider refused it (null when it went through).
+    reason         TEXT,
+    created_at     TEXT NOT NULL,
+    CHECK (transaction_id IS NOT NULL OR reason IS NOT NULL)
+  ) STRICT;
+  CREATE TRIGGER automation_transfers_keep_payment BEFORE UPDATE OF execution_id, user_id, transaction_id ON automation_transfers
+  BEGIN SELECT RAISE(ABORT, 'a planned transfer keeps its payment'); END;
+  CREATE TRIGGER automation_transfers_no_delete BEFORE DELETE ON automation_transfers
+  BEGIN SELECT RAISE(ABORT, 'automatic transfer records are kept'); END;
+  `,
 ];

@@ -57,10 +57,11 @@ tests/   automated tests (Vitest)
    - [x] 7c: automation endpoints (rules, preview, activate with mandate, pause/resume/delete, pause-all)
      and agent endpoints (dashboard, cash-in/out, alerts, reconcile)
    - [x] 7d: prototype reads and writes through the API
+   - [x] 7e: automatic transfers are sent: each planned sweep becomes a payment
+     authorised by the rule's mandate (`src/server/sweeps.ts`), never sent twice,
+     re-checked at sending time (rule still on, mandate valid), resumed after an outage
      - [x] Voice payments (choose "Dev API server" above the phone, or open `?data=api`)
-     - [x] Automation screen (rules, previews, balances and history from the server).
-       In API mode a planned sweep is recorded but not sent yet: sending sweeps
-       through the payment lifecycle with the rule's mandate is a later step.
+     - [x] Automation screen (rules, previews, balances and history from the server)
      - [x] Agent dashboard (float, cash, cash-in/out, alerts, reconciliation). The server
        never sends full customer numbers to the browser, so they always show masked.
 

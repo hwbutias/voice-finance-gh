@@ -17,6 +17,10 @@
  *  - Cancellation is only possible before submission.
  *  - Unknown / pending transactions are never safe to retry blindly.
  *  - Repeated identical provider events are harmless; contradictory ones are refused.
+ *  - An automatic transfer (smart automation) skips the per-payment tap only
+ *    through "mandate_authorised": the user approved the rule, and the
+ *    provider gave a standing approval (mandate) with a ceiling. The history
+ *    records that it was authorised by mandate.
  */
 
 import type { Pesewas } from "./money.js";
@@ -82,6 +86,8 @@ export type TransactionEvent =
   | { type: "change_details"; changes: Partial<TransactionDetails> }
   | { type: "authorisation_approved"; authorisationReference: string }
   | { type: "authorisation_declined" }
+  /** An automatic transfer under a rule the user approved; the provider's mandate is the authorisation. */
+  | { type: "mandate_authorised"; mandateId: string }
   | { type: "submitted"; providerReference: string }
   | { type: "provider_status"; status: ProviderStatus; providerReference: string }
   | { type: "cancel" }
@@ -245,6 +251,14 @@ export function transition(
       return moveTo(tx, "authorised", event, now, {
         authorisationReference: event.authorisationReference,
       });
+
+    case "mandate_authorised":
+      // Straight from preparation: there is no per-payment confirmation, the
+      // user's approval of the rule (and the provider's mandate) covers it.
+      if (!is("recipient_verified")) return notAllowed(tx, event);
+      if (tx.details.fee === null) return fail("fee_not_quoted", "The fee must be quoted before an automatic transfer.");
+      if (event.mandateId.trim() === "") return fail("missing_reference", "An automatic transfer needs the provider's mandate.");
+      return moveTo(tx, "authorised", event, now, { confirmedDetails: { ...tx.details }, authorisationReference: event.mandateId });
 
     case "authorisation_declined":
       return is("awaiting_authentication") ? moveTo(tx, "failed", event, now) : notAllowed(tx, event);

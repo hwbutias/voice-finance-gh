@@ -161,6 +161,9 @@ const en = {
       planned: (rule: string, amount: string, fee: string, to: string) => `${rule}: moved ${amount} to ${to} (fee ${fee})`,
       plannedNotSent: (rule: string, amount: string, fee: string, to: string) =>
         `${rule}: will move ${amount} to ${to} (fee ${fee}). Planned, not sent yet`,
+      sweepWaiting: (rule: string, amount: string, fee: string, to: string) =>
+        `${rule}: sending ${amount} to ${to} (fee ${fee}). Waiting for the network to confirm`,
+      sweepNotSent: (rule: string, amount: string, to: string, reason: string) => `${rule}: didn't move ${amount} to ${to}. ${reason}`,
       skipped: (rule: string, reason: string) => `${rule}: nothing moved. ${reason}`,
       duplicate: "Same notification received again: ignored, nothing moved twice",
       activated: (rule: string) => `${rule} approved and turned on`,
@@ -169,6 +172,19 @@ const en = {
       deleted: (rule: string) => `${rule} deleted`,
       edited: (rule: string) => `${rule} changed: switched off until approved again`,
       paused_all: "All rules paused",
+    },
+    sweepReasons: {
+      rule_not_active: "The rule was paused before it could send.",
+      rule_deleted: "The rule was deleted before it could send.",
+      no_mandate: "The rule has no standing approval. Approve it again.",
+      mandate_expired: "The standing approval has ended. Approve the rule again.",
+      mandate_not_found: "The provider no longer has the standing approval. Approve the rule again.",
+      mandate_limit_exceeded: "More than the standing approval allows.",
+      insufficient_funds: "Not enough money for the amount plus fee.",
+      fee_changed: "The provider's fee changed, so nothing was sent.",
+      account_missing: "One of the accounts is no longer linked.",
+      account_not_found: "The provider couldn't find one of the accounts.",
+      failed: "The provider couldn't complete it. No money moved.",
     },
     reasons: {
       nothing_to_send: "The balance is not above the limit.",
@@ -419,6 +435,9 @@ const tw: Strings = {
       planned: (rule: string, amount: string, fee: string, to: string) => `${rule}: ɛde ${amount} akɔ ${to} (ka ${fee})`,
       plannedNotSent: (rule: string, amount: string, fee: string, to: string) =>
         `${rule}: ɛbɛde ${amount} akɔ ${to} (ka ${fee}). Yɛahyehyɛ, nanso ɛnkɔɔ ɛ`,
+      sweepWaiting: (rule: string, amount: string, fee: string, to: string) =>
+        `${rule}: ɛde ${amount} rekɔ ${to} (ka ${fee}). Yɛretwɛn network no ma ɔnsi so dua`,
+      sweepNotSent: (rule: string, amount: string, to: string, reason: string) => `${rule}: ${amount} ankɔ ${to}. ${reason}`,
       skipped: (rule: string, reason: string) => `${rule}: sika biara ankɔ. ${reason}`,
       duplicate: "Nkra koro no ara aba bio: yɛampɛ, sika ankɔ mprenu",
       activated: (rule: string) => `Wopenee ${rule} so na ɛreyɛ adwuma`,
@@ -427,6 +446,19 @@ const tw: Strings = {
       deleted: (rule: string) => `Wɔayi ${rule} afi hɔ`,
       edited: (rule: string) => `Wɔasesa ${rule}: agyina kosi sɛ wobɛpene so bio`,
       paused_all: "Wɔagyae mmara nyinaa",
+    },
+    sweepReasons: {
+      rule_not_active: "Wɔgyinaa mmara no ansa na ɛresoma.",
+      rule_deleted: "Wɔpopaa mmara no ansa na ɛresoma.",
+      no_mandate: "Mmara no nni daa pene. Pene so bio.",
+      mandate_expired: "Daa pene no aba awieeɛ. Pene mmara no so bio.",
+      mandate_not_found: "Provider no nni daa pene no bio. Pene mmara no so bio.",
+      mandate_limit_exceeded: "Ɛboro nea daa pene no ma kwan.",
+      insufficient_funds: "Sika a ɛwɔ hɔ no nnɔɔso mma sika no ne ka no.",
+      fee_changed: "Provider no ka no asesa, enti biribiara ankɔ.",
+      account_missing: "Akawnt no baako nni hɔ bio.",
+      account_not_found: "Provider no anhunu akawnt no baako.",
+      failed: "Provider no antumi anwie. Sika biara ankɔ.",
     },
     reasons: {
       nothing_to_send: "Sika no mmoroo anohyeto no so.",
