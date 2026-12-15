@@ -2,6 +2,8 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { Moon, Sun } from "lucide-react";
 import { BottomNav } from "./components/BottomNav";
 import { HomeScreen } from "./components/HomeScreen";
+import { TransactionDetailScreen } from "./components/TransactionDetailScreen";
+import { DEMO_DELAYED, DEMO_DELAYED_ACTIVITY_ID } from "./demo";
 import { VoiceScreen } from "./components/voice/VoiceScreen";
 import type { MockOutcome } from "../../src/provider/mock.js";
 import { PHASES, sessionAt, VoiceSession, type Phase } from "./voice/session";
@@ -33,6 +35,7 @@ export function App() {
     fromQuery("screen", ["voice"] as const) ? new VoiceSession() : null,
   );
   const [outcome, setOutcome] = useState<MockOutcome>("successful");
+  const [detail, setDetail] = useState<string | null>(() => (fromQuery("screen", ["detail"] as const) ? DEMO_DELAYED_ACTIVITY_ID : null));
 
   // ?screen=voice&state=prepared opens the assistant at a given state (for screenshots).
   useEffect(() => {
@@ -81,10 +84,18 @@ export function App() {
       <div className="relative flex min-h-0 w-full max-w-[390px] flex-1 flex-col overflow-hidden bg-canvas sm:h-[844px] sm:flex-none sm:rounded-[44px] sm:border sm:border-line sm:shadow-2xl">
         {voice ? (
           <VoiceScreen session={voice} t={t} language={language} onClose={() => setVoice(null)} />
+        ) : detail === DEMO_DELAYED_ACTIVITY_ID ? (
+          <TransactionDetailScreen item={DEMO_DELAYED} t={t} onBack={() => setDetail(null)} />
         ) : (
           <>
             <main className="flex-1 overflow-y-auto">
-              <HomeScreen t={t} language={language} onLanguageChange={setLanguage} now={new Date()} />
+              <HomeScreen
+                t={t}
+                language={language}
+                onLanguageChange={setLanguage}
+                now={new Date()}
+                onOpenActivity={setDetail}
+              />
             </main>
             <BottomNav active="home" t={t} onVoice={openVoice} />
           </>
@@ -106,8 +117,9 @@ function VoiceControls({
   onJump: (phase: Phase) => void;
   onOutcome: (outcome: MockOutcome) => void;
 }) {
-  const { phase } = useSyncExternalStore(session.subscribe, session.getState);
+  const { phase, transaction } = useSyncExternalStore(session.subscribe, session.getState);
   const select = "min-h-8 rounded-lg border border-line bg-surface px-1.5 text-ink";
+  const unsettled = transaction && ["pending", "unknown", "disputed"].includes(transaction.status);
   return (
     <div className="flex w-full max-w-[390px] flex-wrap items-center gap-x-3 gap-y-1 px-4 pb-2 text-xs text-muted sm:px-0">
       <label className="flex items-center gap-1.5">
@@ -130,6 +142,17 @@ function VoiceControls({
           ))}
         </select>
       </label>
+      {unsettled && (
+        <span className="flex items-center gap-1.5">
+          Provider settles:
+          {(["successful", "failed"] as const).map((o) => (
+            <button key={o} type="button" className={`${select} px-2`} onClick={() => session.simulateSettlement(o)}>
+              {o}
+            </button>
+          ))}
+          <span>(then tap “Check status”)</span>
+        </span>
+      )}
     </div>
   );
 }

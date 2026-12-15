@@ -4,7 +4,9 @@
  * (automation is step 6). Everything here is simulated.
  */
 
-import { cedis, type Pesewas } from "../../src/money.js";
+import { cedis, pesewas, type Pesewas } from "../../src/money.js";
+import type { DisputeParty, ProviderCallback } from "../../src/dispute.js";
+import { createTransaction, transition, type Transaction, type TransactionEvent } from "../../src/lifecycle.js";
 import type { AccountBalance } from "../../src/balances.js";
 import { DEMO_PROVIDERS } from "../../src/provider/demo-data.js";
 import { MockProvider } from "../../src/provider/mock.js";
@@ -64,3 +66,55 @@ export type DemoRule = {
 export const DEMO_RULES: readonly DemoRule[] = [
   { id: "r1", name: "Wallet Balance Protection", source: "MTN MoMo", threshold: cedis(1_000), destination: "GCB Bank", active: true },
 ];
+
+// ---- The delayed cross-rail transfer shown in Recent activity (spec flow 3) ----
+
+export type DemoDelayedTransfer = {
+  transaction: Transaction;
+  callbacks: ProviderCallback[];
+  source: DisputeParty;
+  destination: DisputeParty;
+  route: string;
+};
+
+/**
+ * Built through the real lifecycle with fixed times, so its history is genuine.
+ * GH₵300 MoMo → own GCB account, debited at 08:40 but never credited.
+ */
+function buildDelayedTransfer(): DemoDelayedTransfer {
+  const reference = "DEMO-MTN-MOMO-REF-2041";
+  const steps: [string, TransactionEvent][] = [
+    ["08:38:10", { type: "start_validation" }],
+    ["08:38:12", { type: "recipient_verified" }],
+    ["08:38:13", { type: "request_confirmation" }],
+    ["08:38:40", { type: "user_confirmed" }],
+    ["08:39:55", { type: "authorisation_approved", authorisationReference: "DEMO-MTN-MOMO-AUTH-2040" }],
+    ["08:40:00", { type: "submitted", providerReference: reference }],
+    ["08:40:05", { type: "provider_status", status: "pending", providerReference: reference }],
+  ];
+  let tx = createTransaction("TX-DEMO-0301", {
+    amount: cedis(300),
+    fee: pesewas(300),
+    sourceAccountId: "mtn-momo-main",
+    recipientId: "gcb-savings",
+  });
+  for (const [time, event] of steps) {
+    const result = transition(tx, event, new Date(`2026-12-15T${time}Z`));
+    if (!result.ok) throw new Error(result.message);
+    tx = result.transaction;
+  }
+  return {
+    transaction: tx,
+    callbacks: [
+      { receivedAt: "2026-12-15T08:40:05Z", providerReference: reference, status: "pending", channel: "submit_response" },
+      { receivedAt: "2026-12-15T09:10:00Z", providerReference: reference, status: "pending", channel: "status_query" },
+    ],
+    source: { institutionCode: "DEMO-MTN-MOMO", institutionName: "MTN MoMo", identifier: "024 765 4321" },
+    destination: { institutionCode: "DEMO-GCB", institutionName: "GCB Bank", identifier: "1021304050607" },
+    route: "MTN MoMo → GCB Bank",
+  };
+}
+
+export const DEMO_DELAYED = buildDelayedTransfer();
+/** Which Recent activity row opens it. */
+export const DEMO_DELAYED_ACTIVITY_ID = "a2";

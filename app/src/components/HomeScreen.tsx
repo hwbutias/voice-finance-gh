@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { summarizeBalances } from "../../../src/balances.js";
-import { DEMO_ACTIVITY, DEMO_RULES, loadDemoAccounts, type DemoAccount } from "../demo";
+import { DEMO_ACTIVITY, DEMO_DELAYED_ACTIVITY_ID, DEMO_RULES, loadDemoAccounts, type DemoAccount } from "../demo";
 import type { Language, Strings } from "../i18n";
 import { AccountsStrip } from "./AccountsStrip";
 import { BalanceCard } from "./BalanceCard";
@@ -14,9 +14,10 @@ type Props = {
   language: Language;
   onLanguageChange: (language: Language) => void;
   now: Date;
+  onOpenActivity: (id: string) => void;
 };
 
-export function HomeScreen({ t, language, onLanguageChange, now }: Props) {
+export function HomeScreen({ t, language, onLanguageChange, now, onOpenActivity }: Props) {
   const [accounts, setAccounts] = useState<DemoAccount[] | null>(null);
   const [hidden, setHidden] = useState(false);
 
@@ -52,7 +53,13 @@ export function HomeScreen({ t, language, onLanguageChange, now }: Props) {
           <QuickActions t={t} />
           <AccountsStrip accounts={accounts} hidden={hidden} t={t} />
           <RulesPreview rules={DEMO_RULES} hidden={hidden} t={t} />
-          <RecentActivity items={DEMO_ACTIVITY} hidden={hidden} t={t} />
+          <RecentActivity
+            items={DEMO_ACTIVITY}
+            hidden={hidden}
+            t={t}
+            openable={[DEMO_DELAYED_ACTIVITY_ID]}
+            onOpen={onOpenActivity}
+          />
         </>
       ) : (
         <p className="px-5 py-10 text-center text-muted" role="status">

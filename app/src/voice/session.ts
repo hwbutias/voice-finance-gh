@@ -12,6 +12,7 @@
  * ignored, e.g. the microphone cannot start during authentication.
  */
 
+import { buildDisputeDossier, type DisputeDossier, type DossierResult, type ProviderCallback } from "../../../src/dispute.js";
 import { validateIntent } from "../../../src/intent.js";
 import {
   createTransaction,
@@ -54,6 +55,8 @@ export const PHASES: readonly Phase[] = [
 export type FailureReason =
   | "declined"
   | "failed"
+  /** Failed after the money had left (pending/unknown): the provider returned it. */
+  | "refunded"
   | "not_understood"
   | "no_contact"
   | ProviderError;
@@ -67,6 +70,8 @@ export type AssistantMessage =
   | { kind: "success"; total: Pesewas; recipientName: string }
   | { kind: "failed"; reason: FailureReason }
   | { kind: "delayed" }
+  | { kind: "still_pending" }
+  | { kind: "dispute_submitted"; caseId: string }
   | { kind: "cancelled" };
 
 export type Message = { from: "user"; text: string } | { from: "assistant"; message: AssistantMessage };
@@ -104,6 +109,9 @@ export type VoiceState = {
   result: Result | null;
   nextOutcome: MockOutcome;
   transaction: Transaction | null;
+  /** Every provider response about the submitted transaction: dispute evidence. */
+  callbacks: ProviderCallback[];
+  dispute: { caseId: string; dossier: DisputeDossier } | null;
 };
 
 export type SessionOptions = {
@@ -117,6 +125,14 @@ export type SessionOptions = {
 export const DEFAULT_SOURCE_ACCOUNT = "telecel-cash-main";
 
 const ACCOUNT_IDS = DEMO_PROVIDERS.flatMap((p) => p.accounts.map((a) => a.id));
+
+/** The demo user's own wallet numbers (fictional), used for the dossier's masked source. */
+const OWN_ACCOUNT_NUMBERS: Record<string, string> = {
+  "telecel-cash-main": "020 765 4321",
+  "mtn-momo-main": "024 765 4321",
+  "at-money-main": "026 765 4321",
+  "gcb-savings": "1021304050607",
+};
 
 class Halt extends Error {}
 class Aborted extends Error {}
@@ -133,6 +149,8 @@ const initialState = (nextOutcome: MockOutcome = "successful"): VoiceState => ({
   result: null,
   nextOutcome,
   transaction: null,
+  callbacks: [],
+  dispute: null,
 });
 
 export class VoiceSession {
@@ -306,6 +324,7 @@ export class VoiceSession {
       this.check(run);
       if (!submitted.ok) return this.fail(run, submitted.error, true, current);
       const { providerReference, status } = submitted.value;
+      this.record(providerReference, status, "submit_response");
       current = this.apply(current, { type: "submitted", providerReference });
       current = this.apply(current, { type: "provider_status", status, providerReference });
       await this.wait(run, 900);
@@ -339,6 +358,106 @@ export class VoiceSession {
       this.set({ authorisation: null });
       await this.fail(run, "declined", true, declined);
     });
+  }
+
+  /**
+   * Ask the provider for the current status (PRD §35: query before any retry).
+   * The response is recorded as evidence. A final answer resolves the
+   * transaction, or resolves the dispute if one was opened.
+   */
+  checkStatus(): Promise<void> {
+    const tx = this.state.transaction;
+    const reference = tx?.providerReference;
+    if (this.state.phase !== "failure" || !tx || !reference) return Promise.resolve();
+    if (!["pending", "unknown", "disputed"].includes(tx.status)) return Promise.resolve();
+    return this.guarded(async (run) => {
+      await this.enter(run, "processing");
+      const response = await this.source().provider.getTransactionStatus(reference);
+      this.check(run);
+      if (!response.ok) return this.speak(run, { kind: "still_pending" }, "failure");
+      const status = response.value.status;
+      this.record(reference, status, "status_query");
+
+      let current = tx;
+      if (status === "successful" || status === "failed") {
+        current =
+          tx.status === "disputed"
+            ? this.apply(tx, { type: "dispute_resolved", outcome: status })
+            : this.apply(tx, { type: "provider_status", status, providerReference: reference });
+      } else if (tx.status !== "disputed" && status !== tx.status) {
+        current = this.apply(tx, { type: "provider_status", status, providerReference: reference });
+      }
+
+      const result: Result = {
+        status: current.status === "successful" ? "successful" : current.status === "failed" ? "failed" : status === "unknown" ? "unknown" : "pending",
+        providerReference: reference,
+        // It was pending or unknown, so the money had left: a failure now means a refund.
+        reason: current.status === "failed" ? "refunded" : null,
+        retryAllowed: isSafeToRetry(current),
+      };
+      const prepared = this.state.prepared;
+      if (current.status === "successful" && prepared) {
+        return this.speak(run, { kind: "success", total: prepared.total, recipientName: prepared.recipientName }, "success", {
+          transaction: current,
+          result,
+        });
+      }
+      const message: AssistantMessage = current.status === "failed" ? { kind: "failed", reason: "refunded" } : { kind: "still_pending" };
+      await this.speak(run, message, "failure", { transaction: current, result });
+    });
+  }
+
+  /** Build the dispute evidence package for the current transaction. */
+  buildDossier(now: Date = new Date()): DossierResult | null {
+    const tx = this.state.transaction;
+    const prepared = this.state.prepared;
+    if (!tx || !prepared) return null;
+    const source = this.source();
+    const sourceId = this.draft?.sourceAccountId ?? DEFAULT_SOURCE_ACCOUNT;
+    return buildDisputeDossier({
+      transaction: tx,
+      source: {
+        institutionCode: `DEMO-${sourceId.split("-main")[0]?.toUpperCase() ?? "SRC"}`,
+        institutionName: source.name,
+        identifier: OWN_ACCOUNT_NUMBERS[sourceId] ?? "",
+      },
+      destination: {
+        institutionCode: `DEMO-${prepared.network.toUpperCase()}`,
+        institutionName: prepared.network,
+        identifier: tx.details.recipientId,
+      },
+      callbacks: this.state.callbacks,
+      dossierId: `DEMO-DOSSIER-${tx.id}`,
+      now,
+    });
+  }
+
+  /** Submit the dispute (simulated support API). Retry stays locked. */
+  submitDispute(): void {
+    const tx = this.state.transaction;
+    if (this.state.phase !== "failure" || !tx || this.state.dispute) return;
+    const opened = transition(tx, { type: "open_dispute" });
+    if (!opened.ok) return;
+    this.set({ transaction: opened.transaction });
+    const dossier = this.buildDossier();
+    if (!dossier?.ok) return;
+    const caseId = `DEMO-CASE-${tx.id.replace("VOICE-TX-", "")}`;
+    this.set({
+      dispute: { caseId, dossier: dossier.dossier },
+      result: this.state.result ? { ...this.state.result, retryAllowed: false } : null,
+      messages: [...this.state.messages, { from: "assistant", message: { kind: "dispute_submitted", caseId } }],
+    });
+  }
+
+  /** Prototype only: the provider finally settles a pending/unknown transaction. */
+  simulateSettlement(outcome: "successful" | "failed"): void {
+    const reference = this.state.transaction?.providerReference;
+    if (!reference) return;
+    try {
+      this.source().provider.settle(reference, outcome);
+    } catch {
+      // Already settled: nothing to do.
+    }
   }
 
   /** Cancel before submission. Nothing is sent. */
@@ -443,6 +562,12 @@ export class VoiceSession {
   }
 
   // ---- helpers --------------------------------------------------------------------
+
+  private record(providerReference: string, status: string, channel: ProviderCallback["channel"]): void {
+    this.set({
+      callbacks: [...this.state.callbacks, { receivedAt: new Date().toISOString(), providerReference, status, channel }],
+    });
+  }
 
   private source() {
     const sourceId = this.draft?.sourceAccountId ?? DEFAULT_SOURCE_ACCOUNT;

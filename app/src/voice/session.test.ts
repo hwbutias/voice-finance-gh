@@ -157,3 +157,84 @@ describe("sessionAt() for the prototype state switcher", () => {
     expect(session.getState().phase).toBe("prepared");
   });
 });
+
+describe("delayed payments: status checks and disputes (addendum §2)", () => {
+  async function pendingSession() {
+    const session = await sessionAt("authentication");
+    session.setNextOutcome("pending");
+    await session.approve();
+    return session;
+  }
+
+  it("records the provider's submit response as evidence", async () => {
+    const session = await pendingSession();
+    expect(session.getState().callbacks).toEqual([
+      expect.objectContaining({ status: "pending", channel: "submit_response" }),
+    ]);
+  });
+
+  it("checking status while still pending keeps retry locked and records the query", async () => {
+    const session = await pendingSession();
+    await session.checkStatus();
+    const state = session.getState();
+    expect(state.phase).toBe("failure");
+    expect(state.result).toMatchObject({ status: "pending", retryAllowed: false });
+    expect(state.callbacks.map((c) => c.channel)).toEqual(["submit_response", "status_query"]);
+    expect(lastAssistant(session)).toEqual({ kind: "still_pending" });
+  });
+
+  it("when the provider settles successfully, a status check completes the payment", async () => {
+    const session = await pendingSession();
+    session.simulateSettlement("successful");
+    await session.checkStatus();
+    expect(session.getState().phase).toBe("success");
+    expect(session.getState().transaction?.status).toBe("successful");
+  });
+
+  it("when the provider settles as failed, a status check fails it and allows retry", async () => {
+    const session = await pendingSession();
+    session.simulateSettlement("failed");
+    await session.checkStatus();
+    expect(session.getState().transaction?.status).toBe("failed");
+    expect(session.getState().result).toMatchObject({ status: "failed", reason: "refunded", retryAllowed: true });
+    expect(lastAssistant(session)).toEqual({ kind: "failed", reason: "refunded" });
+  });
+
+  it("builds a dossier with masked parties and all evidence", async () => {
+    const session = await pendingSession();
+    await session.checkStatus();
+    const result = session.buildDossier(new Date("2026-12-15T12:00:00Z"));
+    if (!result?.ok) throw new Error("expected a dossier");
+    const d = result.dossier;
+    expect(d.reason).toBe("debited_not_credited");
+    expect(d.transaction).toMatchObject({ amountMinor: 10_000, feeMinor: 100, totalMinor: 10_100, status: "pending" });
+    expect(d.source).toEqual({ institutionCode: "DEMO-TELECEL-CASH", institutionName: "Telecel Cash", accountMasked: "020 ••• 4321" });
+    expect(d.destination).toEqual({ institutionCode: "DEMO-MTN", institutionName: "MTN", accountMasked: "055 ••• 0487" });
+    expect(d.providerCallbacks).toHaveLength(2);
+    expect(d.retryLocked).toBe(true);
+  });
+
+  it("submitting the dispute opens it once, and a later settlement resolves it", async () => {
+    const session = await pendingSession();
+    session.submitDispute();
+    let state = session.getState();
+    expect(state.transaction?.status).toBe("disputed");
+    expect(state.dispute?.caseId).toBe("DEMO-CASE-1");
+    expect(lastAssistant(session)).toEqual({ kind: "dispute_submitted", caseId: "DEMO-CASE-1" });
+
+    session.submitDispute(); // a second tap changes nothing
+    expect(session.getState().transaction?.history.filter((h) => h.to === "disputed")).toHaveLength(1);
+
+    session.simulateSettlement("failed"); // provider refunds
+    await session.checkStatus();
+    state = session.getState();
+    expect(state.transaction?.status).toBe("failed");
+    expect(state.transaction?.history.map((h) => h.event)).toContain("dispute_resolved");
+  });
+
+  it("a successful payment offers no status check", async () => {
+    const session = await sessionAt("success");
+    await session.checkStatus();
+    expect(session.getState().phase).toBe("success");
+  });
+});

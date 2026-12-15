@@ -1,4 +1,5 @@
-import { CircleCheck, CircleX, Clock, Lock } from "lucide-react";
+import { CircleCheck, CircleX, Clock, FileText, Lock, RefreshCw } from "lucide-react";
+import { add } from "../../../../src/money.js";
 import type { Transaction } from "../../../../src/lifecycle.js";
 import type { Prepared, Result } from "../../voice/session";
 import { formatTime, type Strings } from "../../i18n";
@@ -10,10 +11,17 @@ type Props = {
   prepared: Prepared | null;
   transaction: Transaction | null;
   t: Strings;
-  onNew: () => void;
+  onNew?: () => void;
+  /** Delayed payments: ask the provider again (PRD §35). */
+  onCheckStatus?: () => void;
+  /** Delayed payments: open the dispute dossier (addendum §2). */
+  onDossier?: () => void;
+  disputeCaseId?: string | null;
+  /** e.g. "MTN MoMo → GCB Bank"; defaults to the prepared recipient. */
+  route?: string;
 };
 
-export function ResultCard({ result, prepared, transaction, t, onNew }: Props) {
+export function ResultCard({ result, prepared, transaction, t, onNew, onCheckStatus, onDossier, disputeCaseId = null, route }: Props) {
   if (result.status === "successful" && prepared) {
     return (
       <section className="rounded-[20px] border border-line bg-surface p-5 text-center" aria-labelledby="result-title">
@@ -32,14 +40,16 @@ export function ResultCard({ result, prepared, transaction, t, onNew }: Props) {
         <p className="money mt-3 text-xs text-muted">
           {t.voice.reference}: {result.providerReference}
         </p>
-        <button type="button" onClick={onNew} className="mt-4 min-h-12 w-full rounded-2xl border border-line text-base font-medium hover:border-ink">
+        <button type="button" onClick={() => onNew?.()} className="mt-4 min-h-12 w-full rounded-2xl border border-line text-base font-medium hover:border-ink">
           {t.voice.newRequest}
         </button>
       </section>
     );
   }
 
-  const delayed = result.status === "pending" || result.status === "unknown";
+  const delayed = result.status === "pending" || result.status === "unknown" || transaction?.status === "disputed";
+  const total = transaction && transaction.details.fee !== null ? add(transaction.details.amount, transaction.details.fee) : null;
+  const routeText = route ?? (prepared ? `${prepared.sourceName} → ${prepared.recipientName} · ${prepared.network}` : null);
   const tone = delayed ? "text-warning bg-warning/[0.06]" : "text-error bg-error/10";
   const Icon = delayed ? Clock : CircleX;
 
@@ -53,6 +63,22 @@ export function ResultCard({ result, prepared, transaction, t, onNew }: Props) {
           {delayed ? t.voice.delayedTitle : t.voice.failedTitle}
         </h2>
       </div>
+
+      {total !== null && delayed && (
+        <div className="mt-3">
+          <p className="text-[28px] leading-tight font-bold">
+            <Money amount={total} />
+          </p>
+          {routeText && <p className="text-sm text-muted">{routeText}</p>}
+        </div>
+      )}
+
+      {disputeCaseId && (
+        <p className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-brand/10 px-2.5 py-1 text-xs font-medium dark:bg-white/10">
+          <FileText {...ICON} size={14} />
+          {transaction?.status === "disputed" ? t.dispute.open : t.dispute.resolved} · <span className="money">{disputeCaseId}</span>
+        </p>
+      )}
 
       {result.providerReference && (
         <p className="money mt-3 text-sm">
@@ -75,11 +101,36 @@ export function ResultCard({ result, prepared, transaction, t, onNew }: Props) {
         </div>
       )}
 
-      {result.retryAllowed ? (
+      {delayed && (onCheckStatus || onDossier) && (
+        <div className="mt-4 space-y-2">
+          {onDossier && (
+            <button
+              type="button"
+              onClick={onDossier}
+              className="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-brand text-base font-medium text-hero-text hover:opacity-90 dark:bg-accent dark:text-[#171C46]"
+            >
+              <FileText {...ICON} size={18} />
+              {disputeCaseId ? t.dispute.view : t.dispute.generate}
+            </button>
+          )}
+          {onCheckStatus && (
+            <button
+              type="button"
+              onClick={onCheckStatus}
+              className="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl border border-line text-base font-medium hover:border-ink"
+            >
+              <RefreshCw {...ICON} size={18} />
+              {t.dispute.checkStatus}
+            </button>
+          )}
+        </div>
+      )}
+
+      {result.retryAllowed && onNew ? (
         <button type="button" onClick={onNew} className="mt-4 min-h-12 w-full rounded-2xl border border-line text-base font-medium hover:border-ink">
           {t.voice.tryAgain}
         </button>
-      ) : (
+      ) : result.retryAllowed ? null : (
         <p className="mt-4 flex items-start gap-2 rounded-xl bg-canvas p-3 text-sm text-muted">
           <Lock {...ICON} size={16} className="mt-0.5 shrink-0" />
           {t.voice.retryLocked}

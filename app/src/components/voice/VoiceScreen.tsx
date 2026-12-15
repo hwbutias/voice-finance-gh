@@ -1,9 +1,10 @@
-import { useEffect, useRef, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { X } from "lucide-react";
 import { cedis } from "../../../../src/money.js";
 import { SAMPLES } from "../../voice/samples";
 import type { VoiceSession } from "../../voice/session";
 import { assistantText, type Language, type Strings } from "../../i18n";
+import { DossierSheet } from "../DossierSheet";
 import { ICON } from "../icon";
 import { ApprovalSheet } from "./ApprovalSheet";
 import { ConfirmCard } from "./ConfirmCard";
@@ -16,6 +17,8 @@ export function VoiceScreen({ session, t, language, onClose }: Props) {
   const state = useSyncExternalStore(session.subscribe, session.getState);
   const { phase } = state;
   const scroller = useRef<HTMLDivElement>(null);
+  const [dossierOpen, setDossierOpen] = useState(false);
+  const dossier = dossierOpen ? (state.dispute ? { ok: true as const, dossier: state.dispute.dossier } : session.buildDossier()) : null;
   const lastMessage = useRef<HTMLLIElement>(null);
 
   const hasCard = phase === "clarification" || phase === "prepared" || phase === "success" || phase === "failure";
@@ -126,6 +129,9 @@ export function VoiceScreen({ session, t, language, onClose }: Props) {
             transaction={state.transaction}
             t={t}
             onNew={() => session.reset()}
+            onCheckStatus={() => void session.checkStatus()}
+            onDossier={() => setDossierOpen(true)}
+            disputeCaseId={state.dispute?.caseId ?? null}
           />
         )}
       </div>
@@ -156,6 +162,16 @@ export function VoiceScreen({ session, t, language, onClose }: Props) {
           compact={hasCard}
         />
       </div>
+
+      {dossier?.ok && (
+        <DossierSheet
+          dossier={dossier.dossier}
+          caseId={state.dispute?.caseId ?? null}
+          t={t}
+          onSubmit={() => session.submitDispute()}
+          onClose={() => setDossierOpen(false)}
+        />
+      )}
 
       {phase === "authentication" && state.authorisation && state.prepared && (
         <ApprovalSheet

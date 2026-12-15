@@ -1,4 +1,4 @@
-import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, Lightbulb, Phone } from "lucide-react";
+import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, ChevronRight, Lightbulb, Phone } from "lucide-react";
 import type { ActivityItem } from "../demo";
 import { formatTime, type Strings } from "../i18n";
 import { ICON } from "./icon";
@@ -17,7 +17,16 @@ function dayLabel(iso: string): string {
   return new Intl.DateTimeFormat("en-GH", { day: "numeric", month: "short", timeZone: "Africa/Accra" }).format(new Date(iso));
 }
 
-export function RecentActivity({ items, hidden, t }: { items: readonly ActivityItem[]; hidden: boolean; t: Strings }) {
+type Props = {
+  items: readonly ActivityItem[];
+  hidden: boolean;
+  t: Strings;
+  /** Rows with details to open (for now: the delayed transfer). */
+  openable?: readonly string[];
+  onOpen?: (id: string) => void;
+};
+
+export function RecentActivity({ items, hidden, t, openable = [], onOpen }: Props) {
   return (
     <section className="mt-6 px-5 pb-6" aria-labelledby="activity-heading">
       <div className="flex items-center justify-between">
@@ -31,8 +40,14 @@ export function RecentActivity({ items, hidden, t }: { items: readonly ActivityI
       <ul className="mt-3 divide-y divide-line rounded-2xl border border-line bg-surface">
         {items.map((item) => {
           const Icon = KIND_ICON[item.kind];
+          const canOpen = openable.includes(item.id) && onOpen;
+          const Row = canOpen ? "button" : "div";
           return (
-            <li key={item.id} className="flex items-center gap-3 px-4 py-3">
+            <li key={item.id}>
+              <Row
+                {...(canOpen ? { type: "button" as const, onClick: () => onOpen(item.id) } : {})}
+                className={`flex w-full items-center gap-3 px-4 py-3 text-left ${canOpen ? "hover:bg-canvas focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent" : ""}`}
+              >
               <span className="grid size-10 shrink-0 place-items-center rounded-full bg-canvas text-ink">
                 <Icon {...ICON} size={18} />
               </span>
@@ -52,6 +67,8 @@ export function RecentActivity({ items, hidden, t }: { items: readonly ActivityI
                 />
                 <StatusPill status={item.status} t={t} />
               </div>
+              {canOpen && <ChevronRight {...ICON} size={18} className="-mr-1 shrink-0 text-muted" />}
+              </Row>
             </li>
           );
         })}

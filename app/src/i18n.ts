@@ -42,6 +42,34 @@ const en = {
   voicePrompt: "What would you like to do today?",
   language: "Language",
   loading: "Loading accounts…",
+  dispute: {
+    detailsTitle: "Transaction details",
+    back: "Back",
+    generate: "Generate Dispute Dossier",
+    view: "View dispute dossier",
+    checkStatus: "Check status with provider",
+    open: "Dispute open",
+    resolved: "Dispute resolved",
+    caseNumber: "Case number",
+    title: "Dispute dossier",
+    intro: "This evidence package is what we send to bank or telco support.",
+    internalId: "Transaction ID",
+    submittedAt: "Submitted",
+    status: "Status",
+    retryLocked: "Retry locked",
+    yes: "Yes, no duplicate sent",
+    no: "No",
+    evidence: (events: number, callbacks: number) => `${events} status changes · ${callbacks} provider responses`,
+    technical: "Technical details (JSON)",
+    copy: "Copy text",
+    copied: "Copied",
+    copyFailed: "Copy not available",
+    download: "Download file",
+    submit: "Submit dispute (demo)",
+    submittedTitle: "Dispute submitted",
+    notify: "We'll notify you when the provider responds. Retry stays locked so you can't be charged twice.",
+    close: "Close",
+  },
   voice: {
     title: "Assistant",
     close: "Close assistant",
@@ -139,6 +167,34 @@ const tw: Strings = {
   voicePrompt: "Dɛn na wopɛ sɛ woyɛ nnɛ?",
   language: "Kasa",
   loading: "Yɛrehwehwɛ akawnt…",
+  dispute: {
+    detailsTitle: "Sika soma no ho nsɛm",
+    back: "San kɔ",
+    generate: "Yɛ ntawantawa ho adansedie",
+    view: "Hwɛ adansedie no",
+    checkStatus: "Bisa provider no nea ɛreyɛ",
+    open: "Ntawantawa no da hɔ",
+    resolved: "Ntawantawa no awie",
+    caseNumber: "Case nɔma",
+    title: "Ntawantawa ho adansedie",
+    intro: "Yɛde adansedie yi na ɛkɔ bank anaa telco boafoɔ hɔ.",
+    internalId: "Sika soma nɔma",
+    submittedAt: "Ɛberɛ a yɛde kɔɔ",
+    status: "Tebea",
+    retryLocked: "Wontumi nsan nsoma",
+    yes: "Aane, yɛansan ansoma",
+    no: "Daabi",
+    evidence: (events: number, callbacks: number) => `Nsakraeɛ ${events} · provider mmuaeɛ ${callbacks}`,
+    technical: "Nsɛm a ɛfa mfidie ho (JSON)",
+    copy: "Kɔpi nsɛm no",
+    copied: "Yɛakɔpi",
+    copyFailed: "Wontumi nkɔpi",
+    download: "Twe fael no",
+    submit: "Fa ntawantawa no kɔ (demo)",
+    submittedTitle: "Yɛde ntawantawa no akɔ",
+    notify: "Yɛbɛka akyerɛ wo sɛ provider no bua a. Wontumi nsan nsoma, sɛnea ɛbɛyɛ a wɔrentwa wo sika mprenu.",
+    close: "To mu",
+  },
   voice: {
     title: "Ɔboafoɔ",
     close: "To ɔboafoɔ no mu",
@@ -252,6 +308,14 @@ export function assistantText(message: AssistantMessage, language: Language): st
         : "Sika no afi wo akawnt mu nanso ennuruu hɔ ɛ. Yɛrehwɛ so. Nsan nsoma bio.";
     case "cancelled":
       return en ? "Cancelled. Nothing was sent." : "Yɛagyae. Sika biara ankɔ.";
+    case "still_pending":
+      return en
+        ? "I checked with the provider: it's still not settled. Retry stays locked so you aren't charged twice."
+        : "Mabisa provider no: ɛnnya mmaeɛ. Worentumi nsan nsoma, sɛnea ɛbɛyɛ a wɔrentwa wo sika mprenu.";
+    case "dispute_submitted":
+      return en
+        ? `Dispute submitted. Your case number is ${message.caseId}. I'll tell you when the provider responds.`
+        : `Yɛde ntawantawa no akɔ. Wo case nɔma ne ${message.caseId}. Mɛka akyerɛ wo sɛ provider no bua a.`;
     case "failed":
       return failureText(message.reason, en);
   }
@@ -261,6 +325,10 @@ function failureText(reason: string, en: boolean): string {
   const texts: Record<string, [string, string]> = {
     declined: ["The payment was declined on the provider prompt. No money was sent.", "Wopoo no wɔ provider prompt no so. Sika biara ankɔ."],
     failed: ["The provider says the payment failed. No money left your account.", "Provider no se ɛankɔ yie. Sika biara amfi wo akawnt mu."],
+    refunded: [
+      "The provider confirmed the payment failed and returned the money to your account. You can try again.",
+      "Provider no asi so dua sɛ ɛankɔ yie, na ɛde sika no asan aba wo akawnt mu. Wobɛtumi asan ayɛ bio.",
+    ],
     not_understood: ["Sorry, I didn't understand that. Please try again.", "Kafra, mante aseɛ. San ka bio."],
     no_contact: ["I couldn't find that contact on your phone.", "Mannhu saa onipa no wɔ wo fon mu."],
     recipient_not_found: ["I couldn't verify a registered name for that number, so I stopped.", "Mantumi anhu din a ɛwɔ saa nɔma no so, enti magyae."],

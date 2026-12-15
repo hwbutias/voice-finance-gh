@@ -35,7 +35,7 @@ The Twi text is an unreviewed draft and needs native-speaker review.
 ```
 docs/    product and design notes
 app/     React + Tailwind prototype (uses the core in src/)
-src/     core library: money, phone, lifecycle, intents, providers
+src/     core library: money, phone, lifecycle, intents, providers, disputes
 tests/   automated tests (Vitest)
 ```
 
@@ -51,7 +51,7 @@ tests/   automated tests (Vitest)
 8. [ ] Prototype screens, one at a time
    - [x] Home
    - [x] Voice assistant (scripted phrases; real microphone and AI come later)
-   - [ ] Confirmation and dispute cards
+   - [x] Confirmation and dispute cards (dispute dossier, status checks)
    - [ ] Smart automation
    - [ ] Agent dashboard
 9. [ ] Text assistant, then voice/Twi
