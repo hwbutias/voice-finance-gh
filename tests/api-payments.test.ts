@@ -89,6 +89,15 @@ describe("sign-in", () => {
   });
 });
 
+describe("checking a number", () => {
+  it("returns the registered name and network, masked number", async () => {
+    const r = await call("POST", "/recipients/verify", { body: { source_account_id: "acc-telecel", phone: "0201234567" } });
+    expect(r.body).toEqual({ name: "Ama Boateng", network: "Telecel", phone_masked: "020 ••• 4567" });
+    expect((await call("POST", "/recipients/verify", { body: { source_account_id: "acc-telecel", phone: "0599999999" } })).status).toBe(422);
+    expect((await call("POST", "/recipients/verify", { body: { source_account_id: "acc-u2", phone: AMA } })).status).toBe(404);
+  });
+});
+
 describe("a payment from start to finish", () => {
   it("prepare verifies the recipient, quotes the fee and asks to confirm", async () => {
     const r = await prepare();

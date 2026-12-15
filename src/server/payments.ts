@@ -2,6 +2,7 @@
  * Payment endpoints (PRD §24 API sketch):
  *
  *   GET  /accounts
+ *   POST /recipients/verify             the name and network registered to a number (before choosing)
  *   POST /transactions/prepare           verify recipient, get the fee, ask the user to confirm
  *   POST /transactions/:id/change        change amount or recipient (needs a fresh confirmation)
  *   POST /transactions/:id/confirm       the user confirms exactly what they saw
@@ -55,6 +56,7 @@ const ChangeBody = z
   .strictObject({ amount_minor: amountMinor.optional(), recipient_phone: z.string().min(1).max(30).optional() })
   .refine((b) => b.amount_minor !== undefined || b.recipient_phone !== undefined, "Send amount_minor or recipient_phone.");
 const ConfirmBody = z.strictObject({ amount_minor: amountMinor, fee_minor: z.number().int().min(0) });
+const VerifyBody = z.strictObject({ source_account_id: z.string().min(1).max(100), phone: z.string().min(1).max(30) });
 const EmptyBody = z.union([z.undefined(), z.strictObject({})]);
 
 export function createPaymentsApi(deps: PaymentsDeps): Handler {
@@ -183,6 +185,25 @@ export function createPaymentsApi(deps: PaymentsDeps): Handler {
         accounts: accounts.accountsOf(userId).map((a) => ({ id: a.id, name: a.displayName, kind: a.kind, provider_id: a.providerId, masked: a.identifierMasked })),
       }),
     ),
+  );
+
+  // Note for production: this reveals registered names, so it needs rate limiting (as provider apps do).
+  router.add(
+    "POST",
+    "/recipients/verify",
+    withUser(async (request, _p, { userId }) => {
+      const body = VerifyBody.safeParse(request.body);
+      if (!body.success) return badRequest(body.error.issues);
+      const account = ownAccount(userId, body.data.source_account_id);
+      if (!account) return problem(404, "account_not_found", "No such account.");
+      const phone = normalizeGhanaPhone(body.data.phone);
+      if (!phone.ok) return problem(400, "invalid_phone", "That doesn't look like a Ghana mobile number.", { reason: phone.error });
+      const provider = deps.providers[account.providerId];
+      if (!provider) return problem(503, "provider_unavailable", "This account's provider is not available.");
+      const found = await provider.verifyRecipient({ phoneE164: phone.phone.e164 });
+      if (!found.ok) return providerProblem(found.error, found.message);
+      return json(200, { name: found.value.registeredName, network: found.value.network, phone_masked: maskPhone(phone.phone) });
+    }),
   );
 
   router.add(

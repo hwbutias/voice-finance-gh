@@ -59,6 +59,8 @@ describe("maskIdentifier()", () => {
     ["+233 55 880 0487", "055 ••• 0487"],
     ["0011223344556", "••• 4556"],
     ["123", "••••"],
+    ["055 ••• 0487", "055 ••• 0487"], // already masked: unchanged
+    ["••• 1021304050607", "••• 0607"], // "masked" but still showing the full number: masked again
   ])("masks %j as %j", (raw, masked) => {
     expect(maskIdentifier(raw)).toBe(masked);
   });

@@ -1,0 +1,126 @@
+/**
+ * The voice session against the real API server (ApiGateway): the same
+ * conversation as the in-browser tests, but every step goes over HTTP and is
+ * saved in the database.
+ */
+import type { Server } from "node:http";
+import type { AddressInfo } from "node:net";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { openDatabase, TransactionRepository, type Database } from "../../../src/db/index.js";
+import { cedis } from "../../../src/money.js";
+import { createDevServer, DEMO_USER, seedDemoData } from "../../../src/server/dev.js";
+import { serve } from "../../../src/server/http.js";
+import { ApiGateway } from "./gateway";
+import { VoiceSession } from "./session";
+
+const TOKEN = "test-token-0123456789abcdef0123456789";
+let db: Database;
+let server: Server;
+let gateway: ApiGateway;
+
+beforeEach(async () => {
+  db = openDatabase();
+  seedDemoData(db, new Date());
+  const { handler } = createDevServer(db, (r) => (r.headers.authorization === `Bearer ${TOKEN}` ? DEMO_USER : null));
+  server = await serve(handler, 0);
+  gateway = new ApiGateway(`http://127.0.0.1:${(server.address() as AddressInfo).port}`, { Authorization: `Bearer ${TOKEN}` });
+});
+
+afterEach(() => new Promise<void>((resolve) => server.close(() => resolve())));
+
+const session = () => new VoiceSession({ delay: async () => {}, gateway });
+const saved = (id: string) => new TransactionRepository(db).get(id);
+
+describe("voice assistant over the API", () => {
+  it("reaches the API with this sign-in", async () => {
+    expect(await gateway.reachable()).toBe(true);
+    expect(await new ApiGateway(gateway["baseUrl"], { Authorization: "Bearer wrong" }).reachable()).toBe(false);
+  });
+
+  it("'Send Ama 100 cedis': which Ama, confirm, approve on the provider, saved as successful", async () => {
+    const s = session();
+    await s.start("send-ama");
+    expect(s.getState().options.map((o) => `${o.name} ${o.network}`)).toEqual(["Ama Mensah MTN", "Ama Boateng Telecel"]);
+
+    await s.chooseRecipient("c1");
+    expect(s.getState().prepared).toEqual({
+      amount: cedis(100), fee: cedis(1), total: cedis(101), recipientName: "Ama Mensah", recipientMasked: "055 ••• 0487", network: "MTN", sourceName: "Telecel Cash",
+    });
+    const id = s.getState().transaction!.id;
+    expect(saved(id)?.transaction.status).toBe("awaiting_confirmation");
+
+    await s.confirm();
+    expect(s.getState().phase).toBe("authentication");
+    expect(s.getState().authorisation?.instructions).toContain("never asks for your PIN");
+
+    await s.approve();
+    expect(s.getState()).toMatchObject({ phase: "success", result: { status: "successful", retryAllowed: false } });
+    expect(saved(id)?.transaction.status).toBe("successful");
+  });
+
+  it("changing the amount re-quotes on the server and needs a fresh confirmation", async () => {
+    const s = session();
+    await s.start("unsaved-number");
+    await s.changeAmount(cedis(200), "Make it 200");
+    expect(s.getState()).toMatchObject({ phase: "prepared", changed: true, prepared: { amount: cedis(200), fee: cedis(2) } });
+    expect(saved(s.getState().transaction!.id)?.transaction).toMatchObject({ status: "awaiting_confirmation", confirmedDetails: null });
+  });
+
+  it("declining on the provider's prompt is saved as failed, retry allowed", async () => {
+    const s = session();
+    await s.start("unsaved-number");
+    await s.confirm();
+    await s.decline();
+    expect(s.getState()).toMatchObject({ phase: "failure", result: { reason: "declined", retryAllowed: true } });
+    expect(saved(s.getState().transaction!.id)?.transaction.status).toBe("failed");
+  });
+
+  it("a delayed payment: pending, then a status check after the network settles", async () => {
+    const s = session();
+    s.setNextOutcome("pending");
+    await s.start("unsaved-number");
+    await s.confirm();
+    await s.approve();
+    expect(s.getState()).toMatchObject({ phase: "failure", result: { status: "pending", retryAllowed: false } });
+
+    await s.simulateSettlement("successful");
+    await s.checkStatus();
+    expect(s.getState().phase).toBe("success");
+    const id = s.getState().transaction!.id;
+    expect(saved(id)?.transaction.status).toBe("successful");
+    expect(new TransactionRepository(db).callbacks(id).map((c) => c.channel)).toEqual(["submit_response", "status_query"]);
+  });
+
+  it("the dossier uses only masked numbers from the API", async () => {
+    const s = session();
+    s.setNextOutcome("pending");
+    await s.start("unsaved-number");
+    await s.confirm();
+    await s.approve();
+    const result = s.buildDossier();
+    if (!result?.ok) throw new Error("expected a dossier");
+    expect(result.dossier.source.accountMasked).toBe("021 ••• 4311");
+    expect(result.dossier.destination.accountMasked).toBe("055 ••• 0487");
+  });
+
+  it("cancelling before submission is saved", async () => {
+    const s = session();
+    await s.start("unsaved-number");
+    const id = s.getState().transaction!.id;
+    s.cancel();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(saved(id)?.transaction.status).toBe("cancelled");
+  });
+
+  it("if the server is down, the assistant says so instead of hanging", async () => {
+    const s = new VoiceSession({ delay: async () => {}, gateway: new ApiGateway("http://127.0.0.1:1", {}) });
+    const errors = console.error;
+    console.error = () => {};
+    try {
+      await s.start("unsaved-number");
+    } finally {
+      console.error = errors;
+    }
+    expect(s.getState()).toMatchObject({ phase: "failure", result: { reason: "provider_unavailable" } });
+  });
+});

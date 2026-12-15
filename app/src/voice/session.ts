@@ -4,8 +4,8 @@
  * Each step goes through the tested core:
  *   validateIntent()  checks what the (scripted) AI proposed
  *   matchContacts()   finds "Ama" on the device
- *   MockProvider      verifies the registered name, quotes the fee, authorises, submits
- *   transition()      enforces the transaction lifecycle rules
+ *   PaymentGateway    verifies the name, quotes the fee, authorises, submits:
+ *                     in the browser (LocalGateway) or via the API (ApiGateway)
  *
  * The UI subscribes to state changes and calls the actions (start, choose,
  * confirm, approve...). Actions that are not allowed in the current phase are
@@ -14,19 +14,14 @@
 
 import { buildDisputeDossier, type DisputeDossier, type DossierResult, type ProviderCallback } from "../../../src/dispute.js";
 import { validateIntent } from "../../../src/intent.js";
-import {
-  createTransaction,
-  isSafeToRetry,
-  transition,
-  type Transaction,
-  type TransactionEvent,
-} from "../../../src/lifecycle.js";
+import { isSafeToRetry, transition, type Transaction } from "../../../src/lifecycle.js";
 import type { Pesewas } from "../../../src/money.js";
 import { maskPhone, normalizeGhanaPhone, type GhanaPhone } from "../../../src/phone.js";
 import { DEMO_PROVIDERS } from "../../../src/provider/demo-data.js";
-import { MockProvider, type MockOutcome } from "../../../src/provider/mock.js";
+import type { MockOutcome } from "../../../src/provider/mock.js";
 import type { ProviderError } from "../../../src/provider/types.js";
 import { matchContacts } from "./contacts";
+import { LocalGateway, type GatewayResult, type PaymentGateway, type Quote } from "./gateway";
 import { SAMPLES, type Sample } from "./samples";
 
 export type Phase =
@@ -119,6 +114,8 @@ export type SessionOptions = {
   delay?: (ms: number) => Promise<void>;
   /** Stop when this phase is reached (used to jump to a state in the prototype). */
   stopAt?: Phase;
+  /** Where payments go. Default: in the browser (LocalGateway). */
+  gateway?: PaymentGateway;
 };
 
 /** Default source account (PRD ACC-04): Telecel Cash, as in the spec's confirm card. */
@@ -126,13 +123,6 @@ export const DEFAULT_SOURCE_ACCOUNT = "telecel-cash-main";
 
 const ACCOUNT_IDS = DEMO_PROVIDERS.flatMap((p) => p.accounts.map((a) => a.id));
 
-/** The demo user's own wallet numbers (fictional), used for the dossier's masked source. */
-const OWN_ACCOUNT_NUMBERS: Record<string, string> = {
-  "telecel-cash-main": "020 765 4321",
-  "mtn-momo-main": "024 765 4321",
-  "at-money-main": "026 765 4321",
-  "gcb-savings": "1021304050607",
-};
 
 class Halt extends Error {}
 class Aborted extends Error {}
@@ -159,25 +149,17 @@ export class VoiceSession {
   private readonly delay: (ms: number) => Promise<void>;
   /** Cleared once reached, so later actions run normally. */
   private stopAt: Phase | undefined;
-  private readonly providers = new Map<string, MockProvider>();
-  private readonly accountProvider = new Map<string, { provider: MockProvider; name: string; displayName: string }>();
+  readonly gateway: PaymentGateway;
   /** Increases on every new run; older async work sees the change and stops. */
   private run = 0;
-  private txCounter = 0;
   private draft: { amount: Pesewas; sourceAccountId: string; phone: GhanaPhone | null } | null = null;
-  private quoteId: string | null = null;
-  private authorisationId: string | null = null;
+  /** Names for the current source account (cached for the dossier). */
+  private source: { account: string; provider: string; identifier: string } | null = null;
 
   constructor(options: SessionOptions = {}) {
     this.delay = options.delay ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
     this.stopAt = options.stopAt;
-    for (const config of DEMO_PROVIDERS) {
-      const provider = new MockProvider(config);
-      this.providers.set(config.providerId, provider);
-      for (const account of config.accounts) {
-        this.accountProvider.set(account.id, { provider, name: config.providerName, displayName: account.displayName });
-      }
-    }
+    this.gateway = options.gateway ?? new LocalGateway();
   }
 
   // ---- subscription (for React's useSyncExternalStore) ------------------------
@@ -243,18 +225,13 @@ export class VoiceSession {
       }
 
       // Several matches: ask which one, showing each person's current network.
-      const source = this.source();
       const options: ClarifyOption[] = [];
       for (const contact of matches) {
         const phone = normalizeGhanaPhone(contact.phone);
         if (!phone.ok) continue;
-        const lookup = await source.provider.verifyRecipient({ phoneE164: phone.phone.e164 });
-        options.push({
-          contactId: contact.id,
-          name: contact.name,
-          masked: maskPhone(phone.phone),
-          network: lookup.ok ? lookup.value.network : null,
-        });
+        const network = await this.gateway.lookupNetwork(this.draft.sourceAccountId, phone.phone);
+        this.check(run);
+        options.push({ contactId: contact.id, name: contact.name, masked: maskPhone(phone.phone), network });
       }
       await this.speak(run, { kind: "clarify_recipient", name: recipient.name, count: options.length }, "clarification", { options });
     });
@@ -279,30 +256,29 @@ export class VoiceSession {
     if (this.state.phase !== "prepared" || !tx || !this.draft?.phone) return Promise.resolve();
     const phone = this.draft.phone;
     return this.guarded(async (run) => {
-      const changed = this.apply(tx, { type: "change_details", changes: { amount } });
       this.draft = this.draft ? { ...this.draft, amount } : null;
-      this.set({ transaction: changed, messages: [...this.state.messages, { from: "user", text: spoken }] });
-      await this.validateAndQuote(run, changed, phone, true);
+      this.set({ messages: [...this.state.messages, { from: "user", text: spoken }] });
+      await this.enter(run, "processing");
+      const quote = await this.gateway.changeAmount(tx, amount, phone);
+      this.check(run);
+      await this.quoted(run, quote, true);
     });
   }
 
   /** "Confirm and authorise": hand off to the provider. The microphone turns off. */
   confirm(): Promise<void> {
     const tx = this.state.transaction;
-    if (this.state.phase !== "prepared" || !tx || !this.quoteId) return Promise.resolve();
-    const quoteId = this.quoteId;
+    if (this.state.phase !== "prepared" || !tx) return Promise.resolve();
     return this.guarded(async (run) => {
-      const confirmed = this.apply(tx, { type: "user_confirmed" });
-      const source = this.source();
-      const auth = await source.provider.initiateAuthorisation({ transactionId: tx.id, quoteId });
+      const auth = await this.gateway.confirmAndAuthorise(tx);
       this.check(run);
-      if (!auth.ok) return this.fail(run, auth.error, true, confirmed);
-      this.authorisationId = auth.value.authorisationId;
+      if (!auth.ok) return this.fail(run, auth.reason, true, auth.transaction);
+      const providerName = this.source?.provider ?? "";
       await this.enter(run, "authentication", {
-        transaction: confirmed,
+        transaction: auth.transaction,
         changed: false,
-        authorisation: { providerName: source.name, instructions: auth.value.instructions },
-        messages: [...this.state.messages, { from: "assistant", message: { kind: "auth_started", providerName: source.name } }],
+        authorisation: { providerName, instructions: auth.instructions },
+        messages: [...this.state.messages, { from: "assistant", message: { kind: "auth_started", providerName } }],
       });
     });
   }
@@ -310,23 +286,21 @@ export class VoiceSession {
   /** Demo stand-in for the user approving on the provider's own PIN prompt. */
   approve(): Promise<void> {
     const tx = this.state.transaction;
-    if (this.state.phase !== "authentication" || !tx || !this.authorisationId) return Promise.resolve();
-    const authorisationId = this.authorisationId;
+    if (this.state.phase !== "authentication" || !tx) return Promise.resolve();
     return this.guarded(async (run) => {
-      const source = this.source();
-      source.provider.approveAuthorisation(authorisationId);
-      let current = this.apply(tx, { type: "authorisation_approved", authorisationReference: authorisationId });
-      this.set({ transaction: current, authorisation: null });
+      await this.gateway.approveOnProvider(tx);
+      this.set({ authorisation: null });
       await this.enter(run, "processing");
 
-      source.provider.queueOutcome(this.state.nextOutcome);
-      const submitted = await source.provider.submitTransaction(tx.id, authorisationId);
+      await this.gateway.setNextOutcome(tx, this.state.nextOutcome);
+      const submitted = await this.gateway.submit(tx);
       this.check(run);
-      if (!submitted.ok) return this.fail(run, submitted.error, true, current);
-      const { providerReference, status } = submitted.value;
-      this.record(providerReference, status, "submit_response");
-      current = this.apply(current, { type: "submitted", providerReference });
-      current = this.apply(current, { type: "provider_status", status, providerReference });
+      if (!submitted.ok) return this.fail(run, submitted.reason, true, submitted.transaction);
+      const current = submitted.transaction;
+      const status = submitted.status;
+      if (status === "declined") return this.fail(run, "declined", true, current);
+      const providerReference = current.providerReference;
+      if (providerReference) this.record(providerReference, status, "submit_response");
       await this.wait(run, 900);
 
       const prepared = this.state.prepared;
@@ -350,13 +324,13 @@ export class VoiceSession {
   /** Demo stand-in for the user declining (or a wrong PIN) on the provider's prompt. */
   decline(): Promise<void> {
     const tx = this.state.transaction;
-    if (this.state.phase !== "authentication" || !tx || !this.authorisationId) return Promise.resolve();
-    const authorisationId = this.authorisationId;
+    if (this.state.phase !== "authentication" || !tx) return Promise.resolve();
     return this.guarded(async (run) => {
-      this.source().provider.declineAuthorisation(authorisationId);
-      const declined = this.apply(tx, { type: "authorisation_declined" });
+      await this.gateway.declineOnProvider(tx);
       this.set({ authorisation: null });
-      await this.fail(run, "declined", true, declined);
+      const submitted = await this.gateway.submit(tx);
+      this.check(run);
+      await this.fail(run, "declined", true, submitted.transaction ?? tx);
     });
   }
 
@@ -372,20 +346,17 @@ export class VoiceSession {
     if (!["pending", "unknown", "disputed"].includes(tx.status)) return Promise.resolve();
     return this.guarded(async (run) => {
       await this.enter(run, "processing");
-      const response = await this.source().provider.getTransactionStatus(reference);
+      const response = await this.gateway.status(tx);
       this.check(run);
       if (!response.ok) return this.speak(run, { kind: "still_pending" }, "failure");
-      const status = response.value.status;
+      const status = response.status;
       this.record(reference, status, "status_query");
 
-      let current = tx;
-      if (status === "successful" || status === "failed") {
-        current =
-          tx.status === "disputed"
-            ? this.apply(tx, { type: "dispute_resolved", outcome: status })
-            : this.apply(tx, { type: "provider_status", status, providerReference: reference });
-      } else if (tx.status !== "disputed" && status !== tx.status) {
-        current = this.apply(tx, { type: "provider_status", status, providerReference: reference });
+      let current = response.transaction;
+      if (tx.status === "disputed") {
+        // The dispute is tracked here; a final answer from the provider resolves it.
+        const resolved = status === "successful" || status === "failed" ? transition(tx, { type: "dispute_resolved", outcome: status }) : null;
+        current = resolved?.ok ? resolved.transaction : tx;
       }
 
       const result: Result = {
@@ -412,14 +383,13 @@ export class VoiceSession {
     const tx = this.state.transaction;
     const prepared = this.state.prepared;
     if (!tx || !prepared) return null;
-    const source = this.source();
-    const sourceId = this.draft?.sourceAccountId ?? DEFAULT_SOURCE_ACCOUNT;
+    const sourceId = tx.details.sourceAccountId;
     return buildDisputeDossier({
       transaction: tx,
       source: {
         institutionCode: `DEMO-${sourceId.split("-main")[0]?.toUpperCase() ?? "SRC"}`,
-        institutionName: source.name,
-        identifier: OWN_ACCOUNT_NUMBERS[sourceId] ?? "",
+        institutionName: this.source?.provider ?? sourceId,
+        identifier: this.source?.identifier ?? "",
       },
       destination: {
         institutionCode: `DEMO-${prepared.network.toUpperCase()}`,
@@ -450,14 +420,9 @@ export class VoiceSession {
   }
 
   /** Prototype only: the provider finally settles a pending/unknown transaction. */
-  simulateSettlement(outcome: "successful" | "failed"): void {
-    const reference = this.state.transaction?.providerReference;
-    if (!reference) return;
-    try {
-      this.source().provider.settle(reference, outcome);
-    } catch {
-      // Already settled: nothing to do.
-    }
+  simulateSettlement(outcome: "successful" | "failed"): Promise<void> {
+    const tx = this.state.transaction;
+    return tx?.providerReference ? this.gateway.settle(tx, outcome) : Promise.resolve();
   }
 
   /** Cancel before submission. Nothing is sent. */
@@ -468,6 +433,7 @@ export class VoiceSession {
     // Once submitted, the lifecycle refuses to cancel: only before submission.
     const cancelled = tx ? transition(tx, { type: "cancel" }) : null;
     if (cancelled && !cancelled.ok) return;
+    if (tx) void this.gateway.cancel(tx).catch(() => {});
     this.run += 1; // stop any running step
     this.set({
       ...initialState(this.state.nextOutcome),
@@ -494,53 +460,30 @@ export class VoiceSession {
   private async prepare(run: number, phone: GhanaPhone): Promise<void> {
     if (!this.draft) return;
     this.draft = { ...this.draft, phone };
-    this.txCounter += 1;
-    const tx = createTransaction(`VOICE-TX-${this.txCounter}`, {
-      amount: this.draft.amount,
-      fee: null,
-      sourceAccountId: this.draft.sourceAccountId,
-      recipientId: phone.e164,
-    });
-    await this.validateAndQuote(run, tx, phone, false);
+    await this.enter(run, "processing");
+    this.source = await this.gateway.accountInfo(this.draft.sourceAccountId);
+    const quote = await this.gateway.prepare({ sourceAccountId: this.draft.sourceAccountId, phone, amount: this.draft.amount });
+    this.check(run);
+    await this.quoted(run, quote, false);
   }
 
-  /** Verify the recipient with the provider and get a fee quote, then ask for confirmation. */
-  private async validateAndQuote(run: number, tx: Transaction, phone: GhanaPhone, changed: boolean): Promise<void> {
-    await this.enter(run, "processing", { transaction: tx });
-    const source = this.source();
-    let current = this.apply(tx, { type: "start_validation" });
-
-    const recipient = await source.provider.verifyRecipient({ phoneE164: phone.e164 });
-    this.check(run);
-    if (!recipient.ok) return this.fail(run, recipient.error, true, this.apply(current, { type: "validation_failed", reason: recipient.error }));
-    current = this.apply(current, { type: "recipient_verified" });
-
-    const quote = await source.provider.quoteTransaction({
-      transactionId: current.id,
-      sourceAccountId: current.details.sourceAccountId,
-      amount: current.details.amount,
-      recipientPhoneE164: phone.e164,
-    });
-    this.check(run);
-    if (!quote.ok) return this.fail(run, quote.error, true, current);
-    this.quoteId = quote.value.quoteId;
-    current = this.apply(current, { type: "fee_quoted", fee: quote.value.fee });
-    current = this.apply(current, { type: "request_confirmation" });
+  /** After verifying the recipient and quoting the fee: ask for confirmation. */
+  private async quoted(run: number, quote: GatewayResult<Quote>, changed: boolean): Promise<void> {
+    if (!quote.ok) return this.fail(run, quote.reason, true, quote.transaction);
     await this.wait(run, 500);
-
     const prepared: Prepared = {
-      amount: quote.value.amount,
-      fee: quote.value.fee,
-      total: quote.value.total,
-      recipientName: recipient.value.registeredName,
-      recipientMasked: maskPhone(phone),
-      network: recipient.value.network,
-      sourceName: source.displayName,
+      amount: quote.amount,
+      fee: quote.fee,
+      total: quote.total,
+      recipientName: quote.recipientName,
+      recipientMasked: quote.recipientMasked,
+      network: quote.network,
+      sourceName: this.source?.account ?? "",
     };
     const message: AssistantMessage = changed
       ? { kind: "details_changed" }
       : { kind: "confirm_summary", amount: prepared.amount, fee: prepared.fee, recipientName: prepared.recipientName, network: prepared.network };
-    await this.speak(run, message, "prepared", { transaction: current, prepared, changed });
+    await this.speak(run, message, "prepared", { transaction: quote.transaction, prepared, changed });
   }
 
   private async fail(run: number, reason: FailureReason, retryAllowed: boolean, tx?: Transaction): Promise<void> {
@@ -569,27 +512,16 @@ export class VoiceSession {
     });
   }
 
-  private source() {
-    const sourceId = this.draft?.sourceAccountId ?? DEFAULT_SOURCE_ACCOUNT;
-    const found = this.accountProvider.get(sourceId);
-    if (!found) throw new Error(`Unknown source account ${sourceId}`);
-    return found;
-  }
-
-  private apply(tx: Transaction, event: TransactionEvent): Transaction {
-    const result = transition(tx, event);
-    // A refused event here is a bug in this screen's flow, not a user error.
-    if (!result.ok) throw new Error(`Lifecycle refused ${event.type}: ${result.message}`);
-    return result.transaction;
-  }
-
   private async guarded(work: (run: number) => Promise<void>): Promise<void> {
     this.run += 1;
+    const run = this.run;
     try {
-      await work(this.run);
+      await work(run);
     } catch (error) {
       if (error instanceof Halt || error instanceof Aborted) return;
-      throw error;
+      // e.g. the API server is not running: say so instead of hanging.
+      console.error("Voice session step failed:", error);
+      if (run === this.run) await this.fail(run, "provider_unavailable", true).catch(() => {});
     }
   }
 
@@ -613,8 +545,8 @@ export class VoiceSession {
 }
 
 /** Build a session already at a given phase (prototype "jump to state"). */
-export async function sessionAt(phase: Phase, outcome: MockOutcome = "successful"): Promise<VoiceSession> {
-  const instant = { delay: async () => {} };
+export async function sessionAt(phase: Phase, outcome: MockOutcome = "successful", gateway?: PaymentGateway): Promise<VoiceSession> {
+  const instant = { delay: async () => {}, ...(gateway ? { gateway } : {}) };
   if (phase === "listening" || phase === "processing" || phase === "speaking") {
     // Stop the scripted run the moment it reaches this phase. For "listening"
     // we stop at processing so the whole transcript is visible.

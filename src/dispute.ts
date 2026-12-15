@@ -103,6 +103,8 @@ const REASON_TEXT: Record<DisputeReason, string> = {
 
 /** Mask a phone or account number: "055 ••• 0487" or "••• 6789". */
 export function maskIdentifier(identifier: string): string {
+  // Already masked (e.g. "055 ••• 0487" from the API): keep it, unless it still shows a long run of digits.
+  if (identifier.includes("•") && !/\d{5,}/.test(identifier)) return identifier;
   const phone = normalizeGhanaPhone(identifier);
   if (phone.ok) return maskPhone(phone.phone);
   const digits = identifier.replace(/\D/g, "");

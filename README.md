@@ -57,9 +57,14 @@ tests/   automated tests (Vitest)
    - [x] 7c: automation endpoints (rules, preview, activate with mandate, pause/resume/delete, pause-all)
      and agent endpoints (dashboard, cash-in/out, alerts, reconcile)
    - [ ] 7d: prototype reads and writes through the API
+     - [x] Voice payments (choose "Dev API server" above the phone, or open `?data=api`)
+     - [ ] Automation screen
+     - [ ] Agent dashboard
 
    Run the development API with `npm run api` (port 8787; prints a demo sign-in
-   token; not for production). Development uses Node's built-in SQLite (no install). The production database
+   token; not for production). `npm run dev:full` starts the API and the prototype
+   together; the prototype's dev server adds the sign-in token itself, so the token
+   never reaches the browser. Development uses Node's built-in SQLite (no install). The production database
    is not decided; database code stays behind repositories so it can be swapped.
 8. [ ] Prototype screens, one at a time
    - [x] Home

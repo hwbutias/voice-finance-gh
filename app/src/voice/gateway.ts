@@ -1,0 +1,387 @@
+/**
+ * How the voice assistant reaches payments. Two versions with the same shape:
+ *
+ *   LocalGateway  in-browser mock providers + the lifecycle (works offline, no server)
+ *   ApiGateway    the development API server (data is saved in its database)
+ *
+ * The session (session.ts) only talks to this interface, so the conversation
+ * logic and screens are the same either way.
+ *
+ * approveOnProvider / declineOnProvider / settle / nextOutcome are DEMO
+ * controls: they stand in for the user on the provider's own prompt and for
+ * the network. A real app never calls them.
+ */
+
+import { createTransaction, transition, type ProviderStatus, type Transaction, type TransactionEvent, type TransactionStatus } from "../../../src/lifecycle.js";
+import { add, pesewas, type Pesewas } from "../../../src/money.js";
+import { maskPhone, type GhanaPhone } from "../../../src/phone.js";
+import { DEMO_PROVIDERS } from "../../../src/provider/demo-data.js";
+import { MockProvider, type MockOutcome } from "../../../src/provider/mock.js";
+import type { ProviderError } from "../../../src/provider/types.js";
+
+export type Quote = {
+  transaction: Transaction;
+  amount: Pesewas;
+  fee: Pesewas;
+  total: Pesewas;
+  recipientName: string;
+  recipientMasked: string;
+  network: string;
+};
+
+export type GatewayFailure = { ok: false; reason: ProviderError | "failed"; transaction?: Transaction };
+export type GatewayResult<T> = ({ ok: true } & T) | GatewayFailure;
+
+export interface PaymentGateway {
+  readonly mode: "local" | "api";
+  /** The account's display name, its provider's name (e.g. "Telecel Cash") and its number for the dossier (masked or not; the dossier masks it). */
+  accountInfo(accountId: string): Promise<{ account: string; provider: string; identifier: string }>;
+  /** The network a number is on now (for "which Ama?"), or null if unknown. */
+  lookupNetwork(sourceAccountId: string, phone: GhanaPhone): Promise<string | null>;
+  /** Verify the recipient, get the fee, ask to confirm. */
+  prepare(input: { sourceAccountId: string; phone: GhanaPhone; amount: Pesewas }): Promise<GatewayResult<Quote>>;
+  /** Change the amount: voids the confirmation and re-quotes. */
+  changeAmount(tx: Transaction, amount: Pesewas, phone: GhanaPhone): Promise<GatewayResult<Quote>>;
+  /** The user confirms what they saw; the provider's own approval prompt starts. */
+  confirmAndAuthorise(tx: Transaction): Promise<GatewayResult<{ transaction: Transaction; instructions: string }>>;
+  /** Submit after the provider says the user approved; "declined" fails it. */
+  submit(tx: Transaction): Promise<GatewayResult<{ transaction: Transaction; status: ProviderStatus | "declined" }>>;
+  /** Ask the provider for the latest status. */
+  status(tx: Transaction): Promise<GatewayResult<{ transaction: Transaction; status: ProviderStatus }>>;
+  /** Cancel before submission. */
+  cancel(tx: Transaction): Promise<void>;
+
+  // ---- demo controls ----
+  approveOnProvider(tx: Transaction): Promise<void>;
+  declineOnProvider(tx: Transaction): Promise<void>;
+  setNextOutcome(tx: Transaction, outcome: MockOutcome): Promise<void>;
+  settle(tx: Transaction, outcome: "successful" | "failed"): Promise<void>;
+}
+
+// ---------------------------------------------------------------------------
+// Local: everything in the browser
+// ---------------------------------------------------------------------------
+
+/** The demo user's own wallet numbers (fictional), used for the dossier's masked source. */
+const OWN_ACCOUNT_NUMBERS: Record<string, string> = {
+  "telecel-cash-main": "020 765 4321",
+  "mtn-momo-main": "024 765 4321",
+  "at-money-main": "026 765 4321",
+  "gcb-savings": "1021304050607",
+};
+
+export class LocalGateway implements PaymentGateway {
+  readonly mode = "local" as const;
+  private readonly accounts = new Map<string, { provider: MockProvider; providerName: string; displayName: string }>();
+  private readonly quotes = new Map<string, string>();
+  private readonly authorisations = new Map<string, string>();
+  private counter = 0;
+
+  constructor() {
+    for (const config of DEMO_PROVIDERS) {
+      const provider = new MockProvider(config);
+      for (const account of config.accounts) {
+        this.accounts.set(account.id, { provider, providerName: config.providerName, displayName: account.displayName });
+      }
+    }
+  }
+
+  async accountInfo(accountId: string) {
+    const a = this.account(accountId);
+    return { account: a.displayName, provider: a.providerName, identifier: OWN_ACCOUNT_NUMBERS[accountId] ?? "" };
+  }
+
+  async lookupNetwork(sourceAccountId: string, phone: GhanaPhone) {
+    const found = await this.account(sourceAccountId).provider.verifyRecipient({ phoneE164: phone.e164 });
+    return found.ok ? found.value.network : null;
+  }
+
+  async prepare(input: { sourceAccountId: string; phone: GhanaPhone; amount: Pesewas }) {
+    this.counter += 1;
+    const tx = createTransaction(`VOICE-TX-${this.counter}`, { amount: input.amount, fee: null, sourceAccountId: input.sourceAccountId, recipientId: input.phone.e164 });
+    return this.quote(tx, input.phone);
+  }
+
+  async changeAmount(tx: Transaction, amount: Pesewas, phone: GhanaPhone) {
+    return this.quote(apply(tx, { type: "change_details", changes: { amount } }), phone);
+  }
+
+  async confirmAndAuthorise(tx: Transaction): Promise<GatewayResult<{ transaction: Transaction; instructions: string }>> {
+    const quoteId = this.quotes.get(tx.id);
+    if (!quoteId) return { ok: false, reason: "quote_not_found", transaction: tx };
+    const confirmed = apply(tx, { type: "user_confirmed" });
+    const auth = await this.account(tx.details.sourceAccountId).provider.initiateAuthorisation({ transactionId: tx.id, quoteId });
+    if (!auth.ok) return { ok: false, reason: auth.error, transaction: confirmed };
+    this.authorisations.set(tx.id, auth.value.authorisationId);
+    return { ok: true, transaction: confirmed, instructions: auth.value.instructions };
+  }
+
+  async submit(tx: Transaction): Promise<GatewayResult<{ transaction: Transaction; status: ProviderStatus | "declined" }>> {
+    const authorisationId = this.authorisations.get(tx.id);
+    if (!authorisationId) return { ok: false, reason: "authorisation_not_found", transaction: tx };
+    const result = await this.account(tx.details.sourceAccountId).provider.submitTransaction(tx.id, authorisationId);
+    if (!result.ok) {
+      if (result.error === "authorisation_declined") return { ok: true, transaction: apply(tx, { type: "authorisation_declined" }), status: "declined" };
+      return { ok: false, reason: result.error, transaction: tx };
+    }
+    const { providerReference, status } = result.value;
+    let current = apply(tx, { type: "authorisation_approved", authorisationReference: authorisationId });
+    current = apply(current, { type: "submitted", providerReference });
+    current = apply(current, { type: "provider_status", status, providerReference });
+    return { ok: true, transaction: current, status };
+  }
+
+  async status(tx: Transaction): Promise<GatewayResult<{ transaction: Transaction; status: ProviderStatus }>> {
+    const reference = tx.providerReference;
+    if (!reference) return { ok: false, reason: "transaction_not_found", transaction: tx };
+    const result = await this.account(tx.details.sourceAccountId).provider.getTransactionStatus(reference);
+    if (!result.ok) return { ok: false, reason: result.error, transaction: tx };
+    const status = result.value.status;
+    const updated = status === tx.status || tx.status === "disputed" ? tx : apply(tx, { type: "provider_status", status, providerReference: reference });
+    return { ok: true, transaction: updated, status };
+  }
+
+  async cancel(): Promise<void> {
+    // Nothing was sent to the provider before submission; the session records the cancellation.
+  }
+
+  async approveOnProvider(tx: Transaction) {
+    const id = this.authorisations.get(tx.id);
+    if (id) this.account(tx.details.sourceAccountId).provider.approveAuthorisation(id);
+  }
+
+  async declineOnProvider(tx: Transaction) {
+    const id = this.authorisations.get(tx.id);
+    if (id) this.account(tx.details.sourceAccountId).provider.declineAuthorisation(id);
+  }
+
+  async setNextOutcome(tx: Transaction, outcome: MockOutcome) {
+    this.account(tx.details.sourceAccountId).provider.queueOutcome(outcome);
+  }
+
+  async settle(tx: Transaction, outcome: "successful" | "failed") {
+    if (!tx.providerReference) return;
+    try {
+      this.account(tx.details.sourceAccountId).provider.settle(tx.providerReference, outcome);
+    } catch {
+      // Already settled.
+    }
+  }
+
+  private async quote(tx: Transaction, phone: GhanaPhone): Promise<GatewayResult<Quote>> {
+    const { provider } = this.account(tx.details.sourceAccountId);
+    let current = apply(tx, { type: "start_validation" });
+    const recipient = await provider.verifyRecipient({ phoneE164: phone.e164 });
+    if (!recipient.ok) return { ok: false, reason: recipient.error, transaction: apply(current, { type: "validation_failed", reason: recipient.error }) };
+    current = apply(current, { type: "recipient_verified" });
+    const quote = await provider.quoteTransaction({ transactionId: current.id, sourceAccountId: current.details.sourceAccountId, amount: current.details.amount, recipientPhoneE164: phone.e164 });
+    if (!quote.ok) return { ok: false, reason: quote.error, transaction: current };
+    this.quotes.set(current.id, quote.value.quoteId);
+    current = apply(current, { type: "fee_quoted", fee: quote.value.fee });
+    current = apply(current, { type: "request_confirmation" });
+    return {
+      ok: true,
+      transaction: current,
+      amount: quote.value.amount,
+      fee: quote.value.fee,
+      total: quote.value.total,
+      recipientName: recipient.value.registeredName,
+      recipientMasked: maskPhone(phone),
+      network: recipient.value.network,
+    };
+  }
+
+  private account(id: string) {
+    const found = this.accounts.get(id);
+    if (!found) throw new Error(`Unknown account ${id}`);
+    return found;
+  }
+}
+
+function apply(tx: Transaction, event: TransactionEvent): Transaction {
+  const result = transition(tx, event);
+  // A refused event here is a bug in this flow, not a user error.
+  if (!result.ok) throw new Error(`Lifecycle refused ${event.type}: ${result.message}`);
+  return result.transaction;
+}
+
+// ---------------------------------------------------------------------------
+// API: the development server
+// ---------------------------------------------------------------------------
+
+type TxView = {
+  id: string;
+  status: TransactionStatus;
+  amount_minor: number;
+  fee_minor: number | null;
+  total_minor: number | null;
+  source: { account_id: string; name: string } | null;
+  recipient: { name: string | null; network: string | null; phone_masked: string | null };
+  confirmed: boolean;
+  provider_reference: string | null;
+  history: Transaction["history"];
+};
+
+type Fetch = typeof fetch;
+
+export class ApiGateway implements PaymentGateway {
+  readonly mode = "api" as const;
+  private accounts: Promise<Map<string, { name: string; providerId: string; masked: string }>> | null = null;
+
+  /**
+   * @param baseUrl "/api" in the browser (the Vite proxy adds sign-in); a full URL in tests.
+   * @param headers extra headers, e.g. Authorization in tests.
+   */
+  constructor(
+    private readonly baseUrl = "/api",
+    private readonly headers: Record<string, string> = {},
+    private readonly fetchFn: Fetch = (...args) => fetch(...args),
+  ) {}
+
+  async accountInfo(accountId: string) {
+    const account = (await this.loadAccounts()).get(accountId);
+    const provider = DEMO_PROVIDERS.find((p) => p.providerId === account?.providerId)?.providerName ?? account?.name ?? accountId;
+    return { account: account?.name ?? accountId, provider, identifier: account?.masked ?? "" };
+  }
+
+  async lookupNetwork(sourceAccountId: string, phone: GhanaPhone) {
+    const r = await this.call<{ network: string }>("POST", "/recipients/verify", { source_account_id: sourceAccountId, phone: phone.e164 });
+    return r.ok ? r.body.network : null;
+  }
+
+  async prepare(input: { sourceAccountId: string; phone: GhanaPhone; amount: Pesewas }) {
+    const r = await this.call<TxView>(
+      "POST",
+      "/transactions/prepare",
+      { source_account_id: input.sourceAccountId, recipient_phone: input.phone.e164, amount_minor: input.amount },
+      { "Idempotency-Key": crypto.randomUUID() },
+    );
+    return this.toQuote(r);
+  }
+
+  async changeAmount(tx: Transaction, amount: Pesewas) {
+    return this.toQuote(await this.call<TxView>("POST", `/transactions/${tx.id}/change`, { amount_minor: amount }));
+  }
+
+  async confirmAndAuthorise(tx: Transaction): Promise<GatewayResult<{ transaction: Transaction; instructions: string }>> {
+    const confirmed = await this.call<TxView>("POST", `/transactions/${tx.id}/confirm`, { amount_minor: tx.details.amount, fee_minor: tx.details.fee });
+    if (!confirmed.ok) return this.failure(confirmed, tx);
+    const auth = await this.call<TxView & { instructions: string | null }>("POST", `/transactions/${tx.id}/authorise`);
+    if (!auth.ok) return this.failure(auth, toTransaction(confirmed.body));
+    return { ok: true, transaction: toTransaction(auth.body), instructions: auth.body.instructions ?? "" };
+  }
+
+  async submit(tx: Transaction): Promise<GatewayResult<{ transaction: Transaction; status: ProviderStatus | "declined" }>> {
+    const r = await this.call<TxView & { waiting_for_approval?: boolean }>("POST", `/transactions/${tx.id}/submit`);
+    if (!r.ok) return this.failure(r, tx);
+    const transaction = toTransaction(r.body);
+    if (r.body.waiting_for_approval) return { ok: false, reason: "authorisation_not_approved", transaction };
+    if (transaction.status === "failed" && transaction.providerReference === null) return { ok: true, transaction, status: "declined" };
+    return { ok: true, transaction, status: providerStatusOf(transaction.status) };
+  }
+
+  async status(tx: Transaction): Promise<GatewayResult<{ transaction: Transaction; status: ProviderStatus }>> {
+    const r = await this.call<TxView>("GET", `/transactions/${tx.id}/status`);
+    if (!r.ok) return this.failure(r, tx);
+    const transaction = toTransaction(r.body);
+    return { ok: true, transaction, status: providerStatusOf(transaction.status) };
+  }
+
+  async cancel(tx: Transaction) {
+    await this.call("POST", `/transactions/${tx.id}/cancel`);
+  }
+
+  async approveOnProvider(tx: Transaction) {
+    await this.call("POST", `/dev/transactions/${tx.id}/approve`);
+  }
+
+  async declineOnProvider(tx: Transaction) {
+    await this.call("POST", `/dev/transactions/${tx.id}/decline`);
+  }
+
+  async setNextOutcome(tx: Transaction, outcome: MockOutcome) {
+    await this.call("POST", `/dev/transactions/${tx.id}/next-outcome`, { outcome });
+  }
+
+  async settle(tx: Transaction, outcome: "successful" | "failed") {
+    await this.call("POST", `/dev/transactions/${tx.id}/settle/${outcome}`);
+  }
+
+  /** True if the API answers with this sign-in. */
+  async reachable(): Promise<boolean> {
+    try {
+      return (await this.call("GET", "/accounts")).ok;
+    } catch {
+      return false;
+    }
+  }
+
+  // ---- helpers ------------------------------------------------------------------
+
+  private loadAccounts() {
+    this.accounts ??= this.call<{ accounts: Array<{ id: string; name: string; provider_id: string; masked: string }> }>("GET", "/accounts").then(
+      (r) => new Map(r.ok ? r.body.accounts.map((a) => [a.id, { name: a.name, providerId: a.provider_id, masked: a.masked }]) : []),
+    );
+    return this.accounts;
+  }
+
+  private toQuote(r: ApiAnswer<TxView>): GatewayResult<Quote> {
+    if (!r.ok) return this.failure(r);
+    const v = r.body;
+    if (v.fee_minor === null || v.total_minor === null) return { ok: false, reason: "failed", transaction: toTransaction(v) };
+    return {
+      ok: true,
+      transaction: toTransaction(v),
+      amount: pesewas(v.amount_minor),
+      fee: pesewas(v.fee_minor),
+      total: add(pesewas(v.amount_minor), pesewas(v.fee_minor)),
+      recipientName: v.recipient.name ?? "",
+      recipientMasked: v.recipient.phone_masked ?? "",
+      network: v.recipient.network ?? "",
+    };
+  }
+
+  private failure(r: Extract<ApiAnswer<unknown>, { ok: false }>, fallback?: Transaction): GatewayFailure {
+    const known: ReadonlyArray<string> = [
+      "provider_unavailable", "recipient_not_found", "insufficient_funds", "quote_expired", "quote_not_found", "authorisation_not_found",
+      "authorisation_not_approved", "authorisation_declined", "account_not_found", "invalid_request", "transaction_not_found", "unsupported_capability",
+    ];
+    const reason = (known.includes(r.error) ? r.error : "failed") as GatewayFailure["reason"];
+    const transaction = r.transaction ? toTransaction(r.transaction) : fallback;
+    return transaction ? { ok: false, reason, transaction } : { ok: false, reason };
+  }
+
+  private async call<T>(method: string, path: string, body?: unknown, extraHeaders: Record<string, string> = {}): Promise<ApiAnswer<T>> {
+    const headers: Record<string, string> = { ...this.headers, ...extraHeaders };
+    if (body !== undefined) headers["Content-Type"] = "application/json";
+    const res = await this.fetchFn(this.baseUrl + path, { method, headers, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+    const json = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+    if (res.ok) return { ok: true, status: res.status, body: json as T };
+    return { ok: false, status: res.status, error: String(json.error ?? "failed"), transaction: (json.transaction as TxView | undefined) ?? null };
+  }
+}
+
+type ApiAnswer<T> = { ok: true; status: number; body: T } | { ok: false; status: number; error: string; transaction: TxView | null };
+
+/** The API's view as a lifecycle Transaction (for the timeline and dossier). The recipient is masked. */
+function toTransaction(v: TxView): Transaction {
+  const details = {
+    amount: pesewas(v.amount_minor),
+    fee: v.fee_minor === null ? null : pesewas(v.fee_minor),
+    sourceAccountId: v.source?.account_id ?? "",
+    recipientId: v.recipient.phone_masked ?? "",
+  };
+  return {
+    id: v.id,
+    status: v.status,
+    details,
+    confirmedDetails: v.confirmed ? details : null,
+    authorisationReference: null,
+    providerReference: v.provider_reference,
+    history: v.history,
+  };
+}
+
+function providerStatusOf(status: TransactionStatus): ProviderStatus {
+  return status === "successful" || status === "failed" || status === "pending" || status === "unknown" || status === "processing" ? status : "pending";
+}
