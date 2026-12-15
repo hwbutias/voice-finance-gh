@@ -1,0 +1,7 @@
+/**
+ * Core library entry point.
+ *
+ * Core principle: voice replaces navigation, not authentication.
+ * This codebase never requests, stores or transmits financial PINs, passwords or OTPs.
+ */
+export const CORE_PRINCIPLE = "Voice replaces navigation, not authentication.";

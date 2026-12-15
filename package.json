@@ -1,0 +1,21 @@
+{
+  "name": "voice-finance",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Multilingual (English/Twi) voice financial assistant — simulation-first core.",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}
