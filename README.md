@@ -36,7 +36,7 @@ tests/   automated tests (Vitest)
 ## Build plan (step by step)
 
 1. [x] Project foundation — TypeScript, Vitest, README
-2. [ ] Money (pesewas) and Ghanaian phone number utilities
+2. [x] Money (pesewas) and Ghanaian phone number utilities
 3. [ ] Transaction lifecycle state machine
 4. [ ] Structured AI intent schema and validator
 5. [ ] Mock provider adapter

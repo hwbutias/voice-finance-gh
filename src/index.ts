@@ -5,3 +5,6 @@
  * This codebase never requests, stores or transmits financial PINs, passwords or OTPs.
  */
 export const CORE_PRINCIPLE = "Voice replaces navigation, not authentication.";
+
+export * from "./money.js";
+export * from "./phone.js";
