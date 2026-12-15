@@ -5,6 +5,9 @@
  * to validate all terminology before any user sees it. Do not ship as-is.
  */
 
+import { formatCedis } from "../../src/money.js";
+import type { AssistantMessage } from "./voice/session";
+
 export type Language = "en" | "tw";
 
 const en = {
@@ -39,6 +42,67 @@ const en = {
   voicePrompt: "What would you like to do today?",
   language: "Language",
   loading: "Loading accounts…",
+  voice: {
+    title: "Assistant",
+    close: "Close assistant",
+    simulated: "Simulated voice: tap a phrase to try it",
+    tryPhrase: "Try saying",
+    tapToSpeak: "Tap to speak",
+    listening: "Listening…",
+    processing: "Working on it…",
+    speaking: "Speaking…",
+    micOff: "Microphone off during approval",
+    cancel: "Cancel",
+    detected: { en: "English", tw: "Twi", mixed: "English + Twi" },
+    you: "You",
+    confirmTitle: "Confirm transfer",
+    amount: "Amount",
+    recipient: "Recipient",
+    verified: "Verified",
+    mobile: "Mobile number",
+    from: "From",
+    to: "To",
+    fee: "Transaction fee",
+    total: "Total payable",
+    confirmAndAuthorise: "Confirm and authorise",
+    changeAmount: "Make it GH₵150",
+    changeAmountSpoken: "Make it 150 cedis",
+    changedNotice: "Details changed. Please review and confirm again.",
+    approvalTitle: "Provider approval",
+    approvalDemo: "Demo: simulated provider prompt",
+    approvalBody: (provider: string, total: string, name: string) =>
+      `${provider} will ask you to approve ${total} to ${name} on its own prompt on your phone.`,
+    neverShared: "This app never sees, hears or stores your PIN. The microphone is off.",
+    simulateApprove: "Simulate approval",
+    simulateDecline: "Simulate decline",
+    successTitle: "Payment successful",
+    paidTo: "Paid to",
+    reference: "Reference",
+    newRequest: "New request",
+    failedTitle: "Payment not completed",
+    delayedTitle: "Settlement delayed: tracking active",
+    retryLocked: "Retry is locked until the provider confirms the outcome, so you can't be charged twice.",
+    timeline: "Status timeline",
+    tryAgain: "Try again",
+    states: {
+      draft: "Draft",
+      validating: "Checking details",
+      recipient_verified: "Recipient verified",
+      awaiting_confirmation: "Waiting for your confirmation",
+      awaiting_authentication: "Waiting for provider approval",
+      authorised: "Approved",
+      submitted: "Sent to provider",
+      processing: "Processing",
+      successful: "Successful",
+      failed: "Failed",
+      pending: "Pending settlement",
+      unknown: "Status unknown",
+      cancelled: "Cancelled",
+      expired: "Expired",
+      reversed: "Reversed",
+      disputed: "Disputed",
+    },
+  },
 };
 
 export type Strings = typeof en;
@@ -75,6 +139,67 @@ const tw: Strings = {
   voicePrompt: "Dɛn na wopɛ sɛ woyɛ nnɛ?",
   language: "Kasa",
   loading: "Yɛrehwehwɛ akawnt…",
+  voice: {
+    title: "Ɔboafoɔ",
+    close: "To ɔboafoɔ no mu",
+    simulated: "Nne a ɛnyɛ ankasa: mia kasasin bi so",
+    tryPhrase: "Ka sɛ",
+    tapToSpeak: "Mia na kasa",
+    listening: "Meretie…",
+    processing: "Meyɛ ho adwuma…",
+    speaking: "Merekasa…",
+    micOff: "Microphone no adum berɛ a worepene so",
+    cancel: "Gyae",
+    detected: { en: "Borɔfo", tw: "Twi", mixed: "Borɔfo + Twi" },
+    you: "Wo",
+    confirmTitle: "Si sika soma no so dua",
+    amount: "Sika dodoɔ",
+    recipient: "Nea ɔbɛnya",
+    verified: "Yɛahwɛ so",
+    mobile: "Fon nɔma",
+    from: "Efi",
+    to: "Kɔ",
+    fee: "Ka a wobɛtua",
+    total: "Ne nyinaa",
+    confirmAndAuthorise: "Si so dua na pene so",
+    changeAmount: "Fa GH₵150",
+    changeAmountSpoken: "Fa cedis ɔha ne aduonum",
+    changedNotice: "Nsɛm no asesa. Hwɛ bio na si so dua.",
+    approvalTitle: "Pene so wɔ provider no hɔ",
+    approvalDemo: "Demo: provider prompt a ɛnyɛ ankasa",
+    approvalBody: (provider: string, total: string, name: string) =>
+      `${provider} bɛbisa wo sɛ pene ${total} a ɛrekɔ ${name} hɔ so wɔ wo fon so.`,
+    neverShared: "App yi nhunu, ntie, na ɛnkora wo PIN da. Microphone no adum.",
+    simulateApprove: "Yɛ sɛ worepene so",
+    simulateDecline: "Yɛ sɛ wopo",
+    successTitle: "Sika no kɔɔ yie",
+    paidTo: "Wɔde akɔma",
+    reference: "Nɔma a ɛkyerɛ",
+    newRequest: "Biribi foforɔ",
+    failedTitle: "Sika no ankɔ",
+    delayedTitle: "Sika no akyɛ: yɛrehwɛ so",
+    retryLocked: "Worentumi nsan nsoma kɔsi sɛ provider no bɛka nea ɛsii, sɛnea ɛbɛyɛ a wɔrentwa wo sika mprenu.",
+    timeline: "Nea asisi",
+    tryAgain: "San yɛ bio",
+    states: {
+      draft: "Ahyɛaseɛ",
+      validating: "Yɛrehwɛ nsɛm no",
+      recipient_verified: "Yɛahwɛ nea ɔbɛnya so",
+      awaiting_confirmation: "Ɛretwɛn wo",
+      awaiting_authentication: "Ɛretwɛn provider no",
+      authorised: "Wɔapene so",
+      submitted: "Yɛde akɔma provider",
+      processing: "Ɛrekɔ so",
+      successful: "Ɛkɔɔ yie",
+      failed: "Ɛankɔ yie",
+      pending: "Ɛretwɛn",
+      unknown: "Yɛnnim nea ɛsii",
+      cancelled: "Yɛagyae",
+      expired: "Ne berɛ atwam",
+      reversed: "Wɔde asan aba",
+      disputed: "Wɔde akɔ ntawantawa mu",
+    },
+  },
 };
 
 export const STRINGS: Record<Language, Strings> = { en, tw };
@@ -95,4 +220,53 @@ export function formatTime(iso: string): string {
     minute: "2-digit",
     timeZone: "Africa/Accra",
   }).format(new Date(iso));
+}
+
+/** Turn an assistant message into text in the chosen language (Twi: unreviewed draft). */
+export function assistantText(message: AssistantMessage, language: Language): string {
+  const en = language === "en";
+  switch (message.kind) {
+    case "clarify_recipient":
+      return en
+        ? `I found ${message.count} contacts called ${message.name}. Which one?`
+        : `Mahu nnipa ${message.count} a wɔfrɛ wɔn ${message.name}. Hwan na wopɛ?`;
+    case "confirm_summary":
+      return en
+        ? `Send ${formatCedis(message.amount)} to ${message.recipientName} on ${message.network}? The fee is ${formatCedis(message.fee)}.`
+        : `Memfa ${formatCedis(message.amount)} nkɔma ${message.recipientName} wɔ ${message.network} so? Ka no yɛ ${formatCedis(message.fee)}.`;
+    case "details_changed":
+      return en
+        ? "The amount changed, so I got a new quote. Please check it and confirm again."
+        : "Sika dodoɔ no asesa, enti manya ka foforɔ. Hwɛ bio na si so dua.";
+    case "auth_started":
+      return en
+        ? `Approve the payment on the ${message.providerName} prompt. I've turned the microphone off.`
+        : `Pene so wɔ ${message.providerName} prompt no so. Mayi microphone no adum.`;
+    case "success":
+      return en
+        ? `Done. ${formatCedis(message.total)} paid to ${message.recipientName}. The provider has confirmed it.`
+        : `Ɛkɔɔ yie. Wɔde ${formatCedis(message.total)} akɔma ${message.recipientName}. Provider no asi so dua.`;
+    case "delayed":
+      return en
+        ? "The money left your account but hasn't arrived yet. I'm tracking it with a reference number. Please don't send it again."
+        : "Sika no afi wo akawnt mu nanso ennuruu hɔ ɛ. Yɛrehwɛ so. Nsan nsoma bio.";
+    case "cancelled":
+      return en ? "Cancelled. Nothing was sent." : "Yɛagyae. Sika biara ankɔ.";
+    case "failed":
+      return failureText(message.reason, en);
+  }
+}
+
+function failureText(reason: string, en: boolean): string {
+  const texts: Record<string, [string, string]> = {
+    declined: ["The payment was declined on the provider prompt. No money was sent.", "Wopoo no wɔ provider prompt no so. Sika biara ankɔ."],
+    failed: ["The provider says the payment failed. No money left your account.", "Provider no se ɛankɔ yie. Sika biara amfi wo akawnt mu."],
+    not_understood: ["Sorry, I didn't understand that. Please try again.", "Kafra, mante aseɛ. San ka bio."],
+    no_contact: ["I couldn't find that contact on your phone.", "Mannhu saa onipa no wɔ wo fon mu."],
+    recipient_not_found: ["I couldn't verify a registered name for that number, so I stopped.", "Mantumi anhu din a ɛwɔ saa nɔma no so, enti magyae."],
+    insufficient_funds: ["Your balance isn't enough for the amount plus the fee.", "Wo sika nnɔɔso mma sika no ne ka no."],
+    provider_unavailable: ["The provider is unavailable right now. Nothing was sent.", "Provider no nni hɔ seesei. Sika biara ankɔ."],
+  };
+  const pair = texts[reason] ?? ["Something went wrong. Nothing was sent.", "Biribi ankɔ yie. Sika biara ankɔ."];
+  return en ? pair[0] : pair[1];
 }

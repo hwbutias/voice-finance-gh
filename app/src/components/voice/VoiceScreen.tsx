@@ -1,0 +1,171 @@
+import { useEffect, useRef, useSyncExternalStore } from "react";
+import { X } from "lucide-react";
+import { cedis } from "../../../../src/money.js";
+import { SAMPLES } from "../../voice/samples";
+import type { VoiceSession } from "../../voice/session";
+import { assistantText, type Language, type Strings } from "../../i18n";
+import { ICON } from "../icon";
+import { ApprovalSheet } from "./ApprovalSheet";
+import { ConfirmCard } from "./ConfirmCard";
+import { Orb } from "./Orb";
+import { ResultCard } from "./ResultCard";
+
+type Props = { session: VoiceSession; t: Strings; language: Language; onClose: () => void };
+
+export function VoiceScreen({ session, t, language, onClose }: Props) {
+  const state = useSyncExternalStore(session.subscribe, session.getState);
+  const { phase } = state;
+  const scroller = useRef<HTMLDivElement>(null);
+  const lastMessage = useRef<HTMLLIElement>(null);
+
+  const hasCard = phase === "clarification" || phase === "prepared" || phase === "success" || phase === "failure";
+
+  // With a card on screen, show the assistant's latest words and the card from
+  // the top, so the amount and any warning are never scrolled out of view.
+  // Otherwise follow the conversation to the bottom.
+  useEffect(() => {
+    const box = scroller.current;
+    if (!box) return;
+    const top = hasCard && lastMessage.current ? lastMessage.current.offsetTop - 12 : box.scrollHeight;
+    box.scrollTo({ top, behavior: "smooth" });
+  }, [state.messages.length, phase, hasCard]);
+
+  const showSamples = phase === "ready" || phase === "success" || phase === "failure";
+  const live = phase === "listening";
+
+  return (
+    <div className="relative flex h-full flex-col bg-canvas">
+      <header className="flex items-center gap-2 px-3 pt-3 pb-2">
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label={t.voice.close}
+          className="grid size-12 place-items-center rounded-full hover:bg-line/60 focus-visible:outline-2 focus-visible:outline-accent"
+        >
+          <X {...ICON} size={22} />
+        </button>
+        <h1 className="flex-1 text-center text-base font-semibold">{t.voice.title}</h1>
+        <span className="mr-2 rounded-full border border-warning/40 px-2 py-0.5 text-[11px] font-semibold text-warning uppercase">
+          {t.demoMode}
+        </span>
+      </header>
+
+      {state.language && (
+        <p className="text-center">
+          <span className="rounded-full bg-brand/10 px-2.5 py-1 text-xs font-medium text-ink dark:bg-white/10">
+            {t.voice.detected[state.language]}
+          </span>
+        </p>
+      )}
+
+      <div ref={scroller} className="relative flex-1 space-y-3 overflow-y-auto px-5 py-4">
+        {state.messages.length === 0 && !live && (
+          <p className="pt-10 text-center text-2xl font-semibold tracking-[-0.02em]">{t.voicePrompt}</p>
+        )}
+
+        <ul className="space-y-3" aria-live="polite">
+          {state.messages.map((m, i) =>
+            m.from === "user" ? (
+              <li key={i} className="ml-auto max-w-[80%] rounded-2xl rounded-br-md bg-brand px-4 py-2.5 text-hero-text">
+                <span className="sr-only">{t.voice.you}: </span>
+                {m.text}
+              </li>
+            ) : (
+              <li
+                key={i}
+                ref={i === state.messages.length - 1 ? lastMessage : undefined}
+                className="max-w-[85%] rounded-2xl rounded-bl-md border border-line bg-surface px-4 py-2.5 leading-[1.45]"
+              >
+                {assistantText(m.message, language)}
+              </li>
+            ),
+          )}
+        </ul>
+
+        {live && (
+          <p className="ml-auto max-w-[80%] rounded-2xl rounded-br-md border-2 border-dashed border-accent px-4 py-2.5 text-ink">
+            {state.transcript}
+            <span className="caret ml-0.5 inline-block h-4 w-0.5 translate-y-0.5 bg-accent" aria-hidden="true" />
+          </p>
+        )}
+
+        {phase === "clarification" && (
+          <div className="flex flex-wrap gap-2">
+            {state.options.map((option) => (
+              <button
+                key={option.contactId}
+                type="button"
+                onClick={() => void session.chooseRecipient(option.contactId)}
+                className="min-h-12 rounded-2xl border border-line bg-surface px-4 py-2 text-left hover:border-accent focus-visible:outline-2 focus-visible:outline-accent"
+              >
+                <span className="block font-medium">{option.name}</span>
+                <span className="money block text-xs text-muted">
+                  {option.masked}
+                  {option.network ? ` · ${option.network}` : ""}
+                </span>
+              </button>
+            ))}
+          </div>
+        )}
+
+        {(phase === "prepared" || phase === "authentication") && state.prepared && (
+          <ConfirmCard
+            prepared={state.prepared}
+            changed={state.changed}
+            t={t}
+            onConfirm={() => void session.confirm()}
+            onChangeAmount={() => void session.changeAmount(cedis(150), t.voice.changeAmountSpoken)}
+            onCancel={() => session.cancel()}
+          />
+        )}
+
+        {(phase === "success" || phase === "failure") && state.result && (
+          <ResultCard
+            result={state.result}
+            prepared={state.prepared}
+            transaction={state.transaction}
+            t={t}
+            onNew={() => session.reset()}
+          />
+        )}
+      </div>
+
+      <div className="border-t border-line bg-surface px-5 pt-3 pb-[max(env(safe-area-inset-bottom),16px)]">
+        {showSamples && (
+          <div className="mb-3">
+            <p className="text-xs text-muted">{t.voice.simulated}</p>
+            <div className="-mx-5 mt-2 flex gap-2 overflow-x-auto px-5 pb-1 [scrollbar-width:none]">
+              {SAMPLES.map((sample) => (
+                <button
+                  key={sample.id}
+                  type="button"
+                  onClick={() => void session.start(sample.id)}
+                  className="min-h-10 shrink-0 rounded-full border border-line px-3 text-sm whitespace-nowrap hover:border-accent"
+                >
+                  “{sample.utterance}”
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+        <Orb
+          phase={phase}
+          t={t}
+          onTap={() => void session.start(SAMPLES[0]?.id ?? "")}
+          onCancel={() => session.cancel()}
+          compact={hasCard}
+        />
+      </div>
+
+      {phase === "authentication" && state.authorisation && state.prepared && (
+        <ApprovalSheet
+          providerName={state.authorisation.providerName}
+          prepared={state.prepared}
+          t={t}
+          onApprove={() => void session.approve()}
+          onDecline={() => void session.decline()}
+        />
+      )}
+    </div>
+  );
+}

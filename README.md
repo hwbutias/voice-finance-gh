@@ -27,7 +27,8 @@ npm run dev       # run the prototype app at http://localhost:5173
 ```
 
 Prototype tips: add `?theme=dark` or `?lang=tw` to the URL to open it in dark
-mode or Twi. The Twi text is an unreviewed draft and needs native-speaker review.
+mode or Twi, and `?screen=voice&state=prepared` to open the assistant at a state.
+The Twi text is an unreviewed draft and needs native-speaker review.
 
 ## Project layout
 
@@ -49,7 +50,7 @@ tests/   automated tests (Vitest)
 7. [ ] Database and internal API
 8. [ ] Prototype screens, one at a time
    - [x] Home
-   - [ ] Voice assistant
+   - [x] Voice assistant (scripted phrases; real microphone and AI come later)
    - [ ] Confirmation and dispute cards
    - [ ] Smart automation
    - [ ] Agent dashboard

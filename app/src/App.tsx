@@ -1,7 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { Moon, Sun } from "lucide-react";
 import { BottomNav } from "./components/BottomNav";
 import { HomeScreen } from "./components/HomeScreen";
+import { VoiceScreen } from "./components/voice/VoiceScreen";
+import type { MockOutcome } from "../../src/provider/mock.js";
+import { PHASES, sessionAt, VoiceSession, type Phase } from "./voice/session";
 import { ICON } from "./components/icon";
 import { STRINGS, type Language } from "./i18n";
 
@@ -26,6 +29,27 @@ export function App() {
     () => fromQuery("lang", ["en", "tw"] as const) ?? stored("lang", ["en", "tw"] as const, "en"),
   );
   const t = STRINGS[language];
+  const [voice, setVoice] = useState<VoiceSession | null>(() =>
+    fromQuery("screen", ["voice"] as const) ? new VoiceSession() : null,
+  );
+  const [outcome, setOutcome] = useState<MockOutcome>("successful");
+
+  // ?screen=voice&state=prepared opens the assistant at a given state (for screenshots).
+  useEffect(() => {
+    const phase = fromQuery("state", PHASES);
+    if (phase) void sessionAt(phase).then(setVoice);
+  }, []);
+
+  const openVoice = () => {
+    const session = new VoiceSession();
+    session.setNextOutcome(outcome);
+    setVoice(session);
+  };
+  const jumpTo = (phase: Phase) => void sessionAt(phase, outcome).then(setVoice);
+  const changeOutcome = (next: MockOutcome) => {
+    setOutcome(next);
+    voice?.setNextOutcome(next);
+  };
 
   useEffect(() => {
     document.documentElement.classList.toggle("dark", theme === "dark");
@@ -52,12 +76,60 @@ export function App() {
         </button>
       </div>
 
+      {voice && <VoiceControls session={voice} outcome={outcome} onJump={jumpTo} onOutcome={changeOutcome} />}
+
       <div className="relative flex min-h-0 w-full max-w-[390px] flex-1 flex-col overflow-hidden bg-canvas sm:h-[844px] sm:flex-none sm:rounded-[44px] sm:border sm:border-line sm:shadow-2xl">
-        <main className="flex-1 overflow-y-auto">
-          <HomeScreen t={t} language={language} onLanguageChange={setLanguage} now={new Date()} />
-        </main>
-        <BottomNav active="home" t={t} />
+        {voice ? (
+          <VoiceScreen session={voice} t={t} language={language} onClose={() => setVoice(null)} />
+        ) : (
+          <>
+            <main className="flex-1 overflow-y-auto">
+              <HomeScreen t={t} language={language} onLanguageChange={setLanguage} now={new Date()} />
+            </main>
+            <BottomNav active="home" t={t} onVoice={openVoice} />
+          </>
+        )}
       </div>
+    </div>
+  );
+}
+
+/** Prototype controls for the assistant: jump to any state, choose the next payment outcome. */
+function VoiceControls({
+  session,
+  outcome,
+  onJump,
+  onOutcome,
+}: {
+  session: VoiceSession;
+  outcome: MockOutcome;
+  onJump: (phase: Phase) => void;
+  onOutcome: (outcome: MockOutcome) => void;
+}) {
+  const { phase } = useSyncExternalStore(session.subscribe, session.getState);
+  const select = "min-h-8 rounded-lg border border-line bg-surface px-1.5 text-ink";
+  return (
+    <div className="flex w-full max-w-[390px] flex-wrap items-center gap-x-3 gap-y-1 px-4 pb-2 text-xs text-muted sm:px-0">
+      <label className="flex items-center gap-1.5">
+        Jump to state
+        <select className={select} value={phase} onChange={(e) => onJump(e.target.value as Phase)}>
+          {PHASES.map((p) => (
+            <option key={p} value={p}>
+              {p}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="flex items-center gap-1.5">
+        Next payment outcome
+        <select className={select} value={outcome} onChange={(e) => onOutcome(e.target.value as MockOutcome)}>
+          {(["successful", "failed", "pending", "unknown"] as const).map((o) => (
+            <option key={o} value={o}>
+              {o}
+            </option>
+          ))}
+        </select>
+      </label>
     </div>
   );
 }
