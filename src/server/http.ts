@@ -9,6 +9,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 export type ApiRequest = {
   method: string;
   path: string;
+  query: Record<string, string>;
   headers: Record<string, string | undefined>;
   body: unknown;
 };
@@ -21,6 +22,23 @@ export const MAX_BODY_BYTES = 16 * 1024;
 export const json = (status: number, body: unknown): ApiResponse => ({ status, body });
 export const problem = (status: number, error: string, message: string, extra: Record<string, unknown> = {}): ApiResponse =>
   json(status, { error, message, ...extra });
+
+export type Authenticate = (request: ApiRequest) => string | null;
+type RouteHandler = (request: ApiRequest, params: Record<string, string>) => Promise<ApiResponse>;
+
+/** Wrap a route so it only runs for a signed-in user. */
+export const signedIn =
+  (authenticate: Authenticate) =>
+  (handle: (request: ApiRequest, params: Record<string, string>, userId: string) => Promise<ApiResponse>): RouteHandler =>
+  async (request, params) => {
+    const userId = authenticate(request);
+    if (!userId) return problem(401, "unauthenticated", "Sign in first.");
+    return handle(request, params, userId);
+  };
+
+/** Zod issues as short messages for a 400 response. */
+export const badRequest = (issues: ReadonlyArray<{ message: string; path: ReadonlyArray<PropertyKey> }>) =>
+  problem(400, "invalid_request", "The request is not valid.", { issues: issues.map((i) => (i.path.length ? `${i.path.join(".")}: ${i.message}` : i.message)) });
 
 type Route = { method: string; pattern: RegExp; keys: string[]; handle: (request: ApiRequest, params: Record<string, string>) => Promise<ApiResponse> };
 
@@ -68,7 +86,7 @@ async function respond(handler: Handler, req: IncomingMessage, res: ServerRespon
     else {
       const url = new URL(req.url ?? "/", "http://localhost");
       const headers = Object.fromEntries(Object.entries(req.headers).map(([k, v]) => [k.toLowerCase(), Array.isArray(v) ? v[0] : v]));
-      response = await handler({ method: req.method ?? "GET", path: url.pathname, headers, body });
+      response = await handler({ method: req.method ?? "GET", path: url.pathname, query: Object.fromEntries(url.searchParams), headers, body });
     }
   } catch (error) {
     // Never leak internals to the client; log for operators.

@@ -54,7 +54,8 @@ tests/   automated tests (Vitest)
    - [x] 7a: structure, users/accounts, transactions with history, callbacks (`src/db/`)
    - [x] 7b: automation rules, executions and agent records
    - [x] 7c: internal API for payments (`src/server/`): prepare, change, confirm, authorise, submit, cancel, status
-   - [ ] 7c (later): automation and agent endpoints
+   - [x] 7c: automation endpoints (rules, preview, activate with mandate, pause/resume/delete, pause-all)
+     and agent endpoints (dashboard, cash-in/out, alerts, reconcile)
    - [ ] 7d: prototype reads and writes through the API
 
    Run the development API with `npm run api` (port 8787; prints a demo sign-in

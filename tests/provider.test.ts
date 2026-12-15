@@ -285,4 +285,10 @@ describe("provider outage", () => {
     provider.setAvailable(true);
     expect(await balanceOf(provider)).toBe(cedis(600));
   });
+
+  it("test control: money arriving raises the balance", async () => {
+    const provider = new MockProvider(DEMO_PROVIDERS[1]!);
+    expect(provider.receive("telecel-cash-main", cedis(50))).toBe(cedis(650));
+    expect(() => provider.receive("nope", cedis(1))).toThrow();
+  });
 });

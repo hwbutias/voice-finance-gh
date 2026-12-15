@@ -131,6 +131,14 @@ export class MockProvider implements FinancialProviderAdapter {
     this.authorisationFor(authorisationId).state = "declined";
   }
 
+  /** Money arrives in one of this provider's accounts (e.g. someone paid the user). Returns the new balance. */
+  receive(accountId: string, amount: Pesewas): Pesewas {
+    if (!this.balances.has(accountId)) throw new Error(`Unknown account ${accountId}`);
+    if (amount <= 0) throw new Error("Amount must be positive");
+    this.credit(accountId, amount);
+    return this.balances.get(accountId) as Pesewas;
+  }
+
   /** Resolve a pending/unknown transaction. A failure refunds the debit. */
   settle(providerReference: string, outcome: "successful" | "failed"): void {
     const transactionId = this.referenceToTransaction.get(providerReference);

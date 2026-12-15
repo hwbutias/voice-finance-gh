@@ -34,14 +34,14 @@ import { add, pesewas } from "../money.js";
 import { maskPhone, normalizeGhanaPhone } from "../phone.js";
 import type { FinancialProviderAdapter, ProviderError } from "../provider/types.js";
 import { AccountRepository, TransactionRepository, type AccountRecord, type Database, type ProviderContext, type RepoResult, type Stored } from "../db/index.js";
-import { json, problem, Router, type ApiRequest, type ApiResponse, type Handler } from "./http.js";
+import { badRequest, json, problem, Router, signedIn, type ApiRequest, type ApiResponse, type Authenticate, type Handler } from "./http.js";
 
 export type PaymentsDeps = {
   db: Database;
   /** Provider adapters by provider ID (the account's providerId). */
   providers: Readonly<Record<string, FinancialProviderAdapter>>;
   /** Returns the signed-in user's ID, or null. Real sign-in is not decided yet (PRD: identity provider). */
-  authenticate: (request: ApiRequest) => string | null;
+  authenticate: Authenticate;
   now?: () => Date;
   newId?: () => string;
 };
@@ -65,14 +65,9 @@ export function createPaymentsApi(deps: PaymentsDeps): Handler {
 
   // ---- helpers ------------------------------------------------------------------
 
-  type Ctx = { userId: string };
-  const withUser =
-    (handle: (request: ApiRequest, params: Record<string, string>, ctx: Ctx) => Promise<ApiResponse>) =>
-    async (request: ApiRequest, params: Record<string, string>): Promise<ApiResponse> => {
-      const userId = deps.authenticate(request);
-      if (!userId) return problem(401, "unauthenticated", "Sign in first.");
-      return handle(request, params, { userId });
-    };
+  const signed = signedIn(deps.authenticate);
+  const withUser = (handle: (request: ApiRequest, params: Record<string, string>, ctx: { userId: string }) => Promise<ApiResponse>) =>
+    signed((request, params, userId) => handle(request, params, { userId }));
 
   const ownAccount = (userId: string, accountId: string): AccountRecord | undefined =>
     accounts.accountsOf(userId).find((a) => a.id === accountId);
@@ -199,7 +194,7 @@ export function createPaymentsApi(deps: PaymentsDeps): Handler {
         return problem(400, "idempotency_key_required", "Send an Idempotency-Key header (8–100 characters), the same one on every retry.");
       }
       const body = PrepareBody.safeParse(request.body);
-      if (!body.success) return problem(400, "invalid_request", "The request is not valid.", { issues: body.error.issues.map((i) => i.message) });
+      if (!body.success) return badRequest(body.error.issues);
 
       const account = ownAccount(userId, body.data.source_account_id);
       if (!account) return problem(404, "account_not_found", "No such account.");
@@ -228,7 +223,7 @@ export function createPaymentsApi(deps: PaymentsDeps): Handler {
       const stored = ownTransaction(userId, id!);
       if (!stored) return problem(404, "not_found", "No such transaction.");
       const body = ChangeBody.safeParse(request.body);
-      if (!body.success) return problem(400, "invalid_request", "The request is not valid.", { issues: body.error.issues.map((i) => i.message) });
+      if (!body.success) return badRequest(body.error.issues);
 
       const changes: { amount?: ReturnType<typeof pesewas>; recipientId?: string } = {};
       if (body.data.amount_minor !== undefined) changes.amount = pesewas(body.data.amount_minor);
