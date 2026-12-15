@@ -28,6 +28,7 @@ npm run build     # compile to dist/
 ## Project layout
 
 ```
+docs/    product and design notes
 src/     library source code
 tests/   automated tests (Vitest)
 ```
