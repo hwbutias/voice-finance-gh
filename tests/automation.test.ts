@@ -213,6 +213,25 @@ describe("processing incoming money", () => {
     expect(executions[0]).toMatchObject({ status: "planned", amount: cedis(500) });
   });
 
+  it("the daily limit counts earlier fees too when the fee comes from the transfer", () => {
+    const TEN = () => cedis(10);
+    let state = active(rule({ dailyLimit: cedis(5_000) })); // from_transfer by default
+    state = processIncoming(state, incoming(cedis(4_000), cedis(5_000)), TEN).state; // 3,990 + 10 fee = 4,000 out
+    const { executions } = processIncoming(state, incoming(cedis(4_000), cedis(5_000)), TEN);
+    const second = executions[0]!;
+    expect(second).toMatchObject({ status: "planned", amount: cedis(990), fee: cedis(10) });
+    // In total, never more than the daily limit leaves the account.
+    expect(cedis(4_000) + second.amount + second.fee).toBe(cedis(5_000));
+  });
+
+  it("with the fee paid on top, the daily limit counts amounts only (like a single sweep)", () => {
+    const TEN = () => cedis(10);
+    let state = active(rule({ dailyLimit: cedis(5_000), feeHandling: "from_source" }));
+    state = processIncoming(state, incoming(cedis(4_000), cedis(5_000)), TEN).state; // sends 4,000 (+10 fee)
+    const { executions } = processIncoming(state, incoming(cedis(4_000), cedis(5_000)), TEN);
+    expect(executions[0]).toMatchObject({ status: "planned", amount: cedis(1_000) });
+  });
+
   it("an expired mandate suspends the rule instead of moving money", () => {
     const state = active(rule());
     const late = incoming(cedis(4_000), cedis(4_000), { at: "2028-01-01T00:00:00Z" });

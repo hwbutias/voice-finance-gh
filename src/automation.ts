@@ -341,11 +341,16 @@ export function evaluateBalanceCap(
 // Processing incoming money
 // ---------------------------------------------------------------------------
 
-function sentTodayBy(state: AutomationState, ruleId: string, at: string): Pesewas {
+/**
+ * What this rule already used of its daily limit today, counted the same way
+ * evaluateBalanceCap counts the current sweep: with "from_transfer" the fee is
+ * part of what leaves the source, so it counts too.
+ */
+function sentTodayBy(state: AutomationState, rule: AutomationRule, at: string): Pesewas {
   const day = at.slice(0, 10);
   return state.executions
-    .filter((e) => e.ruleId === ruleId && e.status === "planned" && e.at.slice(0, 10) === day)
-    .reduce((total, e) => add(total, e.amount), ZERO);
+    .filter((e) => e.ruleId === rule.id && e.status === "planned" && e.at.slice(0, 10) === day)
+    .reduce((total, e) => add(total, rule.feeHandling === "from_transfer" ? add(e.amount, e.fee) : e.amount), ZERO);
 }
 
 export type ProcessResult = { state: AutomationState; executions: Execution[]; duplicate: boolean };
@@ -374,7 +379,7 @@ export function processIncoming(state: AutomationState, event: IncomingEvent, fe
       continue;
     }
 
-    const decision = evaluateBalanceCap(rule, balance, (a) => fee(a, rule), sentTodayBy(state, rule.id, event.at));
+    const decision = evaluateBalanceCap(rule, balance, (a) => fee(a, rule), sentTodayBy(state, rule, event.at));
     if (decision.action === "transfer") {
       executions.push({ ...base, status: "planned", amount: decision.amount, fee: decision.fee, reason: null });
       balance = decision.retained;
