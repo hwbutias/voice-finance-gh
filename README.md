@@ -37,7 +37,7 @@ tests/   automated tests (Vitest)
 
 1. [x] Project foundation — TypeScript, Vitest, README
 2. [x] Money (pesewas) and Ghanaian phone number utilities
-3. [ ] Transaction lifecycle state machine
+3. [x] Transaction lifecycle state machine
 4. [ ] Structured AI intent schema and validator
 5. [ ] Mock provider adapter
 6. [ ] Automation rules engine (e.g. keep GH₵1,000, sweep the rest)

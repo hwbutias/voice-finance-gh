@@ -8,3 +8,4 @@ export const CORE_PRINCIPLE = "Voice replaces navigation, not authentication.";
 
 export * from "./money.js";
 export * from "./phone.js";
+export * from "./lifecycle.js";
