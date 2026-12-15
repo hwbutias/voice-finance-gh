@@ -62,7 +62,7 @@ and UI components/icons.
 6. **Never rely on colour alone** for transaction status: always pair it with a
    text label ("Pending", "Failed") and an icon.
 
-Dark-mode colours have not been defined or checked yet.
+Dark-mode colours: see section 10 (from UI/UX spec v1.1), all checked.
 
 ## 2. Typography — Inter only
 
@@ -145,6 +145,59 @@ network switching without leaving the app. Discreet mode with masked details.
 ## Open items
 
 - [ ] Product name and logo
-- [ ] Define and contrast-check dark-mode colours
+- [x] Define and contrast-check dark-mode colours (section 10)
 - [ ] Turn this into design tokens (at step 8)
 - [ ] Usability and accessibility testing with real users
+
+## 10. Light/dark design tokens (UI/UX spec v1.1)
+
+Source: *Master UI/UX Design & Claude Build Specification v1.1*.
+
+| Token | Light | Dark | Use |
+|---|---|---|---|
+| `--brand-primary` | `#171C46` | `#1E2559` | Balance hero card, primary buttons, headers |
+| `--brand-accent` | `#34D6A0` | `#34D6A0` | Voice button, waveform, active toggles (dark text only) |
+| `--bg-canvas` | `#F7F8FA` | `#0B0F1F` | Screen background |
+| `--bg-surface` | `#FFFFFF` | `#141933` | Cards, rows, sheets, inputs |
+| `--text-primary` | `#151922` | `#F7F8FA` | Headings, names, amounts |
+| `--text-secondary` | `#667085` | `#98A2B3` | Labels, timestamps, masked digits |
+| `--status-success` | `#087A55` | `#34D6A0` | Successful, reconciled, active rule |
+| `--status-warning` | `#B45309` | `#FBBF24` | Pending/delayed, warnings, Demo Mode pill |
+| `--status-error` | `#C62828` | `#F87171` | Failed, name mismatch, dispute flags |
+| `--border` | `#EAECF0` | `#232A4D` | 1px card border (decorative) |
+
+Other spec rules: `font-variant-numeric: tabular-nums` on every GH₵ figure;
+balance maskable as `GH₵ ••••••`; buttons at least 48px tall with 14–16px radius;
+1.75px outlined icons; Indigo-to-Mint glow only on the active voice orb; a
+Demo/Simulation badge on all mock data.
+
+### Dark-mode contrast check
+
+Every dark text/status token passes AA (≥ 4.5:1) on canvas, surface and the hero card.
+Lowest: error `#F87171` on dark hero `#1E2559` = 5.19, secondary `#98A2B3` on hero = 5.57.
+
+### Issues found in the v1.1 spec
+
+1. **Demo Mode pill on the light hero card.** Amber `#B45309` on Indigo `#171C46`
+   is only 3.24:1, which fails for small text. On the Indigo card, use the
+   dark-mode amber `#FBBF24` (9.74:1) instead, in both themes.
+2. **In dark mode, success and the brand accent are the same colour (`#34D6A0`).**
+   A green "Successful" could be confused with an active or selected control, so
+   status must always carry a text label and an icon (rule 6 above).
+3. The light border `#EAECF0` is 1.18:1 against white. That's fine for decoration,
+   but cards that are tappable must not rely on the border alone to look tappable.
+
+## 11. Core flows (UI/UX spec v1.1)
+
+1. **Voice payment with PIN-isolated handoff:** mic → live transcript and language
+   pill → intent, verified recipient, source, fee → confirmation card → "Confirm
+   and authorise" → mic disabled, simulated provider STK/USSD approval → success
+   receipt or diagnostic card.
+2. **Smart rule with visual sweep:** spoken or touch rule → Source → Condition →
+   Destination preview → review fees → activate → rule card with Pause/Edit/Delete.
+3. **Delayed or failed cross-rail transfer:** PENDING/UNKNOWN → retry blocked → amber
+   timeline card with reference ID → "Generate Dispute Dossier".
+4. **Agent mode:** Discreet/Headphone toggle → network pills (All, MTN, Telecel,
+   AT Money) → cash-in/out → commissions and reconciliation variance.
+
+Clarification example: "Which Ama? Ama Mensah (MTN) or Ama Boateng (Telecel)?"
