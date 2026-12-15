@@ -55,5 +55,5 @@ tests/   automated tests (Vitest)
    - [x] Voice assistant (scripted phrases; real microphone and AI come later)
    - [x] Confirmation and dispute cards (dispute dossier, status checks)
    - [x] Smart automation
-   - [ ] Agent dashboard
+   - [ ] Agent dashboard (core logic: `src/agent.ts` done)
 9. [ ] Text assistant, then voice/Twi

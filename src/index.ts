@@ -16,3 +16,4 @@ export * from "./provider/demo-data.js";
 export * from "./balances.js";
 export * from "./dispute.js";
 export * from "./automation.js";
+export * from "./agent.js";
