@@ -2,6 +2,9 @@
  * Prototype store for agent mode. Decisions come from the tested core
  * (src/agent.ts). Provider confirmations and float reports are simulated with
  * the prototype controls above the phone.
+ *
+ * The screens talk to an AgentBackend: this in-browser store, or
+ * ApiAgentStore (api-store.ts), which keeps the agent's records on the dev server.
  */
 
 import {
@@ -31,7 +34,24 @@ export type AgentStoreState = {
   error: string | null;
 };
 
-export class AgentStore {
+/** Everything the agent screens need, whoever keeps the records. */
+export interface AgentBackend {
+  readonly mode: "local" | "api";
+  getState: () => AgentStoreState;
+  subscribe: (listener: () => void) => () => void;
+  /** Record a cash-in / cash-out as pending. False (with an error) if refused. */
+  start(kind: AgentTransactionKind, network: AgentNetwork, customerPhone: string, amount: Pesewas): Promise<boolean>;
+  /** Demo: the network answers for a pending transaction. */
+  settle(id: string, outcome: "confirmed" | "failed"): Promise<void>;
+  /** Demo: how the networks report float at the next reconciliation. */
+  setFloatReport(floatReport: FloatReport): Promise<void>;
+  /** Null (with an error) if it couldn't run. */
+  runReconciliation(countedCash: Pesewas): Promise<Reconciliation | null>;
+  clearError(): void;
+}
+
+export class AgentStore implements AgentBackend {
+  readonly mode = "local" as const;
   private state: AgentStoreState;
   private readonly listeners = new Set<() => void>();
   private counter = 0;
@@ -97,7 +117,7 @@ export class AgentStore {
   }
 
   /** Record a cash-in / cash-out as pending. Returns false (with an error) if refused. */
-  start(kind: AgentTransactionKind, network: AgentNetwork, customerPhone: string, amount: Pesewas): boolean {
+  async start(kind: AgentTransactionKind, network: AgentNetwork, customerPhone: string, amount: Pesewas): Promise<boolean> {
     const result = startAgentTransaction(this.state.ledger, { id: this.nextId(), kind, network, amount, customerPhone, now: this.now() });
     if (!result.ok) {
       this.counter--; // the ID was not used
@@ -108,18 +128,17 @@ export class AgentStore {
     return true;
   }
 
-  /** Demo: the provider answers for a pending transaction. */
-  settle(id: string, outcome: "confirmed" | "failed"): void {
+  async settle(id: string, outcome: "confirmed" | "failed"): Promise<void> {
     const result = settleAgentTransaction(this.state.ledger, id, outcome, `DEMO-PROVIDER-REF-${id.slice(-4)}`, this.now());
     if (!result.ok) return this.set({ error: result.message });
     this.set({ ledger: result.value, error: null });
   }
 
-  setFloatReport(floatReport: FloatReport): void {
+  async setFloatReport(floatReport: FloatReport): Promise<void> {
     this.set({ floatReport });
   }
 
-  runReconciliation(countedCash: Pesewas): Reconciliation {
+  async runReconciliation(countedCash: Pesewas): Promise<Reconciliation> {
     const { ledger, floatReport } = this.state;
     const reported = Object.fromEntries(AGENT_NETWORKS.map((n) => [n, ledger.floats[n]])) as Record<AgentNetwork, Pesewas | null>;
     if (floatReport === "mtn_short") reported.mtn = pesewas(ledger.floats.mtn - cedis(50));

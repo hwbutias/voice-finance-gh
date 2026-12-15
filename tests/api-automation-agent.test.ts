@@ -179,6 +179,14 @@ describe("agent API", () => {
     expect((await agent("GET", "/agent/dashboard?network=vodafone")).status).toBe(400);
   });
 
+  it("dashboard includes each network's float, alert thresholds and commission rates", async () => {
+    const body = (await agent("GET", "/agent/dashboard")).body;
+    expect(Object.keys(body.floats_minor).sort()).toEqual(["at", "mtn", "telecel"]);
+    expect(body.floats_minor.telecel).toBe(cedis(800));
+    expect(body.alerts).toContainEqual({ network: "at", threshold_minor: expect.any(Number) });
+    expect(body.commission_schedule.mtn).toEqual({ basis_points: expect.any(Number), min_minor: expect.any(Number), max_minor: expect.any(Number) });
+  });
+
   it("a cash-out stays pending (don't release cash) until the network confirms", async () => {
     const started = await cashOut();
     expect(started.status).toBe(201);

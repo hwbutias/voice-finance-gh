@@ -79,6 +79,7 @@ export function createDevServer(db: Database, authenticate: Authenticate, option
     },
   });
   let eventCounter = 0;
+  const agents = new AgentRepository(db);
   /** Each user's last "money arrived" notice, so it can be sent again (providers do resend). */
   const lastEvents = new Map<string, IncomingEvent>();
 
@@ -137,8 +138,12 @@ export function createDevServer(db: Database, authenticate: Authenticate, option
     })
     // The network confirms or fails an agent's cash-in / cash-out.
     .add("POST", "/dev/agent/transactions/:id/:outcome", async (r, { id, outcome }) => {
-      if (!authenticate(r)) return problem(401, "unauthenticated", "Sign in first.");
+      const userId = authenticate(r);
+      if (!userId) return problem(401, "unauthenticated", "Sign in first.");
       if (outcome !== "confirmed" && outcome !== "failed") return problem(404, "not_found", "Use confirmed or failed.");
+      // Only the signed-in agent's own transactions.
+      const agentId = agents.agentIdForUser(userId);
+      if (!agentId || !agents.load(agentId)?.transactions.some((t) => t.id === id)) return problem(404, "not_found", "No such agent transaction.");
       const result = api.settleAgentTransaction(id!, outcome, `DEV-AGT-REF-${id!.slice(-6)}`);
       if (!result) return problem(404, "not_found", "No such agent transaction.");
       return result.ok ? json(200, { settled: outcome }) : problem(409, result.error, result.message);

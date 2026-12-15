@@ -1,7 +1,8 @@
 /**
  * Agent endpoints (PRD: GET /agents/float, POST /agents/reconcile):
  *
- *   GET  /agent/dashboard?network=all|mtn|telecel|at   float, cash, today's totals, alerts, latest reconciliation
+ *   GET  /agent/dashboard?network=all|mtn|telecel|at   float, cash, today's totals, alerts, latest reconciliation,
+ *                                                      plus each network's float, alert thresholds and commission rates
  *   GET  /agent/transactions
  *   POST /agent/transactions        start a cash-in / cash-out (Idempotency-Key required); stays pending
  *   POST /agent/float-alerts        set a low-float alert
@@ -115,6 +116,12 @@ export function createAgentApi(deps: AgentDeps): {
         today: { deposits_minor: summary.deposits, withdrawals_minor: summary.withdrawals, commissions_minor: summary.commissions, count: summary.count, pending: summary.pending },
         low_float: lowFloatAlerts(ledger).map((a) => ({ network: a.network, threshold_minor: a.threshold, available_minor: a.available })),
         reconciliation: latest ? { at: latest.at, status: latest.status } : null,
+        // The agent's own settings and records, so the app can show live estimates (e.g. commission while typing).
+        floats_minor: ledger.floats,
+        alerts: ledger.alerts.map((a) => ({ network: a.network, threshold_minor: a.threshold })),
+        commission_schedule: Object.fromEntries(
+          AGENT_NETWORKS.map((n) => [n, { basis_points: ledger.commissionSchedule[n].basisPoints, min_minor: ledger.commissionSchedule[n].min, max_minor: ledger.commissionSchedule[n].max }]),
+        ),
       });
     }),
   );

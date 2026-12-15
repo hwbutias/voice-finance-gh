@@ -3,14 +3,14 @@ import { ArrowDownLeft, ArrowUpRight, Headphones, Scale, TriangleAlert } from "l
 import { AGENT_NETWORKS, lowFloatAlerts, NETWORK_NAMES, summarize, type AgentTransaction, type AgentTransactionKind, type NetworkFilter } from "../../../../src/agent.js";
 import { formatCedis } from "../../../../src/money.js";
 import { formatPhone, maskPhone, normalizeGhanaPhone } from "../../../../src/phone.js";
-import type { AgentStore } from "../../agent/store";
+import type { AgentBackend } from "../../agent/store";
 import { formatTime, type Strings } from "../../i18n";
 import { ICON } from "../icon";
 import { Money } from "../Money";
 import { CashSheet } from "./CashSheet";
 import { ReconcileSheet } from "./ReconcileSheet";
 
-type Props = { store: AgentStore; t: Strings; onSwitchToPersonal: () => void };
+type Props = { store: AgentBackend; t: Strings; onSwitchToPersonal: () => void };
 
 const REC_STYLE = { balanced: "text-success", variance: "text-error", incomplete: "text-warning", none: "text-muted" } as const;
 const TX_STYLE = { confirmed: "bg-success/10 text-success", pending: "bg-warning/[0.06] text-warning", failed: "bg-error/10 text-error" } as const;
@@ -29,7 +29,8 @@ export function AgentScreen({ store, t, onSwitchToPersonal }: Props) {
 
   const customer = (tx: AgentTransaction) => {
     const phone = normalizeGhanaPhone(tx.customerPhoneE164);
-    if (!phone.ok) return g.hiddenCustomer;
+    // From the server, numbers arrive already masked (it never sends full customer numbers to the browser).
+    if (!phone.ok) return tx.customerPhoneE164.includes("•") ? tx.customerPhoneE164 : g.hiddenCustomer;
     return discreet ? maskPhone(phone.phone) : formatPhone(phone.phone);
   };
 
@@ -47,7 +48,7 @@ export function AgentScreen({ store, t, onSwitchToPersonal }: Props) {
           <Headphones {...ICON} size={20} className="mt-0.5 shrink-0" />
           <span className="flex-1">
             <span className="block text-sm font-medium">{g.discreet}</span>
-            <span className="block text-xs text-hero-muted">{discreet ? g.discreetOn : g.discreetOff}</span>
+            <span className="block text-xs text-hero-muted">{discreet ? g.discreetOn : store.mode === "api" ? g.discreetServer : g.discreetOff}</span>
           </span>
           <input type="checkbox" role="switch" checked={discreet} onChange={(e) => setDiscreet(e.target.checked)} className="peer sr-only" />
           <span aria-hidden className="relative mt-0.5 h-6 w-11 shrink-0 rounded-full bg-white/30 transition peer-checked:bg-accent peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-white after:absolute after:top-0.5 after:left-0.5 after:size-5 after:rounded-full after:bg-white after:transition peer-checked:after:translate-x-5" />

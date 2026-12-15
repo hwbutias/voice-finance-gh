@@ -1,12 +1,12 @@
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { X } from "lucide-react";
 import { NETWORK_NAMES, type Reconciliation } from "../../../../src/agent.js";
 import { formatCedis, parseCedis, type Pesewas } from "../../../../src/money.js";
-import type { AgentStore } from "../../agent/store";
+import type { AgentBackend } from "../../agent/store";
 import type { Strings } from "../../i18n";
 import { ICON } from "../icon";
 
-type Props = { store: AgentStore; t: Strings; onClose: () => void };
+type Props = { store: AgentBackend; t: Strings; onClose: () => void };
 
 const signed = (p: Pesewas) => (p > 0 ? `+${formatCedis(p)}` : formatCedis(p));
 const STATUS_STYLE = { balanced: "text-success", variance: "text-error", incomplete: "text-warning" } as const;
@@ -18,6 +18,7 @@ export function ReconcileSheet({ store, t, onClose }: Props) {
   const [counted, setCounted] = useState("");
   const [result, setResult] = useState<Reconciliation | null>(null);
   const parsed = parseCedis(counted);
+  const { error } = useSyncExternalStore(store.subscribe, store.getState);
 
   return (
     <div className="absolute inset-0 z-30 flex items-end bg-black/40" role="dialog" aria-modal="true" aria-labelledby="rec-title">
@@ -43,11 +44,17 @@ export function ReconcileSheet({ store, t, onClose }: Props) {
         <button
           type="button"
           disabled={!parsed.ok}
-          onClick={() => parsed.ok && setResult(store.runReconciliation(parsed.pesewas))}
+          onClick={() => void (parsed.ok && store.runReconciliation(parsed.pesewas).then(setResult))}
           className="mt-3 min-h-12 w-full rounded-xl bg-brand px-4 font-medium text-white disabled:opacity-50 dark:bg-accent dark:text-[#171C46]"
         >
           {r.run}
         </button>
+
+        {error && !result && (
+          <p role="alert" className="mt-3 rounded-xl border border-error/30 bg-error/5 p-3 text-sm text-error">
+            {error}
+          </p>
+        )}
 
         {result && (
           <section aria-live="polite" className="mt-4">

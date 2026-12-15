@@ -14,27 +14,27 @@ describe("AgentStore (prototype)", () => {
     expect(ledger.floats.at).toBe(cedis(450));
   });
 
-  it("a refused cash-out shows the reason and records nothing", () => {
+  it("a refused cash-out shows the reason and records nothing", async () => {
     const store = make();
     const before = store.getState().ledger.transactions.length;
-    expect(store.start("cash_out", "mtn", "0558800487", cedis(100_000))).toBe(false);
+    expect(await store.start("cash_out", "mtn", "0558800487", cedis(100_000))).toBe(false);
     expect(store.getState().error).toContain("Not enough physical cash");
     expect(store.getState().ledger.transactions).toHaveLength(before);
   });
 
-  it("reconciliation: matches → incomplete while one is pending; balanced after it settles", () => {
+  it("reconciliation: matches → incomplete while one is pending; balanced after it settles", async () => {
     const store = make();
     const cash = store.getState().ledger.cash;
-    expect(store.runReconciliation(cash).status).toBe("incomplete");
+    expect((await store.runReconciliation(cash)).status).toBe("incomplete");
     const pending = store.getState().ledger.transactions.find((t) => t.status === "pending")!;
-    store.settle(pending.id, "confirmed");
-    expect(store.runReconciliation(store.getState().ledger.cash).status).toBe("balanced");
+    await store.settle(pending.id, "confirmed");
+    expect((await store.runReconciliation(store.getState().ledger.cash)).status).toBe("balanced");
   });
 
-  it("an MTN shortfall shows as a variance of −GH₵50", () => {
+  it("an MTN shortfall shows as a variance of −GH₵50", async () => {
     const store = make();
-    store.setFloatReport("mtn_short");
-    const r = store.runReconciliation(store.getState().ledger.cash);
+    await store.setFloatReport("mtn_short");
+    const r = await store.runReconciliation(store.getState().ledger.cash);
     expect(r.status).toBe("variance");
     expect(r.networks.find((n) => n.network === "mtn")?.variance).toBe(-cedis(50));
   });

@@ -59,3 +59,16 @@ describe("dev notices", () => {
     expect((await call("POST", "/dev/incoming/resend-last", undefined, null)).status).toBe(401);
   });
 });
+
+describe("dev agent routes", () => {
+  it("the network can answer only the signed-in agent's own transactions", async () => {
+    expect((await call("POST", "/dev/agent/transactions/agt_not_mine/confirmed")).status).toBe(404);
+    const started = await fetch(base + "/agent/transactions", {
+      method: "POST",
+      headers: { authorization: "Bearer t", "content-type": "application/json", "idempotency-key": "dev-agent-key-1" },
+      body: JSON.stringify({ kind: "cash_in", network: "mtn", customer_phone: "0558800487", amount_minor: cedis(100) }),
+    }).then((r) => r.json() as Promise<{ id: string }>);
+    expect((await call("POST", `/dev/agent/transactions/${started.id}/confirmed`)).status).toBe(200);
+    expect((await call("POST", `/dev/agent/transactions/${started.id}/confirmed`, undefined, null)).status).toBe(401);
+  });
+});

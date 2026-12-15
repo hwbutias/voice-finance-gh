@@ -56,12 +56,13 @@ tests/   automated tests (Vitest)
    - [x] 7c: internal API for payments (`src/server/`): prepare, change, confirm, authorise, submit, cancel, status
    - [x] 7c: automation endpoints (rules, preview, activate with mandate, pause/resume/delete, pause-all)
      and agent endpoints (dashboard, cash-in/out, alerts, reconcile)
-   - [ ] 7d: prototype reads and writes through the API
+   - [x] 7d: prototype reads and writes through the API
      - [x] Voice payments (choose "Dev API server" above the phone, or open `?data=api`)
      - [x] Automation screen (rules, previews, balances and history from the server).
        In API mode a planned sweep is recorded but not sent yet: sending sweeps
        through the payment lifecycle with the rule's mandate is a later step.
-     - [ ] Agent dashboard
+     - [x] Agent dashboard (float, cash, cash-in/out, alerts, reconciliation). The server
+       never sends full customer numbers to the browser, so they always show masked.
 
    Run the development API with `npm run api` (port 8787; prints a demo sign-in
    token; not for production). `npm run dev:full` starts the API and the prototype

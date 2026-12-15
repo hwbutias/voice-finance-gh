@@ -2,11 +2,11 @@ import { useState, useSyncExternalStore } from "react";
 import { X } from "lucide-react";
 import { AGENT_NETWORKS, availableCash, availableFloat, expectedCommission, NETWORK_NAMES, type AgentNetwork, type AgentTransactionKind } from "../../../../src/agent.js";
 import { add, formatCedis, parseCedis, subtract } from "../../../../src/money.js";
-import type { AgentStore } from "../../agent/store";
+import type { AgentBackend } from "../../agent/store";
 import type { Strings } from "../../i18n";
 import { ICON } from "../icon";
 
-type Props = { store: AgentStore; t: Strings; kind: AgentTransactionKind; network: AgentNetwork; onClose: () => void };
+type Props = { store: AgentBackend; t: Strings; kind: AgentTransactionKind; network: AgentNetwork; onClose: () => void };
 
 /** Start a cash-in or cash-out. It stays pending until the network confirms. */
 export function CashSheet({ store, t, kind, network: initial, onClose }: Props) {
@@ -23,8 +23,13 @@ export function CashSheet({ store, t, kind, network: initial, onClose }: Props) 
   const floatNow = availableFloat(ledger, network);
   const cashNow = availableCash(ledger);
   const close = () => (store.clearError(), onClose());
-  const submit = () => {
-    if (amount !== null && store.start(kind, network, phone, amount)) close();
+  const [busy, setBusy] = useState(false);
+  const submit = async () => {
+    if (amount === null || busy) return;
+    setBusy(true);
+    const ok = await store.start(kind, network, phone, amount);
+    setBusy(false);
+    if (ok) close();
   };
   const field = "mt-1 min-h-11 w-full rounded-xl border border-line bg-canvas px-3 text-ink";
 
@@ -86,8 +91,8 @@ export function CashSheet({ store, t, kind, network: initial, onClose }: Props) 
         )}
         <button
           type="button"
-          disabled={amount === null || phone.trim() === ""}
-          onClick={submit}
+          disabled={amount === null || phone.trim() === "" || busy}
+          onClick={() => void submit()}
           className="mt-4 min-h-12 w-full rounded-xl bg-brand px-4 font-medium text-white disabled:opacity-50 dark:bg-accent dark:text-[#171C46]"
         >
           {s.submit}

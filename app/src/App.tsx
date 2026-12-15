@@ -5,7 +5,8 @@ import { AutomationScreen } from "./components/automation/AutomationScreen";
 import { AutomationStore, type AutomationBackend } from "./automation/store";
 import { ApiAutomationStore } from "./automation/api-store";
 import { AgentScreen } from "./components/agent/AgentScreen";
-import { AgentStore, type FloatReport } from "./agent/store";
+import { AgentStore, type AgentBackend, type FloatReport } from "./agent/store";
+import { ApiAgentStore } from "./agent/api-store";
 import { cedis, formatCedis, type Pesewas } from "../../src/money.js";
 import { HomeScreen } from "./components/HomeScreen";
 import { TransactionDetailScreen } from "./components/TransactionDetailScreen";
@@ -50,11 +51,13 @@ export function App() {
   const [voice, setVoice] = useState<VoiceSession | null>(() => (fromQuery("screen", ["voice"] as const) ? newSession() : null));
   const [outcome, setOutcome] = useState<MockOutcome>("successful");
   const [mode, setMode] = useState<"personal" | "agent">(() => fromQuery("mode", ["personal", "agent"] as const) ?? "personal");
-  const [agent] = useState(() => new AgentStore());
+  const [localAgent] = useState(() => new AgentStore());
+  const [apiAgent] = useState(() => new ApiAgentStore());
   const [tab, setTab] = useState<"home" | "automation">(() => (fromQuery("screen", ["automation"] as const) ? "automation" : "home"));
   const [localAutomation] = useState(() => new AutomationStore());
   const [apiAutomation] = useState(() => new ApiAutomationStore());
   const automation: AutomationBackend = data === "api" ? apiAutomation : localAutomation;
+  const agent: AgentBackend = data === "api" ? apiAgent : localAgent;
   useEffect(() => void localAutomation.seedDemoRule(), [localAutomation]);
   const automationState = useSyncExternalStore(automation.subscribe, automation.getState);
   const homeRules = automationState.automation.rules.map((r) => ({
@@ -93,12 +96,12 @@ export function App() {
     void apiGateway.reachable().then((ok) => {
       if (!live) return;
       setApiStatus(ok ? "connected" : "unreachable");
-      if (ok) void apiAutomation.load();
+      if (ok) void Promise.all([apiAutomation.load(), apiAgent.load()]);
     });
     return () => {
       live = false;
     };
-  }, [data, apiGateway, apiAutomation]);
+  }, [data, apiGateway, apiAutomation, apiAgent]);
   const changeOutcome = (next: MockOutcome) => {
     setOutcome(next);
     voice?.setNextOutcome(next);
@@ -136,7 +139,7 @@ export function App() {
         </button>
       </div>
 
-      {mode === "personal" && <DataControls data={data} status={apiStatus} onChange={changeData} />}
+      <DataControls data={data} status={apiStatus} onChange={changeData} />
       {!voice && !detail && mode === "personal" && tab === "automation" && <AutomationControls store={automation} />}
       {mode === "agent" && <AgentControls store={agent} />}
       {voice && <VoiceControls session={voice} outcome={outcome} onJump={jumpTo} onOutcome={changeOutcome} />}
@@ -187,7 +190,7 @@ function DataControls({ data, status, onChange }: { data: DataSource; status: Ap
   return (
     <div className="flex w-full max-w-[390px] flex-wrap items-center gap-x-2 gap-y-1 px-4 pb-2 text-xs text-muted sm:px-0">
       <label className="flex items-center gap-1.5">
-        Payments and rules use
+        Data comes from
         <select className={select} value={data} onChange={(e) => onChange(e.target.value as DataSource)} aria-label="Data source">
           <option value="local">Local demo (in browser)</option>
           <option value="api">Dev API server</option>
@@ -288,7 +291,7 @@ function AutomationControls({ store }: { store: AutomationBackend }) {
 }
 
 /** Prototype controls for agent mode: answer for pending transactions, and choose what providers report. */
-function AgentControls({ store }: { store: AgentStore }) {
+function AgentControls({ store }: { store: AgentBackend }) {
   const { ledger, floatReport } = useSyncExternalStore(store.subscribe, store.getState);
   const pending = ledger.transactions.find((tx) => tx.status === "pending");
   const select = "min-h-8 rounded-lg border border-line bg-surface px-1.5 text-ink";
@@ -298,7 +301,7 @@ function AgentControls({ store }: { store: AgentStore }) {
         <span className="flex items-center gap-1.5">
           Network answers {pending.id.slice(-4)}:
           {(["confirmed", "failed"] as const).map((o) => (
-            <button key={o} type="button" className={`${select} px-2`} onClick={() => store.settle(pending.id, o)}>
+            <button key={o} type="button" className={`${select} px-2`} onClick={() => void store.settle(pending.id, o)}>
               {o}
             </button>
           ))}
@@ -308,7 +311,7 @@ function AgentControls({ store }: { store: AgentStore }) {
       )}
       <label className="flex items-center gap-1.5">
         Float report
-        <select className={select} value={floatReport} onChange={(e) => store.setFloatReport(e.target.value as FloatReport)}>
+        <select className={select} value={floatReport} onChange={(e) => void store.setFloatReport(e.target.value as FloatReport)}>
           <option value="matches">matches records</option>
           <option value="mtn_short">MTN GH₵50 short</option>
           <option value="at_unreachable">AT unreachable</option>
