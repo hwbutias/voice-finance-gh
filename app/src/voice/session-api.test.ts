@@ -40,6 +40,7 @@ describe("voice assistant over the API", () => {
   it("'Send Ama 100 cedis': which Ama, confirm, approve on the provider, saved as successful", async () => {
     const s = session();
     await s.start("send-ama");
+    await s.chooseAccount("telecel-cash-main");
     expect(s.getState().options.map((o) => `${o.name} ${o.network}`)).toEqual(["Ama Mensah MTN", "Ama Boateng Telecel"]);
 
     await s.chooseRecipient("c1");
@@ -61,6 +62,7 @@ describe("voice assistant over the API", () => {
   it("changing the amount re-quotes on the server and needs a fresh confirmation", async () => {
     const s = session();
     await s.start("unsaved-number");
+    await s.chooseAccount("telecel-cash-main");
     await s.changeAmount(cedis(200), "Make it 200");
     expect(s.getState()).toMatchObject({ phase: "prepared", changed: true, prepared: { amount: cedis(200), fee: cedis(2) } });
     expect(saved(s.getState().transaction!.id)?.transaction).toMatchObject({ status: "awaiting_confirmation", confirmedDetails: null });
@@ -69,6 +71,7 @@ describe("voice assistant over the API", () => {
   it("declining on the provider's prompt is saved as failed, retry allowed", async () => {
     const s = session();
     await s.start("unsaved-number");
+    await s.chooseAccount("telecel-cash-main");
     await s.confirm();
     await s.decline();
     expect(s.getState()).toMatchObject({ phase: "failure", result: { reason: "declined", retryAllowed: true } });
@@ -79,6 +82,7 @@ describe("voice assistant over the API", () => {
     const s = session();
     s.setNextOutcome("pending");
     await s.start("unsaved-number");
+    await s.chooseAccount("telecel-cash-main");
     await s.confirm();
     await s.approve();
     expect(s.getState()).toMatchObject({ phase: "failure", result: { status: "pending", retryAllowed: false } });
@@ -95,6 +99,7 @@ describe("voice assistant over the API", () => {
     const s = session();
     s.setNextOutcome("pending");
     await s.start("unsaved-number");
+    await s.chooseAccount("telecel-cash-main");
     await s.confirm();
     await s.approve();
     const result = s.buildDossier();
@@ -106,6 +111,7 @@ describe("voice assistant over the API", () => {
   it("cancelling before submission is saved", async () => {
     const s = session();
     await s.start("unsaved-number");
+    await s.chooseAccount("telecel-cash-main");
     const id = s.getState().transaction!.id;
     s.cancel();
     await new Promise((r) => setTimeout(r, 50));
@@ -118,6 +124,7 @@ describe("voice assistant over the API", () => {
     console.error = () => {};
     try {
       await s.start("unsaved-number");
+      await s.chooseAccount("telecel-cash-main");
     } finally {
       console.error = errors;
     }

@@ -61,6 +61,7 @@ export type FailureReason =
 /** What the assistant says. The UI turns these into English or Twi text. */
 export type AssistantMessage =
   | { kind: "clarify_recipient"; name: string; count: number }
+  | { kind: "choose_account"; amount: Pesewas }
   | { kind: "confirm_summary"; amount: Pesewas; fee: Pesewas; recipientName: string; network: string }
   | { kind: "details_changed" }
   | { kind: "auth_started"; providerName: string }
@@ -84,6 +85,9 @@ export type AssistantMessage =
   | { kind: "mic_problem"; problem: Exclude<HeardError, "aborted"> };
 
 export type Message = { from: "user"; text: string } | { from: "assistant"; message: AssistantMessage };
+
+/** An account the user can pay from, offered when they didn't name one. null balance: provider unreachable. */
+export type AccountOption = { accountId: string; name: string; available: Pesewas | null };
 
 export type ClarifyOption = { contactId: string; name: string; masked: string; network: string | null };
 
@@ -111,6 +115,8 @@ export type VoiceState = {
   language: Sample["language"] | null;
   messages: Message[];
   options: ClarifyOption[];
+  /** Asking which account to pay from (PRD §10.3); empty otherwise. */
+  accounts: AccountOption[];
   prepared: Prepared | null;
   /** True when details changed after preparing, so the user must confirm afresh. */
   changed: boolean;
@@ -136,7 +142,7 @@ export type SessionOptions = {
   speech?: SpeechInput;
 };
 
-/** Default source account (PRD ACC-04): Telecel Cash, as in the spec's confirm card. */
+/** The demo's usual source account (Telecel Cash, as in the spec's confirm card); used by "jump to state". */
 export const DEFAULT_SOURCE_ACCOUNT = "telecel-cash-main";
 
 const ACCOUNT_IDS = DEMO_PROVIDERS.flatMap((p) => p.accounts.map((a) => a.id));
@@ -160,6 +166,7 @@ const initialState = (nextOutcome: MockOutcome = "successful"): VoiceState => ({
   language: null,
   messages: [],
   options: [],
+  accounts: [],
   prepared: null,
   changed: false,
   authorisation: null,
@@ -182,6 +189,8 @@ export class VoiceSession {
   /** Increases on every new run; older async work sees the change and stops. */
   private run = 0;
   private draft: { amount: Pesewas; sourceAccountId: string; phone: GhanaPhone | null } | null = null;
+  /** A transfer waiting for the user to choose the source account. */
+  private pending: ValidatedIntent | null = null;
   /** Names for the current source account (cached for the dossier). */
   private source: { account: string; provider: string; identifier: string } | null = null;
 
@@ -219,6 +228,7 @@ export class VoiceSession {
     if (!sample || !["ready", "success", "failure"].includes(this.state.phase)) return Promise.resolve();
     return this.guarded(async (run) => {
       this.draft = null;
+      this.pending = null;
       this.set({ ...initialState(this.state.nextOutcome), messages: this.state.messages });
       await this.enter(run, "listening", { language: sample.language, transcript: "" });
 
@@ -250,6 +260,7 @@ export class VoiceSession {
     if (!this.assistant || words === "" || !["ready", "success", "failure"].includes(this.state.phase)) return Promise.resolve();
     return this.guarded(async (run) => {
       this.draft = null;
+      this.pending = null;
       this.set({ ...initialState(this.state.nextOutcome), messages: [...this.state.messages, { from: "user", text: words }] });
       await this.understand(run, words);
     });
@@ -270,6 +281,7 @@ export class VoiceSession {
     if (!this.canListen || !speech || !["ready", "success", "failure"].includes(this.state.phase)) return Promise.resolve();
     return this.guarded(async (run) => {
       this.draft = null;
+      this.pending = null;
       this.set({ ...initialState(this.state.nextOutcome), messages: this.state.messages });
       await this.enter(run, "listening", { transcript: "" });
       const heard = await speech.listen((partial) => {
@@ -327,13 +339,34 @@ export class VoiceSession {
 
   /** From a checked transfer intent (amount and recipient present): find the person, then prepare. */
   private async proceed(run: number, intent: ValidatedIntent): Promise<void> {
+    if (intent.recipient === null || intent.amountMinor === null) return this.fail(run, "not_understood", true);
+    if (intent.sourceAccountId !== null) return this.findRecipient(run, intent, intent.sourceAccountId);
+
+    // No account named: ask which one (never pick one silently).
+    this.pending = intent;
+    const balances = await this.gateway.balances();
+    this.check(run);
+    const accounts = balances.map((b) => ({ accountId: b.accountId, name: b.name, available: b.available }));
+    await this.speak(run, { kind: "choose_account", amount: intent.amountMinor }, "clarification", { accounts });
+  }
+
+  /** The user picks the account to pay from. */
+  chooseAccount(accountId: string): Promise<void> {
+    const intent = this.pending;
+    const account = this.state.accounts.find((a) => a.accountId === accountId);
+    if (this.state.phase !== "clarification" || !intent || !account) return Promise.resolve();
+    return this.guarded(async (run) => {
+      this.pending = null;
+      this.set({ messages: [...this.state.messages, { from: "user", text: account.name }], accounts: [] });
+      await this.findRecipient(run, intent, accountId);
+    });
+  }
+
+  /** With the source account known: find the person (asking which one if several match), then prepare. */
+  private async findRecipient(run: number, intent: ValidatedIntent, sourceAccountId: string): Promise<void> {
     const recipient = intent.recipient;
     if (recipient === null || intent.amountMinor === null) return this.fail(run, "not_understood", true);
-    this.draft = {
-      amount: intent.amountMinor,
-      sourceAccountId: intent.sourceAccountId ?? DEFAULT_SOURCE_ACCOUNT,
-      phone: null,
-    };
+    this.draft = { amount: intent.amountMinor, sourceAccountId, phone: null };
 
     if (recipient.type === "phone_number") {
       return this.prepare(run, { e164: recipient.e164, national: recipient.national });
@@ -361,7 +394,7 @@ export class VoiceSession {
 
   /** The user picks one of the clarification options. */
   chooseRecipient(contactId: string): Promise<void> {
-    if (this.state.phase !== "clarification") return Promise.resolve();
+    if (this.state.phase !== "clarification" || this.state.accounts.length > 0) return Promise.resolve();
     const option = this.state.options.find((o) => o.contactId === contactId);
     const contact = matchContacts(option?.name ?? "")[0];
     const phone = normalizeGhanaPhone(contact?.phone ?? "");
@@ -559,6 +592,7 @@ export class VoiceSession {
     if (cancelled && !cancelled.ok) return;
     if (tx) void this.gateway.cancel(tx).catch(() => {});
     this.speech?.stop();
+    this.pending = null;
     this.run += 1; // stop any running step
     this.set({
       ...initialState(this.state.nextOutcome),
@@ -578,6 +612,7 @@ export class VoiceSession {
     this.speech?.stop();
     this.run += 1;
     this.draft = null;
+    this.pending = null;
     this.set(initialState(this.state.nextOutcome));
   }
 
@@ -686,6 +721,7 @@ export async function sessionAt(phase: Phase, outcome: MockOutcome = "successful
   if (phase === "ready") return session;
   await session.start("send-ama");
   if (phase === "clarification") return session;
+  await session.chooseAccount(DEFAULT_SOURCE_ACCOUNT);
   await session.chooseRecipient("c1");
   if (phase === "prepared") return session;
   await session.confirm();

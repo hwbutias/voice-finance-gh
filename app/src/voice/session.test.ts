@@ -26,7 +26,15 @@ describe("happy path: 'Send Ama 100 cedis'", () => {
     const session = instant();
     await session.start("send-ama");
 
+    // No account named: the assistant asks which one, never picks silently.
     let state = session.getState();
+    expect(state.phase).toBe("clarification");
+    expect(state.accounts.map((a) => a.name)).toEqual(["MTN MoMo", "Telecel Cash", "AT Money", "GCB Savings"]);
+    expect(lastAssistant(session)).toEqual({ kind: "choose_account", amount: cedis(100) });
+    await session.chooseRecipient("c1"); // ignored: not the question being asked
+    await session.chooseAccount("telecel-cash-main");
+
+    state = session.getState();
     expect(state.phase).toBe("clarification");
     expect(state.transcript).toBe("Send Ama 100 cedis");
     expect(state.options).toEqual([
@@ -64,6 +72,7 @@ describe("happy path: 'Send Ama 100 cedis'", () => {
   it("an unsaved number skips the 'which Ama' question", async () => {
     const session = instant();
     await session.start("unsaved-number");
+    await session.chooseAccount("telecel-cash-main");
     expect(session.getState().phase).toBe("prepared");
     expect(session.getState().prepared?.recipientName).toBe("Ama Mensah");
   });
@@ -72,6 +81,7 @@ describe("happy path: 'Send Ama 100 cedis'", () => {
     const session = instant();
     await session.start("code-switch");
     expect(session.getState().language).toBe("mixed");
+    await session.chooseAccount("telecel-cash-main");
     await session.chooseRecipient("c2");
     expect(session.getState().prepared).toMatchObject({ amount: cedis(50), recipientName: "Ama Boateng", network: "Telecel" });
   });
@@ -154,6 +164,7 @@ describe("sessionAt() for the prototype state switcher", () => {
     expect(session.getState().phase).toBe("processing");
     session.reset();
     await session.start("unsaved-number");
+    await session.chooseAccount("telecel-cash-main");
     expect(session.getState().phase).toBe("prepared");
   });
 });

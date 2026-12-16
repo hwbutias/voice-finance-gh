@@ -35,7 +35,7 @@ class Assistant implements TextAssistant {
     this.asked.push(text);
     return {
       ok: true,
-      draft: { intent: "money_transfer", language: "en", currency: "GHS", amount_minor: 2000, source_account_id: null, recipient: { type: "contact_name", name: "Kofi" }, reference: null, status: "draft" },
+      draft: { intent: "money_transfer", language: "en", currency: "GHS", amount_minor: 2000, source_account_id: "telecel-cash-main", recipient: { type: "contact_name", name: "Kofi" }, reference: null, status: "draft" },
     };
   }
 }

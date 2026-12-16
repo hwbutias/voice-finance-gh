@@ -110,5 +110,8 @@ tests/   automated tests (Vitest)
      button to mute (remembered on the device). Discreet: with "Hide balances" on, balances
      are never read aloud. English only; in Twi replies are shown, not spoken. Stops before
      the microphone listens.
+   - [x] Asks which account to pay from when none was named ("Which account should I send
+     GH₵100.00 from?"), with each account's balance (masked when balances are hidden);
+     "from my MTN" skips the question. Never picks an account silently.
    - [ ] Twi speech (needs a specialised speech service; not chosen yet) Needs "Dev API server" with the assistant on; the
      in-browser demo shows the box switched off and says why.

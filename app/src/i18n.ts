@@ -231,6 +231,7 @@ const en = {
     micReal: "Real microphone · English only for now.",
     micScripted: "The microphone plays demo phrases here.",
     micTurnOff: "Turn off voice",
+    balanceUnavailable: "Balance unavailable",
     muteReplies: "Mute spoken replies",
     unmuteReplies: "Read replies aloud",
     consentTitle: "Use your voice?",
@@ -526,6 +527,7 @@ const tw: Strings = {
     micReal: "Microphone ankasa · Borɔfo nko ara seesei.",
     micScripted: "Microphone no bɔ nhwɛsoɔ kasasin wɔ ha.",
     micTurnOff: "Dum kasa",
+    balanceUnavailable: "Yɛntumi nhu sika no",
     muteReplies: "Dum nne a ɛka nsɛm no",
     unmuteReplies: "Kenkan mmuaeɛ no dendeenden",
     consentTitle: "Wopɛ sɛ wode wo nne di dwuma?",
@@ -669,6 +671,10 @@ export function assistantText(message: AssistantMessage, language: Language): st
         : "Seesei de, sɛ wokyerɛw a, metumi asoma sika na mahwɛ wo sika dodoɔ. Nneɛma foforɔ wɔ Home so.";
     case "assistant_error":
       return assistantErrorText(message.error, en);
+    case "choose_account":
+      return en
+        ? `Which account should I send ${formatCedis(message.amount)} from?`
+        : `Akawnt bɛn mu na memfi mfa ${formatCedis(message.amount)}?`;
     case "secret_warning":
       return en
         ? "Never share your PIN, password or codes, not even with me. I didn't send that anywhere. You'll approve payments on your provider's own screen."

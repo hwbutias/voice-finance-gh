@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { SendHorizontal, Volume2, VolumeX, X } from "lucide-react";
-import { cedis } from "../../../../src/money.js";
+import { cedis, formatCedis } from "../../../../src/money.js";
 import { SAMPLES } from "../../voice/samples";
 import type { AssistantKind } from "../../voice/assistant";
 import type { VoiceSession } from "../../voice/session";
@@ -162,7 +162,25 @@ export function VoiceScreen({ session, t, language, onClose, startTyping = false
           </p>
         )}
 
-        {phase === "clarification" && (
+        {phase === "clarification" && state.accounts.length > 0 && (
+          <div className="grid gap-2">
+            {state.accounts.map((account) => (
+              <button
+                key={account.accountId}
+                type="button"
+                onClick={() => void session.chooseAccount(account.accountId)}
+                className="flex min-h-12 items-center justify-between rounded-2xl border border-line bg-surface px-4 py-2 text-left hover:border-accent focus-visible:outline-2 focus-visible:outline-accent"
+              >
+                <span className="font-medium">{account.name}</span>
+                <span className="money text-sm text-muted">
+                  {hideBalances ? "••••" : account.available === null ? t.voice.balanceUnavailable : formatCedis(account.available)}
+                </span>
+              </button>
+            ))}
+          </div>
+        )}
+
+        {phase === "clarification" && state.accounts.length === 0 && (
           <div className="flex flex-wrap gap-2">
             {state.options.map((option) => (
               <button

@@ -11,7 +11,7 @@ const draft = (overrides: Record<string, unknown> = {}) => ({
   language: "en",
   currency: "GHS",
   amount_minor: 2000,
-  source_account_id: null,
+  source_account_id: "telecel-cash-main",
   recipient: { type: "phone_number", e164: "+233558800487", national: "0558800487" },
   reference: null,
   missing_fields: ["source_account_id"],
@@ -77,6 +77,20 @@ describe("VoiceSession.ask()", () => {
     await voice.ask("Buy 5 cedis airtime for me");
     expect(last(voice)).toEqual({ kind: "only_transfers" });
     expect(voice.getState().phase).toBe("ready");
+  });
+
+  it("asks which account when none was named, then carries on", async () => {
+    const { voice } = session({ ok: true, draft: draft({ source_account_id: null }) });
+    await voice.ask("Send 20 cedis to 055 880 0487");
+    expect(voice.getState().phase).toBe("clarification");
+    expect(last(voice)).toEqual({ kind: "choose_account", amount: 2000 });
+    expect(voice.getState().accounts.find((a) => a.accountId === "gcb-savings")).toEqual({ accountId: "gcb-savings", name: "GCB Savings", available: 300_000 });
+    await voice.chooseAccount("someone-elses"); // not offered: ignored
+    expect(voice.getState().phase).toBe("clarification");
+    await voice.chooseAccount("mtn-momo-main");
+    expect(voice.getState().phase).toBe("prepared");
+    expect(voice.getState().prepared?.sourceName).toBe("MTN MoMo");
+    expect(voice.getState().messages.filter((m) => m.from === "user").at(-1)).toEqual({ from: "user", text: "MTN MoMo" });
   });
 
   it("checks the draft again: anything but a draft is refused", async () => {
@@ -164,7 +178,7 @@ describe("draftToRaw", () => {
       language: "en",
       currency: "GHS",
       amount_minor: 2000,
-      source_account_id: null,
+      source_account_id: "telecel-cash-main",
       recipient: { type: "phone_number", phone_number: "+233558800487" },
       reference: null,
       status: "draft",
