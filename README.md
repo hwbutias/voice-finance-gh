@@ -77,3 +77,11 @@ tests/   automated tests (Vitest)
    - [x] Smart automation
    - [x] Agent dashboard
 9. [ ] Text assistant, then voice/Twi
+   - [x] 9a: `POST /assistant/interpret` turns typed words into a **draft** (`src/server/assistant.ts`).
+     The AI service only proposes; our rules (`validateIntent`) decide missing details and
+     confirmation, and the user still taps through the normal screens. It cannot confirm,
+     approve or switch anything on. The service is swappable (`Interpreter`); Claude is the
+     first one (`src/server/claude-interpreter.ts`: structured output, refusal fallbacks on).
+     Set `ANTHROPIC_API_KEY` before `npm run api` to turn it on; without it the endpoint
+     answers 503 and the app keeps its buttons. Limited to 20 requests per user per minute.
+   - [ ] 9b: typed input in the app fills the Voice screen's confirmation card

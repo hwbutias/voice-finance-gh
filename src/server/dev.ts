@@ -14,6 +14,7 @@ import { cedis, pesewas } from "../money.js";
 import { DEMO_PROVIDERS } from "../provider/demo-data.js";
 import { calculateFee, MockProvider } from "../provider/mock.js";
 import { createApi } from "./api.js";
+import type { Interpreter } from "./assistant.js";
 import { badRequest, json, problem, Router, type ApiRequest, type Authenticate, type Handler } from "./http.js";
 
 export const DEMO_USER = "demo-user";
@@ -56,7 +57,7 @@ export function seedDemoData(db: Database, now: Date): void {
 
 }
 
-export function createDevServer(db: Database, authenticate: Authenticate, options: { now?: () => Date } = {}) {
+export function createDevServer(db: Database, authenticate: Authenticate, options: { now?: () => Date; interpreter?: Interpreter | undefined } = {}) {
   const accounts = new AccountRepository(db);
   const providers = Object.fromEntries(DEMO_PROVIDERS.map((c) => [c.providerId, new MockProvider(c)]));
   // Automatic transfers move money between the user's own accounts at different (simulated) providers.
@@ -68,6 +69,7 @@ export function createDevServer(db: Database, authenticate: Authenticate, option
     providers,
     authenticate,
     ...(options.now ? { now: options.now } : {}),
+    interpreter: options.interpreter,
     transferFee: (providerId, amount) => {
       const config = DEMO_PROVIDERS.find((p) => p.providerId === providerId);
       if (!config) throw new Error(`Unknown provider ${providerId}`);

@@ -11,6 +11,7 @@ import { mkdirSync } from "node:fs";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { dirname } from "node:path";
 import { openDatabase } from "../db/index.js";
+import { claudeInterpreterFromEnv } from "./claude-interpreter.js";
 import { createDevServer, DEMO_USER, seedDemoData } from "./dev.js";
 import { serve, type ApiRequest } from "./http.js";
 
@@ -39,8 +40,10 @@ const authenticate = (request: ApiRequest): string | null => {
 };
 
 
-const { handler } = createDevServer(db, authenticate);
+const interpreter = claudeInterpreterFromEnv();
+const { handler } = createDevServer(db, authenticate, { interpreter });
 await serve(handler, port);
 console.log(`Development API on http://127.0.0.1:${port}  (database: ${dbPath})`);
 console.log(fixed ? "Demo sign-in token: from VF_DEV_TOKEN" : `Demo sign-in token (new each start): ${token}`);
+console.log(interpreter ? "Text assistant: Claude (refusal fallbacks on)." : "Text assistant: off (no ANTHROPIC_API_KEY); /assistant/interpret answers 503.");
 console.log("Not for production. Providers are simulated; no real money moves.");

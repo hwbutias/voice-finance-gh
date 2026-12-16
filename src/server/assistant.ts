@@ -1,0 +1,210 @@
+/**
+ * Text assistant endpoint (step 9):
+ *
+ *   POST /assistant/interpret   { text }  →  a draft of what the user asked for
+ *
+ * The AI service only reads the words and proposes a draft. It never sees or
+ * creates a payment, never confirms, approves or switches anything on.
+ * Everything after the draft is decided by our own rules (validateIntent) and
+ * by the user tapping through the normal confirmation screens.
+ *
+ * The AI service is behind the Interpreter interface so it can be swapped
+ * (the PRD has not fixed a provider). Claude is the first implementation
+ * (claude-interpreter.ts). With no interpreter configured, the endpoint
+ * answers 503 assistant_unavailable and the app falls back to buttons.
+ */
+
+import { z } from "zod";
+import { INTENTS, validateIntent, type IntentName, type ValidatedIntent } from "../intent.js";
+import { parseCedis } from "../money.js";
+import { AccountRepository, type Database } from "../db/index.js";
+import { badRequest, json, problem, Router, signedIn, type Authenticate, type Handler } from "./http.js";
+
+/** What the AI service is told about the user's own accounts (no balances, no numbers). */
+export type AccountHint = { id: string; name: string; kind: string };
+
+export type InterpretInput = { text: string; accounts: readonly AccountHint[] };
+
+/**
+ * The service's proposal, in the model-facing shape (MODEL_OUTPUT_SCHEMA).
+ * Kept as unknown: it is checked here, never trusted.
+ */
+export type InterpretOutcome =
+  | { ok: true; proposal: unknown }
+  | { ok: false; reason: "refused" | "incomplete" | "busy" | "unavailable" };
+
+export interface Interpreter {
+  interpret(input: InterpretInput): Promise<InterpretOutcome>;
+}
+
+export const MAX_TEXT_LENGTH = 500;
+
+const nullableString = { type: ["string", "null"] } as const;
+
+/**
+ * JSON Schema the AI service must answer in (structured outputs).
+ * Every field is required; "not said" is null. The amount is a decimal
+ * string in cedis ("12.50"), converted to pesewas by us, so the model never
+ * does the ×100 arithmetic. There is no status, confirmation or approval
+ * field: the AI has no way to say "do it".
+ */
+export const MODEL_OUTPUT_SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  required: ["intent", "language", "amount_cedis", "source_account_id", "recipient", "reference"],
+  properties: {
+    intent: { type: "string", enum: [...INTENTS] },
+    language: { type: "string", enum: ["en", "tw", "mixed"] },
+    amount_cedis: { ...nullableString, description: 'Amount in Ghana cedis as digits, e.g. "50" or "12.50"; null if not said.' },
+    source_account_id: { ...nullableString, description: "ID of the user's account to pay from, only if clearly named; else null." },
+    recipient: {
+      anyOf: [
+        { type: "null" },
+        obj({ type: { const: "phone_number" }, phone_number: { type: "string" } }),
+        obj({ type: { const: "contact_name" }, name: { type: "string" } }),
+        obj({ type: { const: "bank_account" }, bank_code: nullableString, account_number: nullableString }),
+        obj({ type: { const: "merchant" }, merchant_id: { type: "string" } }),
+        obj({ type: { const: "biller" }, biller_name: { type: "string" }, customer_reference: nullableString }),
+        obj({ type: { const: "own_account" }, account_id: { type: "string" } }),
+        obj({ type: { const: "self" } }),
+      ],
+    },
+    reference: { ...nullableString, description: "Payment note the user asked for; else null." },
+  },
+} as const;
+
+function obj(properties: Record<string, unknown>) {
+  return { type: "object", additionalProperties: false, required: Object.keys(properties), properties };
+}
+
+/** Model-facing shape, checked again here (the schema constrains the model; this protects us). */
+const ModelProposal = z.strictObject({
+  intent: z.enum(INTENTS),
+  language: z.enum(["en", "tw", "mixed"]),
+  amount_cedis: z.string().max(20).nullable(),
+  source_account_id: z.string().max(64).nullable(),
+  recipient: z.record(z.string(), z.unknown()).nullable(),
+  reference: z.string().max(140).nullable(),
+});
+
+const Body = z.strictObject({ text: z.string().trim().min(1).max(MAX_TEXT_LENGTH) });
+
+export type AssistantDeps = {
+  db: Database;
+  authenticate: Authenticate;
+  /** Absent when no AI service is configured. */
+  interpreter?: Interpreter | undefined;
+  /** Requests per user per minute (protects cost and the service). Default 20. */
+  perMinute?: number;
+  now?: () => Date;
+};
+
+export type ProposalCheck = { ok: true; intent: ValidatedIntent } | { ok: false; detail: string[] };
+
+/** Turn the model-facing proposal into our intent shape and run our rules on it. */
+export function checkProposal(proposal: unknown, accountIds: readonly string[]): ProposalCheck {
+  const parsed = ModelProposal.safeParse(proposal);
+  if (!parsed.success) return { ok: false, detail: parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`) };
+  const p = parsed.data;
+  let amountMinor: number | null = null;
+  if (p.amount_cedis !== null) {
+    const amount = parseCedis(p.amount_cedis);
+    if (!amount.ok || amount.pesewas <= 0) return { ok: false, detail: [`amount_cedis: ${amount.ok ? "must be more than zero" : amount.error}`] };
+    amountMinor = amount.pesewas;
+  }
+  const result = validateIntent(
+    {
+      intent: p.intent,
+      language: p.language,
+      currency: "GHS",
+      amount_minor: amountMinor,
+      source_account_id: p.source_account_id,
+      recipient: p.recipient === null ? null : dropNulls(p.recipient),
+      reference: p.reference,
+      status: "draft",
+    },
+    { accountIds },
+  );
+  return result.ok ? { ok: true, intent: result.intent } : { ok: false, detail: result.errors.map((e) => `${e.path}: ${e.message}`) };
+}
+
+/** Optional recipient parts come back as null; our schema accepts null there, but keep the object tidy. */
+function dropNulls(record: Record<string, unknown>): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(record).filter(([, v]) => v !== null));
+}
+
+export function draftBody(intent: ValidatedIntent) {
+  return {
+    intent: intent.intent as IntentName,
+    language: intent.language,
+    currency: intent.currency,
+    amount_minor: intent.amountMinor,
+    source_account_id: intent.sourceAccountId,
+    recipient: intent.recipient,
+    reference: intent.reference,
+    missing_fields: intent.missingFields,
+    requires_recipient_verification: intent.requiresRecipientVerification,
+    requires_confirmation: intent.requiresConfirmation,
+    requires_authentication: intent.requiresAuthentication,
+    status: intent.status,
+  };
+}
+
+const UNCLEAR = "I couldn't understand that safely. Please say it another way, or use the buttons.";
+
+export function createAssistantApi(deps: AssistantDeps): Handler {
+  const accounts = new AccountRepository(deps.db);
+  const signed = signedIn(deps.authenticate);
+  const now = deps.now ?? (() => new Date());
+  const perMinute = deps.perMinute ?? 20;
+  const recent = new Map<string, number[]>();
+
+  const allow = (userId: string): boolean => {
+    const t = now().getTime();
+    const times = (recent.get(userId) ?? []).filter((x) => t - x < 60_000);
+    if (times.length >= perMinute) {
+      recent.set(userId, times);
+      return false;
+    }
+    times.push(t);
+    recent.set(userId, times);
+    return true;
+  };
+
+  return new Router()
+    .add(
+      "POST",
+      "/assistant/interpret",
+      signed(async (request, _params, userId) => {
+        const body = Body.safeParse(request.body);
+        if (!body.success) return badRequest(body.error.issues);
+        if (!deps.interpreter) return problem(503, "assistant_unavailable", "The assistant is not available right now. Please use the buttons.");
+        if (!allow(userId)) return problem(429, "too_many_requests", "Please wait a moment before asking again.");
+
+        const owned = accounts.accountsOf(userId);
+        const hints = owned.map((a) => ({ id: a.id, name: a.displayName, kind: a.kind }));
+        let outcome: InterpretOutcome;
+        try {
+          outcome = await deps.interpreter.interpret({ text: body.data.text, accounts: hints });
+        } catch {
+          outcome = { ok: false, reason: "unavailable" };
+        }
+        if (!outcome.ok) {
+          switch (outcome.reason) {
+            case "refused":
+              return problem(422, "assistant_declined", "I can't help with that request. Please use the buttons.");
+            case "incomplete":
+              return problem(422, "assistant_unclear", UNCLEAR);
+            case "busy":
+              return problem(503, "assistant_busy", "The assistant is busy. Please try again in a moment.");
+            case "unavailable":
+              return problem(503, "assistant_unavailable", "The assistant is not available right now. Please use the buttons.");
+          }
+        }
+        const checked = checkProposal(outcome.proposal, owned.map((a) => a.id));
+        if (!checked.ok) return problem(422, "assistant_unclear", UNCLEAR);
+        return json(200, { draft: draftBody(checked.intent), warnings: checked.intent.warnings });
+      }),
+    )
+    .handler();
+}
