@@ -83,6 +83,8 @@ export type AssistantMessage =
   /** A change while the card shows didn't contain a usable amount. */
   | { kind: "correction_unclear" }
   | { kind: "same_amount" }
+  /** A name was given but the user didn't allow contact access. */
+  | { kind: "contacts_off"; name: string }
   /** Speech recognition was unsure: please repeat. */
   | { kind: "say_again" }
   | { kind: "mic_problem"; problem: Exclude<HeardError, "aborted"> };
@@ -143,6 +145,8 @@ export type SessionOptions = {
   assistant?: TextAssistant;
   /** Real microphone input. Absent: the orb plays the scripted demo phrases. */
   speech?: SpeechInput;
+  /** AUTH-09: false if the user declined contact access; names can't be looked up then. Default true. */
+  contactsAllowed?: boolean;
 };
 
 /** The demo's usual source account (Telecel Cash, as in the spec's confirm card); used by "jump to state". */
@@ -202,6 +206,7 @@ export class VoiceSession {
   readonly gateway: PaymentGateway;
   readonly assistant: TextAssistant | undefined;
   readonly speech: SpeechInput | undefined;
+  readonly contactsAllowed: boolean;
   /** Increases on every new run; older async work sees the change and stops. */
   private run = 0;
   private draft: { amount: Pesewas; sourceAccountId: string; phone: GhanaPhone | null } | null = null;
@@ -218,6 +223,7 @@ export class VoiceSession {
     this.gateway = options.gateway ?? new LocalGateway();
     this.assistant = options.assistant;
     this.speech = options.speech;
+    this.contactsAllowed = options.contactsAllowed ?? true;
   }
 
   // ---- subscription (for React's useSyncExternalStore) ------------------------
@@ -417,6 +423,7 @@ export class VoiceSession {
     }
     if (recipient.type !== "contact_name") return this.fail(run, "not_understood", true);
 
+    if (!this.contactsAllowed) return this.speak(run, { kind: "contacts_off", name: recipient.name }, "ready");
     const matches = matchContacts(recipient.name);
     if (matches.length === 0) return this.fail(run, "no_contact", true);
     if (matches.length === 1) {

@@ -20,6 +20,8 @@ import { BrowserSpeech } from "./voice/speech";
 import { BrowserVoice } from "./voice/voice-out";
 import { ICON } from "./components/icon";
 import { STRINGS, type Language } from "./i18n";
+import { Onboarding } from "./components/onboarding/Onboarding";
+import { clearProfile, loadProfile, type Profile } from "./onboarding/flow";
 
 type Theme = "light" | "dark";
 /** Where voice payments and automation rules live: the in-browser mock, or the local dev API server (npm run dev:full). */
@@ -54,10 +56,28 @@ export function App() {
   const [speech] = useState(() => new BrowserSpeech());
   const [voiceOut] = useState(() => new BrowserVoice());
   const [hidden, setHidden] = useState(false);
-  const newSession = () => new VoiceSession(data === "api" ? { gateway: apiGateway, assistant: apiAssistant, speech } : {});
+  // Contacts: allowed unless the user said "Not now" during onboarding (AUTH-09).
+  const newSession = () => {
+    const contactsAllowed = loadProfile()?.contactsAllowed ?? true;
+    return new VoiceSession(data === "api" ? { gateway: apiGateway, assistant: apiAssistant, speech, contactsAllowed } : { contactsAllowed });
+  };
   const [voice, setVoice] = useState<VoiceSession | null>(() => (fromQuery("screen", ["voice"] as const) ? newSession() : null));
   const [outcome, setOutcome] = useState<MockOutcome>("successful");
-  const [mode, setMode] = useState<"personal" | "agent">(() => fromQuery("mode", ["personal", "agent"] as const) ?? "personal");
+  const [mode, setMode] = useState<"personal" | "agent">(
+    () => fromQuery("mode", ["personal", "agent"] as const) ?? (loadProfile()?.mode === "agent" ? "agent" : "personal"),
+  );
+  // First open: onboarding (AUTH-001). Screenshot links that jump to a screen skip it; ?onboarding=1 forces it.
+  const [profile, setProfile] = useState<Profile | null>(loadProfile);
+  const [onboarding, setOnboarding] = useState(() => {
+    const query = new URLSearchParams(window.location.search);
+    if (query.get("onboarding") === "1") return true;
+    return !loadProfile() && !["screen", "state", "mode"].some((k) => query.has(k));
+  });
+  const finishOnboarding = (done: Profile) => {
+    setProfile(done);
+    setOnboarding(false);
+    setMode(done.mode === "agent" ? "agent" : "personal");
+  };
   const [localAgent] = useState(() => new AgentStore());
   const [apiAgent] = useState(() => new ApiAgentStore());
   const [tab, setTab] = useState<"home" | "automation">(() => (fromQuery("screen", ["automation"] as const) ? "automation" : "home"));
@@ -132,9 +152,23 @@ export function App() {
       <div className="flex w-full max-w-[390px] items-center justify-between px-4 py-2 text-xs text-muted sm:px-0">
         <span className="flex items-center gap-2">
           Prototype · simulated data only
-          {!voice && !detail && mode === "personal" && (
+          {!onboarding && !voice && !detail && mode === "personal" && (
             <button type="button" onClick={() => setMode("agent")} className="min-h-8 rounded-full border border-line bg-surface px-2.5 font-medium text-ink">
               Agent mode
+            </button>
+          )}
+          {!onboarding && (
+            <button
+              type="button"
+              onClick={() => {
+                clearProfile();
+                setProfile(null);
+                setVoice(null);
+                setOnboarding(true);
+              }}
+              className="min-h-8 rounded-full border border-line bg-surface px-2.5 font-medium text-ink"
+            >
+              {t.onboarding.restart}
             </button>
           )}
         </span>
@@ -154,7 +188,9 @@ export function App() {
       {voice && <VoiceControls session={voice} outcome={outcome} onJump={jumpTo} onOutcome={changeOutcome} />}
 
       <div className="relative flex min-h-0 w-full max-w-[390px] flex-1 flex-col overflow-hidden bg-canvas sm:h-[844px] sm:flex-none sm:rounded-[44px] sm:border sm:border-line sm:shadow-2xl">
-        {mode === "agent" ? (
+        {onboarding ? (
+          <Onboarding t={t} language={language} onLanguageChange={setLanguage} onDone={finishOnboarding} />
+        ) : mode === "agent" ? (
           <AgentScreen store={agent} t={t} onSwitchToPersonal={() => setMode("personal")} />
         ) : voice ? (
           <VoiceScreen session={voice} t={t} language={language} onClose={() => setVoice(null)} startTyping={typing} voiceOut={voiceOut} hideBalances={hidden} />

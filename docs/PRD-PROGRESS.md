@@ -14,9 +14,12 @@ people, not code. We keep the open decisions listed at the end.
 - ✅ Mobile-first interface, light/dark themes, English and draft Twi text
 - ✅ Home: total balance, accounts, rules, recent activity (demo list)
 - ✅ Simulated accounts (MTN MoMo, Telecel Cash, AT Money, GCB Savings)
-- ⬜ **Onboarding (AUTH-001):** welcome, language, phone registration with demo
-  code, mode (individual / business / agent), privacy and terms, microphone
-  and contacts permissions
+- ✅ **Onboarding (AUTH-001):** welcome, language, phone number with a demo
+  sign-in code (shown on screen, no SMS; expires, limited tries), mode (personal
+  or agent; business shown as "later"), privacy and terms summary (full legal
+  text still to be written), microphone and contacts permissions. Declining
+  contacts means names aren't looked up (numbers still work). Kept on the device
+  for now; server accounts come with "working app sign-in".
 - ⬜ **Connecting accounts (ACC-001):** add an account, verify ownership (demo),
   custom names, default account (ACC-04), connection status, reconnect, disconnect
 - ⬜ **Activity tab:** payment history and details from the server; the status
@@ -81,7 +84,7 @@ one is your decision.
 
 ## Cross-cutting (§25, §41)
 - ⬜ **Admin portal (ADMIN-001)**
-- ✅ Database with migrations; internal API; automated tests (513)
+- ✅ Database with migrations; internal API; automated tests (519)
 
 ## Open decisions (not settled in code)
 Product name, partners and sandbox, cloud provider, real sign-in provider,
