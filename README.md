@@ -113,5 +113,9 @@ tests/   automated tests (Vitest)
    - [x] Asks which account to pay from when none was named ("Which account should I send
      GH₵100.00 from?"), with each account's balance (masked when balances are hidden);
      "from my MTN" skips the question. Never picks an account silently.
+   - [x] Change the amount while the card shows: type or say "make it 150 cedis" (the
+     "Change amount" button opens the box). The amount is read on the device; the fee is
+     re-quoted and the user must confirm again. Unclear text, the same amount, or a PIN
+     leave the card as it was. Cancel while listening only stops listening.
    - [ ] Twi speech (needs a specialised speech service; not chosen yet) Needs "Dev API server" with the assistant on; the
      in-browser demo shows the box switched off and says why.

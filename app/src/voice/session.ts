@@ -15,7 +15,7 @@
 import { buildDisputeDossier, type DisputeDossier, type DossierResult, type ProviderCallback } from "../../../src/dispute.js";
 import { validateIntent, type ValidatedIntent } from "../../../src/intent.js";
 import { isSafeToRetry, transition, type Transaction } from "../../../src/lifecycle.js";
-import { add, type Pesewas } from "../../../src/money.js";
+import { add, parseCedis, type Pesewas } from "../../../src/money.js";
 import { maskPhone, normalizeGhanaPhone, type GhanaPhone } from "../../../src/phone.js";
 import { DEMO_PROVIDERS } from "../../../src/provider/demo-data.js";
 import type { MockOutcome } from "../../../src/provider/mock.js";
@@ -80,6 +80,9 @@ export type AssistantMessage =
   | { kind: "assistant_error"; error: AssistantErrorCode }
   /** The words looked like a PIN, password or code: not sent anywhere. */
   | { kind: "secret_warning" }
+  /** A change while the card shows didn't contain a usable amount. */
+  | { kind: "correction_unclear" }
+  | { kind: "same_amount" }
   /** Speech recognition was unsure: please repeat. */
   | { kind: "say_again" }
   | { kind: "mic_problem"; problem: Exclude<HeardError, "aborted"> };
@@ -157,6 +160,19 @@ export function mentionsSecret(text: string): boolean {
   return /\b(pin|password|passcode|passwd|otp|one[- ]time (?:code|password)|verification code|secret code)\b/i.test(text);
 }
 
+/**
+ * The amount in a short correction ("make it 150 cedis", "GH₵12.50 instead").
+ * Digits only; phone-number-like runs are ignored. null if none, or several.
+ */
+export function amountIn(text: string): Pesewas | null {
+  const found = [...text.matchAll(/(?:gh₵|ghs|₵)?\s*(\d[\d,]*(?:\.\d+)?)/gi)]
+    .map((m) => m[1] ?? "")
+    .filter((digits) => digits.replace(/[^\d]/g, "").length < 9);
+  if (found.length !== 1) return null;
+  const parsed = parseCedis(found[0]!);
+  return parsed.ok && parsed.pesewas > 0 ? parsed.pesewas : null;
+}
+
 class Halt extends Error {}
 class Aborted extends Error {}
 
@@ -189,6 +205,8 @@ export class VoiceSession {
   /** Increases on every new run; older async work sees the change and stops. */
   private run = 0;
   private draft: { amount: Pesewas; sourceAccountId: string; phone: GhanaPhone | null } | null = null;
+  /** True while listening for a new amount with the card on screen. */
+  private correcting = false;
   /** A transfer waiting for the user to choose the source account. */
   private pending: ValidatedIntent | null = null;
   /** Names for the current source account (cached for the dossier). */
@@ -278,7 +296,9 @@ export class VoiceSession {
    */
   listen(): Promise<void> {
     const speech = this.speech;
-    if (!this.canListen || !speech || !["ready", "success", "failure"].includes(this.state.phase)) return Promise.resolve();
+    if (!this.canListen || !speech) return Promise.resolve();
+    if (this.state.phase === "prepared") return this.listenForCorrection(speech);
+    if (!["ready", "success", "failure"].includes(this.state.phase)) return Promise.resolve();
     return this.guarded(async (run) => {
       this.draft = null;
       this.pending = null;
@@ -296,6 +316,30 @@ export class VoiceSession {
       // PRD: ask for repetition when uncertain.
       if (heard.confidence !== null && heard.confidence < MIN_CONFIDENCE) return this.speak(run, { kind: "say_again" }, "ready");
       await this.understand(run, heard.text);
+    });
+  }
+
+  /** Listening while the card is showing: the card stays; Cancel only stops listening. */
+  private listenForCorrection(speech: SpeechInput): Promise<void> {
+    return this.guarded(async (run) => {
+      this.correcting = true;
+      try {
+        await this.enter(run, "listening", { transcript: "" });
+        const heard = await speech.listen((partial) => {
+          if (run === this.run) this.set({ transcript: partial });
+        });
+        this.check(run);
+        this.set({ transcript: "" });
+        if (!heard.ok) {
+          if (heard.error === "aborted") return this.enter(run, "prepared");
+          return this.speak(run, { kind: "mic_problem", problem: heard.error }, "prepared");
+        }
+        this.set({ messages: [...this.state.messages, { from: "user", text: heard.text }] });
+        if (heard.confidence !== null && heard.confidence < MIN_CONFIDENCE) return this.speak(run, { kind: "say_again" }, "prepared");
+        await this.applyCorrection(run, heard.text);
+      } finally {
+        this.correcting = false;
+      }
     });
   }
 
@@ -407,17 +451,45 @@ export class VoiceSession {
 
   /** Change the amount after preparing: voids the confirmation and re-quotes. */
   changeAmount(amount: Pesewas, spoken: string): Promise<void> {
-    const tx = this.state.transaction;
-    if (this.state.phase !== "prepared" || !tx || !this.draft?.phone) return Promise.resolve();
-    const phone = this.draft.phone;
+    if (this.state.phase !== "prepared" || !this.state.transaction || !this.draft?.phone) return Promise.resolve();
     return this.guarded(async (run) => {
-      this.draft = this.draft ? { ...this.draft, amount } : null;
       this.set({ messages: [...this.state.messages, { from: "user", text: spoken }] });
-      await this.enter(run, "processing");
-      const quote = await this.gateway.changeAmount(tx, amount, phone);
-      this.check(run);
-      await this.quoted(run, quote, true);
+      await this.requote(run, amount);
     });
+  }
+
+  /**
+   * While the confirmation card is showing: "make it 150 cedis" (typed or
+   * spoken). Only the amount can change here; the amount is read on the
+   * device (it is just a number), re-quoted, and must be confirmed again.
+   */
+  correct(text: string): Promise<void> {
+    const words = text.trim();
+    if (words === "" || this.state.phase !== "prepared" || !this.state.transaction || !this.draft?.phone) return Promise.resolve();
+    return this.guarded(async (run) => {
+      this.set({ messages: [...this.state.messages, { from: "user", text: words }] });
+      await this.applyCorrection(run, words);
+    });
+  }
+
+  private async applyCorrection(run: number, words: string): Promise<void> {
+    if (mentionsSecret(words)) return this.speak(run, { kind: "secret_warning" }, "prepared");
+    const amount = amountIn(words);
+    if (amount === null) return this.speak(run, { kind: "correction_unclear" }, "prepared");
+    if (amount === this.draft?.amount) return this.speak(run, { kind: "same_amount" }, "prepared");
+    await this.requote(run, amount);
+  }
+
+  /** New amount: voids the confirmation and gets a fresh fee quote. */
+  private async requote(run: number, amount: Pesewas): Promise<void> {
+    const tx = this.state.transaction;
+    const phone = this.draft?.phone;
+    if (!tx || !phone || !this.draft) return;
+    this.draft = { ...this.draft, amount };
+    await this.enter(run, "processing");
+    const quote = await this.gateway.changeAmount(tx, amount, phone);
+    this.check(run);
+    await this.quoted(run, quote, true);
   }
 
   /** "Confirm and authorise": hand off to the provider. The microphone turns off. */
@@ -585,6 +657,14 @@ export class VoiceSession {
   /** Cancel before submission. Nothing is sent. */
   cancel(): void {
     const phase = this.state.phase;
+    if (phase === "listening" && this.correcting) {
+      // Stop listening for a new amount; the payment and its card stay as they were.
+      this.speech?.stop();
+      this.run += 1;
+      this.correcting = false;
+      this.set({ phase: "prepared", transcript: "" });
+      return;
+    }
     if (!["listening", "processing", "speaking", "clarification", "prepared", "authentication"].includes(phase)) return;
     const tx = this.state.transaction;
     // Once submitted, the lifecycle refuses to cancel: only before submission.

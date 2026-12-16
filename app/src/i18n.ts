@@ -231,6 +231,9 @@ const en = {
     micReal: "Real microphone · English only for now.",
     micScripted: "The microphone plays demo phrases here.",
     micTurnOff: "Turn off voice",
+    correctLabel: "Change the amount",
+    correctPlaceholder: "e.g. make it 150 cedis",
+    correctHint: "You'll get a new fee and confirm again. To change the person or account, cancel.",
     balanceUnavailable: "Balance unavailable",
     muteReplies: "Mute spoken replies",
     unmuteReplies: "Read replies aloud",
@@ -262,8 +265,7 @@ const en = {
     fee: "Transaction fee",
     total: "Total payable",
     confirmAndAuthorise: "Confirm and authorise",
-    changeAmount: "Make it GH₵150",
-    changeAmountSpoken: "Make it 150 cedis",
+    changeAmount: "Change amount",
     changedNotice: "Details changed. Please review and confirm again.",
     approvalTitle: "Provider approval",
     approvalDemo: "Demo: simulated provider prompt",
@@ -527,6 +529,9 @@ const tw: Strings = {
     micReal: "Microphone ankasa · Borɔfo nko ara seesei.",
     micScripted: "Microphone no bɔ nhwɛsoɔ kasasin wɔ ha.",
     micTurnOff: "Dum kasa",
+    correctLabel: "Sesa sika dodoɔ no",
+    correctPlaceholder: "Sɛ nhwɛsoɔ: fa cedis 150",
+    correctHint: "Wobɛnya ka foforɔ na woasi so dua bio. Sɛ wopɛ sɛ wosesa onipa anaa akawnt a, gyae.",
     balanceUnavailable: "Yɛntumi nhu sika no",
     muteReplies: "Dum nne a ɛka nsɛm no",
     unmuteReplies: "Kenkan mmuaeɛ no dendeenden",
@@ -558,8 +563,7 @@ const tw: Strings = {
     fee: "Ka a wobɛtua",
     total: "Ne nyinaa",
     confirmAndAuthorise: "Si so dua na pene so",
-    changeAmount: "Fa GH₵150",
-    changeAmountSpoken: "Fa cedis ɔha ne aduonum",
+    changeAmount: "Sesa sika dodoɔ",
     changedNotice: "Nsɛm no asesa. Hwɛ bio na si so dua.",
     approvalTitle: "Pene so wɔ provider no hɔ",
     approvalDemo: "Demo: provider prompt a ɛnyɛ ankasa",
@@ -675,6 +679,12 @@ export function assistantText(message: AssistantMessage, language: Language): st
       return en
         ? `Which account should I send ${formatCedis(message.amount)} from?`
         : `Akawnt bɛn mu na memfi mfa ${formatCedis(message.amount)}?`;
+    case "correction_unclear":
+      return en
+        ? "Tell me the new amount, for example “make it 150 cedis”. To change the person or account, cancel and start again."
+        : "Ka sika dodoɔ foforɔ no, sɛ nhwɛsoɔ “fa cedis 150”. Sɛ wopɛ sɛ wosesa onipa anaa akawnt no a, gyae na fi aseɛ bio.";
+    case "same_amount":
+      return en ? "That's the amount already on the card." : "Saa sika dodoɔ no na ɛwɔ kaad no so dada.";
     case "secret_warning":
       return en
         ? "Never share your PIN, password or codes, not even with me. I didn't send that anywhere. You'll approve payments on your provider's own screen."

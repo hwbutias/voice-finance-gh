@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { SendHorizontal, Volume2, VolumeX, X } from "lucide-react";
-import { cedis, formatCedis } from "../../../../src/money.js";
+import { formatCedis } from "../../../../src/money.js";
 import { SAMPLES } from "../../voice/samples";
 import type { AssistantKind } from "../../voice/assistant";
 import type { VoiceSession } from "../../voice/session";
@@ -69,6 +69,7 @@ export function VoiceScreen({ session, t, language, onClose, startTyping = false
   };
   const tapMic = () => {
     voiceOut?.stop();
+    if (phase === "prepared" && !realMic) return input.current?.focus();
     if (!realMic) return void session.start(SAMPLES[0]?.id ?? "");
     if (consented) return void session.listen();
     setAsking(true);
@@ -92,6 +93,9 @@ export function VoiceScreen({ session, t, language, onClose, startTyping = false
   }, [state.messages.length, phase, hasCard]);
 
   const showSamples = phase === "ready" || phase === "success" || phase === "failure";
+  /** With the card showing, the box takes a new amount (read on the device, no assistant needed). */
+  const correcting = phase === "prepared";
+  const boxEnabled = correcting || canType;
   const live = phase === "listening";
 
   return (
@@ -199,13 +203,13 @@ export function VoiceScreen({ session, t, language, onClose, startTyping = false
           </div>
         )}
 
-        {(phase === "prepared" || phase === "authentication") && state.prepared && (
+        {(phase === "prepared" || phase === "authentication" || (phase === "listening" && state.prepared)) && state.prepared && (
           <ConfirmCard
             prepared={state.prepared}
             changed={state.changed}
             t={t}
             onConfirm={() => void session.confirm()}
-            onChangeAmount={() => void session.changeAmount(cedis(150), t.voice.changeAmountSpoken)}
+            onChangeAmount={() => input.current?.focus()}
             onCancel={() => session.cancel()}
           />
         )}
@@ -225,18 +229,18 @@ export function VoiceScreen({ session, t, language, onClose, startTyping = false
       </div>
 
       <div className="border-t border-line bg-surface px-5 pt-3 pb-[max(env(safe-area-inset-bottom),16px)]">
-        {showSamples && (
+        {(showSamples || correcting) && (
           <form
             className="mb-3"
             onSubmit={(e) => {
               e.preventDefault();
-              if (!canType || typed.trim() === "") return;
-              void session.ask(typed);
+              if (!boxEnabled || typed.trim() === "") return;
+              void (correcting ? session.correct(typed) : session.ask(typed));
               setTyped("");
             }}
           >
             <label htmlFor="assistant-text" className="text-xs text-muted">
-              {t.voice.typeLabel}
+              {correcting ? t.voice.correctLabel : t.voice.typeLabel}
             </label>
             <div className="mt-1 flex gap-2">
               <input
@@ -245,15 +249,15 @@ export function VoiceScreen({ session, t, language, onClose, startTyping = false
                 value={typed}
                 onChange={(e) => setTyped(e.target.value)}
                 maxLength={500}
-                disabled={!canType}
+                disabled={!boxEnabled}
                 autoComplete="off"
-                placeholder={t.voice.typePlaceholder}
+                placeholder={correcting ? t.voice.correctPlaceholder : t.voice.typePlaceholder}
                 aria-describedby="assistant-text-hint"
                 className="min-h-12 flex-1 rounded-2xl border border-line bg-canvas px-4 text-base disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-accent"
               />
               <button
                 type="submit"
-                disabled={!canType || typed.trim() === ""}
+                disabled={!boxEnabled || typed.trim() === ""}
                 aria-label={t.voice.typeSend}
                 className="grid size-12 place-items-center rounded-full bg-brand text-hero-text disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-accent"
               >
@@ -261,7 +265,13 @@ export function VoiceScreen({ session, t, language, onClose, startTyping = false
               </button>
             </div>
             <p id="assistant-text-hint" className="mt-1 text-xs text-muted">
-              {!canType ? t.voice.typeNeedsApi : kind === "demo_rules" ? `${t.voice.typeDemoRules} ${t.voice.typeHint}` : t.voice.typeHint}
+              {correcting
+                ? t.voice.correctHint
+                : !canType
+                  ? t.voice.typeNeedsApi
+                  : kind === "demo_rules"
+                    ? `${t.voice.typeDemoRules} ${t.voice.typeHint}`
+                    : t.voice.typeHint}
             </p>
           </form>
         )}
