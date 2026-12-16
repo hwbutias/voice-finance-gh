@@ -6,6 +6,8 @@
  *   GET    /bills/saved         billers the user saved
  *   POST   /bills/saved         save a biller and reference (checked with the biller first)
  *   DELETE /bills/saved/:id
+ *   PUT    /bills/saved/:id/reminder   remind me N days before day D of each month
+ *   DELETE /bills/saved/:id/reminder
  *
  * References (meter, customer and phone numbers) are only ever returned masked.
  */
@@ -14,6 +16,7 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { DEMO_BILLERS, DEMO_REFERENCES, REFERENCE_WORDS, findBiller, lookupBill, maskReference, type Biller } from "../billers.js";
 import type { Database } from "../db/index.js";
+import { checkReminder, nextDueDate } from "../reminders.js";
 import { badRequest, json, problem, Router, signedIn, type Authenticate, type Handler } from "./http.js";
 
 export type BillsDeps = { db: Database; authenticate: Authenticate; now?: () => Date; newId?: () => string };
@@ -60,9 +63,16 @@ export function createBillsApi(deps: BillsDeps): Handler {
           nickname: row.nickname,
           reference_masked: maskReference(biller, row.reference),
           customer_name: looked.ok ? looked.value.customerName : null,
+          reminder: reminderOf(row.id),
         },
       ];
     });
+
+  const reminderOf = (savedId: string) => {
+    const r = db.prepare("SELECT due_day, days_before FROM bill_reminders WHERE saved_biller_id = ?").get(savedId) as { due_day: number; days_before: number } | undefined;
+    return r ? { due_day: r.due_day, days_before: r.days_before, next_due: nextDueDate(r.due_day, now()) } : null;
+  };
+  const ownSaved = (userId: string, id: string) => db.prepare("SELECT id FROM saved_billers WHERE id = ? AND user_id = ?").get(id, userId) !== undefined;
 
   const router = new Router();
 
@@ -110,6 +120,33 @@ export function createBillsApi(deps: BillsDeps): Handler {
     }),
   );
 
+  // A reminder only reminds: paying still goes through the normal steps and the provider's approval.
+  router.add(
+    "PUT",
+    "/bills/saved/:id/reminder",
+    signed(async (r, { id }, userId) => {
+      if (!ownSaved(userId, id!)) return problem(404, "not_found", "No such saved biller.");
+      const body = z.strictObject({ due_day: z.number().int(), days_before: z.number().int() }).safeParse(r.body);
+      if (!body.success) return badRequest(body.error.issues);
+      const setting = { dueDay: body.data.due_day, daysBefore: body.data.days_before };
+      const checked = checkReminder(setting);
+      if (!checked.ok) return problem(422, "invalid_reminder", checked.message);
+      db.prepare(
+        `INSERT INTO bill_reminders (saved_biller_id, user_id, due_day, days_before, updated_at) VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT (saved_biller_id) DO UPDATE SET due_day = excluded.due_day, days_before = excluded.days_before, updated_at = excluded.updated_at`,
+      ).run(id!, userId, setting.dueDay, setting.daysBefore, now().toISOString());
+      return json(200, { saved: savedOf(userId).find((s) => s.id === id) });
+    }),
+  );
+  router.add(
+    "DELETE",
+    "/bills/saved/:id/reminder",
+    signed(async (_r, { id }, userId) => {
+      if (!ownSaved(userId, id!)) return problem(404, "not_found", "No such saved biller.");
+      db.prepare("DELETE FROM bill_reminders WHERE saved_biller_id = ?").run(id!);
+      return json(200, { saved: savedOf(userId).find((s) => s.id === id) });
+    }),
+  );
   router.add(
     "DELETE",
     "/bills/saved/:id",

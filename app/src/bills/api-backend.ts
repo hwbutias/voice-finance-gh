@@ -4,6 +4,7 @@ import type { TransactionStatus } from "../../../src/lifecycle.js";
 import { pesewas } from "../../../src/money.js";
 import type { Receipt } from "../../../src/receipts.js";
 import { ApiClient, type ApiAnswer, type Fetch } from "../api/client";
+import type { ReminderSetting } from "../../../src/reminders.js";
 import { orderPayFrom, type BillAnswer, type BillerInfo, type BillLookupInfo, type BillPayment, type BillsBackend, type PayFrom, type PrepareBill, type SavedBiller } from "./store";
 
 type BillerRow = {
@@ -18,7 +19,15 @@ type BillerRow = {
   bundles: { id: string; label: string; price_minor: number }[] | null;
   demo_reference: string | null;
 };
-type SavedRow = { id: string; biller_id: string; biller_name: string; nickname: string | null; reference_masked: string; customer_name: string | null };
+type SavedRow = {
+  id: string;
+  biller_id: string;
+  biller_name: string;
+  nickname: string | null;
+  reference_masked: string;
+  customer_name: string | null;
+  reminder?: { due_day: number; days_before: number; next_due: string } | null;
+};
 type TxView = {
   id: string;
   status: TransactionStatus;
@@ -30,7 +39,15 @@ type TxView = {
   bill?: { biller_name: string; customer_name: string | null; reference_masked: string | null; bundle: { label: string } | null; token: { value: string } | null };
 };
 
-const toSaved = (s: SavedRow): SavedBiller => ({ id: s.id, billerId: s.biller_id, billerName: s.biller_name, nickname: s.nickname, referenceMasked: s.reference_masked, customerName: s.customer_name });
+const toSaved = (s: SavedRow): SavedBiller => ({
+  id: s.id,
+  billerId: s.biller_id,
+  billerName: s.biller_name,
+  nickname: s.nickname,
+  referenceMasked: s.reference_masked,
+  customerName: s.customer_name,
+  reminder: s.reminder ? { dueDay: s.reminder.due_day, daysBefore: s.reminder.days_before, nextDue: s.reminder.next_due } : null,
+});
 
 const toPayment = (v: TxView, instructions: string | null = null): BillPayment => ({
   id: v.id,
@@ -139,6 +156,16 @@ export class ApiBills implements BillsBackend {
   async remove(savedId: string): Promise<BillAnswer<null>> {
     const r = await this.client.call("DELETE", `/bills/saved/${savedId}`);
     return r.ok ? { ok: true, value: null } : fail(r);
+  }
+
+  async setReminder(savedId: string, setting: ReminderSetting): Promise<BillAnswer<SavedBiller>> {
+    const r = await this.client.call<{ saved: SavedRow }>("PUT", `/bills/saved/${savedId}/reminder`, { due_day: setting.dueDay, days_before: setting.daysBefore });
+    return r.ok ? { ok: true, value: toSaved(r.body.saved) } : fail(r);
+  }
+
+  async clearReminder(savedId: string): Promise<BillAnswer<SavedBiller>> {
+    const r = await this.client.call<{ saved: SavedRow }>("DELETE", `/bills/saved/${savedId}/reminder`);
+    return r.ok ? { ok: true, value: toSaved(r.body.saved) } : fail(r);
   }
 
   async approveDemo(payment: BillPayment) {

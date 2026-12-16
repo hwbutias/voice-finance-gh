@@ -106,3 +106,34 @@ describe("GET /notifications", () => {
     expect(repo.add(DEMO_USER, "money_received", { amount_minor: 100 }, "in:EV-1", clock)).toBe(false);
   });
 });
+
+describe("bill reminders", () => {
+  it("set on a saved biller, reminds once per due date, and only reminds", async () => {
+    const saved = (await call("POST", "/bills/saved", { biller_id: "ecg-prepaid", reference: "01234567890", nickname: "Home light" })).body.saved;
+    expect(saved.reminder).toBeNull();
+    const set = await call("PUT", `/bills/saved/${saved.id}/reminder`, { due_day: 18, days_before: 3 });
+    expect(set.body.saved.reminder).toEqual({ due_day: 18, days_before: 3, next_due: "2026-12-18" });
+    const first = await list();
+    expect(first.items).toEqual([
+      expect.objectContaining({ kind: "bill_due", data: { saved_biller_id: saved.id, counterparty: "Home light", reference_masked: saved.reference_masked, due_date: "2026-12-18" }, read: false }),
+    ]);
+    expect(JSON.stringify(first.items)).not.toContain("01234567890");
+    expect((await list()).items).toHaveLength(1); // checked again: still one
+    // Nothing was paid.
+    expect((await call("GET", "/transactions")).body.transactions).toHaveLength(0);
+  });
+
+  it("not before the window; invalid settings, other users and removal", async () => {
+    const saved = (await call("POST", "/bills/saved", { biller_id: "ecg-prepaid", reference: "01234567890" })).body.saved;
+    await call("PUT", `/bills/saved/${saved.id}/reminder`, { due_day: 25, days_before: 3 });
+    expect((await list()).items).toEqual([]);
+    expect((await call("PUT", `/bills/saved/${saved.id}/reminder`, { due_day: 31, days_before: 3 })).status).toBe(422);
+    expect((await call("PUT", `/bills/saved/${saved.id}/reminder`, { due_day: 18, days_before: 3 }, {}, "other")).status).toBe(404);
+    expect((await call("DELETE", `/bills/saved/${saved.id}/reminder`)).body.saved.reminder).toBeNull();
+    // Removing the saved biller removes its reminder too.
+    await call("PUT", `/bills/saved/${saved.id}/reminder`, { due_day: 18, days_before: 3 });
+    expect((await call("DELETE", `/bills/saved/${saved.id}`)).status).toBe(200);
+    expect((await list()).items).toEqual([]);
+  });
+});
+

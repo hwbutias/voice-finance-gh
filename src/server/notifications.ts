@@ -20,7 +20,14 @@ export function createNotificationsApi(deps: NotificationsDeps): Handler {
   const signed = signedIn(deps.authenticate);
   const router = new Router();
 
-  router.add("GET", "/notifications", signed(async (_r, _p, userId) => json(200, { items: repo.list(userId).map(notificationView), unread: repo.unread(userId) })));
+  router.add(
+    "GET",
+    "/notifications",
+    signed(async (_r, _p, userId) => {
+      repo.remindBills(userId, now()); // bill reminders due today appear now
+      return json(200, { items: repo.list(userId).map(notificationView), unread: repo.unread(userId) });
+    }),
+  );
   router.add(
     "POST",
     "/notifications/read-all",

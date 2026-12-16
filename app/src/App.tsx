@@ -89,7 +89,8 @@ export function App() {
   const loadHomeAccounts = useCallback(() => accountsStore.balances(), [accountsStore]);
   const [showAccounts, setShowAccounts] = useState(() => fromQuery("screen", ["accounts"] as const) !== null);
   // Bills (BILL-001): one flow per data source, so switching keeps each one's place.
-  const [localBills] = useState(() => new BillsFlow(new LocalBills()));
+  const [localBillsBackend] = useState(() => new LocalBills());
+  const [localBills] = useState(() => new BillsFlow(localBillsBackend));
   const [apiBills] = useState(() => new BillsFlow(new ApiBills()));
   const bills = data === "api" ? apiBills : localBills;
   const [showBills, setShowBills] = useState(() => fromQuery("screen", ["bills"] as const) !== null);
@@ -171,14 +172,22 @@ export function App() {
   const [showNotifications, setShowNotifications] = useState(() => fromQuery("screen", ["notifications"] as const) !== null);
   // The in-browser demo turns what its automation does into notifications, as the server does.
   useEffect(() => feedFromAutomation(localAutomation, localNotices), [localAutomation, localNotices]);
-  // API mode: check for new notifications now and then while the app is open (a native app would get pushes).
+  // ...and its bill reminders that are due (checked whenever notifications load).
   useEffect(() => {
-    if (data !== "api") return;
+    localNotices.addCheck(() => {
+      for (const { saved, dueDate } of localBillsBackend.dueReminders()) {
+        localNotices.push("bill_due", { saved_biller_id: saved.id, counterparty: saved.nickname ?? saved.billerName, reference_masked: saved.referenceMasked, due_date: dueDate });
+      }
+    });
+    void localNotices.load();
+  }, [localNotices, localBillsBackend]);
+  // Check for new notifications now and then while the app is open (a native app would get pushes).
+  useEffect(() => {
     const timer = setInterval(() => {
-      if (document.visibilityState === "visible") void apiNotices.load();
+      if (document.visibilityState === "visible") void notices.load();
     }, 10_000);
     return () => clearInterval(timer);
-  }, [data, apiNotices]);
+  }, [notices]);
   // Optional alerts on this device for notifications that are new since the app opened.
   // One per data source, so switching source doesn't alert for everything already there.
   const [alerters] = useState(() => ({ local: deviceAlerter(), api: deviceAlerter() }));
@@ -391,6 +400,11 @@ export function App() {
             onOpenRules={() => {
               setShowNotifications(false);
               setTab("automation");
+            }}
+            onOpenBill={(savedId) => {
+              bills.openSaved(savedId);
+              setShowNotifications(false);
+              setShowBills(true);
             }}
           />
         ) : tab === "activity" ? (

@@ -327,4 +327,29 @@ export const MIGRATIONS: readonly string[] = [
   ) STRICT;
   CREATE INDEX notifications_user ON notifications(user_id, created_at);
   `,
+  // 12: bill reminders, one per saved biller, and the "bill_due" notification
+  // kind (SQLite cannot change a CHECK, so notifications is rebuilt as it was plus the new kind).
+  `
+  CREATE TABLE bill_reminders (
+    saved_biller_id  TEXT PRIMARY KEY REFERENCES saved_billers(id) ON DELETE CASCADE,
+    user_id          TEXT NOT NULL REFERENCES users(id),
+    due_day          INTEGER NOT NULL CHECK (due_day BETWEEN 1 AND 28),
+    days_before      INTEGER NOT NULL CHECK (days_before IN (0, 1, 2, 3, 5, 7)),
+    updated_at       TEXT NOT NULL
+  ) STRICT;
+  CREATE TABLE notifications_v12 (
+    id          TEXT PRIMARY KEY,
+    user_id     TEXT NOT NULL REFERENCES users(id),
+    kind        TEXT NOT NULL CHECK (kind IN ('payment_succeeded', 'payment_failed', 'payment_delayed', 'payment_reversed',
+                  'money_received', 'rule_moved', 'rule_failed', 'rule_skipped', 'rule_suspended', 'bill_due')),
+    data        TEXT NOT NULL,
+    dedupe_key  TEXT NOT NULL UNIQUE,
+    created_at  TEXT NOT NULL,
+    read_at     TEXT
+  ) STRICT;
+  INSERT INTO notifications_v12 SELECT id, user_id, kind, data, dedupe_key, created_at, read_at FROM notifications;
+  DROP TABLE notifications;
+  ALTER TABLE notifications_v12 RENAME TO notifications;
+  CREATE INDEX notifications_user ON notifications(user_id, created_at);
+  `,
 ];

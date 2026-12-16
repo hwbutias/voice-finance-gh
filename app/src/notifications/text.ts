@@ -55,6 +55,13 @@ export function noticeText(n: Notice, en: boolean, hideAmounts = false): NoticeT
       return en
         ? { title: `Rule skipped: ${d.rule_name ?? ""}`, body: `Nothing moved this time because ${reason ?? "of its limits"}.` }
         : { title: `Mmara no antu: ${d.rule_name ?? ""}`, body: `Biribiara ankɔ seesei, efisɛ ${reason ?? "ne anohyeto"}.` };
+    case "bill_due": {
+      const due = d.due_date ? new Date(`${d.due_date}T12:00:00Z`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" }) : "";
+      const name = d.counterparty ?? (en ? "A bill" : "Ka bi");
+      return en
+        ? { title: `Bill due ${due}`, body: `${name}${d.reference_masked ? ` (${d.reference_masked})` : ""} is due ${due}. Tap to pay it; you'll confirm and approve it as usual.` }
+        : { title: `Ka a ɛsɛ sɛ wotua ${due}`, body: `${name}${d.reference_masked ? ` (${d.reference_masked})` : ""} ka da ne ${due}. Mia so na tua; wobɛsi so dua na woapene so sɛdeɛ wotaa yɛ no.` };
+    }
     case "rule_suspended":
       return en
         ? { title: `Rule stopped: ${d.rule_name ?? ""}`, body: `It stopped because ${reason ?? "its approval expired"}. Approve it again on the Rules tab to restart it.` }

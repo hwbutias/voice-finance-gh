@@ -28,6 +28,8 @@ export const NOTIFICATION_KINDS = [
   "rule_skipped",
   /** A rule's standing approval expired: it stopped and needs approving again. */
   "rule_suspended",
+  /** A saved bill is due soon (the user's own reminder). */
+  "bill_due",
 ] as const;
 
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
@@ -48,6 +50,10 @@ export type NotificationData = {
   cash?: "cash_in" | "cash_out";
   /** Provider reference, so a delayed payment can be traced (Addendum: unique reference). */
   reference?: string | null;
+  /** Bill reminders: which saved biller, its masked number, and the due date (YYYY-MM-DD). */
+  saved_biller_id?: string;
+  reference_masked?: string;
+  due_date?: string;
 };
 
 export type StoredNotification = {

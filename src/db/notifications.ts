@@ -8,7 +8,8 @@
 
 import { randomUUID } from "node:crypto";
 import { findBank, parseBankRecipient } from "../banks.js";
-import { findBiller, parseBillRecipient } from "../billers.js";
+import { findBiller, maskReference, parseBillRecipient } from "../billers.js";
+import { reminderDue } from "../reminders.js";
 import { findAgent, parseCashRecipient } from "../cash.js";
 import type { Transaction } from "../lifecycle.js";
 import { paymentDedupeKey, paymentNotice, type NotificationData, type NotificationKind, type StoredNotification } from "../notifications.js";
@@ -81,6 +82,34 @@ export class NotificationRepository {
       ...(kind === "payment_delayed" ? { reference: tx.providerReference } : {}),
     };
     this.add(userId, kind, data, paymentDedupeKey(tx.id, kind), now);
+  }
+
+  /**
+   * Bill reminders that are due today: one notification per saved biller and
+   * due date. Run whenever notifications are read, so nothing needs a scheduler.
+   */
+  remindBills(userId: string, now: Date): number {
+    const rows = this.db
+      .prepare(
+        `SELECT r.saved_biller_id, r.due_day, r.days_before, s.biller_id, s.reference, s.nickname
+           FROM bill_reminders r JOIN saved_billers s ON s.id = r.saved_biller_id
+          WHERE r.user_id = ? AND s.user_id = ?`,
+      )
+      .all(userId, userId) as Array<{ saved_biller_id: string; due_day: number; days_before: number; biller_id: string; reference: string; nickname: string | null }>;
+    let added = 0;
+    for (const row of rows) {
+      const due = reminderDue({ dueDay: row.due_day, daysBefore: row.days_before }, now);
+      const biller = findBiller(row.biller_id);
+      if (!due || !biller) continue;
+      const data: NotificationData = {
+        saved_biller_id: row.saved_biller_id,
+        counterparty: row.nickname ?? biller.name,
+        reference_masked: maskReference(biller, row.reference),
+        due_date: due,
+      };
+      if (this.add(userId, "bill_due", data, `bill:${row.saved_biller_id}:${due}`, now)) added++;
+    }
+    return added;
   }
 
   accountName(userId: string, accountId: string): string | null {

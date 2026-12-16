@@ -62,7 +62,14 @@ export class LocalNotifications extends Store implements NotificationsBackend {
     this.now = now;
   }
   private readonly now: () => Date;
-  async load() {}
+  /** Checks run on each load (the demo's bill reminders), as the server does on GET /notifications. */
+  private readonly checks: Array<() => void> = [];
+  addCheck(check: () => void): void {
+    this.checks.push(check);
+  }
+  async load() {
+    for (const check of this.checks) check();
+  }
   /** Something happened on this device (demo automation). Newest first. */
   push(kind: NotificationKind, data: NotificationData): void {
     const items = [{ id: `local-${++this.counter}`, kind, data, createdAt: this.now().toISOString(), read: false }, ...this.state.items];

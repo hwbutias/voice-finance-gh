@@ -177,5 +177,9 @@ From here the work follows the PRD's own release roadmap, tracked in
      `POST /notifications/read-all`). "Alerts on this device" uses the browser's own
      notifications, off until you turn it on; amounts are left out while balances are
      hidden. Phone push and SMS need a provider (not chosen).
+   - [x] Bill reminders: on Pay bills, tap the bell next to a saved biller and choose the
+     due day and how many days before (`src/reminders.ts`, `PUT/DELETE
+     /bills/saved/:id/reminder`). The reminder appears in Notifications; tapping it opens
+     that biller. It never pays anything by itself.
    - [ ] Twi speech (needs a specialised speech service; not chosen yet) Needs "Dev API server" with the assistant on; the
      in-browser demo shows the box switched off and says why.

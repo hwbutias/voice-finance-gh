@@ -1,5 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { ArrowDownLeft, ArrowLeft, BellRing, CircleCheck, CircleX, Clock, Repeat, Undo2 } from "lucide-react";
+import { ArrowDownLeft, ArrowLeft, BellRing, CalendarClock, CircleCheck, CircleX, Clock, Repeat, Undo2 } from "lucide-react";
 import type { NotificationKind } from "../../../src/notifications.js";
 import type { Strings } from "../i18n";
 import { deviceAlertsOn, deviceAlertsSupported, turnOffDeviceAlerts, turnOnDeviceAlerts } from "../notifications/device";
@@ -16,6 +16,8 @@ type Props = {
   /** A payment's details, when there is one to open. */
   onOpenPayment?: ((id: string) => void) | undefined;
   onOpenRules: () => void;
+  /** A bill reminder opens that saved biller on the Bills screen. */
+  onOpenBill: (savedId: string) => void;
 };
 
 const ICONS: Record<NotificationKind, { icon: typeof CircleCheck; tone: string }> = {
@@ -28,12 +30,13 @@ const ICONS: Record<NotificationKind, { icon: typeof CircleCheck; tone: string }
   rule_failed: { icon: CircleX, tone: "text-error" },
   rule_skipped: { icon: Repeat, tone: "text-muted" },
   rule_suspended: { icon: Clock, tone: "text-error" },
+  bill_due: { icon: CalendarClock, tone: "text-warning" },
 };
 
 const when = (iso: string) => new Date(iso).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
 /** Everything the app told the user about, newest first. Opening one marks it read. */
-export function NotificationsScreen({ store, t, en, hidden, onBack, onOpenPayment, onOpenRules }: Props) {
+export function NotificationsScreen({ store, t, en, hidden, onBack, onOpenPayment, onOpenRules, onOpenBill }: Props) {
   const state = useSyncExternalStore(store.subscribe, store.getState);
   const n = t.notices;
   const [alerts, setAlerts] = useState(deviceAlertsOn());
@@ -43,6 +46,7 @@ export function NotificationsScreen({ store, t, en, hidden, onBack, onOpenPaymen
   const open = (notice: Notice) => {
     void store.markRead(notice.id);
     if (notice.kind.startsWith("rule_")) return onOpenRules();
+    if (notice.kind === "bill_due" && notice.data.saved_biller_id) return onOpenBill(notice.data.saved_biller_id);
     if (notice.data.transaction_id && onOpenPayment) onOpenPayment(notice.data.transaction_id);
   };
   const toggleAlerts = async () => {

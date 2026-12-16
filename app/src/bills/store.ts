@@ -12,6 +12,7 @@
  * never asks for a PIN, password or OTP: approval happens on the provider's prompt.
  */
 
+import { checkReminder, nextDueDate, reminderDue, type ReminderSetting } from "../../../src/reminders.js";
 import {
   DEMO_BILLERS,
   DEMO_REFERENCES,
@@ -47,7 +48,17 @@ export type BillerInfo = {
   demoReference: string | null;
 };
 
-export type SavedBiller = { id: string; billerId: string; billerName: string; nickname: string | null; referenceMasked: string; customerName: string | null };
+/** "Remind me N days before day D of each month". nextDue: YYYY-MM-DD. */
+export type BillReminder = { dueDay: number; daysBefore: number; nextDue: string };
+export type SavedBiller = {
+  id: string;
+  billerId: string;
+  billerName: string;
+  nickname: string | null;
+  referenceMasked: string;
+  customerName: string | null;
+  reminder: BillReminder | null;
+};
 export type BillLookupInfo = { referenceMasked: string; customerName: string | null; outstanding: Pesewas | null };
 /** An account to pay from, with its balance (null if its provider didn't answer). */
 export type PayFrom = { id: string; name: string; masked: string; available: Pesewas | null };
@@ -93,6 +104,9 @@ export interface BillsBackend {
   receipt(payment: BillPayment): Promise<Receipt | null>;
   save(billerId: string, reference: string, nickname?: string): Promise<BillAnswer<SavedBiller>>;
   remove(savedId: string): Promise<BillAnswer<null>>;
+  /** A reminder only reminds: paying still goes through these steps and the provider's approval. */
+  setReminder(savedId: string, setting: ReminderSetting): Promise<BillAnswer<SavedBiller>>;
+  clearReminder(savedId: string): Promise<BillAnswer<SavedBiller>>;
   // ---- demo controls: stand in for the user on the provider's prompt ----
   approveDemo(payment: BillPayment): Promise<void>;
   declineDemo(payment: BillPayment): Promise<void>;
@@ -201,7 +215,17 @@ export class BillsFlow {
     }
     this.set({ ...EMPTY, loaded: true, billers: catalogue.value.billers, saved: catalogue.value.saved, accounts });
     if (this.pendingPrefill) this.applyPrefill(this.pendingPrefill);
+    // Kept until restart(), like a prefill: the screen may load more than once while opening.
+    const saved = this.pendingSaved;
+    if (saved && this.state.saved.some((s) => s.id === saved)) await this.chooseSaved(saved);
     return true;
+  }
+
+  private pendingSaved: string | null = null;
+  /** Open on a saved biller (from a bill reminder). Applied by the next load(). */
+  openSaved(savedId: string) {
+    this.pendingPrefill = null;
+    this.pendingSaved = savedId;
   }
 
   /**
@@ -238,6 +262,7 @@ export class BillsFlow {
     if (p && (p.status === "awaiting_confirmation" || p.status === "awaiting_authentication")) await this.backend.cancel(p);
     const catalogue = await this.backend.catalogue();
     this.pendingPrefill = null;
+    this.pendingSaved = null;
     this.set({ ...EMPTY, loaded: true, billers: this.state.billers, accounts: this.state.accounts, saved: catalogue.ok ? catalogue.value.saved : this.state.saved });
   }
 
@@ -335,6 +360,17 @@ export class BillsFlow {
     const r = await this.backend.remove(savedId);
     this.set(r.ok ? { saved: this.state.saved.filter((s) => s.id !== savedId) } : { error: r.message });
   }
+
+  /** Set (or change) a saved biller's reminder; null turns it off. Returns whether it worked. */
+  async setReminder(savedId: string, setting: ReminderSetting | null): Promise<boolean> {
+    const r = setting ? await this.backend.setReminder(savedId, setting) : await this.backend.clearReminder(savedId);
+    if (!r.ok) {
+      this.set({ error: r.message });
+      return false;
+    }
+    this.set({ error: null, saved: this.state.saved.map((s) => (s.id === savedId ? r.value : s)) });
+    return true;
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -342,7 +378,8 @@ export class BillsFlow {
 // ---------------------------------------------------------------------------
 
 const SAVED_KEY = "billsSaved";
-type LocalSaved = { id: string; billerId: string; reference: string; nickname: string | null };
+type LocalSaved = { id: string; billerId: string; reference: string; nickname: string | null; reminder?: ReminderSetting };
+const REMINDED_KEY = "billsReminded";
 
 export class LocalBills implements BillsBackend {
   readonly mode = "local" as const;
@@ -351,7 +388,10 @@ export class LocalBills implements BillsBackend {
   private readonly payments = new Map<string, { tx: Transaction; quoteId: string | null; authId: string | null; billerId: string; reference: string; customerName: string | null }>();
   private counter = 0;
 
-  constructor(private readonly storage: Pick<Storage, "getItem" | "setItem"> | null = typeof localStorage === "undefined" ? null : localStorage) {
+  constructor(
+    private readonly storage: Pick<Storage, "getItem" | "setItem"> | null = typeof localStorage === "undefined" ? null : localStorage,
+    private readonly now: () => Date = () => new Date(),
+  ) {
     for (const config of DEMO_PROVIDERS) {
       const provider = new MockProvider(config);
       for (const account of config.accounts) this.providers.set(account.id, { provider, name: account.displayName });
@@ -371,7 +411,59 @@ export class LocalBills implements BillsBackend {
     const biller = findBiller(s.billerId);
     if (!biller) return null;
     const looked = lookupBill(s.billerId, s.reference);
-    return { id: s.id, billerId: s.billerId, billerName: biller.name, nickname: s.nickname, referenceMasked: maskReference(biller, s.reference), customerName: looked.ok ? looked.value.customerName : null };
+    return {
+      id: s.id,
+      billerId: s.billerId,
+      billerName: biller.name,
+      nickname: s.nickname,
+      referenceMasked: maskReference(biller, s.reference),
+      customerName: looked.ok ? looked.value.customerName : null,
+      reminder: s.reminder ? { ...s.reminder, nextDue: nextDueDate(s.reminder.dueDay, this.now()) } : null,
+    };
+  }
+
+  private updateSaved(savedId: string, change: (s: LocalSaved) => LocalSaved): BillAnswer<SavedBiller> {
+    const list = this.savedList();
+    const found = list.find((s) => s.id === savedId);
+    if (!found) return { ok: false, error: "not_found", message: "No such saved biller." };
+    const next = change(found);
+    this.storage?.setItem(SAVED_KEY, JSON.stringify(list.map((s) => (s.id === savedId ? next : s))));
+    return { ok: true, value: this.savedView(next)! };
+  }
+
+  async setReminder(savedId: string, setting: ReminderSetting): Promise<BillAnswer<SavedBiller>> {
+    const checked = checkReminder(setting);
+    if (!checked.ok) return { ok: false, error: "invalid_reminder", message: checked.message };
+    return this.updateSaved(savedId, (s) => ({ ...s, reminder: { dueDay: setting.dueDay, daysBefore: setting.daysBefore } }));
+  }
+
+  async clearReminder(savedId: string): Promise<BillAnswer<SavedBiller>> {
+    return this.updateSaved(savedId, ({ reminder: _gone, ...rest }) => rest);
+  }
+
+  /**
+   * In-browser demo: reminders due today that haven't reminded yet (one per
+   * saved biller and due date, remembered on this device), as the server does.
+   */
+  dueReminders(): Array<{ saved: SavedBiller; dueDate: string }> {
+    const sent = new Set<string>((() => {
+      try {
+        const parsed = JSON.parse(this.storage?.getItem(REMINDED_KEY) ?? "[]") as unknown;
+        return Array.isArray(parsed) ? (parsed as string[]) : [];
+      } catch {
+        return [];
+      }
+    })());
+    const due: Array<{ saved: SavedBiller; dueDate: string }> = [];
+    for (const s of this.savedList()) {
+      const dueDate = s.reminder ? reminderDue(s.reminder, this.now()) : null;
+      const view = this.savedView(s);
+      if (!dueDate || !view || sent.has(`${s.id}:${dueDate}`)) continue;
+      sent.add(`${s.id}:${dueDate}`);
+      due.push({ saved: view, dueDate });
+    }
+    if (due.length > 0) this.storage?.setItem(REMINDED_KEY, JSON.stringify([...sent]));
+    return due;
   }
 
   async catalogue() {

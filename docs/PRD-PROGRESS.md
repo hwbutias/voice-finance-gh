@@ -128,7 +128,13 @@ one is your decision.
   read. Optional alerts on this device (the browser's notifications, off until turned
   on); with "Hide balances" on they never show amounts. The in-browser demo has labelled
   demo notices plus its own automation. ⛔ Push (FCM in the PRD's stack) and SMS need a
-  provider; spoken alerts and bill-due reminders are not done yet.
+  provider; spoken alerts are not done yet.
+- ✅ **Bill reminders** (AUTO "recurring bills"): on a saved biller, "due on day D of each
+  month, remind me N days before" (days 1-28, so no month is skipped). One "Bill due"
+  notification per due date, created when notifications load (no scheduler needed);
+  tapping it opens that biller on the Bills screen. It only reminds: paying still needs
+  the user's confirmation and the provider's approval. Removing the saved biller removes
+  its reminder. Migration 12.
 
 ## Phase 2B: authorised automation integrations
 ⛔ Needs real providers and mandates.

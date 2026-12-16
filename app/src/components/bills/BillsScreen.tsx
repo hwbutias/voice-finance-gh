@@ -1,9 +1,10 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { ArrowLeft, Bookmark, Droplet, Smartphone, Trash2, Tv, Wifi, Zap, type LucideIcon } from "lucide-react";
+import { ArrowLeft, Bell, BellRing, Bookmark, Droplet, Smartphone, Trash2, Tv, Wifi, Zap, type LucideIcon } from "lucide-react";
 import type { BillCategory } from "../../../../src/billers.js";
+import { DAYS_BEFORE_CHOICES, MAX_DUE_DAY } from "../../../../src/reminders.js";
 import { formatCedis, parseCedis } from "../../../../src/money.js";
 import { rowStatus } from "../../activity/store";
-import type { BillsFlow } from "../../bills/store";
+import type { BillsFlow, SavedBiller } from "../../bills/store";
 import type { Strings } from "../../i18n";
 import { ICON } from "../icon";
 import { Money } from "../Money";
@@ -67,6 +68,8 @@ export function BillsScreen({ flow, t, hidden, onBack }: Props) {
 function Choose({ flow, t }: { flow: BillsFlow; t: Strings }) {
   const state = useSyncExternalStore(flow.subscribe, flow.getState);
   const b = t.bills;
+  /** The saved biller whose reminder form is open. */
+  const [reminderFor, setReminderFor] = useState<string | null>(null);
   const shown = state.only ? state.billers.filter((x) => state.only!.includes(x.id)) : state.billers;
   const categories = [...new Set(shown.map((x) => x.category))];
   return (
@@ -86,7 +89,7 @@ function Choose({ flow, t }: { flow: BillsFlow; t: Strings }) {
           </h2>
           <ul className="divide-y divide-line rounded-2xl border border-line bg-surface">
             {state.saved.map((s) => (
-              <li key={s.id} className="flex items-center gap-2 pr-2">
+              <li key={s.id} className="flex flex-wrap items-center gap-x-1 pr-2">
                 <button type="button" onClick={() => void flow.chooseSaved(s.id)} className="flex min-h-14 flex-1 items-center gap-3 px-4 text-left focus-visible:outline-2 focus-visible:outline-accent">
                   <Bookmark {...ICON} size={18} className="text-muted" />
                   <span>
@@ -98,12 +101,25 @@ function Choose({ flow, t }: { flow: BillsFlow; t: Strings }) {
                 </button>
                 <button
                   type="button"
+                  onClick={() => setReminderFor(reminderFor === s.id ? null : s.id)}
+                  aria-label={b.reminder.set(s.nickname ?? s.billerName)}
+                  aria-expanded={reminderFor === s.id}
+                  className={`grid size-11 place-items-center rounded-full hover:bg-line/60 focus-visible:outline-2 focus-visible:outline-accent ${s.reminder ? "text-brand dark:text-accent" : "text-muted"}`}
+                >
+                  {s.reminder ? <BellRing {...ICON} size={18} /> : <Bell {...ICON} size={18} />}
+                </button>
+                <button
+                  type="button"
                   onClick={() => void flow.removeSaved(s.id)}
                   aria-label={b.remove(s.nickname ?? s.billerName)}
                   className="grid size-11 place-items-center rounded-full text-muted hover:bg-line/60 focus-visible:outline-2 focus-visible:outline-accent"
                 >
                   <Trash2 {...ICON} size={18} />
                 </button>
+                {s.reminder && reminderFor !== s.id && (
+                  <p className="basis-full px-4 pb-3 text-xs text-muted">{b.reminder.summary(s.reminder.dueDay, s.reminder.daysBefore, shortDate(s.reminder.nextDue))}</p>
+                )}
+                {reminderFor === s.id && <ReminderForm saved={s} flow={flow} t={t} onDone={() => setReminderFor(null)} />}
               </li>
             ))}
           </ul>
@@ -394,5 +410,67 @@ function Done({ flow, t, hidden, onHome }: { flow: BillsFlow; t: Strings; hidden
         {b.backHome}
       </button>
     </div>
+  );
+}
+
+const shortDate = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+
+/** Set, change or turn off a saved biller's monthly reminder. It only reminds. */
+function ReminderForm({ saved, flow, t, onDone }: { saved: SavedBiller; flow: BillsFlow; t: Strings; onDone: () => void }) {
+  const r = t.bills.reminder;
+  const [dueDay, setDueDay] = useState(saved.reminder?.dueDay ?? 1);
+  const [daysBefore, setDaysBefore] = useState(saved.reminder?.daysBefore ?? 3);
+  const [busy, setBusy] = useState(false);
+  const run = async (setting: { dueDay: number; daysBefore: number } | null) => {
+    setBusy(true);
+    const ok = await flow.setReminder(saved.id, setting);
+    setBusy(false);
+    if (ok) onDone();
+  };
+  const field = "mt-1 min-h-11 w-full rounded-xl border border-line bg-canvas px-3 text-ink";
+  return (
+    <form
+      className="basis-full px-4 pb-4"
+      aria-label={r.set(saved.nickname ?? saved.billerName)}
+      onSubmit={(e) => {
+        e.preventDefault();
+        void run({ dueDay, daysBefore });
+      }}
+    >
+      <p className="text-sm font-semibold">{r.title}</p>
+      <p className="mt-1 text-xs text-muted">{r.intro}</p>
+      <div className="mt-2 grid grid-cols-2 gap-3">
+        <label className="block text-sm font-medium">
+          {r.dueDay}
+          <select className={field} value={dueDay} onChange={(e) => setDueDay(Number(e.target.value))}>
+            {Array.from({ length: MAX_DUE_DAY }, (_, i) => i + 1).map((d) => (
+              <option key={d} value={d}>{d}</option>
+            ))}
+          </select>
+        </label>
+        <label className="block text-sm font-medium">
+          {r.before}
+          <select className={field} value={daysBefore} onChange={(e) => setDaysBefore(Number(e.target.value))}>
+            {DAYS_BEFORE_CHOICES.map((n) => (
+              <option key={n} value={n}>{r.beforeOption(n)}</option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <div className="mt-3 flex gap-2">
+        <button type="submit" disabled={busy} className="min-h-11 flex-1 rounded-xl bg-brand px-4 font-medium text-white disabled:opacity-50 dark:bg-accent dark:text-[#171C46]">
+          {r.save}
+        </button>
+        {saved.reminder ? (
+          <button type="button" disabled={busy} onClick={() => void run(null)} className="min-h-11 rounded-xl border border-line px-4 font-medium disabled:opacity-50">
+            {r.off}
+          </button>
+        ) : (
+          <button type="button" onClick={onDone} className="min-h-11 rounded-xl border border-line px-4 font-medium">
+            {r.cancel}
+          </button>
+        )}
+      </div>
+    </form>
   );
 }
