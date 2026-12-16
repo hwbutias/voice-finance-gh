@@ -10,6 +10,7 @@
 
 import type { HistoryEntry, TransactionStatus } from "../../../src/lifecycle.js";
 import { pesewas, type Pesewas } from "../../../src/money.js";
+import type { Receipt } from "../../../src/receipts.js";
 import { ApiClient } from "../api/client";
 import { DEMO_ACTIVITY, type ActivityItem } from "../demo";
 
@@ -31,6 +32,8 @@ export type PaymentView = {
   created_at: string;
   updated_at: string;
   /** Bills, airtime and data: which biller, and a DEMO token for prepaid electricity once paid. */
+  /** Issued once the provider confirmed success. */
+  receipt?: { number: string; issued_at: string } | null;
   bill?: { biller_name: string; customer_name: string | null; reference_masked: string | null; bundle: { label: string } | null; token: { value: string } | null };
 };
 
@@ -55,6 +58,8 @@ export interface ActivityBackend {
   load(): Promise<void>;
   /** Ask the provider about one payment again ("Check status"). */
   checkStatus(id: string): Promise<void>;
+  /** A successful payment's receipt (TXN-07); null if none. */
+  receipt(id: string): Promise<Receipt | null>;
 }
 
 /** Payments that reached the provider (or ended): drafts the user never sent are not history. */
@@ -106,6 +111,9 @@ export class LocalActivityStore extends Observable implements ActivityBackend {
   }
   async load() {}
   async checkStatus() {}
+  async receipt() {
+    return null;
+  }
 }
 
 export class ApiActivityStore extends Observable implements ActivityBackend {
@@ -139,6 +147,11 @@ export class ApiActivityStore extends Observable implements ActivityBackend {
         : earlier;
     await this.list();
     this.set({ checking: false, recovery });
+  }
+
+  async receipt(id: string): Promise<Receipt | null> {
+    const r = await this.client.call<Receipt>("GET", `/transactions/${id}/receipt`);
+    return r.ok ? r.body : null;
   }
 
   async checkStatus(id: string) {

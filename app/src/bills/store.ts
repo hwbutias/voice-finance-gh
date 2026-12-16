@@ -31,6 +31,8 @@ import { add, pesewas, type Pesewas } from "../../../src/money.js";
 import { DEMO_PROVIDERS } from "../../../src/provider/demo-data.js";
 import { MockProvider } from "../../../src/provider/mock.js";
 import { maskNumber } from "../accounts/store";
+import type { Receipt } from "../../../src/receipts.js";
+import { completedAt, LocalReceipts } from "../receipts/local";
 
 export type BillerInfo = {
   id: string;
@@ -87,6 +89,8 @@ export interface BillsBackend {
   confirm(payment: BillPayment): Promise<BillAnswer<BillPayment>>;
   submit(payment: BillPayment): Promise<BillAnswer<BillPayment>>;
   cancel(payment: BillPayment): Promise<void>;
+  /** The receipt once the provider confirmed success (BILL-05); null before. */
+  receipt(payment: BillPayment): Promise<Receipt | null>;
   save(billerId: string, reference: string, nickname?: string): Promise<BillAnswer<SavedBiller>>;
   remove(savedId: string): Promise<BillAnswer<null>>;
   // ---- demo controls: stand in for the user on the provider's prompt ----
@@ -168,6 +172,12 @@ export class BillsFlow {
   private pendingPrefill: BillPrefill | null = null;
 
   constructor(readonly backend: BillsBackend) {}
+
+  /** The receipt of the payment just made (BILL-05); null until the provider confirms success. */
+  receipt() {
+    const payment = this.state.payment;
+    return payment ? this.backend.receipt(payment) : Promise.resolve(null);
+  }
 
   subscribe = (listener: () => void) => {
     this.listeners.add(listener);
@@ -337,6 +347,7 @@ type LocalSaved = { id: string; billerId: string; reference: string; nickname: s
 export class LocalBills implements BillsBackend {
   readonly mode = "local" as const;
   private readonly providers = new Map<string, { provider: MockProvider; name: string }>();
+  private readonly receipts = new LocalReceipts();
   private readonly payments = new Map<string, { tx: Transaction; quoteId: string | null; authId: string | null; billerId: string; reference: string; customerName: string | null }>();
   private counter = 0;
 
@@ -478,6 +489,24 @@ export class LocalBills implements BillsBackend {
   async declineDemo(payment: BillPayment) {
     const p = this.payments.get(payment.id);
     if (p?.authId) this.providers.get(p.tx.details.sourceAccountId)!.provider.declineAuthorisation(p.authId);
+  }
+
+  async receipt(payment: BillPayment): Promise<Receipt | null> {
+    const p = this.payments.get(payment.id);
+    if (!p || p.tx.status !== "successful") return null;
+    const v = this.view(payment.id);
+    const source = DEMO_PROVIDERS.flatMap((x) => x.accounts).find((a) => a.id === p.tx.details.sourceAccountId);
+    return this.receipts.issue({
+      transaction_id: p.tx.id,
+      amount_minor: v.amount,
+      fee_minor: v.fee,
+      from: source ? { name: source.displayName, masked: source.number ? maskNumber(source.number) : "" } : null,
+      to: { name: v.customerName, masked: v.referenceMasked, via: v.billerName },
+      bill: { biller_name: v.billerName, reference_masked: v.referenceMasked, bundle_label: v.bundleLabel, token: v.token },
+      provider_reference: p.tx.providerReference,
+      completed_at: completedAt(p.tx.history),
+      bank: false,
+    });
   }
 
   private view(id: string): BillPayment {

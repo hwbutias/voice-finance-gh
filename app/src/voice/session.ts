@@ -664,6 +664,12 @@ export class VoiceSession {
     return null;
   }
 
+  /** The receipt of the payment that just succeeded (TXN-07). */
+  receipt() {
+    const tx = this.state.transaction;
+    return this.state.phase === "success" && tx ? this.gateway.receipt(tx) : Promise.resolve(null);
+  }
+
   /** Change the amount after preparing: voids the confirmation and re-quotes. */
   changeAmount(amount: Pesewas, spoken: string): Promise<void> {
     if (this.state.phase !== "prepared" || !this.state.transaction || !this.draft?.payee) return Promise.resolve();

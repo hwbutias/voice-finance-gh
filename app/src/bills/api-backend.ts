@@ -2,6 +2,7 @@
 
 import type { TransactionStatus } from "../../../src/lifecycle.js";
 import { pesewas } from "../../../src/money.js";
+import type { Receipt } from "../../../src/receipts.js";
 import { ApiClient, type ApiAnswer, type Fetch } from "../api/client";
 import { orderPayFrom, type BillAnswer, type BillerInfo, type BillLookupInfo, type BillPayment, type BillsBackend, type PayFrom, type PrepareBill, type SavedBiller } from "./store";
 
@@ -54,6 +55,11 @@ export class ApiBills implements BillsBackend {
 
   constructor(options: { baseUrl?: string; headers?: Record<string, string>; fetch?: Fetch } = {}) {
     this.client = new ApiClient(options.baseUrl ?? "/api", options.headers ?? {}, options.fetch);
+  }
+
+  async receipt(payment: BillPayment): Promise<Receipt | null> {
+    const r = await this.client.call<Receipt>("GET", `/transactions/${payment.id}/receipt`);
+    return r.ok ? r.body : null;
   }
 
   async catalogue(): Promise<BillAnswer<{ billers: BillerInfo[]; saved: SavedBiller[] }>> {

@@ -19,7 +19,10 @@ import { maskPhone, type GhanaPhone } from "../../../src/phone.js";
 import { DEMO_PROVIDERS } from "../../../src/provider/demo-data.js";
 import { MockProvider, type MockOutcome } from "../../../src/provider/mock.js";
 import type { ProviderError } from "../../../src/provider/types.js";
+import type { Receipt } from "../../../src/receipts.js";
 import { ApiClient, type ApiAnswer as ClientAnswer, type Fetch } from "../api/client";
+import { maskNumber } from "../accounts/store";
+import { completedAt, LocalReceipts } from "../receipts/local";
 
 export type Quote = {
   transaction: Transaction;
@@ -66,6 +69,8 @@ export interface PaymentGateway {
   status(tx: Transaction): Promise<GatewayResult<{ transaction: Transaction; status: ProviderStatus }>>;
   /** Cancel before submission. */
   cancel(tx: Transaction): Promise<void>;
+  /** The receipt of a successful payment (TXN-07); null before the provider confirms success. */
+  receipt(tx: Transaction): Promise<Receipt | null>;
 
   // ---- demo controls ----
   approveOnProvider(tx: Transaction): Promise<void>;
@@ -90,7 +95,10 @@ export class LocalGateway implements PaymentGateway {
   readonly mode = "local" as const;
   private readonly accounts = new Map<string, { provider: MockProvider; providerName: string; displayName: string }>();
   private readonly quotes = new Map<string, string>();
+  private readonly receipts = new LocalReceipts();
   private readonly authorisations = new Map<string, string>();
+  /** Who each payment went to, as verified (for its receipt). */
+  private readonly payees = new Map<string, { name: string; masked: string; via: string; bank: boolean }>();
   private counter = 0;
 
   constructor() {
@@ -176,6 +184,23 @@ export class LocalGateway implements PaymentGateway {
     // Nothing was sent to the provider before submission; the session records the cancellation.
   }
 
+  async receipt(tx: Transaction): Promise<Receipt | null> {
+    const payee = this.payees.get(tx.id);
+    if (tx.status !== "successful" || !payee) return null;
+    const own = OWN_ACCOUNT_NUMBERS[tx.details.sourceAccountId];
+    return this.receipts.issue({
+      transaction_id: tx.id,
+      amount_minor: tx.details.amount,
+      fee_minor: tx.details.fee ?? 0,
+      from: { name: this.account(tx.details.sourceAccountId).displayName, masked: own ? maskNumber(own) : "" },
+      to: { name: payee.name, masked: payee.masked, via: payee.via },
+      bill: null,
+      provider_reference: tx.providerReference,
+      completed_at: completedAt(tx.history),
+      bank: payee.bank,
+    });
+  }
+
   async approveOnProvider(tx: Transaction) {
     const id = this.authorisations.get(tx.id);
     if (id) this.account(tx.details.sourceAccountId).provider.approveAuthorisation(id);
@@ -218,6 +243,8 @@ export class LocalGateway implements PaymentGateway {
     });
     if (!quote.ok) return { ok: false, reason: quote.error, transaction: current };
     this.quotes.set(current.id, quote.value.quoteId);
+    const masked = payee.kind === "phone" ? maskPhone(payee.phone) : maskAccount(payee.accountNumber);
+    this.payees.set(current.id, { name: recipient.name, masked, via: recipient.network, bank: payee.kind === "bank" });
     current = apply(current, { type: "fee_quoted", fee: quote.value.fee });
     current = apply(current, { type: "request_confirmation" });
     return {
@@ -227,7 +254,7 @@ export class LocalGateway implements PaymentGateway {
       fee: quote.value.fee,
       total: quote.value.total,
       recipientName: recipient.name,
-      recipientMasked: payee.kind === "phone" ? maskPhone(payee.phone) : maskAccount(payee.accountNumber),
+      recipientMasked: masked,
       network: recipient.network,
       ...(payee.kind === "bank" ? { bank: true as const } : {}),
     };
@@ -348,6 +375,11 @@ export class ApiGateway implements PaymentGateway {
 
   async cancel(tx: Transaction) {
     await this.call("POST", `/transactions/${tx.id}/cancel`);
+  }
+
+  async receipt(tx: Transaction): Promise<Receipt | null> {
+    const r = await this.call<Receipt>("GET", `/transactions/${tx.id}/receipt`);
+    return r.ok ? r.body : null;
   }
 
   async approveOnProvider(tx: Transaction) {

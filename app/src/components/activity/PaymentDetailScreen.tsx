@@ -5,6 +5,7 @@ import { isInFlight, rowStatus, type ActivityBackend } from "../../activity/stor
 import { formatTime, type Strings } from "../../i18n";
 import { ICON } from "../icon";
 import { Money } from "../Money";
+import { ReceiptButton } from "../ReceiptSheet";
 import { StatusPill } from "../StatusPill";
 
 type Props = { store: ActivityBackend; id: string; t: Strings; hidden: boolean; onBack: () => void };
@@ -76,6 +77,12 @@ export function PaymentDetailScreen({ store, id, t, hidden, onBack }: Props) {
               </button>
             )}
 
+            {p.status === "successful" && (
+              <div className="mt-3 space-y-2">
+                <ReceiptButton load={() => store.receipt(p.id)} t={t} hidden={hidden} />
+              </div>
+            )}
+
             <dl className="mt-4 divide-y divide-line rounded-2xl border border-line bg-surface px-4">
               {row(a.amount, <Money amount={pesewas(p.amount_minor)} hidden={hidden} />)}
               {p.fee_minor !== null && row(a.fee, <Money amount={pesewas(p.fee_minor)} hidden={hidden} />)}
@@ -105,6 +112,7 @@ export function PaymentDetailScreen({ store, id, t, hidden, onBack }: Props) {
               {p.source && row(a.from, `${p.source.name} · ${p.source.masked}`)}
               {p.provider_reference && row(a.reference, <span className="break-all">{p.provider_reference}</span>)}
               {row(a.started, when(p.created_at))}
+              {p.receipt && row(t.receipt.number, <span className="money">{p.receipt.number}</span>)}
             </dl>
 
             <h2 className="mt-5 text-sm font-semibold">{a.timeline}</h2>

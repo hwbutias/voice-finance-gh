@@ -82,7 +82,13 @@ people, not code. We keep the open decisions listed at the end.
   guessed. Demo banks are real names (GCB, Ecobank, CalBank, Fidelity, Stanbic); every
   account number and holder is made up. Real bank lookups come from the payment partner
   (⛔ not chosen). Bank accounts aren't yet kept in the saved recipients list.
-- ⬜ **Receipts** for successful payments (§41 simulation table)
+- ✅ **Receipts** for successful payments (TXN-07, BILL-05, §41 "Successful payment →
+  generate receipt"): issued once, only after the provider confirms success (also when a
+  pending payment settles later), numbered (RC-20261216-000001) and never changed. Shows
+  amount, fee, total, who was paid (masked number, account or meter), network/bank/biller,
+  the prepaid token (DEMO), from, provider reference. "View receipt" on the success card,
+  Bills and Activity; Share (or copy) and Download as text. Marked DEMO, with "We never
+  ask for your PIN". Stored in `transaction_receipts` (PRD §data model).
 - ⬜ **Customer cash-in/cash-out with an agent (CASH-001)**, customer side
 - 🟡 **Twi:** screen text drafted and the mixed-language demo works. Native-speaker
   review is still needed. Twi speech needs a speech service (⛔ not chosen).

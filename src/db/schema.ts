@@ -288,4 +288,16 @@ export const MIGRATIONS: readonly string[] = [
     UNIQUE (user_id, biller_id, reference)
   ) STRICT;
   `,
+  // 9: receipts (TXN-07, §41). Issued once, when the provider confirmed success,
+  // and never changed. body is the receipt as shown (masked numbers only).
+  `
+  CREATE TABLE transaction_receipts (
+    seq             INTEGER PRIMARY KEY,
+    number          TEXT NOT NULL UNIQUE,
+    transaction_id  TEXT NOT NULL UNIQUE REFERENCES transactions(id),
+    user_id         TEXT NOT NULL REFERENCES users(id),
+    issued_at       TEXT NOT NULL,
+    body            TEXT NOT NULL
+  ) STRICT;
+  `,
 ];

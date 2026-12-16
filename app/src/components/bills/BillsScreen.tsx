@@ -8,6 +8,7 @@ import type { Strings } from "../../i18n";
 import { ICON } from "../icon";
 import { Money } from "../Money";
 import { StatusPill } from "../StatusPill";
+import { ReceiptButton } from "../ReceiptSheet";
 
 const CATEGORY_ICON: Record<BillCategory, LucideIcon> = { electricity: Zap, water: Droplet, tv: Tv, internet: Wifi, airtime: Smartphone, data: Smartphone };
 
@@ -375,6 +376,7 @@ function Done({ flow, t, hidden, onHome }: { flow: BillsFlow; t: Strings; hidden
         </section>
       )}
       <Summary flow={flow} t={t} hidden={hidden} />
+      {p.status === "successful" && <ReceiptButton load={() => flow.receipt()} t={t} hidden={hidden} />}
       {state.savedId === null &&
         (state.savedNow ? (
           <p role="status" className="text-sm text-success">

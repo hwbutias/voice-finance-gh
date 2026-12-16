@@ -257,6 +257,7 @@ export function VoiceScreen({ session, t, language, onClose, startTyping = false
             transaction={state.transaction}
             t={t}
             onNew={() => session.reset()}
+            onReceipt={() => session.receipt()}
             onCheckStatus={() => void session.checkStatus()}
             onDossier={() => setDossierOpen(true)}
             disputeCaseId={state.dispute?.caseId ?? null}

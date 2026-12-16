@@ -157,5 +157,8 @@ From here the work follows the PRD's own release roadmap, tracked in
      to GCB account 1021300040506" (demo accounts: Ecobank 1441000123456, CalBank
      1400002345678, Stanbic 9040001234567). The bank names the account holder before you
      confirm; only the last 4 digits are shown. `src/banks.ts`, `POST /recipients/verify-bank`.
+   - [x] Receipts: after any successful payment tap "View receipt" (success card, Bills, or a
+     payment in Activity), then Share or Download. Issued once by the server, numbered,
+     never changed; masked numbers only. `src/receipts.ts`, `GET /transactions/:id/receipt`.
    - [ ] Twi speech (needs a specialised speech service; not chosen yet) Needs "Dev API server" with the assistant on; the
      in-browser demo shows the box switched off and says why.

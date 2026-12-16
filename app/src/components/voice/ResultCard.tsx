@@ -1,7 +1,9 @@
 import { CircleCheck, CircleX, Clock, FileText, Lock, RefreshCw } from "lucide-react";
 import { add } from "../../../../src/money.js";
 import type { Transaction } from "../../../../src/lifecycle.js";
+import type { Receipt } from "../../../../src/receipts.js";
 import type { Prepared, Result } from "../../voice/session";
+import { ReceiptButton } from "../ReceiptSheet";
 import { formatTime, type Strings } from "../../i18n";
 import { ICON } from "../icon";
 import { Money } from "../Money";
@@ -19,9 +21,11 @@ type Props = {
   disputeCaseId?: string | null;
   /** e.g. "MTN MoMo → GCB Bank"; defaults to the prepared recipient. */
   route?: string;
+  /** Successful payments: load the receipt (TXN-07). */
+  onReceipt?: () => Promise<Receipt | null>;
 };
 
-export function ResultCard({ result, prepared, transaction, t, onNew, onCheckStatus, onDossier, disputeCaseId = null, route }: Props) {
+export function ResultCard({ result, prepared, transaction, t, onNew, onCheckStatus, onDossier, disputeCaseId = null, route, onReceipt }: Props) {
   if (result.status === "successful" && prepared) {
     return (
       <section className="rounded-[20px] border border-line bg-surface p-5 text-center" aria-labelledby="result-title">
@@ -40,7 +44,12 @@ export function ResultCard({ result, prepared, transaction, t, onNew, onCheckSta
         <p className="money mt-3 text-xs text-muted">
           {t.voice.reference}: {result.providerReference}
         </p>
-        <button type="button" onClick={() => onNew?.()} className="mt-4 min-h-12 w-full rounded-2xl border border-line text-base font-medium hover:border-ink">
+        {onReceipt && (
+          <div className="mt-4 space-y-2">
+            <ReceiptButton load={onReceipt} t={t} />
+          </div>
+        )}
+        <button type="button" onClick={() => onNew?.()} className={`${onReceipt ? "mt-2" : "mt-4"} min-h-12 w-full rounded-2xl border border-line text-base font-medium hover:border-ink`}>
           {t.voice.newRequest}
         </button>
       </section>

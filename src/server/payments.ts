@@ -12,6 +12,7 @@
  *   POST /transactions/:id/submit        submit once the provider says the user approved
  *   POST /transactions/:id/cancel
  *   GET  /transactions, /transactions/:id, /transactions/:id/status
+ *   GET  /transactions/:id/receipt       the receipt of a successful payment (issued once, never changed)
  *   POST /transactions/check-in-flight   after the app was closed: ask providers about unfinished payments
  *   POST /bills/prepare                  a bill, airtime or data payment (then confirm/authorise/submit as above)
  *
@@ -39,6 +40,7 @@ import { add, pesewas } from "../money.js";
 import { summarizeBalances, type AccountBalance } from "../balances.js";
 import { maskPhone, normalizeGhanaPhone } from "../phone.js";
 import { bankRecipientId, checkAccountNumber, findBank, maskAccount, parseBankRecipient } from "../banks.js";
+import { buildReceipt, receiptNumber, type Receipt } from "../receipts.js";
 import { billAmount, billRecipientId, demoToken, findBiller, lookupBill, parseBillRecipient } from "../billers.js";
 import type { FinancialProviderAdapter, ProviderError } from "../provider/types.js";
 import { AccountRepository, TransactionRepository, type AccountRecord, type Database, type ProviderContext, type RepoResult, type Stored } from "../db/index.js";
@@ -108,6 +110,51 @@ export function createPaymentsApi(deps: PaymentsDeps): Handler {
   };
 
   const view = (stored: Stored, extra: Record<string, unknown> = {}) => {
+    const base = paymentView(stored, extra);
+    const receipt = receiptOf(stored);
+    return { ...base, receipt: receipt ? { number: receipt.number, issued_at: receipt.issued_at } : null };
+  };
+
+  /**
+   * The payment's receipt: issued the first time it is seen as successful
+   * (whichever route found out: submit, a status check, a callback), then
+   * returned unchanged. null until the provider confirms success.
+   */
+  const receiptOf = (stored: Stored): Receipt | null => {
+    const tx = stored.transaction;
+    if (tx.status !== "successful") return null;
+    const existing = deps.db.prepare("SELECT body FROM transaction_receipts WHERE transaction_id = ?").get(tx.id) as { body: string } | undefined;
+    if (existing) return JSON.parse(existing.body) as Receipt;
+    const v = paymentView(stored);
+    const at = now().toISOString();
+    const sequence = ((deps.db.prepare("SELECT COALESCE(MAX(seq), 0) AS n FROM transaction_receipts").get() as { n: number }).n ?? 0) + 1;
+    const receipt = buildReceipt(
+      {
+        transaction_id: tx.id,
+        amount_minor: tx.details.amount,
+        fee_minor: tx.details.fee ?? 0,
+        from: v.source ? { name: v.source.name, masked: v.source.masked } : null,
+        to: {
+          name: v.recipient.name,
+          masked: v.bank?.account_masked ?? v.bill?.reference_masked ?? v.recipient.phone_masked,
+          via: v.bill?.biller_name ?? v.bank?.bank_name ?? v.recipient.network,
+        },
+        bill: v.bill ? { biller_name: v.bill.biller_name, reference_masked: v.bill.reference_masked, bundle_label: v.bill.bundle?.label ?? null, token: v.bill.token?.value ?? null } : null,
+        provider_reference: tx.providerReference,
+        completed_at: [...tx.history].reverse().find((h) => h.to === "successful")?.at ?? at,
+        bank: v.bank !== undefined,
+      },
+      receiptNumber(sequence, at),
+      at,
+    );
+    deps.db
+      .prepare("INSERT OR IGNORE INTO transaction_receipts (seq, number, transaction_id, user_id, issued_at, body) VALUES (?, ?, ?, ?, ?, ?)")
+      .run(sequence, receipt.number, tx.id, stored.userId, at, JSON.stringify(receipt));
+    const saved = deps.db.prepare("SELECT body FROM transaction_receipts WHERE transaction_id = ?").get(tx.id) as { body: string };
+    return JSON.parse(saved.body) as Receipt;
+  };
+
+  const paymentView = (stored: Stored, extra: Record<string, unknown> = {}) => {
     const tx = stored.transaction;
     const context = transactions.getContext(tx.id);
     // Disconnected accounts still name where an old payment came from.
@@ -603,6 +650,18 @@ export function createPaymentsApi(deps: PaymentsDeps): Handler {
       const stored = ownTransaction(userId, id!);
       if (!stored) return problem(404, "not_found", "No such transaction.");
       return checkWithProvider(stored);
+    }),
+  );
+
+  router.add(
+    "GET",
+    "/transactions/:id/receipt",
+    withUser(async (_r, { id }, { userId }) => {
+      const stored = ownTransaction(userId, id!);
+      if (!stored) return problem(404, "not_found", "No such transaction.");
+      const receipt = receiptOf(stored);
+      if (!receipt) return problem(409, "no_receipt", "A receipt is issued once the provider confirms the payment was successful.");
+      return json(200, receipt);
     }),
   );
 

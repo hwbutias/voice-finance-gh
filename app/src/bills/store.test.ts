@@ -67,6 +67,20 @@ describe.each(backends)("bills flow (%s)", (_name, make) => {
     expect(done.step).toBe("done");
     expect(done.payment).toMatchObject({ status: "successful" });
     expect(done.payment!.token).toMatch(/^\d{4}( \d{4}){4}$/);
+
+    // BILL-05: the receipt, issued once and the same every time.
+    const receipt = await flow.receipt();
+    expect(receipt).toMatchObject({
+      kind: "bill",
+      amount_minor: 5000,
+      to: { name: "Akua Asantewaa", masked: "••• 7890", via: "ECG Prepaid" },
+      bill: { biller_name: "ECG Prepaid", token: done.payment!.token },
+      from: { name: "MTN MoMo" },
+      demo: true,
+    });
+    expect(receipt!.number).toMatch(/^RC-\d{8}-\d{6}$/);
+    expect(await flow.receipt()).toEqual(receipt);
+    expect(JSON.stringify(receipt)).not.toContain("01234567890");
   });
 
   it("data bundles, wrong references and declines", async () => {
