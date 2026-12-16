@@ -33,7 +33,12 @@ people, not code. We keep the open decisions listed at the end.
   providers (only asked, never re-sent) and the result is reported ("1 payment
   finished while the app was closed"). Demo list in the local demo, real history on
   the dev API server.
-- ⬜ **Profile tab:** language, privacy, voice consent, default account, sign out
+- ✅ **Profile tab:** masked phone and mode; language and light/dark; hide balances;
+  manage accounts and see the default; microphone consent (withdraw any time) and
+  spoken replies; contacts permission; privacy summary and "never asks for your PIN";
+  switch to agent mode (business shown as later); sign out; delete my data on this
+  device (theme and language kept). Server-side deletion and device management come
+  with real sign-in.
 - ⬜ **Working app sign-in (prototype level):** real sessions instead of the
   developer token. The real identity provider is still undecided.
 
@@ -93,7 +98,7 @@ one is your decision.
 
 ## Cross-cutting (§25, §41)
 - ⬜ **Admin portal (ADMIN-001)**
-- ✅ Database with migrations; internal API; automated tests (551)
+- ✅ Database with migrations; internal API; automated tests (552)
 
 ## Open decisions (not settled in code)
 Product name, partners and sandbox, cloud provider, real sign-in provider,

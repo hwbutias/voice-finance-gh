@@ -27,7 +27,10 @@ import { ApiAccountsStore } from "./accounts/api-store";
 import { ApiActivityStore, LocalActivityStore, type ActivityBackend } from "./activity/store";
 import { ActivityScreen } from "./components/activity/ActivityScreen";
 import { PaymentDetailScreen } from "./components/activity/PaymentDetailScreen";
-import { clearProfile, loadProfile, type Profile } from "./onboarding/flow";
+import { clearProfile, deleteLocalData, loadProfile, updateProfile, type Profile } from "./onboarding/flow";
+import { ProfileScreen } from "./components/profile/ProfileScreen";
+import { giveVoiceConsent, hasVoiceConsent, withdrawVoiceConsent } from "./voice/speech";
+import { repliesMuted, setRepliesMuted } from "./voice/voice-out";
 
 type Theme = "light" | "dark";
 /** Where voice payments and automation rules live: the in-browser mock, or the local dev API server (npm run dev:full). */
@@ -96,7 +99,9 @@ export function App() {
   };
   const [localAgent] = useState(() => new AgentStore());
   const [apiAgent] = useState(() => new ApiAgentStore());
-  const [tab, setTab] = useState<"home" | "activity" | "automation">(() => fromQuery("screen", ["automation", "activity"] as const) ?? "home");
+  const [tab, setTab] = useState<"home" | "activity" | "automation" | "profile">(() => fromQuery("screen", ["automation", "activity", "profile"] as const) ?? "home");
+  const [voiceConsent, setVoiceConsent] = useState(hasVoiceConsent);
+  const [spokenReplies, setSpokenReplies] = useState(() => !repliesMuted());
   const [localActivity] = useState(() => new LocalActivityStore());
   const [apiActivity] = useState(() => new ApiActivityStore());
   const activity: ActivityBackend = data === "api" ? apiActivity : localActivity;
@@ -104,7 +109,12 @@ export function App() {
   // Rows with a details screen: every real payment; in the demo list, only the delayed transfer.
   const canOpenActivity = (id: string) => (activityState.source === "live" ? id in activityState.payments : id === DEMO_DELAYED_ACTIVITY_ID);
   const changeTab = (next: string) => {
-    if (next === "home" || next === "activity" || next === "automation") setTab(next);
+    if (next === "profile") {
+      // The assistant screen can change these too ("Turn off voice", mute): read them fresh.
+      setVoiceConsent(hasVoiceConsent());
+      setSpokenReplies(!repliesMuted());
+    }
+    if (next === "home" || next === "activity" || next === "automation" || next === "profile") setTab(next);
   };
   const [localAutomation] = useState(() => new AutomationStore());
   const [apiAutomation] = useState(() => new ApiAutomationStore());
@@ -241,6 +251,51 @@ export function App() {
               <ActivityScreen store={activity} t={t} hidden={hidden} onOpen={setDetail} openable={canOpenActivity} />
             </div>
             <BottomNav active="activity" t={t} onVoice={() => openVoice()} onTab={changeTab} />
+          </>
+        ) : tab === "profile" ? (
+          <>
+            <div className="min-h-0 flex-1">
+              <ProfileScreen
+                t={t}
+                profile={profile}
+                settings={{ language, theme, hidden, voiceConsent, spokenReplies }}
+                accounts={accountsStore}
+                onLanguage={(next) => {
+                  setLanguage(next);
+                  setProfile(updateProfile({ language: next }) ?? profile);
+                }}
+                onTheme={setTheme}
+                onHidden={setHidden}
+                onVoiceConsent={(on) => {
+                  if (on) giveVoiceConsent();
+                  else withdrawVoiceConsent();
+                  setVoiceConsent(on);
+                }}
+                onSpokenReplies={(on) => {
+                  setRepliesMuted(!on);
+                  setSpokenReplies(on);
+                }}
+                onContacts={(on) => setProfile(updateProfile({ contactsAllowed: on }) ?? profile)}
+                onManageAccounts={() => setShowAccounts(true)}
+                onAgentMode={() => setMode("agent")}
+                onSignOut={() => {
+                  clearProfile();
+                  setProfile(null);
+                  setTab("home");
+                  setOnboarding(true);
+                }}
+                onDeleteData={() => {
+                  deleteLocalData();
+                  setProfile(null);
+                  setVoiceConsent(false);
+                  setSpokenReplies(true);
+                  void localAccounts.load();
+                  setTab("home");
+                  setOnboarding(true);
+                }}
+              />
+            </div>
+            <BottomNav active="profile" t={t} onVoice={() => openVoice()} onTab={changeTab} />
           </>
         ) : tab === "automation" ? (
           <>

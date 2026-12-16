@@ -134,5 +134,8 @@ From here the work follows the PRD's own release roadmap, tracked in
      status recovery: opening the app asks providers about payments still in progress
      (`POST /transactions/check-in-flight`; it never re-sends). Real history needs
      "Dev API server"; the in-browser demo shows sample activity.
+   - [x] Profile tab (`?screen=profile`): language, theme, hide balances, accounts and
+     default, microphone consent, spoken replies, contacts, privacy, agent mode, sign out,
+     delete my data on this device.
    - [ ] Twi speech (needs a specialised speech service; not chosen yet) Needs "Dev API server" with the assistant on; the
      in-browser demo shows the box switched off and says why.

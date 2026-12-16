@@ -1,7 +1,7 @@
 /** Onboarding rules: demo sign-in code, phone check, step order, contacts choice. */
 import { describe, expect, it } from "vitest";
 import { VoiceSession } from "../voice/session";
-import { checkCode, CODE_TTL_MS, issueCode, MAX_ATTEMPTS, nextStep, parsePhone, previousStep, STEPS } from "./flow";
+import { checkCode, CODE_TTL_MS, deleteLocalData, issueCode, MAX_ATTEMPTS, nextStep, parsePhone, previousStep, STEPS } from "./flow";
 
 const phone = parsePhone("024 412 3456")!;
 
@@ -57,5 +57,13 @@ describe("contacts choice (AUTH-09)", () => {
     await s.start("unsaved-number");
     await s.chooseAccount("telecel-cash-main");
     expect(s.getState().phase).toBe("prepared");
+  });
+});
+
+describe("deleting data on this device", () => {
+  it("removes personal data and keeps theme and language", () => {
+    const data = new Map([["onboarding", "x"], ["voiceConsent", "x"], ["voiceReplies", "x"], ["accountsLocal", "x"], ["theme", "dark"], ["lang", "tw"]]);
+    deleteLocalData({ removeItem: (k: string) => void data.delete(k) });
+    expect([...data.keys()]).toEqual(["theme", "lang"]);
   });
 });

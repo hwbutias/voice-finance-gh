@@ -90,3 +90,23 @@ export function saveProfile(profile: Profile): void {
 export function clearProfile(): void {
   localStorage.removeItem(KEY);
 }
+
+/** Change one setting (Profile tab). Does nothing if nobody has signed up on this device. */
+export function updateProfile(change: Partial<Omit<Profile, "phone" | "agreedAt">>): Profile | null {
+  const current = loadProfile();
+  if (!current) return null;
+  const next = { ...current, ...change };
+  saveProfile(next);
+  return next;
+}
+
+/**
+ * "Delete my data on this device": everything this app keeps in the browser
+ * (profile, consents, account names and choices). Theme and language stay, as
+ * they are not personal data. Server-side deletion comes with real sign-in.
+ */
+export const PERSONAL_KEYS = ["onboarding", "voiceConsent", "voiceReplies", "accountsLocal"] as const;
+
+export function deleteLocalData(storage: Pick<Storage, "removeItem"> = localStorage): void {
+  for (const key of PERSONAL_KEYS) storage.removeItem(key);
+}
