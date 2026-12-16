@@ -17,6 +17,7 @@ import { maskAccountNumber } from "./accounts.js";
 import { createApi } from "./api.js";
 import type { Interpreter } from "./assistant.js";
 import { badRequest, json, problem, Router, type ApiRequest, type Authenticate, type Handler } from "./http.js";
+import { parseCashRecipient } from "../cash.js";
 
 export const DEMO_USER = "demo-user";
 
@@ -118,6 +119,24 @@ export function createDevServer(
       if (!tx?.transaction.providerReference || !context || (outcome !== "successful" && outcome !== "failed")) return problem(404, "not_found", "Nothing to settle.");
       providers[context.providerId]?.settle(tx.transaction.providerReference, outcome);
       return json(200, { settled: outcome });
+    })
+    // CASH-001: the agent sends the user's cash deposit from their float (approved on the agent's
+    // own phone). The money arrives in the user's wallet once the network confirms.
+    .add("POST", "/dev/cash/:id/agent-sends", async (r, { id }) => {
+      if (!owner(r, id!)) return problem(404, "not_found", "No such payment.");
+      const stored = transactions.get(id!)!;
+      const cash = parseCashRecipient(stored.transaction.details.recipientId);
+      const context = transactions.getContext(id!);
+      const provider = context ? providers[context.providerId] : undefined;
+      const account = accounts.allAccountsOf(stored.userId, now()).find((a) => a.id === stored.transaction.details.sourceAccountId);
+      if (cash?.kind !== "cash_in" || !provider || !account) return problem(404, "not_found", "No such cash deposit.");
+      if (stored.transaction.status !== "awaiting_authentication") return problem(409, "event_not_allowed", "Confirm the deposit details first.");
+      const sent = provider.agentDeposit(id!, account.providerAccountRef, stored.transaction.details.amount);
+      transactions.recordCallback(id!, { providerReference: sent.providerReference, status: sent.status, channel: "submit_response", receivedAt: now().toISOString() });
+      let latest = transactions.apply(id!, { type: "authorisation_approved", authorisationReference: `AGENT-${cash.agentCode}` }, now());
+      if (latest.ok) latest = transactions.apply(id!, { type: "submitted", providerReference: sent.providerReference }, now());
+      if (latest.ok) latest = transactions.apply(id!, { type: "provider_status", status: sent.status, providerReference: sent.providerReference }, now());
+      return latest.ok ? json(200, { status: latest.value.transaction.status }) : problem(409, latest.error, latest.message);
     })
     // How the provider answers the next submission of this payment (successful, failed, pending, unknown).
     .add("POST", "/dev/transactions/:id/next-outcome", async (r, { id }) => {

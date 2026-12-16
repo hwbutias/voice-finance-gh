@@ -73,10 +73,17 @@ describe("VoiceSession.ask()", () => {
   });
 
   it("says what typing can do for now", async () => {
-    const { voice } = session({ ok: true, draft: draft({ intent: "cash_out", recipient: null }) });
-    await voice.ask("Withdraw 50 cedis");
+    const { voice } = session({ ok: true, draft: draft({ intent: "own_account_transfer", recipient: { type: "own_account", account_id: "gcb-savings" } }) });
+    await voice.ask("Move 50 cedis to my GCB");
     expect(last(voice)).toEqual({ kind: "only_transfers" });
     expect(voice.getState().phase).toBe("ready");
+  });
+
+  it("hands withdrawals and deposits over to the Cash screen (CASH-01)", async () => {
+    const { voice } = session({ ok: true, draft: draft({ intent: "cash_out", amount_minor: 5000, recipient: null }) });
+    await voice.ask("Withdraw 50 cedis");
+    expect(last(voice)).toEqual({ kind: "cash_handoff", item: { kind: "cash_out", amount: 5000, who: null, biller: null } });
+    expect(voice.getState()).toMatchObject({ phase: "ready", cashHandoff: { kind: "cash_out", amount: 5000 }, handoff: null });
   });
 
   it("hands airtime over to the Bills screen, filled in (own number, amount)", async () => {

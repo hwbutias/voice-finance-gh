@@ -3,7 +3,7 @@ import { SendHorizontal, Volume2, VolumeX, X } from "lucide-react";
 import { formatCedis } from "../../../../src/money.js";
 import { SAMPLES } from "../../voice/samples";
 import type { AssistantKind } from "../../voice/assistant";
-import type { BillHandoff, VoiceSession } from "../../voice/session";
+import type { BillHandoff, VoiceSession, VoiceState } from "../../voice/session";
 import { assistantText, requestText, type Language, type Strings } from "../../i18n";
 import { DossierSheet } from "../DossierSheet";
 import { ICON } from "../icon";
@@ -28,9 +28,10 @@ type Props = {
   hideBalances?: boolean;
   /** Bills, airtime and data continue on the Bills screen, filled in. */
   onOpenBills?: (handoff: BillHandoff) => void;
+  onOpenCash?: (handoff: NonNullable<VoiceState["cashHandoff"]>) => void;
 };
 
-export function VoiceScreen({ session, t, language, onClose, startTyping = false, voiceOut, hideBalances = false, onOpenBills }: Props) {
+export function VoiceScreen({ session, t, language, onClose, startTyping = false, voiceOut, hideBalances = false, onOpenBills, onOpenCash }: Props) {
   const state = useSyncExternalStore(session.subscribe, session.getState);
   const { phase } = state;
   const scroller = useRef<HTMLDivElement>(null);
@@ -223,6 +224,16 @@ export function VoiceScreen({ session, t, language, onClose, startTyping = false
             className="min-h-12 w-full rounded-2xl bg-brand px-4 font-medium text-white focus-visible:outline-2 focus-visible:outline-accent dark:bg-accent dark:text-[#171C46]"
           >
             {t.queue.openBills}
+          </button>
+        )}
+
+        {phase === "ready" && state.cashHandoff && onOpenCash && (
+          <button
+            type="button"
+            onClick={() => onOpenCash(state.cashHandoff!)}
+            className="min-h-12 w-full rounded-2xl bg-brand px-4 font-medium text-white focus-visible:outline-2 focus-visible:outline-accent dark:bg-accent dark:text-[#171C46]"
+          >
+            {t.queue.openCash}
           </button>
         )}
 

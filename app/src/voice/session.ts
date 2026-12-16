@@ -81,6 +81,8 @@ export type AssistantMessage =
   | { kind: "plan"; items: RequestSummary[] }
   /** Bills, airtime and data are finished on the Bills screen, filled in from the request. */
   | { kind: "bill_handoff"; item: RequestSummary }
+  /** Cash with an agent is finished on the Cash screen (CASH-001), filled in from the request. */
+  | { kind: "cash_handoff"; item: RequestSummary }
   /** Read-only answer to "What's my balance?". null amount: that provider could not be reached. */
   | { kind: "balances"; lines: Array<{ name: string; available: Pesewas | null }>; total: Pesewas | null }
   | { kind: "assistant_error"; error: AssistantErrorCode }
@@ -101,7 +103,7 @@ export type AssistantMessage =
 
 /** One request, in words the UI can show ("Send GH₵100 to Ama", "GH₵20 airtime for you"). */
 export type RequestSummary = {
-  kind: "transfer" | "airtime" | "data" | "bill" | "balance" | "other";
+  kind: "transfer" | "airtime" | "data" | "bill" | "balance" | "cash_out" | "cash_in" | "other";
   amount: Pesewas | null;
   /** The person (name or masked number); null with kind airtime/data means "you". */
   who: string | null;
@@ -170,6 +172,8 @@ export type VoiceState = {
   queue: RequestSummary[];
   /** Set when the current request continues on the Bills screen. */
   handoff: BillHandoff | null;
+  /** Set when the current request continues on the Cash screen. */
+  cashHandoff: { kind: "cash_out" | "cash_in"; amount: Pesewas | null } | null;
   /** After a successful payment to someone not saved yet: offer to save them (REC-09). */
   saveOffer: { name: string; masked: string; saved: boolean } | null;
 };
@@ -240,6 +244,8 @@ export function summarise(intent: ValidatedIntent): RequestSummary {
     data_purchase: "data",
     bill_payment: "bill",
     balance_enquiry: "balance",
+    cash_out: "cash_out",
+    cash_in: "cash_in",
   };
   return { kind: kinds[intent.intent] ?? "other", amount: intent.amountMinor, who, biller: r?.type === "biller" ? r.biller_name : null };
 }
@@ -267,6 +273,7 @@ const initialState = (nextOutcome: MockOutcome = "successful"): VoiceState => ({
   dispute: null,
   queue: [],
   handoff: null,
+  cashHandoff: null,
   saveOffer: null,
 });
 
@@ -466,7 +473,12 @@ export class VoiceSession {
 
   /** One request: answer it, start the transfer, or hand over to the Bills screen. */
   private async handle(run: number, intent: ValidatedIntent): Promise<void> {
+    // A handoff belongs to one request only.
+    this.set({ handoff: null, cashHandoff: null });
     if (intent.intent === "balance_enquiry") return this.answerBalance(run, intent.sourceAccountId);
+    if (intent.intent === "cash_out" || intent.intent === "cash_in") {
+      return this.speak(run, { kind: "cash_handoff", item: summarise(intent) }, "ready", { cashHandoff: { kind: intent.intent, amount: intent.amountMinor } });
+    }
     if (intent.intent === "airtime_purchase" || intent.intent === "data_purchase" || intent.intent === "bill_payment") {
       return this.speak(run, { kind: "bill_handoff", item: summarise(intent) }, "ready", { handoff: this.handoffFor(intent) });
     }

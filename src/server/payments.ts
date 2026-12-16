@@ -13,8 +13,13 @@
  *   POST /transactions/:id/cancel
  *   GET  /transactions, /transactions/:id, /transactions/:id/status
  *   GET  /transactions/:id/receipt       the receipt of a successful payment (issued once, never changed)
+ *   POST /transactions/:id/report        report a problem (e.g. the agent didn't give the cash); returns a case number
  *   POST /transactions/check-in-flight   after the app was closed: ask providers about unfinished payments
  *   POST /bills/prepare                  a bill, airtime or data payment (then confirm/authorise/submit as above)
+ *   GET  /cash/agents?network=           authorised agents near you (CASH-05, DEMO list)
+ *   POST /cash/agents/verify             is this an authorised agent? (CASH-02)
+ *   POST /cash/prepare                   cash-out or cash-in with an agent (CASH-001); cash-out then
+ *                                        confirm/authorise/submit as above; a cash-in is sent by the agent
  *
  * Safety:
  *  - Every request needs a signed-in user; another user's data reads as "not found".
@@ -40,6 +45,7 @@ import { add, pesewas } from "../money.js";
 import { summarizeBalances, type AccountBalance } from "../balances.js";
 import { maskPhone, normalizeGhanaPhone } from "../phone.js";
 import { bankRecipientId, checkAccountNumber, findBank, maskAccount, parseBankRecipient } from "../banks.js";
+import { agentsFor, cashRecipientId, checkCash, customerReference, findAgent, NETWORK_NAMES, parseCashRecipient, verifyAgent, type CashNetwork } from "../cash.js";
 import { buildReceipt, receiptNumber, type Receipt } from "../receipts.js";
 import { billAmount, billRecipientId, demoToken, findBiller, lookupBill, parseBillRecipient } from "../billers.js";
 import type { FinancialProviderAdapter, ProviderError } from "../provider/types.js";
@@ -75,6 +81,17 @@ const ChangeBody = z
   .refine((b) => b.amount_minor !== undefined || b.recipient_phone !== undefined, "Send amount_minor or recipient_phone.");
 const ConfirmBody = z.strictObject({ amount_minor: amountMinor, fee_minor: z.number().int().min(0) });
 const VerifyBody = z.strictObject({ source_account_id: z.string().min(1).max(100), phone: z.string().min(1).max(30) });
+const CashBody = z.strictObject({
+  kind: z.enum(["cash_out", "cash_in"]),
+  account_id: z.string().min(1).max(100),
+  agent_code: z.string().min(1).max(20),
+  amount_minor: amountMinor,
+});
+const ReportBody = z.strictObject({
+  reason: z.enum(["cash_not_given", "money_not_arrived", "charged_but_failed", "wrong_amount", "other"]),
+  note: z.string().trim().max(300).optional(),
+});
+const AgentCodeBody = z.strictObject({ agent_code: z.string().min(1).max(20) });
 const EmptyBody = z.union([z.undefined(), z.strictObject({})]);
 const BillPrepareBody = z
   .strictObject({
@@ -135,12 +152,13 @@ export function createPaymentsApi(deps: PaymentsDeps): Handler {
         fee_minor: tx.details.fee ?? 0,
         from: v.source ? { name: v.source.name, masked: v.source.masked } : null,
         to: {
-          name: v.recipient.name,
+          name: v.cash?.agent_name ?? v.recipient.name,
           masked: v.bank?.account_masked ?? v.bill?.reference_masked ?? v.recipient.phone_masked,
           via: v.bill?.biller_name ?? v.bank?.bank_name ?? v.recipient.network,
         },
         bill: v.bill ? { biller_name: v.bill.biller_name, reference_masked: v.bill.reference_masked, bundle_label: v.bill.bundle?.label ?? null, token: v.bill.token?.value ?? null } : null,
         provider_reference: tx.providerReference,
+        cash: v.cash ? { kind: v.cash.kind, agent_code: v.cash.agent_code, agent_name: v.cash.agent_name, agent_area: v.cash.agent_area, customer_reference: v.cash.customer_reference } : null,
         completed_at: [...tx.history].reverse().find((h) => h.to === "successful")?.at ?? at,
         bank: v.bank !== undefined,
       },
@@ -164,6 +182,7 @@ export function createPaymentsApi(deps: PaymentsDeps): Handler {
     return {
       ...(billView(stored, context) ?? {}),
       ...(bank ? { bank: { bank_code: bank.bankCode, bank_name: findBank(bank.bankCode)?.name ?? null, account_masked: maskAccount(bank.accountNumber) } } : {}),
+      ...cashView(stored),
       id: tx.id,
       status: tx.status,
       currency: "GHS",
@@ -184,6 +203,27 @@ export function createPaymentsApi(deps: PaymentsDeps): Handler {
       created_at: stored.createdAt,
       updated_at: stored.updatedAt,
       ...extra,
+    };
+  };
+
+  /** Cash with an agent: who, where, the references to quote, and whether cash may change hands yet. */
+  const cashView = (stored: Stored) => {
+    const cash = parseCashRecipient(stored.transaction.details.recipientId);
+    const agent = cash ? findAgent(cash.agentCode) : null;
+    if (!cash || !agent) return {};
+    const done = stored.transaction.status === "successful";
+    return {
+      cash: {
+        kind: cash.kind,
+        agent_code: agent.code,
+        agent_name: agent.name,
+        agent_area: agent.area,
+        customer_reference: customerReference(cash.kind, stored.transaction.id),
+        // "Agent releases physical cash only after provider confirmation."
+        release_cash: cash.kind === "cash_out" && done,
+        deposit_received: cash.kind === "cash_in" && done,
+        demo: true,
+      },
     };
   };
 
@@ -245,8 +285,26 @@ export function createPaymentsApi(deps: PaymentsDeps): Handler {
     // A bill is checked with the biller (BILL-03); a transfer with the provider's register of names.
     const bill = parseBillRecipient(tx.details.recipientId);
     const bank = parseBankRecipient(tx.details.recipientId);
+    const cash = parseCashRecipient(tx.details.recipientId);
     let payee: { name: string | null; network: string };
-    if (bank) {
+    if (cash) {
+      const checked = checkCash({ kind: cash.kind, agentCode: cash.agentCode, providerId: account.providerId, amount: tx.details.amount });
+      if (!checked.ok) {
+        backToDraft(checked.error);
+        return problem(422, checked.error, checked.message);
+      }
+      payee = { name: checked.value.agent.name, network: NETWORK_NAMES[checked.value.network] };
+      if (cash.kind === "cash_in") {
+        // Nothing leaves the user's wallet: the agent sends it from their float. No fee to the user in this demo.
+        const verifiedIn = apply(tx.id, { type: "recipient_verified" });
+        if (!verifiedIn.ok) return fromRepo(verifiedIn);
+        transactions.setContext(tx.id, { providerId: account.providerId, recipientName: payee.name, recipientNetwork: payee.network, quoteId: null, quoteExpiresAt: null, authorisationId: null }, now());
+        const feeIn = apply(tx.id, { type: "fee_quoted", fee: pesewas(0) });
+        if (!feeIn.ok) return fromRepo(feeIn);
+        const askingIn = apply(tx.id, { type: "request_confirmation" });
+        return askingIn.ok ? json(200, view(askingIn.value)) : fromRepo(askingIn);
+      }
+    } else if (bank) {
       // REC-07: the bank (through the provider) names the account holder before anything is sent.
       const found = await provider.verifyBankAccount(bank);
       if (!found.ok) return providerProblem(found.error, found.message, backToDraft(found.error));
@@ -271,8 +329,9 @@ export function createPaymentsApi(deps: PaymentsDeps): Handler {
       transactionId: tx.id,
       sourceAccountId: account.providerAccountRef,
       amount: tx.details.amount,
-      recipientPhoneE164: bill || bank ? "" : tx.details.recipientId,
+      recipientPhoneE164: bill || bank || cash ? "" : tx.details.recipientId,
       ...(bill ? { biller: bill } : {}),
+      ...(cash ? { cashAgent: { agentCode: cash.agentCode } } : {}),
       ...(bank ? { bankAccount: bank } : {}),
     });
     const base: ProviderContext = {
@@ -472,6 +531,60 @@ export function createPaymentsApi(deps: PaymentsDeps): Handler {
     }),
   );
 
+  // CASH-05: authorised agents (optionally for one network), so the user can find one.
+  router.add(
+    "GET",
+    "/cash/agents",
+    withUser(async (request) => {
+      const network = request.query.network ?? null;
+      if (network !== null && !["mtn", "telecel", "at"].includes(network)) return problem(400, "invalid_request", "Unknown network.");
+      return json(200, {
+        agents: agentsFor(network as CashNetwork | null).map((a) => ({ code: a.code, name: a.name, area: a.area, networks: a.networks, demo: true })),
+      });
+    }),
+  );
+
+  router.add(
+    "POST",
+    "/cash/agents/verify",
+    withUser(async (request) => {
+      const body = AgentCodeBody.safeParse(request.body);
+      if (!body.success) return badRequest(body.error.issues);
+      const agent = verifyAgent(body.data.agent_code);
+      if (!agent.ok) return problem(422, agent.error, agent.message);
+      return json(200, { code: agent.value.code, name: agent.value.name, area: agent.value.area, networks: agent.value.networks, authorised: true, demo: true });
+    }),
+  );
+
+  router.add(
+    "POST",
+    "/cash/prepare",
+    withUser(async (request, _p, { userId }) => {
+      const key = request.headers["idempotency-key"];
+      if (!key || key.length < 8 || key.length > 100) {
+        return problem(400, "idempotency_key_required", "Send an Idempotency-Key header (8–100 characters), the same one on every retry.");
+      }
+      const body = CashBody.safeParse(request.body);
+      if (!body.success) return badRequest(body.error.issues);
+      const account = ownAccount(userId, body.data.account_id);
+      if (!account) return problem(404, "account_not_found", "No such account.");
+      const agent = findAgent(body.data.agent_code);
+      if (!agent) return problem(422, "unknown_agent", "No agent has that code. Check the number on the agent's sign.");
+
+      const draft = createTransaction(newId(), {
+        amount: pesewas(body.data.amount_minor),
+        fee: null,
+        sourceAccountId: account.id,
+        recipientId: cashRecipientId(body.data.kind, agent.code),
+      });
+      const created = transactions.create(userId, draft, { now: now(), idempotencyKey: key });
+      if (!created.ok) return fromRepo(created);
+      if (!created.value.created) return json(200, view(created.value, { replayed: true }));
+      const prepared = await prepareWithProvider(created.value, account);
+      return prepared.status === 200 ? json(201, prepared.body as object) : prepared;
+    }),
+  );
+
   router.add(
     "POST",
     "/transactions/:id/change",
@@ -484,6 +597,9 @@ export function createPaymentsApi(deps: PaymentsDeps): Handler {
       const bill = parseBillRecipient(stored.transaction.details.recipientId);
       if (bill && body.data.recipient_phone !== undefined) {
         return problem(409, "bill_recipient_fixed", "A bill payment's biller and reference can't be changed. Cancel it and start again.");
+      }
+      if (parseCashRecipient(stored.transaction.details.recipientId) && body.data.recipient_phone !== undefined) {
+        return problem(409, "cash_agent_fixed", "The agent can't be changed. Cancel and start again with the other agent.");
       }
       if (parseBankRecipient(stored.transaction.details.recipientId) && body.data.recipient_phone !== undefined) {
         return problem(409, "bank_recipient_fixed", "A bank transfer's account can't be changed to a phone number. Cancel it and start again.");
@@ -540,6 +656,9 @@ export function createPaymentsApi(deps: PaymentsDeps): Handler {
       if (!EmptyBody.safeParse(request.body).success) return problem(400, "invalid_request", "This request takes no body.");
       const stored = ownTransaction(userId, id!);
       if (!stored) return problem(404, "not_found", "No such transaction.");
+      if (parseCashRecipient(stored.transaction.details.recipientId)?.kind === "cash_in") {
+        return problem(409, "agent_sends_deposit", "A cash deposit is sent by the agent from their phone. Give them the cash and wait for the confirmation.");
+      }
       if (stored.transaction.status !== "awaiting_authentication") {
         return problem(409, "event_not_allowed", `The payment is "${stored.transaction.status}"; confirm it first.`);
       }
@@ -563,6 +682,9 @@ export function createPaymentsApi(deps: PaymentsDeps): Handler {
       if (!EmptyBody.safeParse(request.body).success) return problem(400, "invalid_request", "This request takes no body.");
       const stored = ownTransaction(userId, id!);
       if (!stored) return problem(404, "not_found", "No such transaction.");
+      if (parseCashRecipient(stored.transaction.details.recipientId)?.kind === "cash_in") {
+        return problem(409, "agent_sends_deposit", "A cash deposit is sent by the agent from their phone. Give them the cash and wait for the confirmation.");
+      }
       // Already submitted (or finished): report it, never send again.
       if (SUBMITTED_OR_LATER.includes(stored.transaction.status)) return json(200, view(stored));
       const context = transactions.getContext(id!);
@@ -662,6 +784,27 @@ export function createPaymentsApi(deps: PaymentsDeps): Handler {
       const receipt = receiptOf(stored);
       if (!receipt) return problem(409, "no_receipt", "A receipt is issued once the provider confirms the payment was successful.");
       return json(200, receipt);
+    }),
+  );
+
+  // CASH-05: report a problem with the references attached. A person follows it up; nothing is reversed automatically.
+  router.add(
+    "POST",
+    "/transactions/:id/report",
+    withUser(async (request, { id }, { userId }) => {
+      const stored = ownTransaction(userId, id!);
+      if (!stored) return problem(404, "not_found", "No such transaction.");
+      const body = ReportBody.safeParse(request.body);
+      if (!body.success) return badRequest(body.error.issues);
+      if (/\b\d{4,6}\b/.test(body.data.note ?? "") && /\b(pin|code|otp|password)\b/i.test(body.data.note ?? "")) {
+        return problem(400, "looks_like_secret", "Please don't write a PIN, password or code here. We never need it.");
+      }
+      const caseId = `CASE-${randomUUID().slice(0, 8).toUpperCase()}`;
+      const at = now().toISOString();
+      deps.db
+        .prepare("INSERT INTO support_tickets (id, user_id, transaction_id, reason, note, status_at_report, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
+        .run(caseId, userId, id!, body.data.reason, body.data.note || null, stored.transaction.status, at);
+      return json(201, { case_id: caseId, reason: body.data.reason, status_at_report: stored.transaction.status, created_at: at, provider_reference: stored.transaction.providerReference, ...cashView(stored) });
     }),
   );
 

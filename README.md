@@ -160,5 +160,10 @@ From here the work follows the PRD's own release roadmap, tracked in
    - [x] Receipts: after any successful payment tap "View receipt" (success card, Bills, or a
      payment in Activity), then Share or Download. Issued once by the server, numbered,
      never changed; masked numbers only. `src/receipts.ts`, `GET /transactions/:id/receipt`.
+   - [x] Cash with an agent (CASH-001): Home → Withdraw (or `?screen=cash`, or type
+     "Withdraw 100 cedis"). Pick an agent near you (demo codes 482913, 517204, 330918,
+     274650; 902117 is suspended), see the fee, approve on the provider's prompt; the screen
+     says to take the cash only after the provider confirms. Deposits: the agent sends it
+     ("Agent sends it" demo button). Report a problem gives a case number. `src/cash.ts`.
    - [ ] Twi speech (needs a specialised speech service; not chosen yet) Needs "Dev API server" with the assistant on; the
      in-browser demo shows the box switched off and says why.

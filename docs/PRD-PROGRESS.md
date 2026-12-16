@@ -89,7 +89,18 @@ people, not code. We keep the open decisions listed at the end.
   the prepaid token (DEMO), from, provider reference. "View receipt" on the success card,
   Bills and Activity; Share (or copy) and Download as text. Marked DEMO, with "We never
   ask for your PIN". Stored in `transaction_receipts` (PRD §data model).
-- ⬜ **Customer cash-in/cash-out with an agent (CASH-001)**, customer side
+- ✅ **Customer cash-in/cash-out with an agent (CASH-001)**, customer side. Home →
+  Withdraw, or say "Withdraw 100 cedis" / "Deposit 50 cedis" (opens the Cash screen filled
+  in). CASH-01 voice and typing; CASH-02 the agent code is checked (suspended and unknown
+  agents refused; wrong network, bank accounts and agents short of cash refused); CASH-03
+  fee and total shown before confirming, cash-out approved on the provider's own prompt;
+  CASH-04 status, "check again", Activity and receipts; CASH-05 agents near you for the
+  wallet's network, and "Report a problem" (case number, never a PIN); CASH-06 the
+  customer's reference (CO-/CI-…) plus the provider reference. The screen says "the agent
+  can give you the cash" only after the provider confirms. A deposit needs no approval
+  from the user: the agent sends it, and it shows as money in. Every agent is fictional;
+  real agent registers come from the networks (⛔ no partner chosen). Not yet linked to
+  the Agent mode ledger (that's the agent's own side).
 - 🟡 **Twi:** screen text drafted and the mixed-language demo works. Native-speaker
   review is still needed. Twi speech needs a speech service (⛔ not chosen).
 

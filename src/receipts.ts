@@ -12,7 +12,7 @@ export type Receipt = {
   number: string;
   issued_at: string;
   transaction_id: string;
-  kind: "transfer" | "bank_transfer" | "bill";
+  kind: "transfer" | "bank_transfer" | "bill" | "cash_out" | "cash_in";
   amount_minor: number;
   fee_minor: number;
   total_minor: number;
@@ -21,6 +21,8 @@ export type Receipt = {
   to: { name: string | null; masked: string | null; via: string | null };
   bill: { biller_name: string; reference_masked: string | null; bundle_label: string | null; token: string | null } | null;
   provider_reference: string | null;
+  /** Cash with an agent (CASH-04, CASH-06): the agent and the reference the customer quoted. For cash_in, "from" is the wallet that received it. */
+  cash: { kind: "cash_out" | "cash_in"; agent_code: string; agent_name: string; agent_area: string; customer_reference: string } | null;
   /** When the provider confirmed the payment. */
   completed_at: string;
   demo: true;
@@ -32,15 +34,16 @@ export function receiptNumber(sequence: number, issuedAt: string): string {
 }
 
 /** The parts every caller knows; the receipt is built the same way on the server and in the in-browser demo. */
-export type ReceiptParts = Omit<Receipt, "number" | "issued_at" | "kind" | "demo" | "total_minor"> & { bank: boolean };
+export type ReceiptParts = Omit<Receipt, "number" | "issued_at" | "kind" | "demo" | "total_minor" | "cash"> & { bank: boolean; cash?: Receipt["cash"] };
 
 export function buildReceipt(parts: ReceiptParts, number: string, issuedAt: string): Receipt {
-  const { bank, ...rest } = parts;
+  const { bank, cash = null, ...rest } = parts;
   return {
     ...rest,
+    cash,
     number,
     issued_at: issuedAt,
-    kind: parts.bill ? "bill" : bank ? "bank_transfer" : "transfer",
+    kind: cash ? cash.kind : parts.bill ? "bill" : bank ? "bank_transfer" : "transfer",
     total_minor: parts.amount_minor + parts.fee_minor,
     demo: true,
   };

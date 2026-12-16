@@ -87,7 +87,14 @@ export function PaymentDetailScreen({ store, id, t, hidden, onBack }: Props) {
               {row(a.amount, <Money amount={pesewas(p.amount_minor)} hidden={hidden} />)}
               {p.fee_minor !== null && row(a.fee, <Money amount={pesewas(p.fee_minor)} hidden={hidden} />)}
               {p.total_minor !== null && row(a.total, <Money amount={pesewas(p.total_minor)} hidden={hidden} />)}
-              {p.bill ? (
+              {p.cash && (
+                <>
+                  {row(t.cash.agent, `${p.cash.agent_name} · ${p.cash.agent_code}`)}
+                  {row(t.cash.area, p.cash.agent_area)}
+                  {row(t.cash.yourReference, <span className="money">{p.cash.customer_reference}</span>)}
+                </>
+              )}
+              {p.cash ? null : p.bill ? (
                 <>
                   {row(t.bills.biller, p.bill.biller_name)}
                   {p.bill.reference_masked && row(t.bills.reference, p.bill.reference_masked)}

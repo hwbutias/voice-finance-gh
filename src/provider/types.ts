@@ -100,6 +100,8 @@ export type TransactionRequest = {
   recipientPhoneE164: string;
   /** Set for a payment to a bank account. */
   bankAccount?: BankAccountRequest;
+  /** Cash-out at an agent (CASH-001): the money goes to the agent, who hands over cash. */
+  cashAgent?: { agentCode: string };
   /** Set for a bill, airtime or data payment: who is paid is the biller, not a phone number. */
   biller?: { billerId: string; reference: string };
 };

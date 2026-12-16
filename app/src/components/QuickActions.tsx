@@ -2,11 +2,11 @@ import { ArrowDownLeft, ArrowUpRight, Banknote, ReceiptText } from "lucide-react
 import type { Strings } from "../i18n";
 import { ICON } from "./icon";
 
-export function QuickActions({ t, onPayBills }: { t: Strings; onPayBills?: () => void }) {
+export function QuickActions({ t, onPayBills, onWithdraw }: { t: Strings; onPayBills?: () => void; onWithdraw?: () => void }) {
   const actions = [
     { label: t.send, Icon: ArrowUpRight, onClick: undefined },
     { label: t.request, Icon: ArrowDownLeft, onClick: undefined },
-    { label: t.withdraw, Icon: Banknote, onClick: undefined },
+    { label: t.withdraw, Icon: Banknote, onClick: onWithdraw },
     { label: t.payBills, Icon: ReceiptText, onClick: onPayBills },
   ];
   return (

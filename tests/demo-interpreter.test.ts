@@ -109,3 +109,12 @@ describe("bank accounts (REC-07)", () => {
     expect((interpretWithRules({ text: "Send 50 from my GCB to Ama", accounts }) as any).recipient).toEqual({ type: "contact_name", name: "Ama" });
   });
 });
+
+describe("cash with an agent (CASH-01)", () => {
+  it("withdraw and deposit", () => {
+    expect(understand("Withdraw 100 cedis")).toMatchObject({ intent: "cash_out", amountMinor: 10000, recipient: null });
+    expect(understand("Cash out 50 cedis from my Telecel")).toMatchObject({ intent: "cash_out", amountMinor: 5000, sourceAccountId: "telecel-cash-main" });
+    expect(understand("Deposit 50 cedis into my MTN")).toMatchObject({ intent: "cash_in", amountMinor: 5000, sourceAccountId: "mtn-momo-main", recipient: { type: "self" } });
+    expect(splitRequests("Withdraw 100 cedis and buy me 5 cedis airtime")).toHaveLength(2);
+  });
+});

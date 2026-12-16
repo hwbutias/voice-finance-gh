@@ -15,18 +15,22 @@ export function receiptLines(r: Receipt, t: Strings): [string, string][] {
   const x = t.receipt;
   const maskedLabel = r.kind === "bill" ? x.reference : r.kind === "bank_transfer" ? x.account : x.number_phone;
   const viaLabel = r.kind === "bill" ? x.biller : r.kind === "bank_transfer" ? x.bank : x.network;
+  const toLabel = r.kind === "cash_out" ? x.cashFrom : r.kind === "cash_in" ? x.cashBy : x.to;
   const lines: Array<[string, string | null | undefined]> = [
     [x.number, r.number],
     [x.date, when(r.completed_at)],
     [x.amount, formatCedis(pesewas(r.amount_minor))],
     [x.fee, formatCedis(pesewas(r.fee_minor))],
     [x.total, formatCedis(pesewas(r.total_minor))],
-    [x.to, r.to.name],
+    [toLabel, r.to.name],
     [maskedLabel, r.to.masked],
     [viaLabel, r.to.via],
     [x.bundle, r.bill?.bundle_label],
     [x.token, r.bill?.token],
-    [x.from, r.from ? `${r.from.name} · ${r.from.masked}` : null],
+    [r.kind === "cash_in" ? x.intoWallet : x.from, r.from ? `${r.from.name} · ${r.from.masked}` : null],
+    [x.agentCode, r.cash?.agent_code],
+    [x.agentArea, r.cash?.agent_area],
+    [x.yourReference, r.cash?.customer_reference],
     [x.providerReference, r.provider_reference],
     [x.transaction, r.transaction_id],
   ];

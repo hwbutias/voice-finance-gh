@@ -32,6 +32,8 @@ type Props = {
   onManageAccounts?: () => void;
   /** Opens Bills, airtime and data (BILL-001). */
   onPayBills?: () => void;
+  /** Cash with an agent (CASH-001). */
+  onWithdraw?: () => void;
   /** Recent payments (from the activity store); defaults to the demo list. */
   activity?: readonly ActivityItem[];
   openableActivity?: readonly string[];
@@ -40,7 +42,7 @@ type Props = {
   name?: string;
 };
 
-export function HomeScreen({ t, language, onLanguageChange, now, onOpenActivity, rules = DEMO_RULES, onOpenRules, onType, hidden: hiddenProp, onToggleHidden, loadAccounts = loadDemoAccounts, accountsVersion, onManageAccounts, activity = DEMO_ACTIVITY, openableActivity = [DEMO_DELAYED_ACTIVITY_ID], onSeeAllActivity, onPayBills, name = "Akua" }: Props) {
+export function HomeScreen({ t, language, onLanguageChange, now, onOpenActivity, rules = DEMO_RULES, onOpenRules, onType, hidden: hiddenProp, onToggleHidden, loadAccounts = loadDemoAccounts, accountsVersion, onManageAccounts, activity = DEMO_ACTIVITY, openableActivity = [DEMO_DELAYED_ACTIVITY_ID], onSeeAllActivity, onPayBills, onWithdraw, name = "Akua" }: Props) {
   const [accounts, setAccounts] = useState<DemoAccount[] | null>(null);
   const [hiddenLocal, setHiddenLocal] = useState(false);
   const hidden = hiddenProp ?? hiddenLocal;
@@ -86,7 +88,7 @@ export function HomeScreen({ t, language, onLanguageChange, now, onOpenActivity,
               </button>
             </div>
           )}
-          <QuickActions t={t} {...(onPayBills ? { onPayBills } : {})} />
+          <QuickActions t={t} {...(onPayBills ? { onPayBills } : {})} {...(onWithdraw ? { onWithdraw } : {})} />
           <AccountsStrip accounts={accounts} hidden={hidden} t={t} {...(onManageAccounts ? { onManage: onManageAccounts } : {})} />
           {accounts.length === 0 && onManageAccounts && (
             <button type="button" onClick={onManageAccounts} className="mx-5 mt-1 min-h-12 w-[calc(100%-2.5rem)] rounded-2xl border border-dashed border-line px-4 text-left text-sm text-muted hover:border-accent">

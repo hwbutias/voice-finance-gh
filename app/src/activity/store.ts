@@ -32,6 +32,8 @@ export type PaymentView = {
   created_at: string;
   updated_at: string;
   /** Bills, airtime and data: which biller, and a DEMO token for prepaid electricity once paid. */
+  /** Cash with an agent (CASH-001). */
+  cash?: { kind: "cash_out" | "cash_in"; agent_code: string; agent_name: string; agent_area: string; customer_reference: string; release_cash: boolean };
   /** Issued once the provider confirmed success. */
   receipt?: { number: string; issued_at: string } | null;
   bill?: { biller_name: string; customer_name: string | null; reference_masked: string | null; bundle: { label: string } | null; token: { value: string } | null };
@@ -77,13 +79,15 @@ export const isInFlight = (status: TransactionStatus) => IN_FLIGHT.includes(stat
 
 export function toItem(p: PaymentView): ActivityItem {
   const total = p.total_minor ?? p.amount_minor;
+  // A cash deposit is money in: the agent sent it to the user's wallet.
+  const incoming = p.cash?.kind === "cash_in";
   return {
     id: p.id,
-    kind: "sent",
+    kind: incoming ? "received" : "sent",
     title: p.bill?.biller_name ?? p.recipient.name ?? p.recipient.phone_masked ?? p.bank?.account_masked ?? "—",
     subtitle: p.source?.name ?? "",
     at: p.created_at,
-    amount: pesewas(-total) as Pesewas,
+    amount: pesewas(incoming ? p.amount_minor : -total) as Pesewas,
     status: rowStatus(p.status),
   };
 }

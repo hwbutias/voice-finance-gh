@@ -26,6 +26,8 @@ import { Onboarding } from "./components/onboarding/Onboarding";
 import { AccountsScreen } from "./components/accounts/AccountsScreen";
 import { normalizeGhanaPhone } from "../../src/phone.js";
 import { BillsScreen } from "./components/bills/BillsScreen";
+import { CashScreen } from "./components/cash/CashScreen";
+import { ApiCash, CashFlow, LocalCash } from "./cash/store";
 import { ApiBills } from "./bills/api-backend";
 import { BillsFlow, LocalBills } from "./bills/store";
 import { LocalAccountsStore, type AccountsBackend } from "./accounts/store";
@@ -87,6 +89,10 @@ export function App() {
   const [apiBills] = useState(() => new BillsFlow(new ApiBills()));
   const bills = data === "api" ? apiBills : localBills;
   const [showBills, setShowBills] = useState(() => fromQuery("screen", ["bills"] as const) !== null);
+  const [localCash] = useState(() => new CashFlow(new LocalCash()));
+  const [apiCash] = useState(() => new CashFlow(new ApiCash()));
+  const cash = data === "api" ? apiCash : localCash;
+  const [showCash, setShowCash] = useState(() => fromQuery("screen", ["cash"] as const) !== null);
   // Contacts: allowed unless the user said "Not now" during onboarding (AUTH-09).
   // Default account (ACC-04): only one that is still connected.
   // Saved and recent recipients (REC-001): on this device, shared by every conversation.
@@ -228,7 +234,7 @@ export function App() {
       <div className="flex w-full max-w-[390px] items-center justify-between px-4 py-2 text-xs text-muted sm:px-0">
         <span className="flex items-center gap-2">
           Prototype · simulated data only
-          {!onboarding && !voice && !detail && !showAccounts && !showBills && !showRecipients && mode === "personal" && (
+          {!onboarding && !voice && !detail && !showAccounts && !showBills && !showCash && !showRecipients && mode === "personal" && (
             <button type="button" onClick={() => setMode("agent")} className="min-h-8 rounded-full border border-line bg-surface px-2.5 font-medium text-ink">
               Agent mode
             </button>
@@ -260,7 +266,7 @@ export function App() {
       </div>
 
       <DataControls data={data} status={apiStatus} onChange={changeData} />
-      {!voice && !detail && !showAccounts && !showBills && mode === "personal" && tab === "automation" && <AutomationControls store={automation} />}
+      {!voice && !detail && !showAccounts && !showBills && !showCash && mode === "personal" && tab === "automation" && <AutomationControls store={automation} />}
       {showAccounts && !voice && mode === "personal" && <AccountsControls store={accountsStore} />}
       {mode === "agent" && <AgentControls store={agent} />}
       {voice && !voiceAway && <VoiceControls session={voice} outcome={outcome} onJump={jumpTo} onOutcome={changeOutcome} />}
@@ -293,6 +299,11 @@ export function App() {
               setVoiceAway(true);
               setShowBills(true);
             }}
+            onOpenCash={(handoff) => {
+              cash.prefill(handoff);
+              setVoiceAway(true);
+              setShowCash(true);
+            }}
           />
         ) : showRecipients ? (
           <RecipientsScreen
@@ -318,6 +329,18 @@ export function App() {
               void bills.restart();
               void activity.load(); // a bill may have been paid
               setVoiceAway(false); // back to the conversation, if it sent us here
+            }}
+          />
+        ) : showCash ? (
+          <CashScreen
+            flow={cash}
+            t={t}
+            hidden={hidden}
+            onBack={() => {
+              setShowCash(false);
+              void cash.restart();
+              void activity.load(); // a withdrawal or deposit may have happened
+              setVoiceAway(false);
             }}
           />
         ) : detail === DEMO_DELAYED_ACTIVITY_ID ? (
@@ -414,6 +437,7 @@ export function App() {
                 openableActivity={activityState.items.filter((i) => canOpenActivity(i.id)).map((i) => i.id)}
                 onSeeAllActivity={() => setTab("activity")}
                 onPayBills={() => setShowBills(true)}
+                onWithdraw={() => setShowCash(true)}
               />
             </main>
             <BottomNav active="home" t={t} onVoice={() => openVoice()} onTab={changeTab} />

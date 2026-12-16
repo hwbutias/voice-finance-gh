@@ -10,6 +10,7 @@
  *   "Pay my internet bill"       "Pay ECG 50 cedis for meter 0123 4567 890"
  *   "Send 500 to my landlord"    "Send 30 cedis to the person I paid yesterday"
  *   "Send 200 cedis to GCB account 1021300040506"
+ *   "Withdraw 100 cedis"         "Deposit 50 cedis into my MTN"
  *
  * Several requests in one message are split at "and", "then", commas and
  * semicolons when the next part starts with its own action ("Send Ama 100
@@ -30,9 +31,11 @@ const BALANCE = /\b(balance|balances)\b|how much (?:money )?(?:do i have|is in|i
 const TRANSFER = /\b(send|sendi|transfer|pay|soma|kɔma|koma)\b/i;
 const AIRTIME = /\b(airtime|credit|top[\s-]?up|recharge)\b/i;
 const DATA = /\b(data|bundles?)\b/i;
+const CASH_OUT = /\b(withdraw|cash[\s-]?out|yi\s+sika)\b/i;
+const CASH_IN = /\b(deposit|cash[\s-]?in)\b/i;
 const BILL = /\b(bill|bills|ecg|light|electricity|prepaid|postpaid|water|dstv|tv|internet|wifi|surfline)\b/i;
 /** What starts a new request inside one message. */
-const ACTION = /^(?:please\s+)?(?:also\s+)?(send|sendi|transfer|pay|buy|get|top[\s-]?up|recharge|check|what|how|soma|tɔ)\b/i;
+const ACTION = /^(?:please\s+)?(?:also\s+)?(send|sendi|transfer|pay|buy|get|top[\s-]?up|recharge|check|what|how|soma|tɔ|withdraw|deposit|cash)\b/i;
 /** Long digit runs that are not phone numbers: meter, customer or smartcard numbers. */
 const REFERENCE = /\b\d(?:[\s-]?\d){5,15}\b/;
 const NOT_NAMES = new Set(["money", "cedi", "cedis", "ghs", "me", "my", "the", "some", "it", "him", "her", "them", "sika", "from", "to"]);
@@ -128,6 +131,13 @@ export function interpretWithRules(input: InterpretInput): unknown {
   const base = { language: language(text), amount_cedis: null, source_account_id: null, recipient: null, reference: null };
   if (BALANCE.test(text)) return { ...base, intent: "balance_enquiry", source_account_id: namedAccount(text, input.accounts) };
   const source = namedAccount(text, input.accounts);
+  // Cash with an agent: the app asks which agent on its Cash screen.
+  if (CASH_OUT.test(text)) return { ...base, intent: "cash_out", amount_cedis: amount(text), source_account_id: source };
+  if (CASH_IN.test(text)) {
+    const into = /\b(?:into|to)\s+(?:my\s+)?([a-z]+)/i.exec(text)?.[1]?.toLowerCase();
+    const wallet = into ? input.accounts.filter((a) => a.name.toLowerCase().split(/\s+/)[0] === into) : [];
+    return { ...base, intent: "cash_in", amount_cedis: amount(text), source_account_id: wallet.length === 1 ? wallet[0]!.id : source, recipient: { type: "self" } };
+  }
   if (AIRTIME.test(text) || DATA.test(text)) {
     return { ...base, intent: AIRTIME.test(text) ? "airtime_purchase" : "data_purchase", amount_cedis: amount(text), source_account_id: source, recipient: recipient(text) };
   }

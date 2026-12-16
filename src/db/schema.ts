@@ -300,4 +300,16 @@ export const MIGRATIONS: readonly string[] = [
     body            TEXT NOT NULL
   ) STRICT;
   `,
+  // 10: problems the user reported about a payment (CASH-05 "report failed transactions").
+  `
+  CREATE TABLE support_tickets (
+    id              TEXT PRIMARY KEY,
+    user_id         TEXT NOT NULL REFERENCES users(id),
+    transaction_id  TEXT NOT NULL REFERENCES transactions(id),
+    reason          TEXT NOT NULL CHECK (reason IN ('cash_not_given', 'money_not_arrived', 'charged_but_failed', 'wrong_amount', 'other')),
+    note            TEXT CHECK (note IS NULL OR length(note) <= 300),
+    status_at_report TEXT NOT NULL,
+    created_at      TEXT NOT NULL
+  ) STRICT;
+  `,
 ];

@@ -170,6 +170,25 @@ export class MockProvider implements FinancialProviderAdapter {
     return this.balances.get(accountId) as Pesewas;
   }
 
+  /**
+   * Stands in for an agent sending a cash deposit from their float to this
+   * account (approved on the agent's own phone). Uses the next queued outcome;
+   * the money arrives only when successful (or when a pending one settles).
+   * Asking again for the same transaction returns the same result.
+   */
+  agentDeposit(transactionId: string, accountId: string, amount: Pesewas): { providerReference: string; status: ProviderStatus } {
+    const existing = this.submissions.get(transactionId);
+    if (existing) return { providerReference: existing.providerReference, status: existing.status };
+    if (!this.balances.has(accountId)) throw new Error(`Unknown account ${accountId}`);
+    const status = this.outcomes.shift() ?? "successful";
+    const providerReference = this.nextId("REF");
+    const submission: StoredSubmission = { providerReference, status, sourceAccountId: accountId, debited: pesewas(0), delivery: { providerId: this.config.providerId, accountId, amount } };
+    this.submissions.set(transactionId, submission);
+    this.referenceToTransaction.set(providerReference, transactionId);
+    if (status === "successful") this.deliver(submission);
+    return { providerReference, status };
+  }
+
   /** The other simulated providers, so an automatic transfer can credit the destination account. */
   connect(providers: Readonly<Record<string, MockProvider>>): void {
     this.network = providers;
@@ -270,7 +289,7 @@ export class MockProvider implements FinancialProviderAdapter {
       if (!(this.config.bankDirectory ?? []).some((d) => d.bankCode === bank.bankCode && d.accountNumber === bank.accountNumber)) {
         return this.fail("recipient_not_found", "The bank has no account with that number.");
       }
-    } else if (!request.biller && !this.config.directory.some((d) => d.phoneE164 === request.recipientPhoneE164)) {
+    } else if (!request.biller && !request.cashAgent && !this.config.directory.some((d) => d.phoneE164 === request.recipientPhoneE164)) {
       return this.fail("recipient_not_found", "No registered name found for this number.");
     }
 
@@ -451,7 +470,8 @@ export class MockProvider implements FinancialProviderAdapter {
     if (!submission.delivery) return;
     const { providerId, accountId, amount } = submission.delivery;
     delete submission.delivery;
-    this.network[providerId]?.receive(accountId, amount);
+    if (providerId === this.config.providerId) this.credit(accountId, amount);
+    else this.network[providerId]?.receive(accountId, amount);
   }
 
   private credit(accountId: string, amount: Pesewas): void {
