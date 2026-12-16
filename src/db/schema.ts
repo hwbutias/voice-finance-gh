@@ -486,4 +486,37 @@ export const MIGRATIONS: readonly string[] = [
     OR NEW.created_by IS NOT OLD.created_by
   BEGIN SELECT RAISE(ABORT, 'business records can only be cancelled, not changed'); END;
   `,
+  // 17: account statement lines (money received, and DEMO history) and the user's
+  // category corrections, for Insights (INS-001). Statement lines are never changed.
+  `
+  CREATE TABLE statement_lines (
+    id             TEXT PRIMARY KEY,
+    user_id        TEXT NOT NULL REFERENCES users(id),
+    account_id     TEXT NOT NULL REFERENCES financial_accounts(id),
+    at             TEXT NOT NULL,
+    direction      TEXT NOT NULL CHECK (direction IN ('in', 'out')),
+    amount_minor   INTEGER NOT NULL CHECK (amount_minor > 0),
+    fee_minor      INTEGER NOT NULL CHECK (fee_minor >= 0),
+    counterparty   TEXT CHECK (counterparty IS NULL OR length(counterparty) BETWEEN 1 AND 80),
+    kind           TEXT NOT NULL CHECK (kind IN ('send', 'bank_transfer', 'own_transfer', 'bill', 'airtime_data', 'cash_out', 'cash_in', 'received')),
+    bill_category  TEXT,
+    status         TEXT NOT NULL CHECK (status IN ('done', 'pending', 'failed')),
+    suggested      TEXT,
+    demo           INTEGER NOT NULL CHECK (demo IN (0, 1)),
+    source         TEXT NOT NULL CHECK (source IN ('demo', 'incoming'))
+  ) STRICT;
+  CREATE INDEX statement_lines_user ON statement_lines(user_id, at);
+  CREATE TRIGGER statement_lines_no_update BEFORE UPDATE ON statement_lines
+  BEGIN SELECT RAISE(ABORT, 'statement lines cannot be changed'); END;
+  CREATE TRIGGER statement_lines_no_delete BEFORE DELETE ON statement_lines
+  BEGIN SELECT RAISE(ABORT, 'statement lines cannot be deleted'); END;
+
+  CREATE TABLE insight_corrections (
+    user_id      TEXT NOT NULL REFERENCES users(id),
+    movement_id  TEXT NOT NULL,
+    category     TEXT NOT NULL,
+    updated_at   TEXT NOT NULL,
+    PRIMARY KEY (user_id, movement_id)
+  ) STRICT;
+  `,
 ];

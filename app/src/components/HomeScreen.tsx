@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Keyboard } from "lucide-react";
+import { ChartBar, Keyboard } from "lucide-react";
 import { summarizeBalances } from "../../../src/balances.js";
 import { DEMO_ACTIVITY, DEMO_DELAYED_ACTIVITY_ID, DEMO_RULES, loadDemoAccounts, type ActivityItem, type DemoAccount, type DemoRule } from "../demo";
 import type { Language, Strings } from "../i18n";
@@ -37,6 +37,8 @@ type Props = {
   /** Unread notifications (the bell's badge). */
   unread?: number;
   onOpenNotifications?: () => void;
+  /** INS-001: opens Insights. */
+  onOpenInsights?: () => void;
   /** Recent payments (from the activity store); defaults to the demo list. */
   activity?: readonly ActivityItem[];
   openableActivity?: readonly string[];
@@ -45,7 +47,7 @@ type Props = {
   name?: string;
 };
 
-export function HomeScreen({ t, language, onLanguageChange, now, onOpenActivity, rules = DEMO_RULES, onOpenRules, onType, hidden: hiddenProp, onToggleHidden, loadAccounts = loadDemoAccounts, accountsVersion, onManageAccounts, activity = DEMO_ACTIVITY, openableActivity = [DEMO_DELAYED_ACTIVITY_ID], onSeeAllActivity, onPayBills, onWithdraw, unread = 0, onOpenNotifications, name = "Akua" }: Props) {
+export function HomeScreen({ t, language, onLanguageChange, now, onOpenActivity, rules = DEMO_RULES, onOpenRules, onType, hidden: hiddenProp, onToggleHidden, loadAccounts = loadDemoAccounts, accountsVersion, onManageAccounts, activity = DEMO_ACTIVITY, openableActivity = [DEMO_DELAYED_ACTIVITY_ID], onSeeAllActivity, onPayBills, onWithdraw, unread = 0, onOpenNotifications, onOpenInsights, name = "Akua" }: Props) {
   const [accounts, setAccounts] = useState<DemoAccount[] | null>(null);
   const [hiddenLocal, setHiddenLocal] = useState(false);
   const hidden = hiddenProp ?? hiddenLocal;
@@ -100,6 +102,21 @@ export function HomeScreen({ t, language, onLanguageChange, now, onOpenActivity,
             </button>
           )}
           <RulesPreview rules={rules} hidden={hidden} t={t} onSeeAll={onOpenRules} />
+          {onOpenInsights && (
+            <button
+              type="button"
+              onClick={onOpenInsights}
+              className="mx-5 mt-4 flex w-[calc(100%-2.5rem)] items-center gap-3 rounded-2xl border border-line bg-surface p-4 text-left hover:border-accent focus-visible:outline-2 focus-visible:outline-accent"
+            >
+              <span className="grid size-10 shrink-0 place-items-center rounded-full bg-accent text-[#171C46]">
+                <ChartBar {...ICON} size={20} />
+              </span>
+              <span className="min-w-0">
+                <span className="block font-semibold">{t.insights.homeTitle}</span>
+                <span className="block text-sm text-muted">{t.insights.homeBody}</span>
+              </span>
+            </button>
+          )}
           <RecentActivity
             items={activity}
             hidden={hidden}

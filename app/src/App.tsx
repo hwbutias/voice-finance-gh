@@ -3,6 +3,8 @@ import { Moon, Sun } from "lucide-react";
 import { BottomNav } from "./components/BottomNav";
 import { AutomationScreen } from "./components/automation/AutomationScreen";
 import { NotificationsScreen } from "./components/NotificationsScreen";
+import { InsightsScreen } from "./components/insights/InsightsScreen";
+import { ApiInsights, LocalInsights, type InsightsBackend } from "./insights/store";
 import { deviceAlerter, deviceAlertsOn } from "./notifications/device";
 import { feedFromAutomation } from "./notifications/feed";
 import { ApiNotifications, LocalNotifications, type NotificationsBackend } from "./notifications/store";
@@ -174,6 +176,10 @@ export function App() {
   const notices: NotificationsBackend = data === "api" ? apiNotices : localNotices;
   const noticesState = useSyncExternalStore(notices.subscribe, notices.getState);
   const [showNotifications, setShowNotifications] = useState(() => fromQuery("screen", ["notifications"] as const) !== null);
+  const [localInsights] = useState(() => new LocalInsights());
+  const [apiInsights] = useState(() => new ApiInsights());
+  const insights: InsightsBackend = data === "api" ? apiInsights : localInsights;
+  const [showInsights, setShowInsights] = useState(() => fromQuery("screen", ["insights"] as const) !== null);
   // The in-browser demo turns what its automation does into notifications, as the server does.
   useEffect(() => feedFromAutomation(localAutomation, localNotices), [localAutomation, localNotices]);
   // ...and its bill reminders that are due (checked whenever notifications load).
@@ -412,6 +418,8 @@ export function App() {
           <TransactionDetailScreen item={DEMO_DELAYED} t={t} onBack={() => setDetail(null)} />
         ) : detail ? (
           <PaymentDetailScreen store={activity} id={detail} t={t} hidden={hidden} onBack={() => setDetail(null)} />
+        ) : showInsights ? (
+          <InsightsScreen store={insights} t={t} hidden={hidden} onBack={() => setShowInsights(false)} />
         ) : showNotifications ? (
           <NotificationsScreen
             store={notices}
@@ -522,6 +530,7 @@ export function App() {
                 onOpenRules={() => setTab("automation")}
                 unread={noticesState.unread}
                 onOpenNotifications={() => setShowNotifications(true)}
+                onOpenInsights={() => setShowInsights(true)}
                 onType={() => openVoice(true)}
                 hidden={hidden}
                 onToggleHidden={() => setHidden(!hidden)}

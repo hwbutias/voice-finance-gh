@@ -191,7 +191,21 @@ one is your decision.
 ⛔ Needs partners.
 
 ## Phase 4: advanced intelligence
-- ⬜ Spending insights (INS-001)
+- 🟡 **Spending insights (INS-001)**, in parts:
+  - ✅ Part 1: Insights screen (Home → "Where your money went", or `?screen=insights`) for this
+    week / this month / last month: money in and out, fees, money moved between your own
+    accounts (not counted as spending), spending and income by category as ranked bars with
+    the change on the period before, who you paid most, regular payments (same payee, about the
+    same amount, in 3+ months), and what's unusual for you (a payment far above your usual for
+    its category, or a category well up). It always says what's missing: payments still in
+    progress, failed ones, records that start part-way, nothing to compare with, DEMO history,
+    and that cash and other accounts aren't seen. Categories come from fixed rules; the user
+    can correct any payment's category and undo it. Counted from payments made in the app and
+    statement lines (money received, which is now kept, and four months of DEMO history for
+    the demo user). No AI service. `src/insights.ts`, `src/insights-demo.ts`,
+    `/insights/summary`, `/insights/movements`, migration 17.
+  - ⬜ Part 2: voice questions ("How much did I send to my mother last month?"), spoken
+    summaries in English and Twi, and statement download
 - ⬜ Cheapest-route payments (ROUTE-001)
 - ⬜ Fraud and scam warnings (FRAUD-001)
 - ⬜ QR / invoice scanning (IMG-001)
@@ -204,7 +218,7 @@ one is your decision.
 
 ## Cross-cutting (§25, §41)
 - ⬜ **Admin portal (ADMIN-001)**
-- ✅ Database with migrations; internal API; automated tests (796)
+- ✅ Database with migrations; internal API; automated tests (814)
 
 ## Open decisions (not settled in code)
 Product name, partners and sandbox, cloud provider, real sign-in provider,

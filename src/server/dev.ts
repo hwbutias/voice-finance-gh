@@ -9,8 +9,9 @@
 import { z } from "zod";
 import type { IncomingEvent } from "../automation.js";
 import { AGENT_NETWORKS, createLedger, setFloatAlert } from "../agent.js";
-import { AccountRepository, AgentRepository, BusinessRepository, TransactionRepository, type Database } from "../db/index.js";
+import { AccountRepository, AgentRepository, BusinessRepository, InsightsRepository, TransactionRepository, type Database } from "../db/index.js";
 import { DEMO_BUSINESS, demoBusiness } from "../business-demo.js";
+import { demoMovements } from "../insights-demo.js";
 import { cedis, pesewas } from "../money.js";
 import { ALL_DEMO_PROVIDERS, DEMO_PROVIDERS } from "../provider/demo-data.js";
 import { calculateFee, MockProvider } from "../provider/mock.js";
@@ -59,6 +60,10 @@ export function seedDemoData(db: Database, now: Date): void {
     ledger = setFloatAlert(setFloatAlert(ledger, "telecel", cedis(500)), "at", cedis(500));
     agents.createAgent("demo-agent", DEMO_USER, ledger, now);
   }
+
+  // And four months of DEMO statement history for Insights (INS-001).
+  const insights = new InsightsRepository(db);
+  if (!insights.hasLines(DEMO_USER)) for (const m of demoMovements(now)) insights.addLine(DEMO_USER, m, "demo");
 
   // And has a small business with two weeks of DEMO sales and expenses (BIZ-001).
   const business = new BusinessRepository(db);

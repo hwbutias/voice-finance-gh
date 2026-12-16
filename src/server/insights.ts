@@ -1,0 +1,183 @@
+/**
+ * Insights endpoints (INS-001), part 1:
+ *
+ *   GET /insights/summary?period=week|month|last_month
+ *       money in and out, fees, spending by category compared with the period
+ *       before, who you paid most, recurring payments, what looks unusual for
+ *       you, and what the numbers may be missing
+ *   GET /insights/movements?period=…
+ *       the payments behind it, each with its category, so the user can check them
+ *   PUT /insights/movements/:id/category   { category } or { category: null } to undo
+ *
+ * Worked out from recorded data only: payments made in the app (transactions)
+ * and statement lines (money received, DEMO history). Nothing is sent anywhere,
+ * and no AI service is used.
+ */
+
+import { z } from "zod";
+import { parseBankRecipient, findBank } from "../banks.js";
+import { findBiller, parseBillRecipient } from "../billers.js";
+import { findAgent, parseCashRecipient } from "../cash.js";
+import { dayOf } from "../business.js";
+import { reportRange } from "../business-reports.js";
+import { categoryOf, checkCorrection, INSIGHT_PERIODS, insightSummary, ruleCategory, type InsightSummary, type Movement, type Totals } from "../insights.js";
+import type { TransactionStatus } from "../lifecycle.js";
+import { pesewas } from "../money.js";
+import { AccountRepository, InsightsRepository, TransactionRepository, type Database } from "../db/index.js";
+import { badRequest, json, problem, Router, signedIn, type Authenticate, type Handler } from "./http.js";
+
+export type InsightsDeps = { db: Database; authenticate: Authenticate; now?: () => Date };
+
+const DONE: readonly TransactionStatus[] = ["successful"];
+const ENDED: readonly TransactionStatus[] = ["failed", "reversed", "cancelled"];
+const UNDER_WAY: readonly TransactionStatus[] = ["submitted", "processing", "pending", "unknown", "disputed"];
+
+/** Payments made in the app, as movements (ID prefixed "tx-"). Drafts the user never sent are left out. */
+export function paymentMovements(db: Database, userId: string, now: Date): Movement[] {
+  const accounts = new AccountRepository(db).allAccountsOf(userId, now);
+  const transactions = new TransactionRepository(db);
+  const out: Movement[] = [];
+  for (const stored of transactions.listByUser(userId, 10_000)) {
+    const tx = stored.transaction;
+    const status = DONE.includes(tx.status) ? "done" : ENDED.includes(tx.status) ? "failed" : UNDER_WAY.includes(tx.status) ? "pending" : null;
+    if (status === null) continue;
+    const source = accounts.find((a) => a.id === tx.details.sourceAccountId);
+    const rid = tx.details.recipientId;
+    const context = transactions.getContext(tx.id);
+    const bill = parseBillRecipient(rid);
+    const biller = bill ? findBiller(bill.billerId) : null;
+    const cash = parseCashRecipient(rid);
+    const bank = parseBankRecipient(rid);
+    const own = accounts.find((a) => a.id === rid);
+    const base = {
+      id: `tx-${tx.id}`,
+      at: stored.createdAt,
+      amount: tx.details.amount,
+      fee: status === "done" ? (tx.details.fee ?? pesewas(0)) : pesewas(0),
+      accountId: tx.details.sourceAccountId,
+      accountName: source?.displayName ?? "—",
+      status,
+      suggested: null,
+      demo: false,
+    } as const;
+    if (biller) {
+      const topup = biller.category === "airtime" || biller.category === "data";
+      out.push({ ...base, direction: "out", counterparty: biller.name, kind: topup ? "airtime_data" : "bill", billCategory: biller.category });
+    } else if (cash) {
+      out.push({ ...base, direction: cash.kind === "cash_in" ? "in" : "out", counterparty: findAgent(cash.agentCode)?.name ?? null, kind: cash.kind, billCategory: null });
+    } else if (own) {
+      out.push({ ...base, direction: "out", counterparty: own.displayName, kind: "own_transfer", billCategory: null });
+    } else if (bank) {
+      out.push({ ...base, direction: "out", counterparty: context?.recipientName ?? findBank(bank.bankCode)?.name ?? null, kind: "bank_transfer", billCategory: null });
+    } else {
+      out.push({ ...base, direction: "out", counterparty: context?.recipientName ?? null, kind: "send", billCategory: null });
+    }
+  }
+  return out;
+}
+
+const totalsView = (t: Totals) => ({
+  money_in_minor: t.moneyIn,
+  money_out_minor: t.moneyOut,
+  fees_minor: t.fees,
+  moved_between_own_accounts_minor: t.moved,
+  count_in: t.countIn,
+  count_out: t.countOut,
+});
+
+export const summaryView = (s: InsightSummary) => ({
+  from: s.range.from,
+  to: s.range.to,
+  previous_from: s.previousRange.from,
+  previous_to: s.previousRange.to,
+  totals: totalsView(s.totals),
+  previous: s.previous ? totalsView(s.previous) : null,
+  spending: s.spending.map((c) => ({ category: c.category, amount_minor: c.amount, count: c.count, previous_minor: c.previous })),
+  income: s.income.map((c) => ({ category: c.category, amount_minor: c.amount, count: c.count, previous_minor: c.previous })),
+  people: s.people.map((p) => ({ name: p.name, amount_minor: p.amount, count: p.count })),
+  recurring: s.recurring.map((r) => ({ name: r.name, category: r.category, typical_minor: r.typical, months: r.months, typical_day: r.typicalDay, last_on: r.lastOn })),
+  unusual: s.unusual.map((u) =>
+    u.kind === "large_payment"
+      ? { kind: u.kind, movement_id: u.movementId, name: u.name, category: u.category, amount_minor: u.amount, typical_minor: u.typical, on: u.on }
+      : { kind: u.kind, category: u.category, amount_minor: u.amount, previous_minor: u.previous },
+  ),
+  gaps: s.gaps.map((g) => (g.kind === "pending" ? { kind: g.kind, count: g.count, amount_minor: g.amount } : g)),
+});
+
+const CategoryBody = z.strictObject({ category: z.string().max(30).nullable() });
+
+export function createInsightsApi(deps: InsightsDeps): Handler {
+  const now = deps.now ?? (() => new Date());
+  const repo = new InsightsRepository(deps.db);
+  const signed = signedIn(deps.authenticate);
+  const movementsOf = (userId: string) => [...repo.statementLines(userId), ...paymentMovements(deps.db, userId, now())].sort((a, b) => a.at.localeCompare(b.at) || a.id.localeCompare(b.id));
+  const periodOf = (query: Record<string, string | undefined>) => INSIGHT_PERIODS.find((p) => p === (query.period ?? "month")) ?? null;
+
+  const router = new Router();
+
+  router.add(
+    "GET",
+    "/insights/summary",
+    signed(async (request, _p, userId) => {
+      const period = periodOf(request.query);
+      if (!period) return problem(400, "invalid_request", "Use period=week, month or last_month.");
+      return json(200, summaryView(insightSummary(movementsOf(userId), repo.corrections(userId), period, now())));
+    }),
+  );
+
+  router.add(
+    "GET",
+    "/insights/movements",
+    signed(async (request, _p, userId) => {
+      const period = periodOf(request.query);
+      if (!period) return problem(400, "invalid_request", "Use period=week, month or last_month.");
+      const range = reportRange(period, now());
+      const corrections = repo.corrections(userId);
+      const shown = movementsOf(userId)
+        .filter((m) => {
+          const day = dayOf(new Date(m.at));
+          return day >= range.from && day <= range.to;
+        })
+        .reverse();
+      return json(200, {
+        from: range.from,
+        to: range.to,
+        movements: shown.map((m) => ({
+          id: m.id,
+          at: m.at,
+          direction: m.direction,
+          amount_minor: m.amount,
+          fee_minor: m.fee,
+          account_id: m.accountId,
+          account_name: m.accountName,
+          counterparty: m.counterparty,
+          kind: m.kind,
+          bill_category: m.billCategory,
+          status: m.status,
+          suggested: m.suggested,
+          demo: m.demo,
+          category: categoryOf(m, corrections),
+          rule_category: ruleCategory(m),
+          corrected: corrections.has(m.id),
+        })),
+      });
+    }),
+  );
+
+  router.add(
+    "PUT",
+    "/insights/movements/:id/category",
+    signed(async (request, { id }, userId) => {
+      const body = CategoryBody.safeParse(request.body);
+      if (!body.success) return badRequest(body.error.issues);
+      const movement = movementsOf(userId).find((m) => m.id === id);
+      const checked = checkCorrection(movement, body.data.category);
+      if (!checked.ok) return problem(checked.error === "not_found" ? 404 : 400, checked.error, checked.message);
+      repo.setCorrection(userId, id!, checked.category, now());
+      const corrections = repo.corrections(userId);
+      return json(200, { id, category: categoryOf(movement!, corrections), rule_category: ruleCategory(movement!), corrected: corrections.has(id!) });
+    }),
+  );
+
+  return router.handler();
+}

@@ -39,9 +39,9 @@ import {
   type IncomingEvent,
   type ProcessResult,
 } from "../automation.js";
-import { add, cedis, pesewas, type Pesewas } from "../money.js";
+import { add, cedis, pesewas, ZERO, type Pesewas } from "../money.js";
 import type { FinancialProviderAdapter } from "../provider/types.js";
-import { AccountRepository, AutomationRepository, NotificationRepository, TransactionRepository, type Database, type SweepTransfer } from "../db/index.js";
+import { AccountRepository, AutomationRepository, InsightsRepository, NotificationRepository, TransactionRepository, type Database, type SweepTransfer } from "../db/index.js";
 import { badRequest, json, problem, Router, signedIn, type ApiResponse, type Authenticate, type Handler } from "./http.js";
 
 export type AutomationDeps = {
@@ -305,7 +305,33 @@ export function createAutomationApi(deps: AutomationDeps): { handler: Handler; r
     handler: router.handler(),
     receiveIncoming: (userId, event) => {
       const result = repo.processIncoming(userId, event, (amount, rule) => feeFor(rule)(amount), now());
-      if (!result.duplicate) notifyIncoming(userId, event, result);
+      if (!result.duplicate) {
+        notifyIncoming(userId, event, result);
+        // Kept as a statement line, so Insights can count money received (INS-001).
+        const account = accounts.allAccountsOf(userId, now()).find((a) => a.id === event.accountId);
+        if (account) {
+          new InsightsRepository(deps.db).addLine(
+            userId,
+            {
+              id: event.eventId,
+              at: event.at,
+              direction: "in",
+              amount: event.amount,
+              fee: ZERO,
+              accountId: account.id,
+              accountName: account.displayName,
+              // Providers' notices here don't name the sender.
+              counterparty: null,
+              kind: "received",
+              billCategory: null,
+              status: "done",
+              suggested: null,
+              demo: false,
+            },
+            "incoming",
+          );
+        }
+      }
       return result;
     },
   };

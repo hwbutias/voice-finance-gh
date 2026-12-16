@@ -213,5 +213,8 @@ From here the work follows the PRD's own release roadmap, tracked in
      and can only record sales and expenses and see what they recorded. To try it, choose
      "Dev API server", restart onboarding, and sign in with the demo helper's number
      020 555 0100, choosing Business. The owner sees "Recorded by …" on their records.
+   - [x] Insights, part 1: on Home, "Where your money went". Money in and out, fees,
+     spending by category compared with the period before, regular payments, anything unusual
+     for you, and what the numbers may be missing. Tap a payment's category to correct it.
    - [ ] Twi speech (needs a specialised speech service; not chosen yet) Needs "Dev API server" with the assistant on; the
      in-browser demo shows the box switched off and says why.
