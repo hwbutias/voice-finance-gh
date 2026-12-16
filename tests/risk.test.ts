@@ -1,7 +1,7 @@
 /** FRAUD-001: scam warnings before a payment. Warnings, never verdicts. */
 import { describe, expect, it } from "vitest";
 import { cedis } from "../src/money.js";
-import { assessPayment, pastStatus, scamPatternIn, type PastPayment, type RiskHints } from "../src/risk.js";
+import { assessPayment, pastStatus, pauseEnds, scamPatternIn, shouldAutoPause, type PastPayment, type RiskHints } from "../src/risk.js";
 
 const NOW = new Date("2026-12-16T12:00:00Z");
 const ago = (minutes: number) => new Date(NOW.getTime() - minutes * 60_000).toISOString();
@@ -63,4 +63,25 @@ describe("scam patterns in the user's words", () => {
   it.each(["Send Ama 100 cedis", "Pay my ECG bill", "Send my mother 300 cedis for food", "Buy 20 cedis airtime"])("no pattern: %s", (text) =>
     expect(scamPatternIn(text)).toBeNull(),
   );
+});
+
+describe("account-takeover signs (part 2)", () => {
+  const withSigns = (security: { newDeviceHours: number | null; failedSignIns: number; declines: number }) =>
+    assessPayment({ recipientId: "ama", amount: cedis(20), now: NOW, history: [paid("ama", 20)], hints: none, security });
+  it("a new phone is a caution; a new phone after 3 wrong codes is high; a day later, nothing", () => {
+    expect(withSigns({ newDeviceHours: 2, failedSignIns: 0, declines: 0 })).toEqual({ level: "caution", signals: [{ code: "new_device", hours: 2 }] });
+    expect(withSigns({ newDeviceHours: 2, failedSignIns: 3, declines: 0 })).toEqual({ level: "high", signals: [{ code: "failed_sign_ins", count: 3 }] });
+    expect(withSigns({ newDeviceHours: 24, failedSignIns: 3, declines: 0 }).level).toBe("none");
+    expect(withSigns({ newDeviceHours: null, failedSignIns: 5, declines: 0 }).level).toBe("none"); // the only phone ever
+  });
+  it("two declined approvals warn; three pause", () => {
+    expect(withSigns({ newDeviceHours: null, failedSignIns: 0, declines: 1 }).level).toBe("none");
+    expect(withSigns({ newDeviceHours: null, failedSignIns: 0, declines: 2 })).toEqual({ level: "high", signals: [{ code: "recent_declines", count: 2, minutes: 30 }] });
+    expect([2, 3].map(shouldAutoPause)).toEqual([false, true]);
+  });
+  it("pause lengths", () => {
+    expect(pauseEnds("1h", NOW)).toBe(new Date(NOW.getTime() + 3_600_000).toISOString());
+    expect(pauseEnds("24h", NOW)).toBe(new Date(NOW.getTime() + 86_400_000).toISOString());
+    expect(pauseEnds("until_resumed", NOW)).toBeNull();
+  });
 });

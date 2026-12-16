@@ -42,6 +42,13 @@ describe("demo keyword rules", () => {
     expect(understand("Send my mother 300 cedis").intent).toBe("money_transfer");
     expect(understand("How much is in my GCB?").intent).toBe("balance_enquiry");
   });
+  it("scams and account misuse go to the Safety screen (FRAUD-001)", () => {
+    for (const q of ["I've been scammed", "I want to report a scam", "Someone is using my account", "Freeze my account", "My phone was stolen", "Wɔadaadaa me"]) {
+      expect(understand(q).intent).toBe("fraud_report");
+    }
+    // A scam-sounding transfer is still a transfer: the payment check warns about it.
+    expect(understand("Send back the 200 cedis Kofi sent to me by mistake to 055 880 0487").intent).toBe("money_transfer");
+  });
   it("notices Twi and mixed language", () => {
     expect(understand("Mɛpɛ sɛ me sendi Ama 50 cedis").language).toBe("mixed");
     expect(understand("Me sika sɛn?")).toMatchObject({ intent: "balance_enquiry", language: "tw" });

@@ -5,6 +5,8 @@ import { AutomationScreen } from "./components/automation/AutomationScreen";
 import { NotificationsScreen } from "./components/NotificationsScreen";
 import { InsightsScreen } from "./components/insights/InsightsScreen";
 import { ApiInsights, LocalInsights, type InsightsBackend } from "./insights/store";
+import { ApiSafety, LocalSafety, type SafetyBackend } from "./safety/store";
+import { SafetyScreen } from "./components/safety/SafetyScreen";
 import { deviceAlerter, deviceAlertsOn } from "./notifications/device";
 import { feedFromAutomation } from "./notifications/feed";
 import { ApiNotifications, LocalNotifications, type NotificationsBackend } from "./notifications/store";
@@ -93,12 +95,18 @@ export function App() {
   const loadHomeAccounts = useCallback(() => accountsStore.balances(), [accountsStore]);
   const [showAccounts, setShowAccounts] = useState(() => fromQuery("screen", ["accounts"] as const) !== null);
   // Bills (BILL-001): one flow per data source, so switching keeps each one's place.
-  const [localBillsBackend] = useState(() => new LocalBills());
+  // FRAUD-001: one Safety store per data source. The demo's payments, bills and cash share
+  // the local one, so pausing sending stops all three.
+  const [localSafety] = useState(() => new LocalSafety());
+  const [apiSafety] = useState(() => new ApiSafety());
+  const safety: SafetyBackend = data === "api" ? apiSafety : localSafety;
+  const [showSafety, setShowSafety] = useState<false | "screen" | "report">(() => (fromQuery("screen", ["safety"] as const) ? "screen" : false));
+  const [localBillsBackend] = useState(() => new LocalBills(undefined, undefined, localSafety));
   const [localBills] = useState(() => new BillsFlow(localBillsBackend));
   const [apiBills] = useState(() => new BillsFlow(new ApiBills()));
   const bills = data === "api" ? apiBills : localBills;
   const [showBills, setShowBills] = useState(() => fromQuery("screen", ["bills"] as const) !== null);
-  const [localCash] = useState(() => new CashFlow(new LocalCash()));
+  const [localCash] = useState(() => new CashFlow(new LocalCash(localSafety)));
   const [apiCash] = useState(() => new CashFlow(new ApiCash()));
   const cash = data === "api" ? apiCash : localCash;
   const [showCash, setShowCash] = useState(() => fromQuery("screen", ["cash"] as const) !== null);
@@ -106,7 +114,7 @@ export function App() {
   // Default account (ACC-04): only one that is still connected.
   // Saved and recent recipients (REC-001): on this device, shared by every conversation.
   const [recipientBook] = useState(() => new RecipientBook());
-  const [localGateway] = useState(() => new LocalGateway());
+  const [localGateway] = useState(() => new LocalGateway(localSafety));
   const [showRecipients, setShowRecipients] = useState(() => fromQuery("screen", ["recipients"] as const) !== null);
   // The voice conversation stays open (with any requests still to do) while Bills finishes one.
   const [voiceAway, setVoiceAway] = useState(false);
@@ -118,7 +126,9 @@ export function App() {
     const ownPhone = own.ok ? own.phone.national : null;
     const defaultAccountId = accountsStore.getState().accounts.find((a) => a.isDefault && a.status === "connected")?.id ?? null;
     return new VoiceSession(
-      data === "api" ? { gateway: apiGateway, assistant: apiAssistant, speech, contactsAllowed, defaultAccountId, ownPhone, recipients: recipientBook } : { contactsAllowed, defaultAccountId, ownPhone, recipients: recipientBook },
+      data === "api"
+        ? { gateway: apiGateway, assistant: apiAssistant, speech, contactsAllowed, defaultAccountId, ownPhone, recipients: recipientBook }
+        : { gateway: localGateway, contactsAllowed, defaultAccountId, ownPhone, recipients: recipientBook },
     );
   };
   const [voice, setVoice] = useState<VoiceSession | null>(() => (fromQuery("screen", ["voice"] as const) ? newSession() : null));
@@ -380,6 +390,10 @@ export function App() {
               setVoiceAway(true);
               setTab("automation");
             }}
+            onOpenSafety={(report) => {
+              setVoiceAway(true);
+              setShowSafety(report ? "report" : "screen");
+            }}
           />
         ) : showRecipients ? (
           <RecipientsScreen
@@ -437,6 +451,17 @@ export function App() {
               setInsightsQuestion(null);
             }}
           />
+        ) : showSafety ? (
+          <SafetyScreen
+            store={safety}
+            t={t}
+            startOnReport={showSafety === "report"}
+            onBack={() => {
+              setShowSafety(false);
+              void notices.load();
+              setVoiceAway(false); // back to the conversation, if it sent us here
+            }}
+          />
         ) : showNotifications ? (
           <NotificationsScreen
             store={notices}
@@ -453,6 +478,10 @@ export function App() {
               bills.openSaved(savedId);
               setShowNotifications(false);
               setShowBills(true);
+            }}
+            onOpenSafety={() => {
+              setShowNotifications(false);
+              setShowSafety("screen");
             }}
           />
         ) : tab === "activity" ? (
@@ -488,6 +517,7 @@ export function App() {
                 onContacts={(on) => setProfile(updateProfile({ contactsAllowed: on }) ?? profile)}
                 onManageAccounts={() => setShowAccounts(true)}
                 onRecipients={() => setShowRecipients(true)}
+                onSafety={() => setShowSafety("screen")}
                 devices={devices}
                 onSignOutDevice={(id) => void new ApiClient().call("DELETE", `/auth/sessions/${id}`).then(loadDevices)}
                 onAgentMode={() => setMode("agent")}

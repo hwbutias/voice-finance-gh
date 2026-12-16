@@ -189,6 +189,12 @@ function billerName(text: string): string {
 /** ROUTE-001: "using whichever account charges the lowest fee", "from the cheapest account". */
 const CHEAPEST = /\b(cheapest|lowest fee|least fee|smallest fee|lowest charges?|whichever (?:account )?is cheaper|cheaper account)\b|ka a ɛsua (?:koraa|sen biara)/i;
 
+/**
+ * FRAUD-001: "I've been scammed", "report a scam", "someone is using my account",
+ * "freeze my account" → the Safety screen (report, pause sending). Twi: "wɔadaadaa me".
+ */
+const FRAUD = /\b(?:i(?:'ve| have)? (?:been|got|was) (?:scammed|defrauded|hacked|duped|tricked)|(?:report|reporting) (?:a |the )?(?:scam(?:mer)?|fraud)|(?:scammer|fraudster)s?\b.*\b(?:took|stole|has)|someone (?:else )?(?:is using|used|hacked|stole|took) (?:my|money from my)|(?:freeze|block|lock|pause) (?:my )?(?:account|wallet|momo|sending)|my phone (?:was|is|got) (?:stolen|lost))\b|w(?:ɔ|o)adaadaa me|nnaadaa(?:fo(?:ɔ|o))? bi/i;
+
 /** All the requests in one message, in order. */
 export function interpretAllWithRules(input: InterpretInput): { requests: unknown[] } {
   return { requests: splitRequests(input.text).map((text) => interpretWithRules({ ...input, text })) };
@@ -199,6 +205,7 @@ export function interpretWithRules(input: InterpretInput): unknown {
   const text = input.text;
   const base = { language: language(text), amount_cedis: null, source_account_id: null, source_preference: CHEAPEST.test(text) ? "cheapest" : null, recipient: null, reference: null };
   if (looksLikeRule(text)) return { ...base, intent: "create_automation", rule: ruleDraft(text, input.accounts) };
+  if (FRAUD.test(text)) return { ...base, intent: "fraud_report" };
   if (MONEY_QUESTION.test(text.trim())) return { ...base, intent: "financial_summary" };
   if (BALANCE.test(text)) return { ...base, intent: "balance_enquiry", source_account_id: namedAccount(text, input.accounts) };
   const source = namedAccount(text, input.accounts);

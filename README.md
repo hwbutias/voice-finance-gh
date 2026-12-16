@@ -230,5 +230,11 @@ From here the work follows the PRD's own release roadmap, tracked in
      card says "Stop and check: this could be a scam" with the reasons; Confirm works only
      after ticking the box. "Report a scam" stops the payment. A first payment to someone shows
      a small note. These are simple rules, not proof, and use no AI service.
+   - [x] Scam warnings, part 2: Profile → "Safety and scams". Pause sending (then try a
+     payment: the assistant says it's paused), report a scam or "someone else may be using my
+     account", and read the safety tips. Decline three payments on the provider prompt within
+     half an hour and sending pauses itself for 30 minutes. Type "I've been scammed" to go
+     straight to the report form. With "Dev API server", signing in on a second phone notifies
+     you, and that phone's payments carry a warning for a day.
    - [ ] Twi speech (needs a specialised speech service; not chosen yet) Needs "Dev API server" with the assistant on; the
      in-browser demo shows the box switched off and says why.

@@ -12,6 +12,7 @@
  * never asks for a PIN, password or OTP: approval happens on the provider's prompt.
  */
 
+import type { LocalSafety } from "../safety/store";
 import { checkReminder, nextDueDate, reminderDue, type ReminderSetting } from "../../../src/reminders.js";
 import {
   DEMO_BILLERS,
@@ -440,6 +441,8 @@ export class LocalBills implements BillsBackend {
   constructor(
     private readonly storage: Pick<Storage, "getItem" | "setItem"> | null = typeof localStorage === "undefined" ? null : localStorage,
     private readonly now: () => Date = () => new Date(),
+    /** FRAUD-001: a pause on sending stops bills too. */
+    private readonly safety: LocalSafety | null = null,
   ) {
     for (const config of DEMO_PROVIDERS) {
       const provider = new MockProvider(config);
@@ -586,6 +589,7 @@ export class LocalBills implements BillsBackend {
   }
 
   async prepare(input: PrepareBill): Promise<BillAnswer<BillPayment>> {
+    if (this.safety?.activePause()) return { ok: false, error: "sending_paused", message: "Sending money is paused. See Safety in Profile." };
     const bill = this.resolve(input);
     if (!bill.ok) return bill;
     const { billerId, reference, amount, customerName } = bill.value;
@@ -605,6 +609,7 @@ export class LocalBills implements BillsBackend {
   async confirm(payment: BillPayment): Promise<BillAnswer<BillPayment>> {
     const p = this.payments.get(payment.id);
     if (!p?.quoteId) return { ok: false, error: "not_found", message: "This payment can't be confirmed any more. Start again." };
+    if (this.safety?.activePause()) return { ok: false, error: "sending_paused", message: "Sending money is paused. See Safety in Profile." };
     const auth = await this.providers.get(p.tx.details.sourceAccountId)!.provider.initiateAuthorisation({ transactionId: p.tx.id, quoteId: p.quoteId });
     if (!auth.ok) return { ok: false, error: auth.error, message: auth.message };
     p.tx = apply(p.tx, { type: "user_confirmed" });

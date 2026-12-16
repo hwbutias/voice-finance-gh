@@ -31,6 +31,9 @@
  *    second payment; submitting twice never debits twice.
  *  - Responses never include full phone or account numbers, and no endpoint
  *    accepts a PIN, password or OTP (unknown fields are rejected).
+ *  - FRAUD-001: while sending is paused (by the user, or automatically after
+ *    three declined approvals in half an hour), nothing can be prepared,
+ *    confirmed or approved: 423 sending_paused, with when it ends.
  */
 
 import { randomUUID } from "node:crypto";
@@ -44,14 +47,15 @@ import {
 import { add, pesewas, type Pesewas } from "../money.js";
 import { summarizeBalances, type AccountBalance } from "../balances.js";
 import { compareRoutes, type RouteInput } from "../routing.js";
-import { assessPayment, pastStatus, SCAM_PATTERNS, type PastPayment, type RiskHints, type ScamPattern } from "../risk.js";
+import { assessPayment, AUTO_PAUSE_MINUTES, pastStatus, SCAM_PATTERNS, shouldAutoPause, type PastPayment, type RiskHints, type ScamPattern } from "../risk.js";
 import { maskPhone, normalizeGhanaPhone } from "../phone.js";
 import { bankRecipientId, checkAccountNumber, findBank, maskAccount, parseBankRecipient } from "../banks.js";
 import { agentsFor, cashRecipientId, checkCash, customerReference, findAgent, NETWORK_NAMES, parseCashRecipient, verifyAgent, type CashNetwork } from "../cash.js";
 import { buildReceipt, receiptNumber, type Receipt } from "../receipts.js";
 import { billAmount, billRecipientId, demoToken, findBiller, lookupBill, parseBillRecipient } from "../billers.js";
 import type { FinancialProviderAdapter, ProviderError, TransactionRequest } from "../provider/types.js";
-import { AccountRepository, RiskRepository, TransactionRepository, type AccountRecord, type Database, type ProviderContext, type RepoResult, type Stored } from "../db/index.js";
+import { sessionIdOf } from "./auth.js";
+import { AccountRepository, NotificationRepository, PauseRepository, ReviewRepository, RiskRepository, SecurityRepository, TransactionRepository, type AccountRecord, type Database, type ProviderContext, type RepoResult, type Stored } from "../db/index.js";
 import { badRequest, json, problem, Router, signedIn, type ApiRequest, type ApiResponse, type Authenticate, type Handler } from "./http.js";
 
 export type PaymentsDeps = {
@@ -129,6 +133,8 @@ export function createPaymentsApi(deps: PaymentsDeps): Handler {
   const accounts = new AccountRepository(deps.db);
   const transactions = new TransactionRepository(deps.db);
   const risks = new RiskRepository(deps.db);
+  const pauses = new PauseRepository(deps.db);
+  const security = new SecurityRepository(deps.db);
 
   // ---- helpers ------------------------------------------------------------------
 
@@ -161,7 +167,7 @@ export function createPaymentsApi(deps: PaymentsDeps): Handler {
    * and keep the check as a record. Hints carry over from the last check (a
    * changed amount keeps a scam warning).
    */
-  const assess = (userId: string, stored: Stored, hints: RiskHints | null) => {
+  const assess = (userId: string, stored: Stored, hints: RiskHints | null, request: ApiRequest) => {
     const tx = stored.transaction;
     const previous = risks.get(tx.id);
     const carried: RiskHints = hints ?? {
@@ -172,7 +178,33 @@ export function createPaymentsApi(deps: PaymentsDeps): Handler {
       .listByUser(userId, 500)
       .filter((p) => p.transaction.id !== tx.id && !parseBillRecipient(p.transaction.details.recipientId) && !parseCashRecipient(p.transaction.details.recipientId))
       .map((p) => ({ recipientId: p.transaction.details.recipientId, amount: p.transaction.details.amount, at: p.createdAt, status: pastStatus(p.transaction.status) }));
-    risks.record(userId, tx.id, assessPayment({ recipientId: tx.details.recipientId, amount: tx.details.amount, now: now(), history, hints: carried }), now());
+    const signs = security.context(userId, sessionIdOf(deps.db, request), now());
+    risks.record(userId, tx.id, assessPayment({ recipientId: tx.details.recipientId, amount: tx.details.amount, now: now(), history, hints: carried, security: signs }), now());
+  };
+
+  /**
+   * FRAUD-001: several declined approvals in a short time may mean someone is
+   * trying payments without the PIN. Pause sending for a while, tell the user,
+   * and flag it for review (PauseRepository does).
+   */
+  const pauseAfterDeclines = (userId: string) => {
+    const at = now();
+    if (!shouldAutoPause(security.recentDeclines(userId, at)) || pauses.active(userId, at)?.kind === "automatic") return;
+    const endsAt = new Date(at.getTime() + AUTO_PAUSE_MINUTES * 60_000).toISOString();
+    const pause = pauses.start(userId, { kind: "automatic", reason: "repeated_declines", endsAt }, at);
+    new NotificationRepository(deps.db).add(userId, "security_paused", { reason: "repeated_declines", ends_at: endsAt }, `pause:${pause.id}`, at);
+  };
+
+  /** FRAUD-001: refuse while sending is paused, saying who paused it and until when. */
+  const pausedProblem = (userId: string): ApiResponse | null => {
+    const pause = pauses.active(userId, now());
+    if (!pause) return null;
+    return problem(
+      423,
+      "sending_paused",
+      pause.kind === "self" ? "You paused sending money. Turn it back on in Safety first." : "Sending is paused for a short while after several declined approvals.",
+      { pause: { id: pause.id, kind: pause.kind, reason: pause.reason, started_at: pause.startedAt, ends_at: pause.endsAt } },
+    );
   };
 
   /**
@@ -590,6 +622,8 @@ export function createPaymentsApi(deps: PaymentsDeps): Handler {
       }
       const body = PrepareBody.safeParse(request.body);
       if (!body.success) return badRequest(body.error.issues);
+      const paused = pausedProblem(userId);
+      if (paused) return paused;
 
       const account = ownAccount(userId, body.data.source_account_id);
       if (!account) return problem(404, "account_not_found", "No such account.");
@@ -619,7 +653,7 @@ export function createPaymentsApi(deps: PaymentsDeps): Handler {
       const prepared = await prepareWithProvider(created.value, account);
       if (prepared.status !== 200) return prepared;
       const hints = body.data.risk_hints;
-      assess(userId, transactions.get(created.value.transaction.id)!, { scam: hints?.scam ?? null, nameMismatch: hints?.name_mismatch ?? false });
+      assess(userId, transactions.get(created.value.transaction.id)!, { scam: hints?.scam ?? null, nameMismatch: hints?.name_mismatch ?? false }, request);
       return json(201, view(transactions.get(created.value.transaction.id)!));
     }),
   );
@@ -636,6 +670,8 @@ export function createPaymentsApi(deps: PaymentsDeps): Handler {
       }
       const body = BillPrepareBody.safeParse(request.body);
       if (!body.success) return badRequest(body.error.issues);
+      const paused = pausedProblem(userId);
+      if (paused) return paused;
       const account = ownAccount(userId, body.data.source_account_id);
       if (!account) return problem(404, "account_not_found", "No such account.");
 
@@ -692,6 +728,9 @@ export function createPaymentsApi(deps: PaymentsDeps): Handler {
       }
       const body = CashBody.safeParse(request.body);
       if (!body.success) return badRequest(body.error.issues);
+      // A deposit brings money in, so it isn't paused.
+      const paused = body.data.kind === "cash_out" ? pausedProblem(userId) : null;
+      if (paused) return paused;
       const account = ownAccount(userId, body.data.account_id);
       if (!account) return problem(404, "account_not_found", "No such account.");
       const agent = findAgent(body.data.agent_code);
@@ -753,7 +792,7 @@ export function createPaymentsApi(deps: PaymentsDeps): Handler {
       const prepared = await prepareWithProvider(changed.value, account);
       // A new amount or person: check again (only transfers were checked to begin with).
       if (prepared.status !== 200 || !risks.get(id!)) return prepared;
-      assess(userId, transactions.get(id!)!, null);
+      assess(userId, transactions.get(id!)!, null, request);
       return json(200, view(transactions.get(id!)!));
     }),
   );
@@ -774,6 +813,9 @@ export function createPaymentsApi(deps: PaymentsDeps): Handler {
           transaction: view(stored),
         });
       }
+      const deposit = parseCashRecipient(d.recipientId)?.kind === "cash_in";
+      const paused = deposit ? null : pausedProblem(userId);
+      if (paused) return paused;
       // FRAUD-001: a high-risk warning must be acknowledged; the app can't skip it.
       const risk = risks.get(id!);
       if (risk?.level === "high" && risk.acknowledgedAt === null) {
@@ -783,6 +825,8 @@ export function createPaymentsApi(deps: PaymentsDeps): Handler {
           });
         }
         risks.acknowledge(id!, now());
+        // The user went ahead despite the warning: an authorised reviewer looks at it too.
+        new ReviewRepository(deps.db).flag(userId, "high_risk_payment", id!, now());
       }
       const confirmed = apply(id!, { type: "user_confirmed" });
       return confirmed.ok ? json(200, view(confirmed.value)) : fromRepo(confirmed);
@@ -802,6 +846,8 @@ export function createPaymentsApi(deps: PaymentsDeps): Handler {
       if (stored.transaction.status !== "awaiting_authentication") {
         return problem(409, "event_not_allowed", `The payment is "${stored.transaction.status}"; confirm it first.`);
       }
+      const paused = pausedProblem(userId);
+      if (paused) return paused;
       const context = transactions.getContext(id!);
       if (!context?.quoteId) return problem(409, "quote_not_found", "There is no fee quote for this payment.");
       if (context.authorisationId) return json(200, view(stored, { instructions: null }));
@@ -841,6 +887,7 @@ export function createPaymentsApi(deps: PaymentsDeps): Handler {
         }
         if (result.error === "authorisation_declined") {
           const declined = apply(id!, { type: "authorisation_declined" });
+          if (declined.ok) pauseAfterDeclines(userId);
           return declined.ok ? json(200, view(declined.value)) : fromRepo(declined);
         }
         return providerProblem(result.error, result.message, stored);

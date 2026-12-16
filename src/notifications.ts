@@ -30,6 +30,10 @@ export const NOTIFICATION_KINDS = [
   "rule_suspended",
   /** A saved bill is due soon (the user's own reminder). */
   "bill_due",
+  /** FRAUD-001: the account was signed in on another phone. */
+  "security_sign_in",
+  /** FRAUD-001: sending was paused automatically (declined approvals). */
+  "security_paused",
 ] as const;
 
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
@@ -54,6 +58,9 @@ export type NotificationData = {
   saved_biller_id?: string;
   reference_masked?: string;
   due_date?: string;
+  /** Security notices: the device that signed in; when an automatic pause ends. */
+  device?: string;
+  ends_at?: string | null;
 };
 
 export type StoredNotification = {

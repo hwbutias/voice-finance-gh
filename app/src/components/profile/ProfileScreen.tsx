@@ -27,6 +27,8 @@ type Props = {
   onContacts: (on: boolean) => void;
   onManageAccounts: () => void;
   onRecipients: () => void;
+  /** FRAUD-001: Safety and scams. */
+  onSafety: () => void;
   onAgentMode: () => void;
   onBusinessMode: () => void;
   onSignOut: () => void;
@@ -153,6 +155,13 @@ export function ProfileScreen(props: Props) {
             <span>
               <span className="block font-medium">{p.recipients}</span>
               <span className="block text-xs text-muted">{p.recipientsHelp}</span>
+            </span>
+            <ChevronRight {...ICON} size={18} className="text-muted" />
+          </button>
+          <button type="button" onClick={props.onSafety} className="flex min-h-14 w-full items-center justify-between gap-3 py-3 text-left">
+            <span>
+              <span className="block font-medium">{t.safety.open}</span>
+              <span className="block text-xs text-muted">{t.safety.openHint}</span>
             </span>
             <ChevronRight {...ICON} size={18} className="text-muted" />
           </button>

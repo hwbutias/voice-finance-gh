@@ -11,6 +11,16 @@
  *   rapid_payments       several payments in a few minutes                   high
  *   scam_words           the request sounds like a common scam               high
  *
+ * Account-takeover signs (part 2), from the app's own security records:
+ *
+ *   new_device           this phone signed in less than a day ago            caution
+ *   failed_sign_ins      ...after several wrong sign-in codes                 high
+ *   recent_declines      approvals were declined on the provider's prompt    high
+ *
+ * Three declined approvals in half an hour pause sending for 30 minutes
+ * (an "automatic pause", see shouldAutoPause): someone may be trying payments
+ * without the PIN. The user can also pause sending themselves.
+ *
  * "high" means the user must say they have checked before confirming (the
  * server enforces it). This is a warning, never a verdict: the words shown
  * say "could be", and the user decides. Nothing here blocks a payment by
@@ -32,7 +42,10 @@ export type RiskSignal =
   | { code: "large_new_recipient"; amount: Pesewas }
   | { code: "unusual_amount"; amount: Pesewas; typical: Pesewas }
   | { code: "rapid_payments"; count: number; minutes: number }
-  | { code: "scam_words"; pattern: ScamPattern };
+  | { code: "scam_words"; pattern: ScamPattern }
+  | { code: "new_device"; hours: number }
+  | { code: "failed_sign_ins"; count: number }
+  | { code: "recent_declines"; count: number; minutes: number };
 
 export type RiskLevel = "none" | "caution" | "high";
 export type RiskAssessment = { level: RiskLevel; signals: RiskSignal[] };
@@ -54,6 +67,40 @@ export function pastStatus(status: TransactionStatus): PastPayment["status"] {
 /** Hints only the device can know. They can add warnings, never remove one. */
 export type RiskHints = { scam: ScamPattern | null; nameMismatch: boolean };
 
+/**
+ * What the app's security records say about this sign-in (API only; the
+ * browser demo has no sign-in). newDeviceHours: how long ago this phone signed
+ * in, when the user had signed in elsewhere before (null otherwise).
+ * failedSignIns: wrong codes in the hour before this phone signed in.
+ * declines: approvals declined on the provider's prompt in the last DECLINE_MINUTES.
+ */
+export type SecurityContext = { newDeviceHours: number | null; failedSignIns: number; declines: number };
+export const NO_SECURITY_SIGNS: SecurityContext = { newDeviceHours: null, failedSignIns: 0, declines: 0 };
+
+export const NEW_DEVICE_HOURS = 24;
+export const FAILED_SIGN_INS = 3;
+export const DECLINE_MINUTES = 30;
+/** Declines that add a warning, and that pause sending. */
+export const DECLINE_WARN = 2;
+export const DECLINE_PAUSE = 3;
+export const AUTO_PAUSE_MINUTES = 30;
+
+/** Pause sending after DECLINE_PAUSE declined approvals within DECLINE_MINUTES. */
+export function shouldAutoPause(declinesInWindow: number): boolean {
+  return declinesInWindow >= DECLINE_PAUSE;
+}
+
+/** How long the user's own pause lasts. */
+export const PAUSE_DURATIONS = ["1h", "24h", "until_resumed"] as const;
+export type PauseDuration = (typeof PAUSE_DURATIONS)[number];
+export function pauseEnds(duration: PauseDuration, now: Date): string | null {
+  if (duration === "until_resumed") return null;
+  return new Date(now.getTime() + (duration === "1h" ? 1 : 24) * 3_600_000).toISOString();
+}
+
+/** Sending money is paused: by the user, or automatically after takeover signs. */
+export type Pause = { id: string; kind: "self" | "automatic"; reason: "user_request" | "repeated_declines"; startedAt: string; endsAt: string | null };
+
 export const LARGE_TO_NEW: Pesewas = cedis(1_000);
 /** "Unusual" needs at least this many completed payments to compare with, ... */
 export const MIN_HISTORY = 3;
@@ -64,7 +111,7 @@ export const UNUSUAL_FLOOR: Pesewas = cedis(500);
 export const RAPID_COUNT = 3;
 export const RAPID_MINUTES = 10;
 
-const HIGH: ReadonlySet<RiskSignal["code"]> = new Set(["large_new_recipient", "unusual_amount", "rapid_payments", "scam_words"]);
+const HIGH: ReadonlySet<RiskSignal["code"]> = new Set(["large_new_recipient", "unusual_amount", "rapid_payments", "scam_words", "failed_sign_ins", "recent_declines"]);
 
 function median(values: readonly number[]): number {
   const sorted = [...values].sort((a, b) => a - b);
@@ -78,8 +125,10 @@ export function assessPayment(input: {
   now: Date;
   history: readonly PastPayment[];
   hints: RiskHints;
+  security?: SecurityContext;
 }): RiskAssessment {
   const { recipientId, amount, now, history, hints } = input;
+  const security = input.security ?? NO_SECURITY_SIGNS;
   const signals: RiskSignal[] = [];
   const completed = history.filter((p) => p.status === "successful");
 
@@ -102,6 +151,12 @@ export function assessPayment(input: {
   if (recent >= RAPID_COUNT) signals.push({ code: "rapid_payments", count: recent, minutes: RAPID_MINUTES });
 
   if (hints.nameMismatch) signals.push({ code: "name_mismatch" });
+
+  if (security.declines >= DECLINE_WARN) signals.push({ code: "recent_declines", count: security.declines, minutes: DECLINE_MINUTES });
+  if (security.newDeviceHours !== null && security.newDeviceHours < NEW_DEVICE_HOURS) {
+    if (security.failedSignIns >= FAILED_SIGN_INS) signals.push({ code: "failed_sign_ins", count: security.failedSignIns });
+    else signals.push({ code: "new_device", hours: security.newDeviceHours });
+  }
 
   const level: RiskLevel = signals.some((s) => HIGH.has(s.code)) ? "high" : signals.length > 0 ? "caution" : "none";
   return { level, signals };

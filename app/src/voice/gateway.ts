@@ -12,6 +12,7 @@
  * the network. A real app never calls them.
  */
 
+import { LocalSafety } from "../safety/store";
 import { bankRecipientId, maskAccount } from "../../../src/banks.js";
 import { createTransaction, transition, type ProviderStatus, type Transaction, type TransactionEvent, type TransactionStatus } from "../../../src/lifecycle.js";
 import { add, pesewas, type Pesewas } from "../../../src/money.js";
@@ -49,7 +50,7 @@ export type Payee = { kind: "phone"; phone: GhanaPhone } | { kind: "bank"; bankC
 
 export const phonePayee = (phone: GhanaPhone): Payee => ({ kind: "phone", phone });
 
-export type GatewayFailure = { ok: false; reason: ProviderError | "failed" | "risk_acknowledgement_required"; transaction?: Transaction };
+export type GatewayFailure = { ok: false; reason: ProviderError | "failed" | "risk_acknowledgement_required" | "sending_paused"; transaction?: Transaction };
 export type GatewayResult<T> = ({ ok: true } & T) | GatewayFailure;
 
 /** One account's balance, or null when its provider could not be reached. */
@@ -125,7 +126,8 @@ export class LocalGateway implements PaymentGateway {
   /** Quotes asked for only to compare routes (never prepared or sent). */
   private routeChecks = 0;
 
-  constructor() {
+  /** FRAUD-001: pauses and declined approvals, shared with the demo's bills and cash. */
+  constructor(readonly safety: LocalSafety = new LocalSafety()) {
     for (const config of DEMO_PROVIDERS) {
       const provider = new MockProvider(config);
       for (const account of config.accounts) {
@@ -178,7 +180,8 @@ export class LocalGateway implements PaymentGateway {
     return compareRoutes(inputs, amount);
   }
 
-  async prepare(input: { sourceAccountId: string; payee: Payee; amount: Pesewas; riskHints?: RiskHints }) {
+  async prepare(input: { sourceAccountId: string; payee: Payee; amount: Pesewas; riskHints?: RiskHints }): Promise<GatewayResult<Quote>> {
+    if (this.safety.activePause()) return { ok: false, reason: "sending_paused" };
     this.counter += 1;
     const p = input.payee;
     const recipientId = p.kind === "phone" ? p.phone.e164 : bankRecipientId({ bankCode: p.bankCode, accountNumber: p.accountNumber });
@@ -196,6 +199,7 @@ export class LocalGateway implements PaymentGateway {
   async confirmAndAuthorise(tx: Transaction, riskAcknowledged = false): Promise<GatewayResult<{ transaction: Transaction; instructions: string }>> {
     const quoteId = this.quotes.get(tx.id);
     if (!quoteId) return { ok: false, reason: "quote_not_found", transaction: tx };
+    if (this.safety.activePause()) return { ok: false, reason: "sending_paused", transaction: tx };
     // FRAUD-001: the same rule as the server: a high warning must be acknowledged.
     const risk = this.risks.get(tx.id);
     if (risk?.level === "high" && !risk.acknowledged) {
@@ -214,7 +218,10 @@ export class LocalGateway implements PaymentGateway {
     if (!authorisationId) return { ok: false, reason: "authorisation_not_found", transaction: tx };
     const result = await this.account(tx.details.sourceAccountId).provider.submitTransaction(tx.id, authorisationId);
     if (!result.ok) {
-      if (result.error === "authorisation_declined") return { ok: true, transaction: apply(tx, { type: "authorisation_declined" }), status: "declined" };
+      if (result.error === "authorisation_declined") {
+        this.safety.declined(); // several in a short time pause sending, as on the server
+        return { ok: true, transaction: this.seen(apply(tx, { type: "authorisation_declined" })), status: "declined" };
+      }
       return { ok: false, reason: result.error, transaction: tx };
     }
     const { providerReference, status } = result.value;
@@ -242,6 +249,7 @@ export class LocalGateway implements PaymentGateway {
     // In the browser demo the report stays in this tab (no review team to send it to).
     const cancelled = transition(tx, { type: "cancel" });
     this.reports.push({ transactionId: tx.id, reason });
+    this.safety.addReport(reason, tx.id);
     return { reported: true, stopped: cancelled.ok, transaction: cancelled.ok ? cancelled.transaction : tx };
   }
 
@@ -316,7 +324,8 @@ export class LocalGateway implements PaymentGateway {
     current = apply(current, { type: "fee_quoted", fee: quote.value.fee });
     current = apply(current, { type: "request_confirmation" });
     const past = [...this.history.entries()].filter(([id]) => id !== current.id).map(([, p]) => p);
-    const risk = { ...assessPayment({ recipientId: current.details.recipientId, amount: current.details.amount, now: new Date(), history: past, hints }), acknowledged: false };
+    const security = { newDeviceHours: null, failedSignIns: 0, declines: this.safety.recentDeclines() }; // no sign-in in the demo
+    const risk = { ...assessPayment({ recipientId: current.details.recipientId, amount: current.details.amount, now: new Date(), history: past, hints, security }), acknowledged: false };
     this.risks.set(current.id, risk);
     this.seen(current);
     return {
@@ -523,7 +532,7 @@ export class ApiGateway implements PaymentGateway {
   private failure(r: Extract<ApiAnswer<unknown>, { ok: false }>, fallback?: Transaction): GatewayFailure {
     const known: ReadonlyArray<string> = [
       "provider_unavailable", "recipient_not_found", "insufficient_funds", "over_limit", "risk_acknowledgement_required", "quote_expired", "quote_not_found", "authorisation_not_found",
-      "authorisation_not_approved", "authorisation_declined", "account_not_found", "invalid_request", "transaction_not_found", "unsupported_capability",
+      "authorisation_not_approved", "authorisation_declined", "account_not_found", "invalid_request", "transaction_not_found", "unsupported_capability", "sending_paused",
     ];
     const reason = (known.includes(r.error) ? r.error : "failed") as GatewayFailure["reason"];
     const transaction = r.transaction ? toTransaction(r.transaction) : fallback;

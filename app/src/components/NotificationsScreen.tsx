@@ -1,5 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { ArrowDownLeft, ArrowLeft, BellRing, CalendarClock, CircleCheck, CircleX, Clock, Repeat, Undo2 } from "lucide-react";
+import { ArrowDownLeft, ArrowLeft, BellRing, CalendarClock, CircleCheck, CircleX, Clock, Repeat, ShieldAlert, Smartphone, Undo2 } from "lucide-react";
 import type { NotificationKind } from "../../../src/notifications.js";
 import type { Strings } from "../i18n";
 import { deviceAlertsOn, deviceAlertsSupported, turnOffDeviceAlerts, turnOnDeviceAlerts } from "../notifications/device";
@@ -18,6 +18,8 @@ type Props = {
   onOpenRules: () => void;
   /** A bill reminder opens that saved biller on the Bills screen. */
   onOpenBill: (savedId: string) => void;
+  /** Security notices open the Safety screen (FRAUD-001). */
+  onOpenSafety: () => void;
 };
 
 const ICONS: Record<NotificationKind, { icon: typeof CircleCheck; tone: string }> = {
@@ -31,12 +33,14 @@ const ICONS: Record<NotificationKind, { icon: typeof CircleCheck; tone: string }
   rule_skipped: { icon: Repeat, tone: "text-muted" },
   rule_suspended: { icon: Clock, tone: "text-error" },
   bill_due: { icon: CalendarClock, tone: "text-warning" },
+  security_sign_in: { icon: Smartphone, tone: "text-warning" },
+  security_paused: { icon: ShieldAlert, tone: "text-error" },
 };
 
 const when = (iso: string) => new Date(iso).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
 /** Everything the app told the user about, newest first. Opening one marks it read. */
-export function NotificationsScreen({ store, t, en, hidden, onBack, onOpenPayment, onOpenRules, onOpenBill }: Props) {
+export function NotificationsScreen({ store, t, en, hidden, onBack, onOpenPayment, onOpenRules, onOpenBill, onOpenSafety }: Props) {
   const state = useSyncExternalStore(store.subscribe, store.getState);
   const n = t.notices;
   const [alerts, setAlerts] = useState(deviceAlertsOn());
@@ -46,6 +50,7 @@ export function NotificationsScreen({ store, t, en, hidden, onBack, onOpenPaymen
   const open = (notice: Notice) => {
     void store.markRead(notice.id);
     if (notice.kind.startsWith("rule_")) return onOpenRules();
+    if (notice.kind.startsWith("security_")) return onOpenSafety();
     if (notice.kind === "bill_due" && notice.data.saved_biller_id) return onOpenBill(notice.data.saved_biller_id);
     if (notice.data.transaction_id && onOpenPayment) onOpenPayment(notice.data.transaction_id);
   };

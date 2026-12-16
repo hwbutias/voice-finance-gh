@@ -174,6 +174,12 @@ function RiskNotice({ level, signals, t }: { level: "caution" | "high"; signals:
         return k.signal.rapid_payments(sig.count, sig.minutes);
       case "scam_words":
         return k.signal.scam_words[sig.pattern];
+      case "new_device":
+        return k.signal.new_device(sig.hours);
+      case "failed_sign_ins":
+        return k.signal.failed_sign_ins(sig.count);
+      case "recent_declines":
+        return k.signal.recent_declines(sig.count, sig.minutes);
     }
   });
   if (level === "caution") {

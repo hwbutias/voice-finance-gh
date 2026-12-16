@@ -21,6 +21,52 @@ const en = {
   showBalance: "Show balances",
   notifications: "Notifications",
   unread: "unread",
+  safety: {
+    title: "Safety and scams",
+    open: "Safety and scams",
+    openHint: "Pause sending, report a scam, safety tips",
+    demoNote: "In-browser demo: pauses and reports stay in this tab and are sent nowhere.",
+    status: {
+      active: "Sending money is on",
+      activeHint: "If your phone is lost or someone else may be using your account, pause sending. Money can still come in.",
+      self: (until: string | null) => (until ? `You paused sending money until ${until}` : "You paused sending money until you turn it back on"),
+      automatic: (until: string | null) => `Sending is paused${until ? ` until ${until}` : ""} for your safety`,
+      automaticHint: "Several payments were declined on the provider's prompt. If that wasn't you, report it below and sign out phones you don't know in Profile. This pause ends on its own; it can't be turned off early here.",
+      pausedHint: "Payments, bills and cash withdrawals are stopped. Money coming in, balances and history still work, and so do rules between your own accounts.",
+    },
+    pause: "Pause sending money",
+    durations: { "1h": "For 1 hour", "24h": "For 24 hours", until_resumed: "Until I turn it back on" },
+    resume: "Turn sending back on",
+    reportTitle: "Report a scam or misuse",
+    reportHint: "Your report goes to an authorised review team. It isn't proof of anything, and the other person isn't told.",
+    reasons: {
+      scam_warning: "A payment that looked like a scam",
+      pressured: "Someone pressured or tricked me into paying",
+      unknown_person: "I don't recognise a payment or the person",
+      account_misuse: "Someone else may be using my account",
+      other: "Something else",
+    },
+    send: "Send report",
+    sent: "Report sent. It will be reviewed.",
+    misuseTip: "Also pause sending above, and sign out any phone you don't know in Profile → Your devices.",
+    reportsTitle: "Your reports",
+    reportStatus: { open: "Waiting for review", reviewed: "Reviewed" },
+    tipsTitle: "Staying safe",
+    tips: [
+      "Nobody from your network, bank or this app will ask for your PIN, password or a code. Never say them aloud, even to the assistant.",
+      "\"I sent money to you by mistake, send it back\": check your own balance or statement first. Scammers fake these messages.",
+      "Real prizes and promotions never ask you to pay a fee first.",
+      "Promises to double your money or guaranteed returns are scams.",
+      "If someone is rushing or frightening you, stop. Call them back on a number you already know.",
+      "Keep your phone locked. If it's lost, pause sending here and call your network to block the SIM.",
+    ],
+    notProof: "Warnings in this app come from simple checks. They aren't proof that anyone did anything wrong.",
+    errors: {
+      already_paused: "Sending is already paused.",
+      automatic_pause: "This pause ends on its own. It can't be turned off early here.",
+      failed: "That didn't work. Try again.",
+    },
+  },
   notices: {
     markAll: "Mark all read",
     empty: "Nothing yet. Payments, money arriving and your rules will show here.",
@@ -1007,6 +1053,7 @@ const en = {
     openBills: "Open Bills",
     openCash: "Open Cash",
     openInsights: "Open Insights",
+    openSafety: "Open Safety",
     reviewRule: "Review the rule",
     next: (what: string) => `Next: ${what}`,
     skip: "Skip",
@@ -1061,6 +1108,9 @@ const en = {
         large_new_recipient: (amount: string) => `${amount} is a large first payment to someone new.`,
         unusual_amount: (amount: string, typical: string) => `${amount} is much more than you usually send (usually about ${typical}).`,
         rapid_payments: (count: number, minutes: number) => `This is payment number ${count} in ${minutes} minutes.`,
+        new_device: (_hours: number) => "This phone signed in to your account less than a day ago.",
+        failed_sign_ins: (count: number) => `This phone signed in less than a day ago, after ${count} wrong sign-in codes.`,
+        recent_declines: (count: number, minutes: number) => `${count} payments were declined on the provider's prompt in the last ${minutes} minutes.`,
         scam_words: {
           refund_mistake: "Your words sound like a \"money sent by mistake, send it back\" request. Scammers often use this.",
           prize: "Your words mention a prize or winnings. Real prizes never ask you to pay first.",
@@ -1160,6 +1210,52 @@ const tw: Strings = {
   showBalance: "Kyerɛ sika no",
   notifications: "Nkra",
   unread: "a wonkenkanee",
+  safety: {
+    title: "Ahobammɔ ne nnaadaa",
+    open: "Ahobammɔ ne nnaadaa",
+    openHint: "Sisi sika soma, bɔ nnaadaa ho amanneɛ, afotuo",
+    demoNote: "Browser demo: sisi ne amanneɛbɔ tena tab yi mu na wɔmfa nkɔ baabiara.",
+    status: {
+      active: "Sika soma reyɛ adwuma",
+      activeHint: "Sɛ wo fon ayera anaa obi foforɔ rede wo akawnt di dwuma a, sisi sika soma. Sika betumi aba ara.",
+      self: (until: string | null) => (until ? `Woasisi sika soma kɔsi ${until}` : "Woasisi sika soma kɔsi sɛ wobɛsan abue"),
+      automatic: (until: string | null) => `Yɛasisi sika soma${until ? ` kɔsi ${until}` : ""} ama wo ahobammɔ`,
+      automaticHint: "Wɔpoo tua pii wɔ provider prompt no so. Sɛ ɛnyɛ wo a, bɔ ho amanneɛ wɔ aseɛ ha, na yi fon a wonnim fi mu wɔ Profile. Sisi yi bɛba awieeɛ ankasa; wontumi nnum ntɛm wɔ ha.",
+      pausedHint: "Tua, ka ne sika a woyi fi agent hɔ agyina. Sika a ɛba, wo sika dodoɔ ne abakɔsɛm da so yɛ adwuma, ne mmara a ɛda wo ankasa akawnt ntam nso.",
+    },
+    pause: "Sisi sika soma",
+    durations: { "1h": "Dɔnhwerew 1", "24h": "Dɔnhwerew 24", until_resumed: "Kɔsi sɛ mɛsan abue" },
+    resume: "San bue sika soma",
+    reportTitle: "Bɔ nnaadaa anaa mfomsoɔ dwumadie ho amanneɛ",
+    reportHint: "Wo amanneɛbɔ kɔ nhwehwɛmu kuo a wɔama wɔn tumi. Ɛnyɛ adanseɛ, na wɔnka nkyerɛ onipa foforɔ no.",
+    reasons: {
+      scam_warning: "Tua bi a ɛte sɛ nnaadaa",
+      pressured: "Obi hyɛɛ me anaa ɔdaadaa me ma metuaeɛ",
+      unknown_person: "Minnim tua bi anaa onipa no",
+      account_misuse: "Ebia obi foforɔ rede m'akawnt di dwuma",
+      other: "Biribi foforɔ",
+    },
+    send: "Fa amanneɛbɔ no kɔ",
+    sent: "Yɛanya wo amanneɛbɔ no. Wɔbɛhwɛ mu.",
+    misuseTip: "Sisi sika soma wɔ soro ha nso, na yi fon biara a wonnim fi mu wɔ Profile → Wo nnwinnade.",
+    reportsTitle: "Wo amanneɛbɔ",
+    reportStatus: { open: "Ɛretwɛn nhwehwɛmu", reviewed: "Wɔahwɛ mu" },
+    tipsTitle: "Sɛnea wobɛbɔ wo ho ban",
+    tips: [
+      "Obiara a ɔfiri wo network, bank anaa app yi mu remmisa wo PIN, password anaa code. Nka no dendeenden da, mpo nkyerɛ ɔboafoɔ no.",
+      "\"Mede sika kɔmaa wo mfomsoɔ so, san de ma me\": hwɛ wo ankasa wo sika anaa statement kane. Nnaadaafoɔ yɛ saa nkra yi atorɔsɛm.",
+      "Nkonim ne promo ankasa mmisa wo sɛ tua ka kane da.",
+      "Bɔhyɛ sɛ wo sika bɛyɛ mmɔho anaa mfasoɔ a ɛyɛ pi yɛ nnaadaa.",
+      "Sɛ obi rehyɛ wo ma woayɛ ntɛm anaa ɔrebɔ wo hu a, gyina. Frɛ no wɔ nɔma a wonim dada so.",
+      "Fa wo fon to so. Sɛ ɛyera a, sisi sika soma wɔ ha na frɛ wo network ma wɔmmɔ SIM no ano.",
+    ],
+    notProof: "Kɔkɔbɔ a ɛwɔ app yi mu firi nhwehwɛmu kakraa bi mu. Ɛnyɛ adanseɛ sɛ obi ayɛ bɔne.",
+    errors: {
+      already_paused: "Woasisi sika soma dada.",
+      automatic_pause: "Sisi yi bɛba awieeɛ ankasa. Wontumi nnum ntɛm wɔ ha.",
+      failed: "Ɛanyɛ yie. San yɛ bio.",
+    },
+  },
   notices: {
     markAll: "Kenkan ne nyinaa",
     empty: "Hwee nni ha nnya. Sika a wode kɔ, sika a ɛba ne wo mmara bɛda ha.",
@@ -2143,6 +2239,7 @@ const tw: Strings = {
     openBills: "Bue Bills",
     openCash: "Bue Cash",
     openInsights: "Bue Insights",
+    openSafety: "Bue Ahobammɔ",
     reviewRule: "Hwɛ mmara no",
     next: (what: string) => `Deɛ ɛdi hɔ: ${what}`,
     skip: "Twa mu",
@@ -2197,6 +2294,9 @@ const tw: Strings = {
         large_new_recipient: (amount: string) => `${amount} yɛ sika kɛseɛ a wode rekɔma onipa foforɔ kane.`,
         unusual_amount: (amount: string, typical: string) => `${amount} dɔɔso sen deɛ wotaa de kɔ (bɛyɛ ${typical}).`,
         rapid_payments: (count: number, minutes: number) => `Eyi yɛ tua a ɛtɔ so ${count} wɔ simma ${minutes} mu.`,
+        new_device: (_hours: number) => "Wɔde fon yi awura wo akawnt mu nnansa yi ara (ɛnnya nnuruu da baako).",
+        failed_sign_ins: (count: number) => `Wɔde fon yi awura mu nnansa yi ara, wɔ code ${count} a ɛnteɛ akyi.`,
+        recent_declines: (count: number, minutes: number) => `Wɔpoo tua ${count} wɔ provider prompt no so wɔ simma ${minutes} a atwam no mu.`,
         scam_words: {
           refund_mistake: "Wo nsɛm te sɛ \"wɔde sika kɔmaa wo mfomsoɔ so, san de ma\". Nnaadaafoɔ taa ka yei.",
           prize: "Wo nsɛm ka nkonim ho asɛm. Nkonim ankasa mmisa wo sika kane da.",
@@ -2402,6 +2502,10 @@ export function assistantText(message: AssistantMessage, language: Language): st
         ? `I've drafted a rule${parts ? `: ${parts}` : ""}. It isn't saved or switched on. Review it, fill in anything missing, and turn it on yourself; your provider asks for its own approval. Tap “Review the rule”.`
         : `Mayɛ mmara bi ho draft${parts ? `: ${parts}` : ""}. Yɛmfaa no nsiei na yɛnsɔɔ no. Hwɛ mu, fa deɛ aka ka ho, na wo ara sɔ; wo provider bɛbisa ne pene. Mia “Hwɛ mmara no”.`;
     }
+    case "safety_handoff":
+      return en
+        ? "I'm sorry that happened. On the Safety screen you can report it and pause sending money. Tap “Open Safety”. If money was already sent, also call your network or bank."
+        : "Kafra sɛ ɛbaa saa. Wɔ Ahobammɔ screen no so, wobɛtumi abɔ ho amanneɛ na woasisi sika soma. Mia “Bue Ahobammɔ”. Sɛ sika no akɔ dada a, frɛ wo network anaa bank nso.";
     case "insights_handoff":
       return en
         ? "I'll answer that from your records on the Insights screen. Tap “Open Insights”."
@@ -2535,6 +2639,10 @@ function failureText(reason: string, en: boolean): string {
       "Yɛsrɛ wo, kenkan nnaadaa kɔkɔbɔ no na hyɛ adaka no agyiraeɛ ansa na woasi so dua. Sika biara ankɔ.",
     ],
     over_limit: ["That's more than this account allows in one payment. Nothing was sent.", "Ɛboro deɛ akawnt yi ma kwan prɛko. Sika biara ankɔ."],
+    sending_paused: [
+      "Sending money is paused, so nothing was sent. Open Safety to see why and until when.",
+      "Yɛasisi sika soma, enti sika biara ankɔ. Bue Ahobammɔ na hwɛ deɛ enti ne berɛ a ɛbɛba awieeɛ.",
+    ],
   };
   const pair = texts[reason] ?? ["Something went wrong. Nothing was sent.", "Biribi ankɔ yie. Sika biara ankɔ."];
   return en ? pair[0] : pair[1];

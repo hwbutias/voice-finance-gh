@@ -6,7 +6,7 @@
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { openDatabase, RiskRepository, TransactionRepository, type Database } from "../../../src/db/index.js";
+import { openDatabase, PauseRepository, RiskRepository, TransactionRepository, type Database } from "../../../src/db/index.js";
 import { cedis } from "../../../src/money.js";
 import { createDevServer, DEMO_USER, seedDemoData } from "../../../src/server/dev.js";
 import { serve } from "../../../src/server/http.js";
@@ -177,5 +177,14 @@ describe("voice assistant over the API", () => {
       expect(saved(id)?.transaction.status).toBe("cancelled");
       expect(new RiskRepository(db).reports(DEMO_USER).map((r) => [r.transactionId, r.reason])).toEqual([[id, "scam_warning"]]);
     });
+  });
+
+  it("while sending is paused on the server, the assistant says so and points to Safety (FRAUD-001)", async () => {
+    new PauseRepository(db).start(DEMO_USER, { kind: "self", reason: "user_request", endsAt: null }, new Date());
+    const s = session();
+    await s.start("send-ama");
+    await s.chooseRecipient("c1");
+    await s.chooseAccount("telecel-cash-main");
+    expect(s.getState()).toMatchObject({ phase: "failure", result: { reason: "sending_paused", retryAllowed: false }, safetyHandoff: { report: false } });
   });
 });

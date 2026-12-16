@@ -62,6 +62,16 @@ export function noticeText(n: Notice, en: boolean, hideAmounts = false): NoticeT
         ? { title: `Bill due ${due}`, body: `${name}${d.reference_masked ? ` (${d.reference_masked})` : ""} is due ${due}. Tap to pay it; you'll confirm and approve it as usual.` }
         : { title: `Ka a ɛsɛ sɛ wotua ${due}`, body: `${name}${d.reference_masked ? ` (${d.reference_masked})` : ""} ka da ne ${due}. Mia so na tua; wobɛsi so dua na woapene so sɛdeɛ wotaa yɛ no.` };
     }
+    case "security_sign_in":
+      return en
+        ? { title: "New sign-in", body: `Your account was signed in on ${d.device ?? "another phone"}. If that wasn't you, sign that phone out in Profile and pause sending in Safety.` }
+        : { title: "Obi awura wo akawnt mu foforɔ", body: `Wɔde ${d.device ?? "fon foforɔ"} awura wo akawnt mu. Sɛ ɛnyɛ wo a, yi saa fon no fi mu wɔ Profile na sisi sika soma wɔ Safety.` };
+    case "security_paused": {
+      const until = d.ends_at ? new Date(d.ends_at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "Africa/Accra" }) : "";
+      return en
+        ? { title: "Sending paused for your safety", body: `Several payments were declined on the provider's prompt, so sending money is paused${until ? ` until ${until}` : ""}. If that wasn't you, report it in Safety.` }
+        : { title: "Yɛasisi sika soma ama wo ahobammɔ", body: `Wɔpoo tua pii wɔ provider prompt no so, enti yɛasisi sika soma${until ? ` kɔsi ${until}` : ""}. Sɛ ɛnyɛ wo a, bɔ ho amanneɛ wɔ Safety.` };
+    }
     case "rule_suspended":
       return en
         ? { title: `Rule stopped: ${d.rule_name ?? ""}`, body: `It stopped because ${reason ?? "its approval expired"}. Approve it again on the Rules tab to restart it.` }

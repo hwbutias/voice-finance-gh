@@ -13,6 +13,7 @@ import { createInsightsApi } from "./insights.js";
 import type { Handler } from "./http.js";
 import { createNotificationsApi } from "./notifications.js";
 import { createPaymentsApi, type PaymentsDeps } from "./payments.js";
+import { createSafetyApi } from "./safety.js";
 import { createSweepRunner } from "./sweeps.js";
 
 export type ApiDeps = PaymentsDeps & {
@@ -36,6 +37,7 @@ export function createApi(deps: ApiDeps) {
   const notifications = createNotificationsApi(deps);
   const business = createBusinessApi(deps);
   const insights = createInsightsApi(deps);
+  const safety = createSafetyApi(deps);
   const auth = createAuthApi(
     { db: deps.db, ...(deps.now ? { now: deps.now } : {}), ...(deps.newCode ? { newCode: deps.newCode } : {}), revealCode: deps.revealCode ?? false },
     deps.authenticate,
@@ -48,6 +50,8 @@ export function createApi(deps: ApiDeps) {
         ? notifications(request)
       : request.path.startsWith("/business/")
         ? business(request)
+      : request.path === "/safety" || request.path.startsWith("/safety/")
+        ? safety(request)
       : request.path.startsWith("/insights/")
         ? insights(request)
       : request.path.startsWith("/bills/") && request.path !== "/bills/prepare" && request.path !== "/bills/routes"

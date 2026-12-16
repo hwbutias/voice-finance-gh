@@ -30,10 +30,12 @@ type Props = {
   onOpenBills?: (handoff: BillHandoff) => void;
   onOpenCash?: (handoff: NonNullable<VoiceState["cashHandoff"]>) => void;
   onOpenInsights?: (question: string) => void;
+  /** FRAUD-001: the Safety screen (report: start at the report form). */
+  onOpenSafety?: (report: boolean) => void;
   onOpenRule?: (rule: NonNullable<VoiceState["ruleHandoff"]>) => void;
 };
 
-export function VoiceScreen({ session, t, language, onClose, startTyping = false, voiceOut, hideBalances = false, onOpenBills, onOpenCash, onOpenRule, onOpenInsights }: Props) {
+export function VoiceScreen({ session, t, language, onClose, startTyping = false, voiceOut, hideBalances = false, onOpenBills, onOpenCash, onOpenRule, onOpenInsights, onOpenSafety }: Props) {
   const state = useSyncExternalStore(session.subscribe, session.getState);
   const { phase } = state;
   const scroller = useRef<HTMLDivElement>(null);
@@ -255,6 +257,16 @@ export function VoiceScreen({ session, t, language, onClose, startTyping = false
             className="min-h-12 w-full rounded-2xl bg-brand px-4 font-medium text-white focus-visible:outline-2 focus-visible:outline-accent dark:bg-accent dark:text-[#171C46]"
           >
             {t.queue.openCash}
+          </button>
+        )}
+
+        {(phase === "ready" || phase === "failure") && state.safetyHandoff && onOpenSafety && (
+          <button
+            type="button"
+            onClick={() => onOpenSafety(state.safetyHandoff!.report)}
+            className="min-h-12 w-full rounded-2xl bg-brand px-4 font-medium text-white focus-visible:outline-2 focus-visible:outline-accent dark:bg-accent dark:text-[#171C46]"
+          >
+            {t.queue.openSafety}
           </button>
         )}
 

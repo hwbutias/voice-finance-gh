@@ -552,4 +552,97 @@ export const MIGRATIONS: readonly string[] = [
   CREATE TRIGGER fraud_reports_no_delete BEFORE DELETE ON fraud_reports
   BEGIN SELECT RAISE(ABORT, 'fraud reports cannot be deleted'); END;
   `,
+  // 19: FRAUD-001 part 2. Security records (wrong sign-in codes, sign-ins), pauses on
+  // sending money, a queue for authorised review, reports from the Safety screen and
+  // by voice (and "someone else is using my account"), and two notification kinds.
+  // All are records: nothing is deleted; a pause is only ever lifted, a flag only reviewed.
+  `
+  CREATE TABLE security_events (
+    id          INTEGER PRIMARY KEY,
+    phone_e164  TEXT NOT NULL,
+    user_id     TEXT REFERENCES users(id),
+    kind        TEXT NOT NULL CHECK (kind IN ('code_wrong', 'signed_in')),
+    session_id  TEXT,
+    at          TEXT NOT NULL
+  ) STRICT;
+  CREATE INDEX security_events_phone ON security_events(phone_e164, at);
+  CREATE TRIGGER security_events_no_update BEFORE UPDATE ON security_events
+  BEGIN SELECT RAISE(ABORT, 'security events cannot be changed'); END;
+  CREATE TRIGGER security_events_no_delete BEFORE DELETE ON security_events
+  BEGIN SELECT RAISE(ABORT, 'security events cannot be deleted'); END;
+
+  CREATE TABLE sending_pauses (
+    id          TEXT PRIMARY KEY,
+    user_id     TEXT NOT NULL REFERENCES users(id),
+    kind        TEXT NOT NULL CHECK (kind IN ('self', 'automatic')),
+    reason      TEXT NOT NULL CHECK (reason IN ('user_request', 'repeated_declines')),
+    started_at  TEXT NOT NULL,
+    ends_at     TEXT,
+    lifted_at   TEXT,
+    lifted_by   TEXT CHECK (lifted_by IN ('user', 'review')),
+    CHECK ((lifted_at IS NULL) = (lifted_by IS NULL))
+  ) STRICT;
+  CREATE INDEX sending_pauses_user ON sending_pauses(user_id, started_at);
+  CREATE TRIGGER sending_pauses_locked BEFORE UPDATE ON sending_pauses
+  WHEN OLD.lifted_at IS NOT NULL OR NEW.id IS NOT OLD.id OR NEW.user_id IS NOT OLD.user_id OR NEW.kind IS NOT OLD.kind
+    OR NEW.reason IS NOT OLD.reason OR NEW.started_at IS NOT OLD.started_at OR NEW.ends_at IS NOT OLD.ends_at
+  BEGIN SELECT RAISE(ABORT, 'a pause can only be lifted, once'); END;
+  CREATE TRIGGER sending_pauses_no_delete BEFORE DELETE ON sending_pauses
+  BEGIN SELECT RAISE(ABORT, 'pauses cannot be deleted'); END;
+
+  CREATE TABLE review_flags (
+    id           TEXT PRIMARY KEY,
+    user_id      TEXT NOT NULL REFERENCES users(id),
+    kind         TEXT NOT NULL CHECK (kind IN ('fraud_report', 'automatic_pause', 'high_risk_payment')),
+    subject_id   TEXT NOT NULL,
+    created_at   TEXT NOT NULL,
+    reviewed_at  TEXT,
+    outcome      TEXT CHECK (outcome IN ('no_action', 'contacted_user', 'pause_lifted', 'escalated')),
+    UNIQUE (kind, subject_id),
+    CHECK ((reviewed_at IS NULL) = (outcome IS NULL))
+  ) STRICT;
+  CREATE INDEX review_flags_open ON review_flags(reviewed_at, created_at);
+  CREATE TRIGGER review_flags_locked BEFORE UPDATE ON review_flags
+  WHEN OLD.reviewed_at IS NOT NULL OR NEW.id IS NOT OLD.id OR NEW.user_id IS NOT OLD.user_id OR NEW.kind IS NOT OLD.kind
+    OR NEW.subject_id IS NOT OLD.subject_id OR NEW.created_at IS NOT OLD.created_at
+  BEGIN SELECT RAISE(ABORT, 'a flag can only be reviewed, once'); END;
+  CREATE TRIGGER review_flags_no_delete BEFORE DELETE ON review_flags
+  BEGIN SELECT RAISE(ABORT, 'review flags cannot be deleted'); END;
+
+  CREATE TABLE fraud_reports_v19 (
+    id              TEXT PRIMARY KEY,
+    user_id         TEXT NOT NULL REFERENCES users(id),
+    transaction_id  TEXT REFERENCES transactions(id),
+    reason          TEXT NOT NULL CHECK (reason IN ('scam_warning', 'pressured', 'unknown_person', 'account_misuse', 'other')),
+    channel         TEXT NOT NULL DEFAULT 'payment' CHECK (channel IN ('payment', 'safety_screen')),
+    created_at      TEXT NOT NULL,
+    status          TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'reviewed'))
+  ) STRICT;
+  INSERT INTO fraud_reports_v19 (id, user_id, transaction_id, reason, created_at, status)
+    SELECT id, user_id, transaction_id, reason, created_at, status FROM fraud_reports;
+  DROP TABLE fraud_reports;
+  ALTER TABLE fraud_reports_v19 RENAME TO fraud_reports;
+  CREATE INDEX fraud_reports_user ON fraud_reports(user_id, created_at);
+  CREATE TRIGGER fraud_reports_no_delete BEFORE DELETE ON fraud_reports
+  BEGIN SELECT RAISE(ABORT, 'fraud reports cannot be deleted'); END;
+  -- Every report waits for authorised review (reports made before this migration too).
+  INSERT INTO review_flags (id, user_id, kind, subject_id, created_at)
+    SELECT 'RF-' || id, user_id, 'fraud_report', id, created_at FROM fraud_reports;
+
+  CREATE TABLE notifications_v19 (
+    id          TEXT PRIMARY KEY,
+    user_id     TEXT NOT NULL REFERENCES users(id),
+    kind        TEXT NOT NULL CHECK (kind IN ('payment_succeeded', 'payment_failed', 'payment_delayed', 'payment_reversed',
+                  'money_received', 'rule_moved', 'rule_failed', 'rule_skipped', 'rule_suspended', 'bill_due',
+                  'security_sign_in', 'security_paused')),
+    data        TEXT NOT NULL,
+    dedupe_key  TEXT NOT NULL UNIQUE,
+    created_at  TEXT NOT NULL,
+    read_at     TEXT
+  ) STRICT;
+  INSERT INTO notifications_v19 SELECT id, user_id, kind, data, dedupe_key, created_at, read_at FROM notifications;
+  DROP TABLE notifications;
+  ALTER TABLE notifications_v19 RENAME TO notifications;
+  CREATE INDEX notifications_user ON notifications(user_id, created_at);
+  `,
 ];

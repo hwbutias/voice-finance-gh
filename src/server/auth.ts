@@ -16,11 +16,14 @@
  *  - Codes and session tokens are stored only as SHA-256 hashes; codes expire
  *    after 5 minutes and allow 5 tries; a new code can be sent every 30 seconds.
  *  - Sessions expire after 30 days and can be signed out from any device.
+ *  - FRAUD-001: wrong codes and sign-ins are kept as security records; a
+ *    sign-in on a new phone notifies the user (their other phones see it),
+ *    and the payment checks treat that phone with more care for a day.
  */
 
 import { createHash, randomBytes, randomInt, randomUUID, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
-import type { Database } from "../db/index.js";
+import { NotificationRepository, SecurityRepository, type Database } from "../db/index.js";
 import { maskPhone, normalizeGhanaPhone } from "../phone.js";
 import { badRequest, json, problem, Router, signedIn, type ApiRequest, type Authenticate, type Handler } from "./http.js";
 
@@ -50,6 +53,13 @@ const VerifyBody = z.strictObject({
   language: z.enum(["en", "tw"]).optional(),
 });
 const EmptyBody = z.union([z.undefined(), z.strictObject({})]);
+
+/** The signed-in device (session) a request comes from, or null (e.g. a development token). */
+export function sessionIdOf(db: Database, request: ApiRequest): string | null {
+  const token = tokenOf(request);
+  if (token.length < 32) return null;
+  return (db.prepare("SELECT id FROM sessions WHERE token_hash = ?").get(sha256(token)) as { id: string } | undefined)?.id ?? null;
+}
 
 /** Who a session token belongs to, or null (unknown, expired or signed out). */
 export function sessionAuthenticator(db: Database, now: () => Date = () => new Date()): Authenticate {
@@ -113,6 +123,7 @@ export function createAuthApi(deps: AuthDeps, authenticate: Authenticate): Handl
     if (row.expires_at <= at.toISOString()) return problem(410, "code_expired", "That code has expired. Ask for a new one.");
     if (!sameHash(row.code_hash, sha256(`${e164}:${body.data.code}`))) {
       db.prepare("UPDATE sign_in_codes SET attempts = attempts + 1 WHERE phone_e164 = ?").run(e164);
+      new SecurityRepository(db).codeWrong(e164, at);
       const left = MAX_CODE_ATTEMPTS - row.attempts - 1;
       return problem(401, "code_wrong", "That code isn't right.", { attempts_left: left });
     }
@@ -136,6 +147,12 @@ export function createAuthApi(deps: AuthDeps, authenticate: Authenticate): Handl
     db.prepare(
       "INSERT INTO sessions (id, user_id, token_hash, device_label, created_at, last_seen_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
     ).run(sessionId, user.id, sha256(token), body.data.device ?? "This device", at.toISOString(), at.toISOString(), new Date(at.getTime() + SESSION_TTL_MS).toISOString());
+    new SecurityRepository(db).signedIn(user.id, e164, sessionId, at);
+    // A sign-in on another phone: the user hears about it wherever they are signed in.
+    const others = db.prepare("SELECT COUNT(*) AS n FROM sessions WHERE user_id = ? AND id <> ?").get(user.id, sessionId) as { n: number };
+    if (others.n > 0) {
+      new NotificationRepository(db).add(user.id, "security_sign_in", { device: body.data.device ?? "A phone" }, `sign_in:${sessionId}`, at);
+    }
     return json(200, { token, session_id: sessionId, user: { id: user.id, phone_masked: maskPhone(phone.phone), new_user: newUser } });
   });
 

@@ -5,6 +5,8 @@ import { ApiTextAssistant, draftToRaw, type TextAnswer, type TextAssistant } fro
 import { assistantText } from "../i18n";
 import { pesewas } from "../../../src/money";
 import { VoiceSession, type AssistantMessage } from "./session";
+import { LocalGateway } from "./gateway";
+import { LocalSafety } from "../safety/store";
 
 /** A draft as the server returns it (POST /assistant/interpret). */
 const draft = (overrides: Record<string, unknown> = {}) => ({
@@ -401,5 +403,74 @@ describe("scam warnings in the browser demo (FRAUD-001)", () => {
     expect(last(voice)?.kind).toBe("confirm_summary");
     await voice.confirm();
     expect(voice.getState().phase).toBe("authentication");
+  });
+});
+
+describe("safety (FRAUD-001 part 2)", () => {
+  const send = (gateway?: LocalGateway) => {
+    const assistant = new Fake({ ok: true, draft: draft({ source_account_id: "mtn-momo-main", missing_fields: [] }) });
+    return new VoiceSession({ delay: async () => {}, assistant, ...(gateway ? { gateway } : {}) });
+  };
+
+  it("'I've been scammed' opens the Safety screen at the report form", async () => {
+    const { voice } = session({ ok: true, draft: draft({ intent: "fraud_report", amount_minor: null, source_account_id: null, recipient: null, missing_fields: [] }) });
+    await voice.ask("I've been scammed");
+    expect(voice.getState()).toMatchObject({ phase: "ready", safetyHandoff: { report: true }, transaction: null });
+    expect(last(voice)).toEqual({ kind: "safety_handoff" });
+    expect(assistantText(last(voice)!, "en")).toMatch(/report it and pause sending/);
+  });
+
+  it("while sending is paused, nothing is prepared; the assistant points to Safety and offers no retry", async () => {
+    const safety = new LocalSafety();
+    await safety.pause("1h");
+    const voice = send(new LocalGateway(safety));
+    await voice.ask("Send 20 cedis to 055 880 0487");
+    expect(voice.getState()).toMatchObject({ phase: "failure", result: { reason: "sending_paused", retryAllowed: false }, safetyHandoff: { report: false } });
+    expect(assistantText(last(voice)!, "en")).toMatch(/paused.*Open Safety/);
+    await safety.resume();
+    const again = send(new LocalGateway(safety));
+    await again.ask("Send 20 cedis to 055 880 0487");
+    expect(again.getState().phase).toBe("prepared");
+  });
+
+  it("two declined approvals add a warning; a third pauses sending for 30 minutes, which the user can't lift", async () => {
+    const safety = new LocalSafety();
+    const gateway = new LocalGateway(safety);
+    const decline = async () => {
+      const voice = send(gateway);
+      await voice.ask("Send 20 cedis to 055 880 0487");
+      await voice.confirm(true);
+      await voice.decline();
+      expect(voice.getState().result).toMatchObject({ reason: "declined" });
+    };
+    await decline();
+    await decline();
+    const third = send(gateway);
+    await third.ask("Send 20 cedis to 055 880 0487");
+    expect(third.getState().prepared?.risk?.signals).toContainEqual({ code: "recent_declines", count: 2, minutes: 30 });
+    await third.confirm(true);
+    await third.decline();
+    expect(safety.activePause()).toMatchObject({ kind: "automatic", reason: "repeated_declines" });
+    expect(await safety.resume()).toEqual({ ok: false, error: "automatic_pause" });
+    const fourth = send(gateway);
+    await fourth.ask("Send 20 cedis to 055 880 0487");
+    expect(fourth.getState().result).toMatchObject({ reason: "sending_paused" });
+  });
+
+  it("a scam reported from a payment card shows on the Safety screen", async () => {
+    const safety = new LocalSafety();
+    const voice = send(new LocalGateway(safety));
+    await voice.ask("Send 20 cedis to 055 880 0487");
+    await voice.reportScam();
+    expect(safety.getState().reports.map((r) => r.reason)).toEqual(["scam_warning"]);
+  });
+
+  it("a timed pause ends on its own", async () => {
+    let now = new Date("2026-12-16T10:00:00Z");
+    const safety = new LocalSafety(() => now);
+    await safety.pause("1h");
+    expect(safety.activePause()).not.toBeNull();
+    now = new Date("2026-12-16T11:00:01Z");
+    expect(safety.activePause()).toBeNull();
   });
 });

@@ -62,6 +62,8 @@ export type FailureReason =
   | "no_contact"
   /** A scam warning wasn't acknowledged (the card asks first, so this is a safety net). */
   | "risk_acknowledgement_required"
+  /** FRAUD-001: sending money is paused (by the user, or after declined approvals). */
+  | "sending_paused"
   | ProviderError;
 
 /** What the assistant says. The UI turns these into English or Twi text. */
@@ -95,6 +97,8 @@ export type AssistantMessage =
   | { kind: "cash_handoff"; item: RequestSummary }
   /** A question about past spending is answered on the Insights screen (INS-001). */
   | { kind: "insights_handoff" }
+  /** FRAUD-001: "I've been scammed" → the Safety screen, where a report is made and sending can be paused. */
+  | { kind: "safety_handoff" }
   /** An automation rule, drafted from the request: the user reviews it and switches it on themselves (PRD §18.3). */
   | { kind: "rule_handoff"; rule: RuleHandoff }
   /** Read-only answer to "What's my balance?". null amount: that provider could not be reached. */
@@ -228,6 +232,8 @@ export type VoiceState = {
   ruleHandoff: RuleHandoff | null;
   /** Set when the current request is a question for Insights: the words, to ask there. */
   insightsHandoff: { question: string } | null;
+  /** FRAUD-001: open the Safety screen (report: start on the report form). */
+  safetyHandoff: { report: boolean } | null;
   /** After a successful payment to someone not saved yet: offer to save them (REC-09). */
   saveOffer: { name: string; masked: string; saved: boolean } | null;
 };
@@ -333,6 +339,7 @@ const initialState = (nextOutcome: MockOutcome = "successful"): VoiceState => ({
   cashHandoff: null,
   ruleHandoff: null,
   insightsHandoff: null,
+  safetyHandoff: null,
   saveOffer: null,
 });
 
@@ -536,7 +543,7 @@ export class VoiceSession {
   /** One request: answer it, start the transfer, or hand over to the Bills screen. */
   private async handle(run: number, intent: ValidatedIntent): Promise<void> {
     // A handoff belongs to one request only.
-    this.set({ handoff: null, cashHandoff: null, ruleHandoff: null, insightsHandoff: null });
+    this.set({ handoff: null, cashHandoff: null, ruleHandoff: null, insightsHandoff: null, safetyHandoff: null });
     if (intent.intent === "create_automation" && intent.rule) {
       // The assistant only drafts the rule; nothing is saved or switched on here.
       const r = intent.rule;
@@ -552,6 +559,7 @@ export class VoiceSession {
     }
     if (intent.intent === "balance_enquiry") return this.answerBalance(run, intent.sourceAccountId);
     if (intent.intent === "financial_summary") return this.speak(run, { kind: "insights_handoff" }, "ready", { insightsHandoff: { question: this.lastWords } });
+    if (intent.intent === "fraud_report") return this.speak(run, { kind: "safety_handoff" }, "ready", { safetyHandoff: { report: true } });
     if (intent.intent === "cash_out" || intent.intent === "cash_in") {
       return this.speak(run, { kind: "cash_handoff", item: summarise(intent) }, "ready", { cashHandoff: { kind: intent.intent, amount: intent.amountMinor } });
     }
@@ -1161,10 +1169,13 @@ export class VoiceSession {
   }
 
   private async fail(run: number, reason: FailureReason, retryAllowed: boolean, tx?: Transaction): Promise<void> {
+    const paused = reason === "sending_paused";
     await this.speak(run, { kind: "failed", reason }, "failure", {
       transaction: tx ?? this.state.transaction,
       authorisation: null,
-      result: { status: "failed", providerReference: tx?.providerReference ?? null, reason, retryAllowed },
+      // Trying again won't help while sending is paused: the Safety screen says why and until when.
+      result: { status: "failed", providerReference: tx?.providerReference ?? null, reason, retryAllowed: retryAllowed && !paused },
+      ...(paused ? { safetyHandoff: { report: false } } : {}),
     });
   }
 

@@ -238,7 +238,7 @@ one is your decision.
     goes on. The confirmation shows "Pay from" with "cheapest of N accounts". `POST
     /bills/routes`. Cash with an agent isn't compared: the money comes from the wallet on the
     agent's network.
-- 🟡 **Fraud and scam warnings (FRAUD-001)**, in parts:
+- ✅ **Fraud and scam warnings (FRAUD-001)**, in parts:
   - ✅ Part 1: rule-based checks before a transfer is confirmed (`src/risk.ts`, no AI). Signals:
     a first payment to someone (caution), a registered name that differs (caution), a large
     first payment (GH₵1,000 or more), an amount at least 3× the user's usual for that person
@@ -254,9 +254,25 @@ one is your decision.
     is kept (`risk_assessments`, append-only except the one-time acknowledgement); a changed
     amount is re-checked and needs a fresh tick. Bills and cash aren't checked. Thresholds are
     made up. `POST /transactions/:id/report-scam`, `GET /fraud/reports`.
-  - ⬜ Part 2: repeated failed or declined approvals, new-device and account-takeover signals,
-    temporary restrictions, a safety education page, "report a scam" by voice, and flagging
-    for authorised review.
+  - ✅ Part 2: account-takeover signs and safety controls (no AI). From the app's own security
+    records (`security_events`): a phone that signed in less than a day ago, when the user had
+    signed in elsewhere before, is a caution on its payments; if it signed in after 3 or more
+    wrong codes in the hour before, a high warning. Signing in on another phone notifies the
+    user ("New sign-in"). Two approvals declined on the provider's prompt in 30 minutes add a
+    high warning; three pause sending for 30 minutes automatically, notify the user, and can't
+    be undone by the user (it ends on its own or when an authorised reviewer lifts it). The
+    user can pause sending themselves (1 hour, 24 hours, or until they turn it back on) from
+    Profile → Safety and scams. While paused, payments, bills and cash withdrawals can't be
+    prepared, confirmed or approved (423 `sending_paused`); money coming in, balances, history and
+    rules between the user's own accounts keep working. The Safety screen also takes reports
+    without a payment (including "someone else may be using my account"), lists the user's
+    reports with their review status, and has safety tips. Saying or typing "I've been
+    scammed", "report a scam", "freeze my account" or "Wɔadaadaa me" opens it at the report
+    form. Authorised review: every report, automatic pause, and high-risk payment the user went
+    ahead with is flagged (`review_flags`); a reviewer's decision is recorded once. The
+    reviewers' own screens come with the admin portal (ADMIN-001). Extra verification beyond the
+    warning and the provider's own prompt needs the identity provider (not decided). Records
+    can't be deleted. `src/server/safety.ts`, migration 19.
 - ⬜ QR / invoice scanning (IMG-001)
 
 ## Phase 5: accessibility and expansion

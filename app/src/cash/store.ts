@@ -12,6 +12,7 @@
  * providers) and ApiCash (the dev API server). Agents are FICTIONAL.
  */
 
+import type { LocalSafety } from "../safety/store";
 import { agentsFor, checkCash, customerReference, findAgent, NETWORK_NAMES, NETWORK_OF_PROVIDER, verifyAgent, type CashKind, type CashNetwork } from "../../../src/cash.js";
 import { createTransaction, transition, type ProviderStatus, type Transaction, type TransactionEvent, type TransactionStatus } from "../../../src/lifecycle.js";
 import { add, pesewas, type Pesewas } from "../../../src/money.js";
@@ -93,7 +94,8 @@ export class LocalCash implements CashBackend {
   private readonly receipts = new LocalReceipts();
   private counter = 0;
 
-  constructor() {
+  /** FRAUD-001: a pause on sending stops cash withdrawals (not deposits). */
+  constructor(private readonly safety: LocalSafety | null = null) {
     for (const config of DEMO_PROVIDERS) {
       const provider = new MockProvider(config);
       for (const a of config.accounts) this.providers.set(a.id, { provider, providerId: config.providerId, name: a.displayName, number: a.number ?? "" });
@@ -119,6 +121,7 @@ export class LocalCash implements CashBackend {
   }
 
   async prepare(input: { kind: CashKind; accountId: string; agentCode: string; amount: Pesewas }): Promise<CashAnswer<CashPayment>> {
+    if (input.kind === "cash_out" && this.safety?.activePause()) return { ok: false, error: "sending_paused", message: "Sending money is paused. See Safety in Profile." };
     const source = this.providers.get(input.accountId);
     if (!source) return { ok: false, error: "account_not_found", message: "No such account." };
     const checked = checkCash({ kind: input.kind, agentCode: input.agentCode, providerId: source.providerId, amount: input.amount });
