@@ -242,5 +242,10 @@ From here the work follows the PRD's own release roadmap, tracked in
      damaged code (both refused). "Continue to pay" goes through the normal bill steps. The
      camera and photo options need a browser with a QR reader (e.g. Chrome on Android); you
      can also paste a code's text. Only made-up demo merchants; no AI.
+   - [x] Bills and invoices, part 2: Scan → "Bill or invoice". Try the demo bills (an ECG SMS,
+     a Ghana Water email, a shop invoice, one with the amount missing, and a suspicious "final
+     notice" that asks for MoMo to a phone number). Found details are marked "check it",
+     missing ones "fill in". A photo of a bill is shown on the phone while you type; if it has
+     a QR code, the code is read. Writing in photos isn't read yet (no service chosen).
    - [ ] Twi speech (needs a specialised speech service; not chosen yet) Needs "Dev API server" with the assistant on; the
      in-browser demo shows the box switched off and says why.

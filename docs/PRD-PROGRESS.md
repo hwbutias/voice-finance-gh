@@ -273,7 +273,7 @@ one is your decision.
     reviewers' own screens come with the admin portal (ADMIN-001). Extra verification beyond the
     warning and the provider's own prompt needs the identity provider (not decided). Records
     can't be deleted. `src/server/safety.ts`, migration 19.
-- 🟡 **QR and invoice scanning (IMG-001)**, in parts (no OCR or AI service: none is chosen):
+- ✅ **QR and invoice scanning (IMG-001)**, in parts (no OCR or AI service: none is chosen):
   - ✅ Part 1: merchant QR codes. Home → "Scan a code to pay" reads a code with the camera or
     a photo (the browser's own QR reader, on the device; the photo isn't kept or sent), or
     from pasted text. `src/qr.ts` reads the EMVCo-style layout Ghana's QR codes use: it checks
@@ -289,7 +289,18 @@ one is your decision.
     known scam. An unknown merchant is refused. Text in a code is data only: nothing in it is
     followed. A scanned one-off isn't offered as a saved biller. Merchant payments count as
     "shopping" in Insights.
-  - ⬜ Part 2: invoice and bill photos.
+  - ✅ Part 2: bills and invoices. Scan → "Bill or invoice". A photo of a bill is checked for a
+    QR code on the phone (read like a scanned code); otherwise the photo is shown on the phone
+    (never uploaded) beside the form while the user types the details, and the screen says the
+    writing in photos can't be read yet. The text of an SMS or email bill can be pasted:
+    `src/bill-text.ts` finds the biller (its name or bill words), the account, meter, smartcard
+    or invoice number (labelled, or the one number of the right length; a phone number is never
+    used), and the amount (the "amount due" first). Each field says "Found in the bill: check
+    it" or "Missing: please fill in"; several amounts or a wrong-length number are pointed out.
+    Text is data only: a text asking for money to go to a phone number gets a scam warning and
+    doesn't fill in the amount, and only the chosen biller can be paid. Everything stays
+    editable, then the normal Bills steps (biller check, account, fee, confirm, provider
+    prompt). Reading words in photos waits for an image or OCR service (not decided).
 
 ## Phase 5: accessibility and expansion
 - 🟡 Accessibility: large targets, contrast, screen-reader labels, text

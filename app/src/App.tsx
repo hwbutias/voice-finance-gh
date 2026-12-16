@@ -421,6 +421,11 @@ export function App() {
               setShowScan(false);
               setShowBills(true);
             }}
+            onPayBill={(bill) => {
+              bills.prefill({ category: null, billerWords: null, reference: bill.reference, amount: bill.amount, billerId: bill.billerId });
+              setShowScan(false);
+              setShowBills(true);
+            }}
           />
         ) : showBills ? (
           <BillsScreen

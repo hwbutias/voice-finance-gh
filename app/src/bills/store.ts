@@ -194,7 +194,16 @@ const EMPTY: BillsState = {
 };
 
 /** What the assistant understood (see VoiceSession's BillHandoff). */
-export type BillPrefill = { category: "airtime" | "data" | null; billerWords: string | null; reference: string | null; amount: Pesewas | null; cheapest?: boolean; qr?: QrPrefill };
+export type BillPrefill = {
+  category: "airtime" | "data" | null;
+  billerWords: string | null;
+  reference: string | null;
+  amount: Pesewas | null;
+  cheapest?: boolean;
+  qr?: QrPrefill;
+  /** IMG-001 part 2: the biller the user picked from a bill or invoice. Everything stays editable. */
+  billerId?: string;
+};
 
 /** IMG-001: a scanned merchant code: which merchant, the name printed on it, and whether it set the amount. */
 export type QrPrefill = { billerId: string; codeName: string; amountFixed: boolean };
@@ -271,6 +280,12 @@ export class BillsFlow {
       this.set({ ...EMPTY, loaded: true, billers: this.state.billers, saved: this.state.saved, accounts: this.state.accounts, prefillReference: request.reference, prefillAmount: request.amount, qr });
       this.choose(qr.billerId);
       void this.lookUp();
+      return;
+    }
+    if (request.billerId && this.state.billers.some((b) => b.id === request.billerId)) {
+      this.set({ ...EMPTY, loaded: true, billers: this.state.billers, saved: this.state.saved, accounts: this.state.accounts, prefillReference: request.reference, prefillAmount: request.amount });
+      this.choose(request.billerId);
+      if (request.reference) void this.lookUp();
       return;
     }
     const ids =

@@ -60,3 +60,34 @@ describe("paying a scanned code through Bills", () => {
     expect(flow.getState().qr).toBeNull();
   });
 });
+
+describe("paying from a bill or invoice (part 2)", () => {
+  it("opens the chosen biller with the number checked and the amount filled in, all still editable", async () => {
+    const { extractBillDetails } = await import("../../../src/bill-text.js");
+    const { BILL_SAMPLES } = await import("../components/scan/BillPanel");
+    const d = extractBillDetails(BILL_SAMPLES.ecg);
+    const flow = new BillsFlow(new LocalBills(memory()));
+    flow.prefill({ category: null, billerWords: null, reference: d.reference, amount: d.amount, billerId: d.billerId! });
+    await flow.load();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(flow.getState()).toMatchObject({ step: "details", billerId: "ecg-postpaid", reference: "0102 0304 05", prefillAmount: 24560, qr: null, lookup: { referenceMasked: "••• 0405" } });
+    flow.setReference("0102 0304 06");
+    expect(flow.getState().reference).toBe("0102 0304 06");
+  });
+
+  it("the suspicious notice: flagged, and only the biller can be paid", async () => {
+    const { extractBillDetails } = await import("../../../src/bill-text.js");
+    const { BILL_SAMPLES } = await import("../components/scan/BillPanel");
+    const d = extractBillDetails(BILL_SAMPLES.scam);
+    expect(d.notes).toContain("asks_to_send_to_phone");
+    expect(d.billerId).toBe("ecg-postpaid");
+    expect(d.reference).toBeNull();
+  });
+
+  it("an unknown biller id is ignored (back to the list)", async () => {
+    const flow = new BillsFlow(new LocalBills(memory()));
+    flow.prefill({ category: null, billerWords: null, reference: null, amount: null, billerId: "nope" });
+    await flow.load();
+    expect(flow.getState().step).toBe("choose");
+  });
+});
