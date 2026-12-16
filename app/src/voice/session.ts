@@ -15,7 +15,7 @@
 import { buildDisputeDossier, type DisputeDossier, type DossierResult, type ProviderCallback } from "../../../src/dispute.js";
 import { validateIntent, type ValidatedIntent } from "../../../src/intent.js";
 import { isSafeToRetry, transition, type Transaction } from "../../../src/lifecycle.js";
-import type { Pesewas } from "../../../src/money.js";
+import { add, type Pesewas } from "../../../src/money.js";
 import { maskPhone, normalizeGhanaPhone, type GhanaPhone } from "../../../src/phone.js";
 import { DEMO_PROVIDERS } from "../../../src/provider/demo-data.js";
 import type { MockOutcome } from "../../../src/provider/mock.js";
@@ -73,6 +73,8 @@ export type AssistantMessage =
   | { kind: "need_details"; missing: Array<"amount" | "recipient"> }
   /** Typed request for something other than sending money (not handled here yet). */
   | { kind: "only_transfers" }
+  /** Read-only answer to "What's my balance?". null amount: that provider could not be reached. */
+  | { kind: "balances"; lines: Array<{ name: string; available: Pesewas | null }>; total: Pesewas | null }
   | { kind: "assistant_error"; error: AssistantErrorCode };
 
 export type Message = { from: "user"; text: string } | { from: "assistant"; message: AssistantMessage };
@@ -240,6 +242,7 @@ export class VoiceSession {
       if (!validated.ok) return this.speak(run, { kind: "assistant_error", error: "assistant_unclear" }, "ready");
       const intent = validated.intent;
       this.set({ language: intent.language });
+      if (intent.intent === "balance_enquiry") return this.answerBalance(run, intent.sourceAccountId);
       if (intent.intent !== "money_transfer") return this.speak(run, { kind: "only_transfers" }, "ready");
       const missing: Array<"amount" | "recipient"> = [];
       if (intent.amountMinor === null) missing.push("amount");
@@ -247,6 +250,20 @@ export class VoiceSession {
       if (missing.length > 0) return this.speak(run, { kind: "need_details", missing }, "ready");
       await this.proceed(run, intent);
     });
+  }
+
+  /**
+   * "What's my balance?": read-only, nothing to confirm. One account if the
+   * user named one; otherwise all of them, with a total over those that answered.
+   */
+  private async answerBalance(run: number, accountId: string | null): Promise<void> {
+    const all = await this.gateway.balances();
+    this.check(run);
+    const named = accountId ? all.filter((b) => b.accountId === accountId) : [];
+    const lines = (named.length > 0 ? named : all).map((b) => ({ name: b.name, available: b.available }));
+    const known = lines.flatMap((l) => (l.available === null ? [] : [l.available]));
+    const total = lines.length > 1 && known.length > 0 ? known.reduce((a, b) => add(a, b)) : null;
+    await this.speak(run, { kind: "balances", lines, total }, "ready");
   }
 
   /** From a checked transfer intent (amount and recipient present): find the person, then prepare. */

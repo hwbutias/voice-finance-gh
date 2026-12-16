@@ -7,6 +7,7 @@ import type { AddressInfo } from "node:net";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { openDatabase, TransactionRepository, type Database } from "../../../src/db/index.js";
 import type { Interpreter, InterpretInput } from "../../../src/server/assistant.js";
+import { createDemoInterpreter } from "../../../src/server/demo-interpreter.js";
 import { createDevServer, DEMO_USER, seedDemoData } from "../../../src/server/dev.js";
 import { serve } from "../../../src/server/http.js";
 import { ApiClient } from "../api/client";
@@ -69,4 +70,17 @@ it("without an AI service the server says so, and the session explains", async (
   const s = new VoiceSession({ delay: async () => {}, gateway: new ApiGateway(base, auth), assistant: new ApiTextAssistant(new ApiClient(base, auth)) });
   await s.ask("Send Ama 20");
   expect(s.getState().messages.at(-1)).toEqual({ from: "assistant", message: { kind: "assistant_error", error: "assistant_unavailable" } });
+});
+
+it("with the free demo rules: a balance question is answered from the server, read-only", async () => {
+  server.close();
+  const { handler } = createDevServer(db, (r) => (r.headers.authorization === `Bearer ${TOKEN}` ? DEMO_USER : null), { interpreter: createDemoInterpreter() });
+  server = await serve(handler, 0);
+  base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  const assistant = new ApiTextAssistant(new ApiClient(base, auth));
+  expect(await assistant.kind()).toBe("demo_rules");
+  const s = new VoiceSession({ delay: async () => {}, gateway: new ApiGateway(base, auth), assistant });
+  await s.ask("How much is in my MTN?");
+  expect(s.getState().messages.at(-1)).toEqual({ from: "assistant", message: { kind: "balances", lines: [{ name: "MTN MoMo", available: 125_000 }], total: null } });
+  expect(s.getState().transaction).toBeNull();
 });

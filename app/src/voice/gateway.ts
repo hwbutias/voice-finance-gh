@@ -33,8 +33,13 @@ export type Quote = {
 export type GatewayFailure = { ok: false; reason: ProviderError | "failed"; transaction?: Transaction };
 export type GatewayResult<T> = ({ ok: true } & T) | GatewayFailure;
 
+/** One account's balance, or null when its provider could not be reached. */
+export type BalanceLine = { accountId: string; name: string; available: Pesewas | null };
+
 export interface PaymentGateway {
   readonly mode: "local" | "api";
+  /** Read-only: the user's balances, account by account. */
+  balances(): Promise<BalanceLine[]>;
   /** The account's display name, its provider's name (e.g. "Telecel Cash") and its number for the dossier (masked or not; the dossier masks it). */
   accountInfo(accountId: string): Promise<{ account: string; provider: string; identifier: string }>;
   /** The network a number is on now (for "which Ama?"), or null if unknown. */
@@ -85,6 +90,15 @@ export class LocalGateway implements PaymentGateway {
         this.accounts.set(account.id, { provider, providerName: config.providerName, displayName: account.displayName });
       }
     }
+  }
+
+  async balances(): Promise<BalanceLine[]> {
+    return Promise.all(
+      [...this.accounts.entries()].map(async ([accountId, a]) => {
+        const r = await a.provider.getBalance(accountId);
+        return { accountId, name: a.displayName, available: r.ok ? r.value.available : null };
+      }),
+    );
   }
 
   async accountInfo(accountId: string) {
@@ -236,6 +250,17 @@ export class ApiGateway implements PaymentGateway {
 
   constructor(baseUrl = "/api", headers: Record<string, string> = {}, fetchFn?: Fetch) {
     this.client = new ApiClient(baseUrl, headers, fetchFn);
+  }
+
+  async balances(): Promise<BalanceLine[]> {
+    type Row = { account_id: string; name: string; status: string; available_minor?: number };
+    const r = await this.client.call<{ accounts: Row[] }>("GET", "/balances");
+    if (!r.ok) throw new Error(`balances: ${r.error}`);
+    return r.body.accounts.map((a) => ({
+      accountId: a.account_id,
+      name: a.name,
+      available: a.status === "available" && typeof a.available_minor === "number" ? pesewas(a.available_minor) : null,
+    }));
   }
 
   async accountInfo(accountId: string) {

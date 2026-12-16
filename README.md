@@ -92,5 +92,8 @@ tests/   automated tests (Vitest)
      checked again in the app, names are matched to contacts on the phone (never sent to
      the AI), and the usual confirmation card fills in; the user still confirms and
      approves on the provider. Missing details are asked for, not guessed. Only money
-     transfers work by typing for now. Needs "Dev API server" with the assistant on; the
+     transfers and balance questions work by typing for now.
+   - [x] Balance questions by typing ("What's my balance?", "How much is in my GCB?"):
+     read-only, nothing to confirm. Lists each account and a total; an account whose
+     provider can't be reached is shown as such and left out of the total. Needs "Dev API server" with the assistant on; the
      in-browser demo shows the box switched off and says why.

@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { ApiClient } from "../api/client";
 import { ApiTextAssistant, draftToRaw, type TextAnswer, type TextAssistant } from "./assistant";
+import { assistantText } from "../i18n";
 import { VoiceSession, type AssistantMessage } from "./session";
 
 /** A draft as the server returns it (POST /assistant/interpret). */
@@ -71,9 +72,9 @@ describe("VoiceSession.ask()", () => {
     expect(last(voice)).toEqual({ kind: "need_details", missing: ["amount"] });
   });
 
-  it("says that only transfers work by typing for now", async () => {
-    const { voice } = session({ ok: true, draft: draft({ intent: "balance_enquiry", amount_minor: null, recipient: null }) });
-    await voice.ask("What's my balance?");
+  it("says what typing can do for now", async () => {
+    const { voice } = session({ ok: true, draft: draft({ intent: "airtime_purchase", amount_minor: 500, recipient: { type: "self" } }) });
+    await voice.ask("Buy 5 cedis airtime for me");
     expect(last(voice)).toEqual({ kind: "only_transfers" });
     expect(voice.getState().phase).toBe("ready");
   });
@@ -110,6 +111,33 @@ describe("VoiceSession.ask()", () => {
     await voice.ask("Send 99 cedis to someone else");
     expect(assistant.asked).toHaveLength(1);
     expect(voice.getState().phase).toBe("prepared");
+  });
+});
+
+describe("balance questions by typing (read-only)", () => {
+  const balanceDraft = (account: string | null) => draft({ intent: "balance_enquiry", amount_minor: null, recipient: null, source_account_id: account });
+
+  it("lists every account with a total, and creates no payment", async () => {
+    const { voice } = session({ ok: true, draft: balanceDraft(null) });
+    await voice.ask("What's my balance?");
+    expect(voice.getState().phase).toBe("ready");
+    expect(voice.getState().transaction).toBeNull();
+    const message = last(voice)!;
+    expect(message).toMatchObject({ kind: "balances", total: 485_000 });
+    expect(assistantText(message, "en")).toBe(
+      "Your balances: MTN MoMo: GH₵1,250.00 · Telecel Cash: GH₵600.00 · AT Money: GH₵0.00 · GCB Savings: GH₵3,000.00. Total: GH₵4,850.00.",
+    );
+  });
+
+  it("answers for one account when the user names it", async () => {
+    const { voice } = session({ ok: true, draft: balanceDraft("gcb-savings") });
+    await voice.ask("How much is in my GCB?");
+    expect(assistantText(last(voice)!, "en")).toBe("GCB Savings: GH₵3,000.00.");
+  });
+
+  it("says plainly when a provider could not be reached, and leaves it out of the total", () => {
+    const text = assistantText({ kind: "balances", lines: [{ name: "MTN MoMo", available: 100 as never }, { name: "AT Money", available: null }], total: 100 as never }, "en");
+    expect(text).toBe("Your balances: MTN MoMo: GH₵1.00 · AT Money: couldn't reach it. Total: GH₵1.00 (not counting the account I couldn't reach).");
   });
 });
 

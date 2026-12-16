@@ -5,7 +5,7 @@
  * to validate all terminology before any user sees it. Do not ship as-is.
  */
 
-import { formatCedis } from "../../src/money.js";
+import { formatCedis, type Pesewas } from "../../src/money.js";
 import type { AssistantMessage } from "./voice/session";
 
 export type Language = "en" | "tw";
@@ -635,10 +635,18 @@ export function assistantText(message: AssistantMessage, language: Language): st
     }
     case "only_transfers":
       return en
-        ? "By typing, I can only send money for now. Balances and other tasks are on the Home screen."
-        : "Seesei de, sɛ wokyerɛw a, sika soma nko ara na metumi ayɛ. Wo sika ne nneɛma foforɔ wɔ Home so.";
+        ? "By typing, I can send money and check balances for now. Other tasks are on the Home screen."
+        : "Seesei de, sɛ wokyerɛw a, metumi asoma sika na mahwɛ wo sika dodoɔ. Nneɛma foforɔ wɔ Home so.";
     case "assistant_error":
       return assistantErrorText(message.error, en);
+    case "balances": {
+      const shown = (a: Pesewas | null) => (a === null ? (en ? "couldn't reach it" : "yɛantumi anhu") : formatCedis(a));
+      const list = message.lines.map((l) => `${l.name}: ${shown(l.available)}`).join(" · ");
+      const missing = message.lines.some((l) => l.available === null);
+      if (message.lines.length === 1) return `${list}.`;
+      const total = message.total === null ? "" : en ? ` Total: ${formatCedis(message.total)}${missing ? " (not counting the account I couldn't reach)" : ""}.` : ` Ne nyinaa: ${formatCedis(message.total)}${missing ? " (akawnt a yɛantumi anhu no nka ho)" : ""}.`;
+      return `${en ? "Your balances" : "Wo sika"}: ${list}.${total}`;
+    }
   }
 }
 
