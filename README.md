@@ -44,13 +44,17 @@ tests/   automated tests (Vitest)
 
 ## Build plan (step by step)
 
+Steps 1–9 below were the first build plan and are done (apart from Twi speech).
+From here the work follows the PRD's own release roadmap, tracked in
+[docs/PRD-PROGRESS.md](docs/PRD-PROGRESS.md).
+
 1. [x] Project foundation — TypeScript, Vitest, README
 2. [x] Money (pesewas) and Ghanaian phone number utilities
 3. [x] Transaction lifecycle state machine
 4. [x] Structured AI intent schema and validator
 5. [x] Mock provider adapter
 6. [x] Automation rules engine (e.g. keep GH₵1,000, sweep the rest)
-7. [ ] Database and internal API
+7. [x] Database and internal API (7a–7e all done)
    - [x] 7a: structure, users/accounts, transactions with history, callbacks (`src/db/`)
    - [x] 7b: automation rules, executions and agent records
    - [x] 7c: internal API for payments (`src/server/`): prepare, change, confirm, authorise, submit, cancel, status
@@ -70,13 +74,13 @@ tests/   automated tests (Vitest)
    together; the prototype's dev server adds the sign-in token itself, so the token
    never reaches the browser. Development uses Node's built-in SQLite (no install). The production database
    is not decided; database code stays behind repositories so it can be swapped.
-8. [ ] Prototype screens, one at a time
+8. [x] Prototype screens, one at a time
    - [x] Home
    - [x] Voice assistant (scripted phrases; real microphone and AI come later)
    - [x] Confirmation and dispute cards (dispute dossier, status checks)
    - [x] Smart automation
    - [x] Agent dashboard
-9. [ ] Text assistant, then voice/Twi
+9. [x] Text assistant, then voice (Twi speech still open: needs a speech service)
    - [x] 9a: `POST /assistant/interpret` turns typed words into a **draft** (`src/server/assistant.ts`).
      The AI service only proposes; our rules (`validateIntent`) decide missing details and
      confirmation, and the user still taps through the normal screens. It cannot confirm,
