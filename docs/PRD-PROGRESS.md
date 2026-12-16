@@ -147,7 +147,7 @@ one is your decision.
   sheet filled in; the network guessed from the number is flagged). Discreet mode masks
   numbers and stays silent. Nothing is recorded until the agent taps Send to network.
   `src/agent-commands.ts`, `app/src/agent/commands.ts`.
-- 🟡 **Business mode (BIZ-001)**, in parts:
+- ✅ **Business mode (BIZ-001)**, in parts:
   - ✅ Part 1: business profile (set up at sign-up or from Profile), sales and expenses with
     categories and how they were paid, kept apart from personal payments. Records are never
     edited or deleted: a wrong one is cancelled with a reason and stays visible. Summary for
@@ -175,7 +175,17 @@ one is your decision.
     the existing automation rule editor filled in (business wallet → bank); nothing moves
     until the owner turns it on and approves on the provider's prompt. Migration 15,
     `PATCH /accounts/:id {purpose}`.
-  - ⬜ Part 3b-2: employee permissions
+  - ✅ Part 3b-2: employee permissions. The owner adds staff by phone number with a role
+    (Profile-style "Staff" sheet in the business header). The first role, Sales clerk, records
+    sales and expenses and sees only their own records: no totals, reports, invoices,
+    customers, balances, exports, staff list or cancelling. Staff sign in on their own phone
+    with their own number and one-time code (no shared logins; the app never asks for a PIN
+    or password). The server checks the role on every request (`403 owner_only`), so removing
+    someone takes effect at once. Each record keeps who recorded it, and the owner sees
+    "Recorded by …". Staff are removed, never edited or deleted. `src/business-staff.ts`,
+    `/business/members`, migration 16. In "On this device" mode the owner can keep the list,
+    but only the dev server lets staff sign in. More roles (e.g. a manager) are not in the PRD
+    yet and are not added.
 
 ## Phase 3B: live agent integrations
 ⛔ Needs partners.
@@ -194,7 +204,7 @@ one is your decision.
 
 ## Cross-cutting (§25, §41)
 - ⬜ **Admin portal (ADMIN-001)**
-- ✅ Database with migrations; internal API; automated tests (613)
+- ✅ Database with migrations; internal API; automated tests (796)
 
 ## Open decisions (not settled in code)
 Product name, partners and sandbox, cloud provider, real sign-in provider,

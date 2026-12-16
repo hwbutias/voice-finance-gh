@@ -4,6 +4,11 @@
  *  - ApiBusiness keeps them on the dev server (/business/*).
  * Checks come from the tested core (src/business.ts) either way, and the
  * summary is worked out from the records with the same core function.
+ *
+ * Staff (src/business-staff.ts): on the dev server a staff member signs in
+ * with their own number and gets only what their role allows; the server
+ * decides. In this tab the owner can keep the staff list, but nobody else can
+ * sign in to it, since it lives only in this browser.
  */
 
 import {
@@ -18,6 +23,7 @@ import {
   type PaymentMethod,
 } from "../../../src/business.js";
 import { DEMO_BUSINESS, demoBusiness } from "../../../src/business-demo.js";
+import { addStaff as addStaffCore, removeStaff as removeStaffCore, type BusinessRole, type StaffMember, type StaffRole } from "../../../src/business-staff.js";
 import {
   cancelInvoice as cancelInvoiceCore,
   checkCustomer,
@@ -40,6 +46,12 @@ export type BusinessState = {
   customers: Customer[];
   /** Newest first. */
   invoices: Invoice[];
+  /** What the signed-in person may do here. */
+  role: BusinessRole;
+  /** Set when signed in as staff: who they are. */
+  self: { id: string; name: string; role: StaffRole } | null;
+  /** The owner's staff, current and removed. Empty for staff. */
+  staff: StaffMember[];
   loaded: boolean;
   error: string | null;
 };
@@ -72,6 +84,10 @@ export interface BusinessBackend {
   /** A payment received on an invoice: recorded as a sale, with a receipt number. */
   recordPayment(invoiceId: string, payment: NewPayment): Promise<BusinessEntry | null>;
   cancelInvoice(invoiceId: string, reason: string): Promise<boolean>;
+  /** Owner only: add someone by phone number with a role. */
+  addStaff(name: string, phone: string, role: StaffRole): Promise<boolean>;
+  /** Owner only: they lose access at once; their records stay. */
+  removeStaff(id: string): Promise<boolean>;
   clearError(): void;
 }
 
@@ -79,7 +95,7 @@ const newestFirst = (entries: BusinessEntry[]) =>
   entries.slice().sort((a, b) => (a.occurredOn === b.occurredOn ? b.createdAt.localeCompare(a.createdAt) : b.occurredOn.localeCompare(a.occurredOn)));
 
 abstract class Observable {
-  protected state: BusinessState = { profile: null, entries: [], customers: [], invoices: [], loaded: false, error: null };
+  protected state: BusinessState = { profile: null, entries: [], customers: [], invoices: [], role: "owner", self: null, staff: [], loaded: false, error: null };
   private readonly listeners = new Set<() => void>();
   getState = (): BusinessState => this.state;
   subscribe = (listener: () => void): (() => void) => {
@@ -110,6 +126,9 @@ export class LocalBusiness extends Observable implements BusinessBackend {
         entries: newestFirst(demo.entries),
         customers: demo.customers,
         invoices: demo.invoices,
+        role: "owner",
+        self: null,
+        staff: demo.staff,
         loaded: true,
         error: null,
       };
@@ -179,6 +198,20 @@ export class LocalBusiness extends Observable implements BusinessBackend {
     this.set({ invoices: this.state.invoices.map((i) => (i.id === invoiceId ? r.value : i)), error: null });
     return true;
   }
+
+  async addStaff(name: string, phone: string, role: StaffRole): Promise<boolean> {
+    const r = addStaffCore(this.state.staff, { id: `LOCAL-STAFF-${++this.counter}`, name, phone, role, now: this.now(), ownerPhoneE164: null });
+    if (!r.ok) return (this.set({ error: r.message }), false);
+    this.set({ staff: [...this.state.staff, r.value], error: null });
+    return true;
+  }
+
+  async removeStaff(id: string): Promise<boolean> {
+    const r = removeStaffCore(this.state.staff.find((m) => m.id === id), this.now());
+    if (!r.ok) return (this.set({ error: r.message }), false);
+    this.set({ staff: this.state.staff.map((m) => (m.id === id ? r.value : m)), error: null });
+    return true;
+  }
 }
 
 type ProfileView = { id: string; name: string; trade: string | null; created_at: string };
@@ -195,6 +228,12 @@ type EntryView = {
   void_reason: string | null;
   invoice_id: string | null;
   receipt_number: number | null;
+  recorded_by?: string | null;
+};
+type MemberView = { id: string; name: string; phone: string; role: StaffRole; added_at: string; removed_at: string | null };
+const toMember = (v: MemberView): StaffMember => {
+  const phone = normalizeGhanaPhone(v.phone);
+  return { id: v.id, name: v.name, phoneE164: phone.ok ? phone.phone.e164 : v.phone, role: v.role, addedAt: v.added_at, removedAt: v.removed_at };
 };
 type CustomerView = { id: string; name: string; phone: string | null; created_at: string };
 type InvoiceView = {
@@ -243,6 +282,7 @@ const toEntry = (v: EntryView): BusinessEntry => ({
   voidReason: v.void_reason,
   invoiceId: v.invoice_id,
   receiptNumber: v.receipt_number,
+  recordedBy: v.recorded_by ?? null,
 });
 
 /** Records kept on the dev API server. */
@@ -257,19 +297,39 @@ export class ApiBusiness extends Observable implements BusinessBackend {
 
   async load(): Promise<boolean> {
     return this.guard(async () => {
-      const p = await this.client.call<{ profile: ProfileView | null }>("GET", "/business/profile");
+      const p = await this.client.call<{ profile: ProfileView | null; role: BusinessRole | null; staff: { id: string; name: string; role: StaffRole } | null }>("GET", "/business/profile");
       if (!p.ok) return this.fail(p);
-      if (!p.body.profile) return (this.set({ profile: null, entries: [], customers: [], invoices: [], loaded: true, error: null }), true);
+      const empty = { entries: [], customers: [], invoices: [], staff: [] };
+      if (!p.body.profile) return (this.set({ profile: null, ...empty, role: "owner", self: null, loaded: true, error: null }), true);
       const profile = { id: p.body.profile.id, name: p.body.profile.name, trade: p.body.profile.trade, createdAt: p.body.profile.created_at };
-      const [e, c, i] = await Promise.all([
+      if (p.body.role !== "owner" && p.body.staff) {
+        // Staff: only the records they made. The server refuses everything else anyway.
+        const e = await this.client.call<{ entries: EntryView[] }>("GET", "/business/entries");
+        if (!e.ok) return this.fail(e);
+        this.set({ profile, ...empty, entries: newestFirst(e.body.entries.map(toEntry)), role: p.body.staff.role, self: p.body.staff, loaded: true, error: null });
+        return true;
+      }
+      const [e, c, i, m] = await Promise.all([
         this.client.call<{ entries: EntryView[] }>("GET", "/business/entries"),
         this.client.call<{ customers: CustomerView[] }>("GET", "/business/customers"),
         this.client.call<{ invoices: InvoiceView[] }>("GET", "/business/invoices"),
+        this.client.call<{ members: MemberView[] }>("GET", "/business/members"),
       ]);
       if (!e.ok) return this.fail(e);
       if (!c.ok) return this.fail(c);
       if (!i.ok) return this.fail(i);
-      this.set({ profile, entries: newestFirst(e.body.entries.map(toEntry)), customers: c.body.customers.map(toCustomer), invoices: i.body.invoices.map(toInvoice), loaded: true, error: null });
+      if (!m.ok) return this.fail(m);
+      this.set({
+        profile,
+        entries: newestFirst(e.body.entries.map(toEntry)),
+        customers: c.body.customers.map(toCustomer),
+        invoices: i.body.invoices.map(toInvoice),
+        staff: m.body.members.map(toMember),
+        role: "owner",
+        self: null,
+        loaded: true,
+        error: null,
+      });
       return true;
     });
   }
@@ -359,6 +419,24 @@ export class ApiBusiness extends Observable implements BusinessBackend {
       const r = await this.client.call<InvoiceView>("POST", `/business/invoices/${encodeURIComponent(invoiceId)}/cancel`, { reason });
       if (!r.ok) return this.fail(r);
       this.set({ invoices: this.state.invoices.map((i) => (i.id === invoiceId ? toInvoice(r.body) : i)), error: null });
+      return true;
+    });
+  }
+
+  async addStaff(name: string, phone: string, role: StaffRole): Promise<boolean> {
+    return this.guard(async () => {
+      const r = await this.client.call<MemberView>("POST", "/business/members", { name, phone, role });
+      if (!r.ok) return this.fail(r);
+      this.set({ staff: [...this.state.staff, toMember(r.body)], error: null });
+      return true;
+    });
+  }
+
+  async removeStaff(id: string): Promise<boolean> {
+    return this.guard(async () => {
+      const r = await this.client.call<MemberView>("POST", `/business/members/${encodeURIComponent(id)}/remove`, {});
+      if (!r.ok) return this.fail(r);
+      this.set({ staff: this.state.staff.map((m) => (m.id === id ? toMember(r.body) : m)), error: null });
       return true;
     });
   }

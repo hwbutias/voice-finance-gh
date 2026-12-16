@@ -456,4 +456,34 @@ export const MIGRATIONS: readonly string[] = [
   `
   ALTER TABLE financial_accounts ADD COLUMN purpose TEXT NOT NULL DEFAULT 'personal' CHECK (purpose IN ('personal', 'business'));
   `,
+  // 16: staff who may record for a business, and who recorded each entry (BIZ-001 employee permissions).
+  `
+  CREATE TABLE business_members (
+    id             TEXT PRIMARY KEY,
+    business_id    TEXT NOT NULL REFERENCES businesses(id),
+    name           TEXT NOT NULL CHECK (length(name) BETWEEN 2 AND 60),
+    phone_e164     TEXT NOT NULL CHECK (phone_e164 GLOB '+233[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]'),
+    role           TEXT NOT NULL CHECK (role IN ('clerk')),
+    added_at       TEXT NOT NULL,
+    removed_at     TEXT
+  ) STRICT;
+  CREATE INDEX business_members_business ON business_members(business_id);
+  CREATE UNIQUE INDEX business_members_active_phone ON business_members(phone_e164) WHERE removed_at IS NULL;
+  CREATE TRIGGER business_members_locked BEFORE UPDATE ON business_members
+  WHEN OLD.removed_at IS NOT NULL OR NEW.name <> OLD.name OR NEW.phone_e164 <> OLD.phone_e164 OR NEW.role <> OLD.role
+    OR NEW.business_id <> OLD.business_id OR NEW.added_at <> OLD.added_at
+  BEGIN SELECT RAISE(ABORT, 'staff can only be removed, not changed'); END;
+  CREATE TRIGGER business_members_no_delete BEFORE DELETE ON business_members
+  BEGIN SELECT RAISE(ABORT, 'staff history cannot be deleted'); END;
+
+  ALTER TABLE business_entries ADD COLUMN created_by TEXT REFERENCES business_members(id);
+  DROP TRIGGER business_entries_locked;
+  CREATE TRIGGER business_entries_locked BEFORE UPDATE ON business_entries
+  WHEN OLD.voided_at IS NOT NULL OR NEW.kind <> OLD.kind OR NEW.amount_minor <> OLD.amount_minor
+    OR NEW.category <> OLD.category OR NEW.method <> OLD.method OR NEW.note IS NOT OLD.note
+    OR NEW.occurred_on <> OLD.occurred_on OR NEW.created_at <> OLD.created_at OR NEW.business_id <> OLD.business_id
+    OR NEW.invoice_id IS NOT OLD.invoice_id OR NEW.receipt_number IS NOT OLD.receipt_number
+    OR NEW.created_by IS NOT OLD.created_by
+  BEGIN SELECT RAISE(ABORT, 'business records can only be cancelled, not changed'); END;
+  `,
 ];

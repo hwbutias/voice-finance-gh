@@ -61,6 +61,7 @@ describe("recording sales and expenses", () => {
         voidReason: null,
         invoiceId: null,
         receiptNumber: null,
+        recordedBy: null,
       },
     });
   });

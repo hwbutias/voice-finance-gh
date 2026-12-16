@@ -58,6 +58,8 @@ export type BusinessEntry = {
   invoiceId: string | null;
   /** The receipt number issued for an invoice payment. */
   receiptNumber: number | null;
+  /** The staff member who recorded it (src/business-staff.ts); null when the owner did. */
+  recordedBy: string | null;
 };
 
 export type BusinessError =
@@ -110,6 +112,8 @@ export type EntryInput = {
   note: string | null;
   occurredOn: string;
   now: Date;
+  /** The staff member recording it; left out when the owner records. */
+  recordedBy?: string;
 };
 
 /** Check a new sale or expense against the records so far. Nothing is saved here. */
@@ -139,6 +143,7 @@ export function recordEntry(entries: readonly BusinessEntry[], input: EntryInput
       voidReason: null,
       invoiceId: null,
       receiptNumber: null,
+      recordedBy: input.recordedBy ?? null,
     },
   };
 }

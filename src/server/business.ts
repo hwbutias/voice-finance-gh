@@ -16,7 +16,17 @@
  *   POST /business/invoices/:id/cancel     only an invoice with no payments
  *   GET  /business/receipts/:entryId       the receipt for a payment on an invoice
  *
- * These are the owner's own records. Nothing here moves money or talks to a provider.
+ * Part 3b, staff (owner only):
+ *   GET  /business/members                 current and removed staff
+ *   POST /business/members                 add someone by phone number with a role
+ *   POST /business/members/:id/remove      they lose access on their next request
+ *
+ * Who may do what (src/business-staff.ts) is checked here on every request. The
+ * owner may do everything. A Sales clerk signs in with their own number and may
+ * only record sales and expenses and list the records they made; anything else
+ * answers 403 owner_only.
+ *
+ * Nothing here moves money or talks to a provider.
  */
 
 import { createHash } from "node:crypto";
@@ -50,9 +60,10 @@ import {
   type Invoice,
   type InvoiceResult,
 } from "../business-invoices.js";
+import { addStaff, can, removeStaff, STAFF_ROLES, type BusinessAction, type StaffMember } from "../business-staff.js";
 import { pesewas } from "../money.js";
 import { formatPhone, normalizeGhanaPhone } from "../phone.js";
-import { BusinessRepository, type Database } from "../db/index.js";
+import { BusinessRepository, type BusinessAccess, type Database } from "../db/index.js";
 import { badRequest, json, problem, Router, signedIn, type ApiRequest, type ApiResponse, type Authenticate, type Handler } from "./http.js";
 
 export type BusinessDeps = { db: Database; authenticate: Authenticate; now?: () => Date };
@@ -83,10 +94,12 @@ const PaymentBody = z.strictObject({
   method: z.enum(PAYMENT_METHODS),
   occurred_on: z.string().max(20),
 });
+const StaffBody = z.strictObject({ name: z.string().max(200), phone: z.string().max(30), role: z.enum(STAFF_ROLES) });
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 export const profileView = (p: BusinessProfile) => ({ id: p.id, name: p.name, trade: p.trade, created_at: p.createdAt });
-export const entryView = (e: BusinessEntry) => ({
+/** `names`: staff names by ID, so the owner sees who recorded each record. */
+export const entryView = (e: BusinessEntry, names: ReadonlyMap<string, string> = new Map()) => ({
   id: e.id,
   kind: e.kind,
   amount_minor: e.amount,
@@ -99,6 +112,18 @@ export const entryView = (e: BusinessEntry) => ({
   void_reason: e.voidReason,
   invoice_id: e.invoiceId,
   receipt_number: e.receiptNumber,
+  recorded_by: e.recordedBy,
+  recorded_by_name: e.recordedBy === null ? null : (names.get(e.recordedBy) ?? null),
+});
+export const memberView = (m: StaffMember) => {
+  const phone = normalizeGhanaPhone(m.phoneE164);
+  return { id: m.id, name: m.name, phone: phone.ok ? formatPhone(phone.phone) : m.phoneE164, role: m.role, added_at: m.addedAt, removed_at: m.removedAt };
+};
+const accessView = (a: BusinessAccess) => ({
+  profile: profileView(a.profile),
+  role: a.role,
+  // Staff see their own name and role, never the owner's other staff.
+  staff: a.role === "owner" ? null : { id: a.member.id, name: a.member.name, role: a.member.role },
 });
 export const customerView = (c: Customer) => {
   const phone = c.phoneE164 ? normalizeGhanaPhone(c.phoneE164) : null;
@@ -149,12 +174,20 @@ export function createBusinessApi(deps: BusinessDeps): Handler {
   const repo = new BusinessRepository(deps.db);
   const signed = signedIn(deps.authenticate);
 
-  /** Business routes need a business profile first. */
-  const asBusiness = (handle: (request: ApiRequest, params: Record<string, string>, businessId: string) => Promise<ApiResponse>) =>
+  /**
+   * Business routes need a business, as its owner or as current staff, and a
+   * role that allows the action. Checked on every request, so removing someone
+   * takes effect at once.
+   */
+  const asBusiness = (action: BusinessAction, handle: (request: ApiRequest, params: Record<string, string>, businessId: string, access: BusinessAccess) => Promise<ApiResponse>) =>
     signed(async (request, params, userId) => {
-      const profile = repo.profileForUser(userId);
-      return profile ? handle(request, params, profile.id) : problem(404, "no_business", "Set up your business first.");
+      const access = repo.accessForUser(userId);
+      if (!access) return problem(404, "no_business", "Set up your business first.");
+      if (!can(access.role, action)) return problem(403, "owner_only", "Only the business owner can do this.");
+      return handle(request, params, access.profile.id, access);
     });
+  const staffNames = (businessId: string) => new Map(repo.members(businessId).map((m) => [m.id, m.name]));
+  const recorderOf = (access: BusinessAccess) => (access.role === "owner" ? null : access.member.id);
 
   const CONFLICTS = new Set(["already_voided", "duplicate_entry", "invoice_cancelled", "already_paid", "has_payments", "overpayment"]);
   const fromCore = (r: Extract<BusinessResult<unknown> | InvoiceResult<unknown>, { ok: false }>): ApiResponse =>
@@ -182,8 +215,8 @@ export function createBusinessApi(deps: BusinessDeps): Handler {
     "GET",
     "/business/profile",
     signed(async (_r, _p, userId) => {
-      const profile = repo.profileForUser(userId);
-      return json(200, { profile: profile ? profileView(profile) : null });
+      const access = repo.accessForUser(userId);
+      return json(200, access ? accessView(access) : { profile: null, role: null, staff: null });
     }),
   );
 
@@ -195,7 +228,9 @@ export function createBusinessApi(deps: BusinessDeps): Handler {
       if (!body.success) return badRequest(body.error.issues);
       const checked = checkProfile(body.data);
       if (!checked.ok) return fromCore(checked);
-      const existed = repo.profileForUser(userId) !== null;
+      const access = repo.accessForUser(userId);
+      if (access && access.role !== "owner") return problem(403, "owner_only", "Only the business owner can do this.");
+      const existed = access !== null;
       const id = `biz_${createHash("sha256").update(userId).digest("hex").slice(0, 20)}`;
       const profile = repo.saveProfile(userId, id, checked.value, now());
       return json(existed ? 200 : 201, { profile: profileView(profile) });
@@ -205,18 +240,21 @@ export function createBusinessApi(deps: BusinessDeps): Handler {
   router.add(
     "GET",
     "/business/entries",
-    asBusiness(async (request, _p, businessId) => {
+    asBusiness("see_own_records", async (request, _p, businessId, access) => {
       const filtered = request.query.from !== undefined || request.query.to !== undefined;
       const range = filtered ? rangeOf(request.query) : undefined;
       if (range === null) return problem(400, "invalid_request", "Give from and to as YYYY-MM-DD, from first.");
-      return json(200, { entries: repo.entries(businessId, range).map(entryView) });
+      // Staff see only the records they made themselves.
+      const mine = can(access.role, "see_all_records") ? undefined : recorderOf(access) ?? undefined;
+      const names = staffNames(businessId);
+      return json(200, { entries: repo.entries(businessId, range, mine).map((e) => entryView(e, names)) });
     }),
   );
 
   router.add(
     "POST",
     "/business/entries",
-    asBusiness(async (request, _p, businessId) => {
+    asBusiness("record", async (request, _p, businessId, access) => {
       const key = request.headers["idempotency-key"];
       if (!key || key.length < 8 || key.length > 100) return problem(400, "idempotency_key_required", "Send an Idempotency-Key header (8–100 characters).");
       const body = EntryBody.safeParse(request.body);
@@ -225,34 +263,46 @@ export function createBusinessApi(deps: BusinessDeps): Handler {
       const id = `bze_${createHash("sha256").update(`${businessId}|${key}`).digest("hex").slice(0, 24)}`;
       const b = body.data;
       const existing = repo.entry(businessId, id);
+      const recordedBy = recorderOf(access);
+      const names = staffNames(businessId);
       if (existing) {
-        const same = existing.kind === b.kind && existing.amount === b.amount_minor && existing.category === b.category && existing.method === b.method && existing.occurredOn === b.occurred_on;
-        return same ? json(200, { ...entryView(existing), replayed: true }) : problem(409, "idempotency_conflict", "This request key was already used for a different record.");
+        const same = existing.recordedBy === recordedBy && existing.kind === b.kind && existing.amount === b.amount_minor && existing.category === b.category && existing.method === b.method && existing.occurredOn === b.occurred_on;
+        return same ? json(200, { ...entryView(existing, names), replayed: true }) : problem(409, "idempotency_conflict", "This request key was already used for a different record.");
       }
-      const result = recordEntry([], { id, kind: b.kind, amount: pesewas(b.amount_minor), category: b.category, method: b.method, note: b.note, occurredOn: b.occurred_on, now: now() });
+      const result = recordEntry([], {
+        id,
+        kind: b.kind,
+        amount: pesewas(b.amount_minor),
+        category: b.category,
+        method: b.method,
+        note: b.note,
+        occurredOn: b.occurred_on,
+        now: now(),
+        ...(recordedBy ? { recordedBy } : {}),
+      });
       if (!result.ok) return fromCore(result);
       repo.add(businessId, result.value);
-      return json(201, entryView(result.value));
+      return json(201, entryView(result.value, names));
     }),
   );
 
   router.add(
     "POST",
     "/business/entries/:id/void",
-    asBusiness(async (request, { id }, businessId) => {
+    asBusiness("cancel_record", async (request, { id }, businessId) => {
       const body = VoidBody.safeParse(request.body);
       if (!body.success) return badRequest(body.error.issues);
       const result = voidEntry(repo.entry(businessId, id ?? ""), body.data.reason, now());
       if (!result.ok) return fromCore(result);
       repo.saveVoid(businessId, result.value);
-      return json(200, entryView(result.value));
+      return json(200, entryView(result.value, staffNames(businessId)));
     }),
   );
 
   router.add(
     "GET",
     "/business/summary",
-    asBusiness(async (request, _p, businessId) => {
+    asBusiness("see_totals", async (request, _p, businessId) => {
       const range = rangeOf(request.query);
       if (!range) return problem(400, "invalid_request", "Use period=today, week or month, or from and to as YYYY-MM-DD.");
       return json(200, summaryView(summarizeBusiness(repo.entries(businessId, range), range, now())));
@@ -262,13 +312,13 @@ export function createBusinessApi(deps: BusinessDeps): Handler {
   router.add(
     "GET",
     "/business/customers",
-    asBusiness(async (_r, _p, businessId) => json(200, { customers: repo.customers(businessId).map(customerView) })),
+    asBusiness("invoices", async (_r, _p, businessId) => json(200, { customers: repo.customers(businessId).map(customerView) })),
   );
 
   router.add(
     "POST",
     "/business/customers",
-    asBusiness(async (request, _p, businessId) => {
+    asBusiness("invoices", async (request, _p, businessId) => {
       const body = CustomerBody.safeParse(request.body);
       if (!body.success) return badRequest(body.error.issues);
       const checked = checkCustomer(body.data);
@@ -284,7 +334,7 @@ export function createBusinessApi(deps: BusinessDeps): Handler {
   router.add(
     "GET",
     "/business/invoices",
-    asBusiness(async (_r, _p, businessId) => {
+    asBusiness("invoices", async (_r, _p, businessId) => {
       const entries = repo.entries(businessId);
       return json(200, { invoices: repo.invoices(businessId).map((i) => invoiceView(i, entries, now())) });
     }),
@@ -293,7 +343,7 @@ export function createBusinessApi(deps: BusinessDeps): Handler {
   router.add(
     "POST",
     "/business/invoices",
-    asBusiness(async (request, _p, businessId) => {
+    asBusiness("invoices", async (request, _p, businessId) => {
       const key = keyOf(request);
       if (!key) return NEED_KEY();
       const body = InvoiceBody.safeParse(request.body);
@@ -327,7 +377,7 @@ export function createBusinessApi(deps: BusinessDeps): Handler {
   router.add(
     "POST",
     "/business/invoices/:id/payments",
-    asBusiness(async (request, { id }, businessId) => {
+    asBusiness("invoices", async (request, { id }, businessId) => {
       const key = keyOf(request);
       if (!key) return NEED_KEY();
       const body = PaymentBody.safeParse(request.body);
@@ -356,7 +406,7 @@ export function createBusinessApi(deps: BusinessDeps): Handler {
   router.add(
     "POST",
     "/business/invoices/:id/cancel",
-    asBusiness(async (request, { id }, businessId) => {
+    asBusiness("invoices", async (request, { id }, businessId) => {
       const body = VoidBody.safeParse(request.body);
       if (!body.success) return badRequest(body.error.issues);
       const entries = repo.entries(businessId);
@@ -370,9 +420,7 @@ export function createBusinessApi(deps: BusinessDeps): Handler {
   router.add(
     "GET",
     "/business/receipts/:id",
-    signed(async (_r, { id }, userId) => {
-      const profile = repo.profileForUser(userId);
-      if (!profile) return problem(404, "no_business", "Set up your business first.");
+    asBusiness("invoices", async (_r, { id }, _businessId, { profile }) => {
       const entry = repo.entry(profile.id, id ?? "");
       const invoice = entry?.invoiceId ? repo.invoice(profile.id, entry.invoiceId) : undefined;
       if (!entry || !invoice || entry.receiptNumber === null) return problem(404, "not_found", "There's no receipt for that.");
@@ -391,6 +439,40 @@ export function createBusinessApi(deps: BusinessDeps): Handler {
         cancelled_at: entry.voidedAt,
         cancel_reason: entry.voidReason,
       });
+    }),
+  );
+
+  router.add(
+    "GET",
+    "/business/members",
+    asBusiness("manage_staff", async (_r, _p, businessId) => json(200, { members: repo.members(businessId).map(memberView) })),
+  );
+
+  router.add(
+    "POST",
+    "/business/members",
+    asBusiness("manage_staff", async (request, _p, businessId) => {
+      const body = StaffBody.safeParse(request.body);
+      if (!body.success) return badRequest(body.error.issues);
+      const at = now();
+      const id = `stf_${createHash("sha256").update(`${businessId}|${body.data.phone}|${at.toISOString()}`).digest("hex").slice(0, 20)}`;
+      const result = addStaff(repo.members(businessId), { id, ...body.data, now: at, ownerPhoneE164: repo.ownerPhone(businessId) });
+      if (!result.ok) return problem(result.error === "duplicate_staff" ? 409 : 400, result.error, result.message);
+      // A number can be current staff of one business at a time.
+      if (repo.isStaffAnywhere(result.value.phoneE164)) return problem(409, "staff_elsewhere", "This number can't be added right now. It may be on another business's staff.");
+      repo.addMember(businessId, result.value);
+      return json(201, memberView(result.value));
+    }),
+  );
+
+  router.add(
+    "POST",
+    "/business/members/:id/remove",
+    asBusiness("manage_staff", async (_r, { id }, businessId) => {
+      const result = removeStaff(repo.member(businessId, id ?? ""), now());
+      if (!result.ok) return problem(result.error === "not_found" ? 404 : 409, result.error, result.message);
+      repo.saveRemoval(businessId, result.value);
+      return json(200, memberView(result.value));
     }),
   );
 

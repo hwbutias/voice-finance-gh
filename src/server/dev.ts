@@ -65,6 +65,7 @@ export function seedDemoData(db: Database, now: Date): void {
   if (!business.profileForUser(DEMO_USER)) {
     const profile = business.saveProfile(DEMO_USER, "demo-business", DEMO_BUSINESS, now);
     const demo = demoBusiness(now);
+    for (const m of demo.staff) business.addMember(profile.id, m);
     for (const c of demo.customers) business.addCustomer(profile.id, c);
     for (const invoice of demo.invoices.slice().reverse()) business.addInvoice(profile.id, invoice);
     for (const entry of demo.entries) business.add(profile.id, entry);

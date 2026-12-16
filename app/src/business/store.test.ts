@@ -6,6 +6,7 @@ import { periodRange, summarizeBusiness } from "../../../src/business.js";
 import { openDatabase, type Database } from "../../../src/db/index.js";
 import { cedis } from "../../../src/money.js";
 import { createDevServer, DEMO_USER, seedDemoData } from "../../../src/server/dev.js";
+import { DEMO_STAFF } from "../../../src/business-demo.js";
 import { serve } from "../../../src/server/http.js";
 import { ApiBusiness, LocalBusiness, type NewEntry } from "./store";
 
@@ -50,8 +51,9 @@ describe("over the API", () => {
   beforeEach(async () => {
     db = openDatabase();
     seedDemoData(db, new Date());
-    const { handler } = createDevServer(db, (r) => (r.headers.authorization === `Bearer ${TOKEN}` ? DEMO_USER : r.headers.authorization === "Bearer new-user" ? "new-user" : null));
+    const { handler } = createDevServer(db, (r) => (r.headers.authorization === `Bearer ${TOKEN}` ? DEMO_USER : r.headers.authorization === "Bearer new-user" ? "new-user" : r.headers.authorization === "Bearer kofi" ? "kofi" : null));
     db.prepare("INSERT INTO users (id, display_name, preferred_language, created_at) VALUES ('new-user', 'Esi', 'en', ?)").run(new Date().toISOString());
+    db.prepare("INSERT INTO users (id, display_name, preferred_language, created_at, phone_e164) VALUES ('kofi', 'Kofi', 'en', ?, ?)").run(new Date().toISOString(), DEMO_STAFF.phoneE164);
     server = await serve(handler, 0);
     base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   });
@@ -82,6 +84,46 @@ describe("over the API", () => {
     expect(store.getState()).toMatchObject({ profile: null, entries: [], loaded: true });
     expect(await store.saveProfile("Esi's Chop Bar", null)).toBe(true);
     expect(store.getState().profile?.name).toBe("Esi's Chop Bar");
+  });
+
+  it("the owner loads, adds and removes staff", async () => {
+    const store = new ApiBusiness({ baseUrl: base, headers: { Authorization: `Bearer ${TOKEN}` } });
+    await store.load();
+    expect(store.getState()).toMatchObject({ role: "owner", self: null });
+    expect(store.getState().staff.map((m) => m.name)).toEqual([DEMO_STAFF.name]);
+    expect(store.getState().entries.filter((e) => e.recordedBy !== null)).toHaveLength(2);
+    expect(await store.addStaff("Yaa", "027 700 1122", "clerk")).toBe(true);
+    expect(await store.addStaff("Yaa again", "0277001122", "clerk")).toBe(false);
+    expect(store.getState().error).toMatch(/already on your staff/);
+    const yaa = store.getState().staff.find((m) => m.name === "Yaa")!;
+    expect(yaa.phoneE164).toBe("+233277001122");
+    expect(await store.removeStaff(yaa.id)).toBe(true);
+    expect(store.getState().staff.find((m) => m.id === yaa.id)?.removedAt).not.toBeNull();
+  });
+
+  it("a Sales clerk gets only their own records and can record", async () => {
+    const store = new ApiBusiness({ baseUrl: base, headers: { Authorization: "Bearer kofi" } });
+    expect(await store.load()).toBe(true);
+    const s = store.getState();
+    expect(s).toMatchObject({ role: "clerk", self: { name: DEMO_STAFF.name }, customers: [], invoices: [], staff: [], error: null });
+    expect(s.entries).toHaveLength(2);
+    const today = new Date().toISOString().slice(0, 10);
+    expect(await store.record({ ...expense, occurredOn: today })).toBe(true);
+    expect(store.getState().entries).toHaveLength(3);
+    expect(await store.cancel(store.getState().entries[0]!.id, "Wrong amount")).toBe(false);
+    expect(store.getState().error).toMatch(/owner/);
+  });
+});
+
+describe("staff in the browser", () => {
+  it("the owner keeps a staff list on this device", async () => {
+    const store = new LocalBusiness(() => NOW);
+    expect(store.getState().staff).toHaveLength(1);
+    expect(await store.addStaff("Ama", "055 123 4567", "clerk")).toBe(true);
+    expect(await store.addStaff("A", "055 123 4568", "clerk")).toBe(false);
+    const ama = store.getState().staff.find((m) => m.name === "Ama")!;
+    expect(await store.removeStaff(ama.id)).toBe(true);
+    expect(await store.removeStaff(ama.id)).toBe(false);
   });
 });
 

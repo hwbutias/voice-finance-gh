@@ -8,6 +8,7 @@
 
 import type { BusinessEntry, BusinessProfile, DayRange } from "../business.js";
 import type { Customer, Invoice } from "../business-invoices.js";
+import type { StaffMember } from "../business-staff.js";
 import { pesewas } from "../money.js";
 import { inTransaction, type Database } from "./database.js";
 
@@ -25,7 +26,9 @@ type EntryRow = {
   void_reason: string | null;
   invoice_id: string | null;
   receipt_number: number | null;
+  created_by: string | null;
 };
+type MemberRow = { id: string; business_id: string; name: string; phone_e164: string; role: StaffMember["role"]; added_at: string; removed_at: string | null };
 type CustomerRow = { id: string; name: string; phone_e164: string | null; created_at: string };
 type InvoiceRow = {
   id: string;
@@ -56,7 +59,12 @@ const toEntry = (r: EntryRow): BusinessEntry => ({
   voidReason: r.void_reason,
   invoiceId: r.invoice_id,
   receiptNumber: r.receipt_number,
+  recordedBy: r.created_by,
 });
+const toMember = (r: MemberRow): StaffMember => ({ id: r.id, name: r.name, phoneE164: r.phone_e164, role: r.role, addedAt: r.added_at, removedAt: r.removed_at });
+
+/** How a signed-in user is linked to a business: as its owner, or as current staff. */
+export type BusinessAccess = { profile: BusinessProfile; role: "owner" } | { profile: BusinessProfile; role: StaffMember["role"]; member: StaffMember };
 const toCustomer = (r: CustomerRow): Customer => ({ id: r.id, name: r.name, phoneE164: r.phone_e164, createdAt: r.created_at });
 
 export class BusinessRepository {
@@ -79,14 +87,71 @@ export class BusinessRepository {
     return this.profileForUser(userId)!;
   }
 
-  /** Newest day first; within a day, the latest recorded first. */
-  entries(businessId: string, range?: DayRange): BusinessEntry[] {
-    const rows = range
-      ? this.db
-          .prepare("SELECT * FROM business_entries WHERE business_id = ? AND occurred_on BETWEEN ? AND ? ORDER BY occurred_on DESC, position DESC")
-          .all(businessId, range.from, range.to)
-      : this.db.prepare("SELECT * FROM business_entries WHERE business_id = ? ORDER BY occurred_on DESC, position DESC").all(businessId);
+  /** Newest day first; within a day, the latest recorded first. With `recordedBy`, only that staff member's records. */
+  entries(businessId: string, range?: DayRange, recordedBy?: string): BusinessEntry[] {
+    const where = ["business_id = ?"];
+    const args: string[] = [businessId];
+    if (range) {
+      where.push("occurred_on BETWEEN ? AND ?");
+      args.push(range.from, range.to);
+    }
+    if (recordedBy !== undefined) {
+      where.push("created_by = ?");
+      args.push(recordedBy);
+    }
+    const rows = this.db.prepare(`SELECT * FROM business_entries WHERE ${where.join(" AND ")} ORDER BY occurred_on DESC, position DESC`).all(...args);
     return (rows as EntryRow[]).map(toEntry);
+  }
+
+  /**
+   * The business this user may use: their own if they have one, otherwise the
+   * one whose current staff list has their signed-in phone number.
+   */
+  accessForUser(userId: string): BusinessAccess | null {
+    const own = this.profileForUser(userId);
+    if (own) return { profile: own, role: "owner" };
+    const row = this.db
+      .prepare(
+        `SELECT m.* FROM business_members m JOIN users u ON u.phone_e164 = m.phone_e164
+         WHERE u.id = ? AND m.removed_at IS NULL`,
+      )
+      .get(userId) as MemberRow | undefined;
+    if (!row) return null;
+    const business = this.db.prepare("SELECT id, name, trade, created_at FROM businesses WHERE id = ?").get(row.business_id) as ProfileRow | undefined;
+    if (!business) return null;
+    const member = toMember(row);
+    return { profile: toProfile(business), role: member.role, member };
+  }
+
+  /** The owner's signed-in phone number, if they signed in with one. */
+  ownerPhone(businessId: string): string | null {
+    const row = this.db.prepare("SELECT u.phone_e164 FROM businesses b JOIN users u ON u.id = b.user_id WHERE b.id = ?").get(businessId) as { phone_e164: string | null } | undefined;
+    return row?.phone_e164 ?? null;
+  }
+
+  /** Current staff first, then those removed; each group oldest first. */
+  members(businessId: string): StaffMember[] {
+    return (this.db.prepare("SELECT * FROM business_members WHERE business_id = ? ORDER BY removed_at IS NOT NULL, added_at, id").all(businessId) as MemberRow[]).map(toMember);
+  }
+
+  member(businessId: string, id: string): StaffMember | undefined {
+    const row = this.db.prepare("SELECT * FROM business_members WHERE business_id = ? AND id = ?").get(businessId, id) as MemberRow | undefined;
+    return row ? toMember(row) : undefined;
+  }
+
+  /** Whether this number is current staff of any business (a phone can be staff in one place at a time). */
+  isStaffAnywhere(phoneE164: string): boolean {
+    return this.db.prepare("SELECT 1 FROM business_members WHERE phone_e164 = ? AND removed_at IS NULL").get(phoneE164) !== undefined;
+  }
+
+  addMember(businessId: string, m: StaffMember): void {
+    this.db
+      .prepare("INSERT INTO business_members (id, business_id, name, phone_e164, role, added_at, removed_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
+      .run(m.id, businessId, m.name, m.phoneE164, m.role, m.addedAt, m.removedAt);
+  }
+
+  saveRemoval(businessId: string, m: StaffMember): void {
+    this.db.prepare("UPDATE business_members SET removed_at = ? WHERE business_id = ? AND id = ?").run(m.removedAt, businessId, m.id);
   }
 
   entry(businessId: string, id: string): BusinessEntry | undefined {
@@ -99,10 +164,10 @@ export class BusinessRepository {
       const { next } = this.db.prepare("SELECT COALESCE(MAX(position), 0) + 1 AS next FROM business_entries WHERE business_id = ?").get(businessId) as { next: number };
       this.db
         .prepare(
-          `INSERT INTO business_entries (id, business_id, kind, amount_minor, category, method, note, occurred_on, created_at, voided_at, void_reason, position, invoice_id, receipt_number)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          `INSERT INTO business_entries (id, business_id, kind, amount_minor, category, method, note, occurred_on, created_at, voided_at, void_reason, position, invoice_id, receipt_number, created_by)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         )
-        .run(e.id, businessId, e.kind, e.amount, e.category, e.method, e.note, e.occurredOn, e.createdAt, e.voidedAt, e.voidReason, next, e.invoiceId, e.receiptNumber);
+        .run(e.id, businessId, e.kind, e.amount, e.category, e.method, e.note, e.occurredOn, e.createdAt, e.voidedAt, e.voidReason, next, e.invoiceId, e.receiptNumber, e.recordedBy);
     });
   }
 

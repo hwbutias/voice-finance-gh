@@ -6,12 +6,15 @@
 
 import { dayOf, recordEntry, voidEntry, type BusinessEntry, type EntryCategory, type EntryKind, type PaymentMethod } from "./business.js";
 import { createInvoice, recordInvoicePayment, type Customer, type Invoice } from "./business-invoices.js";
+import type { StaffMember } from "./business-staff.js";
 import { cedis, pesewas } from "./money.js";
 
 export const DEMO_BUSINESS = { name: "Akua's Provisions (demo)", trade: "Provisions shop" } as const;
+/** DEMO helper who records sales as a Sales clerk. Sign in with this number on the dev server to see the staff view. */
+export const DEMO_STAFF = { name: "Kofi (helper, demo)", phoneE164: "+233205550100" } as const;
 
-// [days ago, kind, cedis, category, method, note]
-const ROWS: Array<[number, EntryKind, number, EntryCategory, PaymentMethod, string | null]> = [
+// [days ago, kind, cedis, category, method, note, recorded by the demo helper]
+const ROWS: Array<[number, EntryKind, number, EntryCategory, PaymentMethod, string | null, true?]> = [
   [13, "expense", 900, "stock", "momo", "Rice and oil from Makola"],
   [13, "sale", 420, "goods", "cash", null],
   [12, "sale", 380.5, "goods", "cash", null],
@@ -27,19 +30,36 @@ const ROWS: Array<[number, EntryKind, number, EntryCategory, PaymentMethod, stri
   [4, "sale", 275, "goods", "cash", null],
   [2, "expense", 750, "stock", "momo", "Sugar and milk"],
   [2, "sale", 410, "goods", "cash", null],
-  [1, "sale", 365, "goods", "momo", null],
+  [1, "sale", 365, "goods", "momo", null, true],
   [1, "expense", 20, "airtime_data", "momo", null],
-  [0, "sale", 180, "goods", "cash", "Morning sales"],
+  [0, "sale", 180, "goods", "cash", "Morning sales", true],
   [0, "expense", 15, "transport", "cash", null],
 ];
+
+export const demoStaffId = (idPrefix = "DEMO-BIZ") => `${idPrefix}-STAFF-1`;
+
+/** DEMO staff: one Sales clerk, added two weeks ago. */
+export function demoStaff(now: Date, idPrefix = "DEMO-BIZ"): StaffMember[] {
+  return [{ id: demoStaffId(idPrefix), ...DEMO_STAFF, role: "clerk", addedAt: new Date(now.getTime() - 14 * 86_400_000).toISOString(), removedAt: null }];
+}
 
 /** Demo records ending today. One was entered wrong and cancelled, to show how corrections look. */
 export function demoBusinessEntries(now: Date, idPrefix = "DEMO-BIZ"): BusinessEntry[] {
   const entries: BusinessEntry[] = [];
   let n = 0;
-  const add = (daysAgo: number, kind: EntryKind, amount: number, category: EntryCategory, method: PaymentMethod, note: string | null) => {
+  const add = (daysAgo: number, kind: EntryKind, amount: number, category: EntryCategory, method: PaymentMethod, note: string | null, byStaff?: true) => {
     const when = new Date(now.getTime() - daysAgo * 86_400_000);
-    const r = recordEntry(entries, { id: `${idPrefix}-${String(++n).padStart(3, "0")}`, kind, amount: pesewas(Math.round(amount * 100)), category, method, note, occurredOn: dayOf(when), now: when });
+    const r = recordEntry(entries, {
+      id: `${idPrefix}-${String(++n).padStart(3, "0")}`,
+      kind,
+      amount: pesewas(Math.round(amount * 100)),
+      category,
+      method,
+      note,
+      occurredOn: dayOf(when),
+      now: when,
+      ...(byStaff ? { recordedBy: demoStaffId(idPrefix) } : {}),
+    });
     if (r.ok) entries.push(r.value);
     return r.ok ? r.value : null;
   };
@@ -54,7 +74,7 @@ export function demoBusinessEntries(now: Date, idPrefix = "DEMO-BIZ"): BusinessE
 }
 
 /** DEMO customers and invoices: one paid, one part paid, one overdue. */
-export function demoBusiness(now: Date, idPrefix = "DEMO-BIZ"): { entries: BusinessEntry[]; customers: Customer[]; invoices: Invoice[] } {
+export function demoBusiness(now: Date, idPrefix = "DEMO-BIZ"): { entries: BusinessEntry[]; customers: Customer[]; invoices: Invoice[]; staff: StaffMember[] } {
   const entries = demoBusinessEntries(now, idPrefix);
   const at = (daysAgo: number) => new Date(now.getTime() - daysAgo * 86_400_000);
   const customer = (id: string, name: string, phoneE164: string | null): Customer => ({ id: `${idPrefix}-CUS-${id}`, name, phoneE164, createdAt: at(14).toISOString() });
@@ -93,5 +113,5 @@ export function demoBusiness(now: Date, idPrefix = "DEMO-BIZ"): { entries: Busin
       if (paid.ok) entries.push(paid.value);
     }
   });
-  return { entries, customers, invoices: invoices.reverse() };
+  return { entries, customers, invoices: invoices.reverse(), staff: demoStaff(now, idPrefix) };
 }

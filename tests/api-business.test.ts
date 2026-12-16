@@ -30,7 +30,7 @@ describe("business profile", () => {
   });
 
   it("a new user sets one up, then renames it", async () => {
-    expect((await call("GET", "/business/profile", undefined, {}, "other")).body).toEqual({ profile: null });
+    expect((await call("GET", "/business/profile", undefined, {}, "other")).body).toEqual({ profile: null, role: null, staff: null });
     expect((await call("GET", "/business/summary", undefined, {}, "other")).body.error).toBe("no_business");
     const created = await call("PUT", "/business/profile", { name: " Kwame  Tailoring ", trade: "Tailor" }, {}, "other");
     expect(created.status).toBe(201);

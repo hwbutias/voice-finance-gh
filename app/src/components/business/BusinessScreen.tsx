@@ -1,5 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { ArrowDownLeft, ArrowUpRight, Info, Pencil, X } from "lucide-react";
+import { ArrowDownLeft, ArrowUpRight, Info, Pencil, Users, X } from "lucide-react";
 import { inRange, PAYMENT_METHODS, periodRange, PERIODS, summarizeBusiness, type BusinessEntry, type EntryKind, type Period, type SummaryGap } from "../../../../src/business.js";
 import { formatCedis, type Pesewas } from "../../../../src/money.js";
 import type { BusinessBackend } from "../../business/store";
@@ -18,12 +18,17 @@ import { ReportTab } from "./ReportTab";
 import type { EntryPrefill } from "../../business/commands";
 import type { ReportPeriod } from "../../../../src/business-reports.js";
 import { NewInvoiceSheet } from "./NewInvoiceSheet";
+import { StaffSheet } from "./StaffSheet";
 
 type Props = { store: BusinessBackend; t: Strings; onSwitchToPersonal: () => void; accounts: AccountsBackend; onSweep: (rule: RuleHandoff) => void };
 
 
 export function BusinessScreen({ store, t, onSwitchToPersonal, accounts, onSweep }: Props) {
-  const { profile, entries, loaded, error } = useSyncExternalStore(store.subscribe, store.getState);
+  const { profile, entries, loaded, error, role, self, staff } = useSyncExternalStore(store.subscribe, store.getState);
+  const isOwner = role === "owner";
+  const [staffOpen, setStaffOpen] = useState(false);
+  const names = new Map(staff.map((m) => [m.id, m.name]));
+  if (self) names.set(self.id, self.name);
   const g = t.business;
   const [period, setPeriod] = useState<Period>("today");
   const [sheet, setSheet] = useState<EntryKind | null>(null);
@@ -43,7 +48,6 @@ export function BusinessScreen({ store, t, onSwitchToPersonal, accounts, onSweep
   const range = periodRange(period, now);
   const summary = summarizeBusiness(entries, range, now);
   const shown = entries.filter((e) => inRange(e.occurredOn, range));
-  const days = [...new Set(shown.map((e) => e.occurredOn))];
 
   const header = (
     <header className="bg-brand px-5 pt-4 pb-5 text-hero-text">
@@ -58,16 +62,46 @@ export function BusinessScreen({ store, t, onSwitchToPersonal, accounts, onSweep
           <div className="min-w-0 flex-1">
             <h1 className="text-2xl font-semibold">{profile.name}</h1>
             {profile.trade && <p className="text-sm text-hero-muted">{profile.trade}</p>}
+            {self && <p className="mt-1 text-sm font-medium">{g.clerk.signedInAs(self.name, g.staff.roles[self.role])}</p>}
           </div>
-          <button type="button" onClick={() => setEditing(true)} aria-label={g.edit} className="grid size-10 place-items-center rounded-full border border-white/30">
-            <Pencil {...ICON} size={16} />
-          </button>
+          {isOwner && (
+            <>
+              <button type="button" onClick={() => setStaffOpen(true)} className="flex min-h-10 items-center gap-1.5 rounded-full border border-white/30 px-3 text-sm font-medium">
+                <Users {...ICON} size={16} />
+                {g.staff.open}
+              </button>
+              <button type="button" onClick={() => setEditing(true)} aria-label={g.edit} className="grid size-10 place-items-center rounded-full border border-white/30">
+                <Pencil {...ICON} size={16} />
+              </button>
+            </>
+          )}
         </div>
       )}
     </header>
   );
 
   if (!loaded) return <div className="flex h-full flex-col">{header}</div>;
+
+  if (profile && !isOwner) {
+    return (
+      <div className="flex h-full flex-col">
+        {header}
+        <main className="flex-1 overflow-y-auto pb-6">
+          <p className="mx-5 mt-4 text-sm text-muted">{g.clerk.intro}</p>
+          <RecordButtons t={t} onRecord={(kind) => (setPrefill(null), setSheet(kind))} />
+          <h2 className="mt-5 px-5 text-lg font-semibold">{g.clerk.yours}</h2>
+          <RecordList entries={entries} t={t} names={names} empty={g.clerk.none} />
+          <p className="mt-3 px-5 text-xs text-muted">{g.clerk.fixHint}</p>
+          {error && !sheet && (
+            <p role="alert" className="mx-5 mt-3 rounded-xl border border-error/30 bg-error/5 p-3 text-sm text-error">
+              {error}
+            </p>
+          )}
+        </main>
+        {sheet && <EntrySheet key={sheet} store={store} t={t} kind={sheet} prefill={null} onClose={() => setSheet(null)} />}
+      </div>
+    );
+  }
 
   if (!profile || editing) {
     return (
@@ -159,22 +193,7 @@ export function BusinessScreen({ store, t, onSwitchToPersonal, accounts, onSweep
           )}
         </section>
 
-        <div className="mt-4 grid grid-cols-2 gap-3 px-5">
-          {(["sale", "expense"] as const).map((kind) => (
-            <button
-              key={kind}
-              type="button"
-              onClick={() => (setPrefill(null), setSheet(kind))}
-              className="flex min-h-16 items-center gap-3 rounded-2xl bg-brand px-4 text-left text-white dark:bg-accent dark:text-[#171C46]"
-            >
-              {kind === "sale" ? <ArrowDownLeft {...ICON} size={22} /> : <ArrowUpRight {...ICON} size={22} />}
-              <span>
-                <span className="block font-semibold">{kind === "sale" ? g.recordSale : g.recordExpense}</span>
-                <span className="block text-xs opacity-80">{kind === "sale" ? g.saleHint : g.expenseHint}</span>
-              </span>
-            </button>
-          ))}
-        </div>
+        <RecordButtons t={t} onRecord={(kind) => (setPrefill(null), setSheet(kind))} />
 
         <BusinessAccounts accounts={accounts} t={t} onSweep={onSweep} />
 
@@ -200,47 +219,11 @@ export function BusinessScreen({ store, t, onSwitchToPersonal, accounts, onSweep
         )}
 
         <h2 className="mt-5 px-5 text-lg font-semibold">{g.records}</h2>
-        {shown.length === 0 ? (
-          <p className="mt-2 px-5 text-sm text-muted">{g.noRecords}</p>
-        ) : (
-          days.map((day) => (
-            <div key={day} className="mt-2">
-              <h3 className="px-5 text-xs font-semibold tracking-wide text-muted uppercase">{dayLabel(day)}</h3>
-              <ul className="mx-5 mt-1 divide-y divide-line rounded-2xl border border-line bg-surface">
-                {shown
-                  .filter((e) => e.occurredOn === day)
-                  .map((e) => (
-                    <li key={e.id} className={`px-4 py-3 ${e.voidedAt ? "opacity-70" : ""}`}>
-                      <div className="flex items-start gap-3">
-                        <div className="min-w-0 flex-1">
-                          <p className={`font-medium ${e.voidedAt ? "line-through" : ""}`}>
-                            {g.kind[e.kind]} · {g.categories[e.category]}
-                          </p>
-                          <p className="text-sm text-muted">
-                            {g.methods[e.method]}
-                            {e.note ? ` · ${e.note}` : ""}
-                          </p>
-                          {e.voidReason && <p className="mt-1 text-xs font-medium text-warning">{g.cancelledBecause(e.voidReason)}</p>}
-                        </div>
-                        <div className="text-right">
-                          <Money amount={e.amount} signed={e.kind === "sale"} className={`font-semibold ${e.voidedAt ? "line-through" : e.kind === "sale" ? "text-success" : ""}`} />
-                          {!e.voidedAt && (
-                            <button type="button" onClick={() => setCancelling(e)} className="mt-1 block min-h-8 text-xs font-medium text-muted underline">
-                              {g.cancel}
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                    </li>
-                  ))}
-              </ul>
-            </div>
-          ))
-        )}
+        <RecordList entries={shown} t={t} names={names} empty={g.noRecords} onCancel={setCancelling} />
         </>
         )}
         <p className="mt-4 px-5 text-xs text-muted">{store.mode === "api" ? g.demoServer : g.demoLocal}</p>
-        {error && !sheet && !cancelling && !newInvoice && !openInvoice && (
+        {error && !sheet && !cancelling && !newInvoice && !openInvoice && !staffOpen && (
           <p role="alert" className="mx-5 mt-3 rounded-xl border border-error/30 bg-error/5 p-3 text-sm text-error">
             {error}
           </p>
@@ -272,8 +255,76 @@ export function BusinessScreen({ store, t, onSwitchToPersonal, accounts, onSweep
           }}
         />
       )}
+      {staffOpen && <StaffSheet store={store} t={t} onClose={() => setStaffOpen(false)} />}
       {openInvoice && <InvoiceSheet store={store} t={t} invoiceId={openInvoice} onClose={() => setOpenInvoice(null)} />}
     </div>
+  );
+}
+
+function RecordButtons({ t, onRecord }: { t: Strings; onRecord: (kind: EntryKind) => void }) {
+  const g = t.business;
+  return (
+    <div className="mt-4 grid grid-cols-2 gap-3 px-5">
+      {(["sale", "expense"] as const).map((kind) => (
+        <button
+          key={kind}
+          type="button"
+          onClick={() => onRecord(kind)}
+          className="flex min-h-16 items-center gap-3 rounded-2xl bg-brand px-4 text-left text-white dark:bg-accent dark:text-[#171C46]"
+        >
+          {kind === "sale" ? <ArrowDownLeft {...ICON} size={22} /> : <ArrowUpRight {...ICON} size={22} />}
+          <span>
+            <span className="block font-semibold">{kind === "sale" ? g.recordSale : g.recordExpense}</span>
+            <span className="block text-xs opacity-80">{kind === "sale" ? g.saleHint : g.expenseHint}</span>
+          </span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** Records grouped by day. Only the owner gets onCancel. */
+function RecordList({ entries, t, names, empty, onCancel }: { entries: BusinessEntry[]; t: Strings; names: ReadonlyMap<string, string>; empty: string; onCancel?: (e: BusinessEntry) => void }) {
+  const g = t.business;
+  const days = [...new Set(entries.map((e) => e.occurredOn))];
+  if (entries.length === 0) return <p className="mt-2 px-5 text-sm text-muted">{empty}</p>;
+  return (
+    <>
+      {days.map((day) => (
+        <div key={day} className="mt-2">
+          <h3 className="px-5 text-xs font-semibold tracking-wide text-muted uppercase">{dayLabel(day)}</h3>
+          <ul className="mx-5 mt-1 divide-y divide-line rounded-2xl border border-line bg-surface">
+            {entries
+              .filter((e) => e.occurredOn === day)
+              .map((e) => (
+                <li key={e.id} className={`px-4 py-3 ${e.voidedAt ? "opacity-70" : ""}`}>
+                  <div className="flex items-start gap-3">
+                    <div className="min-w-0 flex-1">
+                      <p className={`font-medium ${e.voidedAt ? "line-through" : ""}`}>
+                        {g.kind[e.kind]} · {g.categories[e.category]}
+                      </p>
+                      <p className="text-sm text-muted">
+                        {g.methods[e.method]}
+                        {e.note ? ` · ${e.note}` : ""}
+                      </p>
+                      {e.recordedBy && onCancel && <p className="text-xs text-muted">{g.recordedBy(names.get(e.recordedBy) ?? g.staff.title)}</p>}
+                      {e.voidReason && <p className="mt-1 text-xs font-medium text-warning">{g.cancelledBecause(e.voidReason)}</p>}
+                    </div>
+                    <div className="text-right">
+                      <Money amount={e.amount} signed={e.kind === "sale"} className={`font-semibold ${e.voidedAt ? "line-through" : e.kind === "sale" ? "text-success" : ""}`} />
+                      {!e.voidedAt && onCancel && (
+                        <button type="button" onClick={() => onCancel(e)} className="mt-1 block min-h-8 text-xs font-medium text-muted underline">
+                          {g.cancel}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </li>
+              ))}
+          </ul>
+        </div>
+      ))}
+    </>
   );
 }
 
