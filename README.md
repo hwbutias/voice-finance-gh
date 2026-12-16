@@ -145,5 +145,9 @@ From here the work follows the PRD's own release roadmap, tracked in
      bundle and an account, confirm, approve on the provider's prompt, get a receipt (and
      a DEMO token for prepaid electricity). Billers can be saved. `src/billers.ts`,
      `src/server/bills.ts`.
+   - [x] Several requests in one message (PRD §10.4): with "Dev API server", type
+     "Send 100 cedis to 055 880 0487, buy me 20 cedis airtime and pay my internet bill".
+     The assistant lists the plan and does one at a time; airtime, data and bills continue
+     on the Bills screen, filled in. The free demo rules understand this (no AI, no cost).
    - [ ] Twi speech (needs a specialised speech service; not chosen yet) Needs "Dev API server" with the assistant on; the
      in-browser demo shows the box switched off and says why.

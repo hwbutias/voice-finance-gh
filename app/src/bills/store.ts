@@ -1,6 +1,8 @@
 /**
  * Bills, airtime and data (PRD BILL-001), step by step:
  *
+ * The assistant can start it filled in (prefill: "buy me 20 cedis airtime").
+ *
  *   choose → details (reference, checked with the biller; amount or bundle; account)
  *          → confirm (name on the bill, amount, fee) → approve (on the provider's own prompt)
  *          → done (receipt; a DEMO token for prepaid electricity)
@@ -15,6 +17,7 @@ import {
   DEMO_REFERENCES,
   REFERENCE_WORDS,
   billAmount,
+  billersMatching,
   billRecipientId,
   demoToken,
   findBiller,
@@ -124,6 +127,11 @@ export type BillsState = {
   payment: BillPayment | null;
   /** Set once "Save this biller" was used for this payment. */
   savedNow: boolean;
+  /** From the assistant: only these billers fit the request (the user can show all). */
+  only: string[] | null;
+  /** From the assistant: the number and amount the user said. */
+  prefillReference: string | null;
+  prefillAmount: Pesewas | null;
   busy: boolean;
   error: string | null;
 };
@@ -140,15 +148,24 @@ const EMPTY: BillsState = {
   lookup: null,
   payment: null,
   savedNow: false,
+  only: null,
+  prefillReference: null,
+  prefillAmount: null,
   busy: false,
   error: null,
 };
+
+/** What the assistant understood (see VoiceSession's BillHandoff). */
+export type BillPrefill = { category: "airtime" | "data" | null; billerWords: string | null; reference: string | null; amount: Pesewas | null };
 
 export const STILL_WAITING_BILL = "Still waiting for your approval on the provider's prompt.";
 
 export class BillsFlow {
   private state: BillsState = EMPTY;
   private readonly listeners = new Set<() => void>();
+
+  /** Applied by every load() until the user starts over (restart). */
+  private pendingPrefill: BillPrefill | null = null;
 
   constructor(readonly backend: BillsBackend) {}
 
@@ -173,7 +190,36 @@ export class BillsFlow {
       return false;
     }
     this.set({ ...EMPTY, loaded: true, billers: catalogue.value.billers, saved: catalogue.value.saved, accounts });
+    if (this.pendingPrefill) this.applyPrefill(this.pendingPrefill);
     return true;
+  }
+
+  /**
+   * Start from what the user asked the assistant ("buy me 20 cedis airtime",
+   * "pay my internet bill"). Nothing is paid: the user still checks the
+   * number, confirms and approves on the provider's prompt.
+   */
+  /** Applied by the next load(), which the Bills screen does when it opens. */
+  prefill(request: BillPrefill) {
+    this.pendingPrefill = request;
+  }
+
+  private applyPrefill(request: BillPrefill) {
+    const ids =
+      request.category !== null
+        ? this.state.billers.filter((b) => b.category === request.category).map((b) => b.id)
+        : billersMatching(request.billerWords ?? "").map((b) => b.id).filter((id) => this.state.billers.some((b) => b.id === id));
+    this.set({ ...EMPTY, loaded: true, billers: this.state.billers, saved: this.state.saved, accounts: this.state.accounts, prefillReference: request.reference, prefillAmount: request.amount });
+    // A saved biller that fits, when the user didn't say a number: use it.
+    const saved = request.reference === null ? this.state.saved.filter((x) => ids.includes(x.billerId)) : [];
+    if (saved.length === 1) return void this.chooseSaved(saved[0]!.id);
+    if (ids.length === 1) return this.choose(ids[0]!);
+    if (ids.length > 1) this.set({ only: ids });
+  }
+
+  /** Show every biller again, not only those that fit the request. */
+  showAll() {
+    this.set({ only: null });
   }
 
   /** Back to the biller list (cancels a payment that was not sent). */
@@ -181,11 +227,13 @@ export class BillsFlow {
     const p = this.state.payment;
     if (p && (p.status === "awaiting_confirmation" || p.status === "awaiting_authentication")) await this.backend.cancel(p);
     const catalogue = await this.backend.catalogue();
+    this.pendingPrefill = null;
     this.set({ ...EMPTY, loaded: true, billers: this.state.billers, accounts: this.state.accounts, saved: catalogue.ok ? catalogue.value.saved : this.state.saved });
   }
 
   choose(billerId: string, reference = "") {
-    this.set({ step: "details", billerId, savedId: null, reference, lookup: null, payment: null, error: null, savedNow: false });
+    const said = reference || this.state.prefillReference || "";
+    this.set({ step: "details", billerId, savedId: null, reference: said, lookup: null, payment: null, error: null, savedNow: false });
   }
 
   /** A saved biller: its reference is already known, so check it with the biller straight away. */

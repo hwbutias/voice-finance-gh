@@ -75,6 +75,10 @@ export type AssistantMessage =
   | { kind: "need_details"; missing: Array<"amount" | "recipient"> }
   /** Typed request for something other than sending money (not handled here yet). */
   | { kind: "only_transfers" }
+  /** Several requests in one message (PRD §10.4): done one at a time, each approved on its own. */
+  | { kind: "plan"; items: RequestSummary[] }
+  /** Bills, airtime and data are finished on the Bills screen, filled in from the request. */
+  | { kind: "bill_handoff"; item: RequestSummary }
   /** Read-only answer to "What's my balance?". null amount: that provider could not be reached. */
   | { kind: "balances"; lines: Array<{ name: string; available: Pesewas | null }>; total: Pesewas | null }
   | { kind: "assistant_error"; error: AssistantErrorCode }
@@ -88,6 +92,26 @@ export type AssistantMessage =
   /** Speech recognition was unsure: please repeat. */
   | { kind: "say_again" }
   | { kind: "mic_problem"; problem: Exclude<HeardError, "aborted"> };
+
+/** One request, in words the UI can show ("Send GH₵100 to Ama", "GH₵20 airtime for you"). */
+export type RequestSummary = {
+  kind: "transfer" | "airtime" | "data" | "bill" | "balance" | "other";
+  amount: Pesewas | null;
+  /** The person (name or masked number); null with kind airtime/data means "you". */
+  who: string | null;
+  /** What the user called the biller ("internet", "ECG"). */
+  biller: string | null;
+};
+
+/** What the Bills screen is filled in with. */
+export type BillHandoff = {
+  category: "airtime" | "data" | null;
+  /** What the user called the biller; the Bills screen matches it. */
+  billerWords: string | null;
+  /** Phone number (airtime/data) or meter/customer number, as known. */
+  reference: string | null;
+  amount: Pesewas | null;
+};
 
 export type Message = { from: "user"; text: string } | { from: "assistant"; message: AssistantMessage };
 
@@ -132,6 +156,10 @@ export type VoiceState = {
   /** Every provider response about the submitted transaction: dispute evidence. */
   callbacks: ProviderCallback[];
   dispute: { caseId: string; dossier: DisputeDossier } | null;
+  /** Requests from the same message still to do, in order (PRD §10.4). */
+  queue: RequestSummary[];
+  /** Set when the current request continues on the Bills screen. */
+  handoff: BillHandoff | null;
 };
 
 export type SessionOptions = {
@@ -149,6 +177,8 @@ export type SessionOptions = {
   contactsAllowed?: boolean;
   /** ACC-04: pay from this account when the user doesn't name one (they chose it in Accounts). Absent: ask each time. */
   defaultAccountId?: string | null;
+  /** The user's own number, for "buy me airtime". */
+  ownPhone?: string | null;
 };
 
 /** The demo's usual source account (Telecel Cash, as in the spec's confirm card); used by "jump to state". */
@@ -179,6 +209,20 @@ export function amountIn(text: string): Pesewas | null {
   return parsed.ok && parsed.pesewas > 0 ? parsed.pesewas : null;
 }
 
+/** A request in words (for the plan and the "Next" button). */
+export function summarise(intent: ValidatedIntent): RequestSummary {
+  const r = intent.recipient;
+  const who = r?.type === "contact_name" ? r.name : r?.type === "phone_number" ? maskPhone({ e164: r.e164, national: r.national }) : null;
+  const kinds: Partial<Record<ValidatedIntent["intent"], RequestSummary["kind"]>> = {
+    money_transfer: "transfer",
+    airtime_purchase: "airtime",
+    data_purchase: "data",
+    bill_payment: "bill",
+    balance_enquiry: "balance",
+  };
+  return { kind: kinds[intent.intent] ?? "other", amount: intent.amountMinor, who, biller: r?.type === "biller" ? r.biller_name : null };
+}
+
 class Halt extends Error {}
 class Aborted extends Error {}
 
@@ -197,6 +241,8 @@ const initialState = (nextOutcome: MockOutcome = "successful"): VoiceState => ({
   transaction: null,
   callbacks: [],
   dispute: null,
+  queue: [],
+  handoff: null,
 });
 
 export class VoiceSession {
@@ -210,6 +256,9 @@ export class VoiceSession {
   readonly speech: SpeechInput | undefined;
   readonly contactsAllowed: boolean;
   readonly defaultAccountId: string | null;
+  readonly ownPhone: string | null;
+  /** The rest of a several-request message, not started yet. */
+  private queued: ValidatedIntent[] = [];
   /** Increases on every new run; older async work sees the change and stops. */
   private run = 0;
   private draft: { amount: Pesewas; sourceAccountId: string; phone: GhanaPhone | null } | null = null;
@@ -228,6 +277,7 @@ export class VoiceSession {
     this.speech = options.speech;
     this.contactsAllowed = options.contactsAllowed ?? true;
     this.defaultAccountId = options.defaultAccountId ?? null;
+    this.ownPhone = options.ownPhone ?? null;
   }
 
   // ---- subscription (for React's useSyncExternalStore) ------------------------
@@ -257,6 +307,7 @@ export class VoiceSession {
     return this.guarded(async (run) => {
       this.draft = null;
       this.pending = null;
+      this.queued = [];
       this.set({ ...initialState(this.state.nextOutcome), messages: this.state.messages });
       await this.enter(run, "listening", { language: sample.language, transcript: "" });
 
@@ -289,6 +340,7 @@ export class VoiceSession {
     return this.guarded(async (run) => {
       this.draft = null;
       this.pending = null;
+      this.queued = [];
       this.set({ ...initialState(this.state.nextOutcome), messages: [...this.state.messages, { from: "user", text: words }] });
       await this.understand(run, words);
     });
@@ -312,6 +364,7 @@ export class VoiceSession {
     return this.guarded(async (run) => {
       this.draft = null;
       this.pending = null;
+      this.queued = [];
       this.set({ ...initialState(this.state.nextOutcome), messages: this.state.messages });
       await this.enter(run, "listening", { transcript: "" });
       const heard = await speech.listen((partial) => {
@@ -364,17 +417,75 @@ export class VoiceSession {
     this.check(run);
     if (!answer.ok) return this.speak(run, { kind: "assistant_error", error: answer.error }, "ready");
 
-    const validated = validateIntent(draftToRaw(answer.draft), { accountIds: ACCOUNT_IDS });
-    if (!validated.ok) return this.speak(run, { kind: "assistant_error", error: "assistant_unclear" }, "ready");
-    const intent = validated.intent;
-    this.set({ language: intent.language });
+    // Every request is checked again here; if one fails, none is used.
+    const intents: ValidatedIntent[] = [];
+    for (const draft of answer.drafts ?? [answer.draft]) {
+      const validated = validateIntent(draftToRaw(draft), { accountIds: ACCOUNT_IDS });
+      if (!validated.ok) return this.speak(run, { kind: "assistant_error", error: "assistant_unclear" }, "ready");
+      intents.push(validated.intent);
+    }
+    const [first, ...rest] = intents;
+    if (!first) return this.speak(run, { kind: "assistant_error", error: "assistant_unclear" }, "ready");
+    this.set({ language: first.language });
+    if (rest.length > 0) {
+      // Say the plan first; then one at a time, each with its own confirmation and approval.
+      this.queued = rest;
+      this.set({ queue: rest.map(summarise), messages: [...this.state.messages, { from: "assistant", message: { kind: "plan", items: intents.map(summarise) } }] });
+    }
+    await this.handle(run, first);
+  }
+
+  /** One request: answer it, start the transfer, or hand over to the Bills screen. */
+  private async handle(run: number, intent: ValidatedIntent): Promise<void> {
     if (intent.intent === "balance_enquiry") return this.answerBalance(run, intent.sourceAccountId);
+    if (intent.intent === "airtime_purchase" || intent.intent === "data_purchase" || intent.intent === "bill_payment") {
+      return this.speak(run, { kind: "bill_handoff", item: summarise(intent) }, "ready", { handoff: this.handoffFor(intent) });
+    }
     if (intent.intent !== "money_transfer") return this.speak(run, { kind: "only_transfers" }, "ready");
     const missing: Array<"amount" | "recipient"> = [];
     if (intent.amountMinor === null) missing.push("amount");
     if (intent.recipient === null) missing.push("recipient");
     if (missing.length > 0) return this.speak(run, { kind: "need_details", missing }, "ready");
     await this.proceed(run, intent);
+  }
+
+  /** The next request from the same message. Allowed once the current one is finished. */
+  next(): Promise<void> {
+    if (this.queued.length === 0 || !["ready", "success", "failure"].includes(this.state.phase)) return Promise.resolve();
+    return this.guarded(async (run) => {
+      const [intent, ...rest] = this.queued;
+      this.queued = rest;
+      this.draft = null;
+      this.pending = null;
+      this.set({ ...initialState(this.state.nextOutcome), messages: this.state.messages, language: this.state.language, queue: rest.map(summarise) });
+      await this.handle(run, intent!);
+    });
+  }
+
+  /** Leave out the next request. */
+  skipNext(): void {
+    if (this.queued.length === 0 || !["ready", "success", "failure"].includes(this.state.phase)) return;
+    this.queued = this.queued.slice(1);
+    this.set({ queue: this.queued.map(summarise) });
+  }
+
+  /** What the Bills screen needs from an airtime, data or bill request. Contacts are matched here, on the device. */
+  private handoffFor(intent: ValidatedIntent): BillHandoff {
+    const r = intent.recipient;
+    let reference: string | null = null;
+    if (r?.type === "phone_number") reference = r.national;
+    else if (r?.type === "self") reference = this.ownPhone;
+    else if (r?.type === "contact_name" && this.contactsAllowed) {
+      const matches = matchContacts(r.name);
+      const phone = matches.length === 1 ? normalizeGhanaPhone(matches[0]!.phone) : null;
+      if (phone?.ok) reference = phone.phone.national;
+    } else if (r?.type === "biller") reference = r.customer_reference ?? null;
+    return {
+      category: intent.intent === "airtime_purchase" ? "airtime" : intent.intent === "data_purchase" ? "data" : null,
+      billerWords: r?.type === "biller" ? r.biller_name : null,
+      reference,
+      amount: intent.amountMinor,
+    };
   }
 
   /**
@@ -708,6 +819,7 @@ export class VoiceSession {
     this.run += 1;
     this.draft = null;
     this.pending = null;
+    this.queued = [];
     this.set(initialState(this.state.nextOutcome));
   }
 

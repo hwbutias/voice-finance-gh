@@ -18,11 +18,13 @@ export type AssistantErrorCode =
   | "assistant_busy"
   | "assistant_declined"
   | "assistant_unclear"
-  | "too_many_requests";
+  | "too_many_requests"
+  | "assistant_too_many";
 
-const KNOWN: readonly AssistantErrorCode[] = ["assistant_unavailable", "assistant_busy", "assistant_declined", "assistant_unclear", "too_many_requests"];
+const KNOWN: readonly AssistantErrorCode[] = ["assistant_unavailable", "assistant_busy", "assistant_declined", "assistant_unclear", "too_many_requests", "assistant_too_many"];
 
-export type TextAnswer = { ok: true; draft: unknown } | { ok: false; error: AssistantErrorCode };
+/** drafts: one per request in the message (PRD §10.4); draft is the first. */
+export type TextAnswer = { ok: true; draft: unknown; drafts?: unknown[] } | { ok: false; error: AssistantErrorCode };
 
 /** "ai": a real AI service; "demo_rules": the free keyword stand-in (no AI); null: off or unreachable. */
 export type AssistantKind = "ai" | "demo_rules" | null;
@@ -46,8 +48,8 @@ export class ApiTextAssistant implements TextAssistant {
 
   async interpret(text: string): Promise<TextAnswer> {
     try {
-      const answer = await this.client.call<{ draft: unknown }>("POST", "/assistant/interpret", { text });
-      if (answer.ok) return { ok: true, draft: answer.body.draft };
+      const answer = await this.client.call<{ draft: unknown; drafts?: unknown[] }>("POST", "/assistant/interpret", { text });
+      if (answer.ok) return { ok: true, draft: answer.body.draft, ...(Array.isArray(answer.body.drafts) ? { drafts: answer.body.drafts } : {}) };
       return { ok: false, error: KNOWN.includes(answer.error as AssistantErrorCode) ? (answer.error as AssistantErrorCode) : "assistant_unavailable" };
     } catch {
       return { ok: false, error: "assistant_unavailable" };

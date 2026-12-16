@@ -2,7 +2,12 @@
  * Text assistant endpoint (step 9):
  *
  *   GET  /assistant/status      is an assistant on, and is it real AI or the demo rules
- *   POST /assistant/interpret   { text }  →  a draft of what the user asked for
+ *   POST /assistant/interpret   { text }  →  a draft for each thing the user asked for
+ *
+ * One message can hold up to MAX_REQUESTS requests ("Send Ama 100 cedis, buy
+ * me 20 cedis airtime and pay my internet bill", PRD §10.4). Each becomes its
+ * own draft, checked on its own, and later its own payment with its own
+ * approval on the provider's prompt. Nothing is ever approved as a batch.
  *
  * The AI service only reads the words and proposes a draft. It never sees or
  * creates a payment, never confirms, approves or switches anything on.
@@ -42,6 +47,8 @@ export interface Interpreter {
 }
 
 export const MAX_TEXT_LENGTH = 500;
+/** Requests understood from one message; more is refused (ask for fewer at a time). */
+export const MAX_REQUESTS = 3;
 
 const nullableString = { type: ["string", "null"] } as const;
 
@@ -52,7 +59,7 @@ const nullableString = { type: ["string", "null"] } as const;
  * does the ×100 arithmetic. There is no status, confirmation or approval
  * field: the AI has no way to say "do it".
  */
-export const MODEL_OUTPUT_SCHEMA = {
+export const PROPOSAL_SCHEMA = {
   type: "object",
   additionalProperties: false,
   required: ["intent", "language", "amount_cedis", "source_account_id", "recipient", "reference"],
@@ -74,6 +81,21 @@ export const MODEL_OUTPUT_SCHEMA = {
       ],
     },
     reference: { ...nullableString, description: "Payment note the user asked for; else null." },
+  },
+} as const;
+
+/** The whole answer: one proposal per request, in the order the user said them. */
+export const MODEL_OUTPUT_SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  required: ["requests"],
+  properties: {
+    requests: {
+      type: "array",
+      minItems: 1,
+      items: PROPOSAL_SCHEMA,
+      description: `One entry per separate thing the user asked for, in order (at most ${MAX_REQUESTS}). Usually one.`,
+    },
   },
 } as const;
 
@@ -133,6 +155,27 @@ export function checkProposal(proposal: unknown, accountIds: readonly string[]):
 }
 
 /** Optional recipient parts come back as null; our schema accepts null there, but keep the object tidy. */
+export type RequestsCheck = { ok: true; intents: ValidatedIntent[] } | { ok: false; reason: "too_many" | "unclear"; detail: string[] };
+
+/**
+ * Every request in the answer, each checked on its own. A bare proposal (one
+ * request, no "requests" list) is accepted too. If any request fails the
+ * checks, none is used: the user is asked to say it another way.
+ */
+export function checkRequests(answer: unknown, accountIds: readonly string[]): RequestsCheck {
+  const list =
+    typeof answer === "object" && answer !== null && "requests" in answer ? (answer as { requests: unknown }).requests : [answer];
+  if (!Array.isArray(list) || list.length === 0) return { ok: false, reason: "unclear", detail: ["requests: must be a non-empty list"] };
+  if (list.length > MAX_REQUESTS) return { ok: false, reason: "too_many", detail: [`requests: at most ${MAX_REQUESTS}`] };
+  const intents: ValidatedIntent[] = [];
+  for (const [i, proposal] of list.entries()) {
+    const checked = checkProposal(proposal, accountIds);
+    if (!checked.ok) return { ok: false, reason: "unclear", detail: checked.detail.map((d) => `requests.${i}.${d}`) };
+    intents.push(checked.intent);
+  }
+  return { ok: true, intents };
+}
+
 function dropNulls(record: Record<string, unknown>): Record<string, unknown> {
   return Object.fromEntries(Object.entries(record).filter(([, v]) => v !== null));
 }
@@ -210,9 +253,20 @@ export function createAssistantApi(deps: AssistantDeps): Handler {
               return problem(503, "assistant_unavailable", "The assistant is not available right now. Please use the buttons.");
           }
         }
-        const checked = checkProposal(outcome.proposal, owned.map((a) => a.id));
-        if (!checked.ok) return problem(422, "assistant_unclear", UNCLEAR);
-        return json(200, { draft: draftBody(checked.intent), warnings: checked.intent.warnings, understood_by: deps.interpreter.kind });
+        const checked = checkRequests(outcome.proposal, owned.map((a) => a.id));
+        if (!checked.ok) {
+          return checked.reason === "too_many"
+            ? problem(422, "assistant_too_many", `Please ask for up to ${MAX_REQUESTS} things at a time.`)
+            : problem(422, "assistant_unclear", UNCLEAR);
+        }
+        const drafts = checked.intents.map(draftBody);
+        return json(200, {
+          drafts,
+          // The first one, for clients that handle one request at a time.
+          draft: drafts[0],
+          warnings: [...new Set(checked.intents.flatMap((i) => i.warnings))],
+          understood_by: deps.interpreter.kind,
+        });
       }),
     )
     .handler();

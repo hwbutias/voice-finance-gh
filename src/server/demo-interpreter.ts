@@ -6,6 +6,12 @@
  *   "Send Ama 20 cedis"          "Send 50 to 024 412 3456"
  *   "Transfer 20 from my MTN to Kofi"
  *   "What's my balance?"         "How much is in my GCB?"
+ *   "Buy me 20 cedis airtime"    "Buy 10 cedis data for Kofi"
+ *   "Pay my internet bill"       "Pay ECG 50 cedis for meter 0123 4567 890"
+ *
+ * Several requests in one message are split at "and", "then", commas and
+ * semicolons when the next part starts with its own action ("Send Ama 100
+ * cedis, buy me 20 cedis airtime and pay my internet bill" is three).
  *
  * Amounts must be written as digits. Anything else becomes help_request.
  * Its answer goes through exactly the same checks as a real AI's, so
@@ -19,10 +25,18 @@ const TWI = /[ɛɔ]|\b(mɛpɛ|mepɛ|sɛ|kɔma|koma|sika|me|wo|ɛhe|soma|sendi)\b
 const ENGLISH = /\b(send|transfer|pay|balance|cedis?|how|much|my|to|from|what)\b/i;
 const BALANCE = /\b(balance|balances)\b|how much (?:money )?(?:do i have|is in|is left|have i got)|\bsika\s+(?:sɛn|ahe)\b/i;
 const TRANSFER = /\b(send|sendi|transfer|pay|soma|kɔma|koma)\b/i;
+const AIRTIME = /\b(airtime|credit|top[\s-]?up|recharge)\b/i;
+const DATA = /\b(data|bundles?)\b/i;
+const BILL = /\b(bill|bills|ecg|light|electricity|prepaid|postpaid|water|dstv|tv|internet|wifi|surfline)\b/i;
+/** What starts a new request inside one message. */
+const ACTION = /^(?:please\s+)?(?:also\s+)?(send|sendi|transfer|pay|buy|get|top[\s-]?up|recharge|check|what|how|soma|tɔ)\b/i;
+/** Long digit runs that are not phone numbers: meter, customer or smartcard numbers. */
+const REFERENCE = /\b\d(?:[\s-]?\d){5,15}\b/;
 const NOT_NAMES = new Set(["money", "cedi", "cedis", "ghs", "me", "my", "the", "some", "it", "him", "her", "them", "sika", "from", "to"]);
 
 function language(text: string): "en" | "tw" | "mixed" {
-  const tw = TWI.test(text);
+  // English "me" ("buy me airtime", "send it to me") is not Twi "me".
+  const tw = TWI.test(text.replace(/\b(buy|get|for|to|pay)\s+me\b/gi, " "));
   if (!tw) return "en";
   return ENGLISH.test(text) ? "mixed" : "tw";
 }
@@ -45,6 +59,12 @@ function recipient(text: string): Record<string, string> | null {
   const phone = PHONE.exec(text)?.[0];
   if (phone) return { type: "phone_number", phone_number: phone.trim() };
   if (/\b(myself|to me)\b/i.test(text)) return { type: "self" };
+  // Airtime or data: "buy me ...", "for me", "for Kofi".
+  if (AIRTIME.test(text) || DATA.test(text)) {
+    if (/\b(buy|get|for)\s+me\b|\bmy (?:phone|number|line)\b/i.test(text)) return { type: "self" };
+    const forName = /\bfor\s+([A-Za-z][A-Za-z'-]+)/i.exec(text)?.[1];
+    return forName && !NOT_NAMES.has(forName.toLowerCase()) ? { type: "contact_name", name: forName } : null;
+  }
   const candidates = [
     /\bto\s+([A-Za-z][A-Za-z'-]+)/i.exec(text)?.[1],
     /\b(?:send|sendi|pay|kɔma|koma)\s+([A-Za-z][A-Za-z'-]+)/i.exec(text)?.[1],
@@ -53,10 +73,48 @@ function recipient(text: string): Record<string, string> | null {
   return name ? { type: "contact_name", name } : null;
 }
 
+/** One message → its separate requests (see the header). */
+export function splitRequests(text: string): string[] {
+  const parts = text.split(/\s*(?:[,;]|\band then\b|\bthen\b|\band\b)\s*/i).filter((p) => p.trim() !== "");
+  const requests: string[] = [];
+  for (const part of parts) {
+    if (requests.length === 0 || ACTION.test(part.trim())) requests.push(part.trim());
+    else requests[requests.length - 1] += ` and ${part.trim()}`;
+  }
+  return requests.length > 0 ? requests : [text];
+}
+
+function billerName(text: string): string {
+  const word = BILL.exec(text.replace(/\bbills?\b/gi, " "))?.[1]?.toLowerCase();
+  return word ?? "bill";
+}
+
+/** All the requests in one message, in order. */
+export function interpretAllWithRules(input: InterpretInput): { requests: unknown[] } {
+  return { requests: splitRequests(input.text).map((text) => interpretWithRules({ ...input, text })) };
+}
+
+/** One request. */
 export function interpretWithRules(input: InterpretInput): unknown {
   const text = input.text;
   const base = { language: language(text), amount_cedis: null, source_account_id: null, recipient: null, reference: null };
   if (BALANCE.test(text)) return { ...base, intent: "balance_enquiry", source_account_id: namedAccount(text, input.accounts) };
+  const source = namedAccount(text, input.accounts);
+  if (AIRTIME.test(text) || DATA.test(text)) {
+    return { ...base, intent: AIRTIME.test(text) ? "airtime_purchase" : "data_purchase", amount_cedis: amount(text), source_account_id: source, recipient: recipient(text) };
+  }
+  if (/\bpay\b/i.test(text) && BILL.test(text)) {
+    const withoutPhone = text.replace(PHONE, " ");
+    const reference = REFERENCE.exec(withoutPhone)?.[0]?.replace(/[\s-]/g, "") ?? null;
+    const rest = reference ? withoutPhone.replace(REFERENCE, " ") : withoutPhone;
+    return {
+      ...base,
+      intent: "bill_payment",
+      amount_cedis: amount(rest),
+      source_account_id: source,
+      recipient: { type: "biller", biller_name: billerName(text), customer_reference: reference },
+    };
+  }
   if (TRANSFER.test(text)) {
     return {
       ...base,
@@ -73,7 +131,7 @@ export function createDemoInterpreter(): Interpreter {
   return {
     kind: "demo_rules",
     async interpret(input: InterpretInput): Promise<InterpretOutcome> {
-      return { ok: true, proposal: interpretWithRules(input) };
+      return { ok: true, proposal: interpretAllWithRules(input) };
     },
   };
 }

@@ -6,7 +6,7 @@
  */
 
 import { formatCedis, type Pesewas } from "../../src/money.js";
-import type { AssistantMessage } from "./voice/session";
+import type { AssistantMessage, RequestSummary } from "./voice/session";
 
 export type Language = "en" | "tw";
 
@@ -99,6 +99,8 @@ const en = {
     limits: (min: string, max: string) => `From ${min} to ${max}`,
     bundle: "Choose a bundle",
     bundleRow: "Bundle",
+    fromRequest: "These fit what you asked for.",
+    showAll: "Show all billers",
     from: "Pay from",
     continue: "Continue",
     confirmTitle: "Check before you pay",
@@ -439,6 +441,12 @@ const en = {
       dailyLimitHint: "The most it can move in one day. Needed before you can turn the rule on.",
     },
   },
+  queue: {
+    openBills: "Open Bills",
+    next: (what: string) => `Next: ${what}`,
+    skip: "Skip",
+    waiting: (n: number) => (n === 1 ? "1 more request from your message" : `${n} more requests from your message`),
+  },
   voice: {
     title: "Assistant",
     close: "Close assistant",
@@ -616,6 +624,8 @@ const tw: Strings = {
     limits: (min: string, max: string) => `Firi ${min} kɔsi ${max}`,
     bundle: "Yi bundle",
     bundleRow: "Bundle",
+    fromRequest: "Yeinom ne deɛ wobisaeɛ no hyia.",
+    showAll: "Kyerɛ wɔn nyinaa",
     from: "Tua firi",
     continue: "Kɔ so",
     confirmTitle: "Hwɛ ansa na woatua",
@@ -958,6 +968,12 @@ const tw: Strings = {
       dailyLimitHint: "Sika dodoɔ a ɛbɛtumi akɔ da koro. Ɛho hia ansa na woasɔ mmara no.",
     },
   },
+  queue: {
+    openBills: "Bue Bills",
+    next: (what: string) => `Deɛ ɛdi hɔ: ${what}`,
+    skip: "Twa mu",
+    waiting: (n: number) => `Biribi ${n} aka wɔ wo nkra no mu`,
+  },
   voice: {
     title: "Ɔboafoɔ",
     close: "To ɔboafoɔ no mu",
@@ -1113,8 +1129,16 @@ export function assistantText(message: AssistantMessage, language: Language): st
     }
     case "only_transfers":
       return en
-        ? "By typing, I can send money and check balances for now. Other tasks are on the Home screen."
-        : "Seesei de, sɛ wokyerɛw a, metumi asoma sika na mahwɛ wo sika dodoɔ. Nneɛma foforɔ wɔ Home so.";
+        ? "By typing, I can send money, buy airtime and data, pay bills and check balances for now. Other tasks are on the Home screen."
+        : "Seesei de, sɛ wokyerɛw a, metumi asoma sika, atɔ airtime ne data, atua ka, na mahwɛ wo sika dodoɔ. Nneɛma foforɔ wɔ Home so.";
+    case "plan":
+      return en
+        ? `I'll do these one at a time, and you'll approve each one on its own: ${message.items.map((item, i) => `${i + 1}. ${requestText(item, true)}`).join(" ")}`
+        : `Mɛyɛ yeinom baako baako, na wobɛpene so baako biara ho: ${message.items.map((item, i) => `${i + 1}. ${requestText(item, false)}`).join(" ")}`;
+    case "bill_handoff":
+      return en
+        ? `Let's finish this on the Bills screen: ${requestText(message.item, true)}. I've filled in what you told me. Tap “Open Bills”.`
+        : `Ma yɛnwie yei wɔ Bills screen no so: ${requestText(message.item, false)}. Mede deɛ woka kyerɛɛ me no ahyɛ mu. Mia “Open Bills”.`;
     case "assistant_error":
       return assistantErrorText(message.error, en);
     case "choose_account":
@@ -1158,12 +1182,35 @@ export function assistantText(message: AssistantMessage, language: Language): st
   }
 }
 
+/** One request in a few words ("Send GH₵100.00 to Ama", "GH₵20.00 airtime for you"). */
+export function requestText(item: RequestSummary, en: boolean): string {
+  const amount = item.amount === null ? "" : `${formatCedis(item.amount)} `;
+  const forWho = item.who ?? (en ? "you" : "wo");
+  switch (item.kind) {
+    case "transfer":
+      return en ? `Send ${amount}to ${item.who ?? "someone"}` : `Fa ${amount}kɔma ${item.who ?? "obi"}`;
+    case "airtime":
+      return en ? (item.amount === null ? `Airtime for ${forWho}` : `${formatCedis(item.amount)} airtime for ${forWho}`) : `Airtime ${amount}ma ${forWho}`;
+    case "data":
+      return en ? (item.amount === null ? `Data for ${forWho}` : `${formatCedis(item.amount)} of data for ${forWho}`) : `Data ${amount}ma ${forWho}`;
+    case "bill": {
+      const due = item.amount === null ? "" : ` (${formatCedis(item.amount)})`;
+      return en ? (item.biller ? `Pay your ${item.biller} bill${due}` : `Pay a bill${due}`) : `Tua ${item.biller ? `${item.biller} ` : ""}ka${due}`;
+    }
+    case "balance":
+      return en ? "Check your balance" : "Hwɛ wo sika dodoɔ";
+    default:
+      return en ? "Something I can't do here yet" : "Adeɛ bi a mentumi nyɛ ha";
+  }
+}
+
 function assistantErrorText(error: string, en: boolean): string {
   const texts: Record<string, [string, string]> = {
     assistant_unclear: ["I couldn't understand that safely. Please say it another way, or tap a phrase.", "Mante aseɛ yie. Kyerɛw no ɔkwan foforɔ so, anaa mia kasasin bi so."],
     assistant_declined: ["I can't help with that request.", "Mentumi mmoa wo wɔ saa adeɛ yi ho."],
     assistant_busy: ["The assistant is busy. Please try again in a moment.", "Ɔboafoɔ no anya adwuma. San hwɛ bio nkyɛ."],
     too_many_requests: ["Please wait a moment before asking again.", "Twɛn kakra ansa na woabisa bio."],
+    assistant_too_many: ["Please ask for up to 3 things at a time.", "Bisa nneɛma 3 anaa nea ɛnnɔɔso saa berɛ koro mu."],
   };
   const pair = texts[error] ?? ["The assistant isn't available right now. You can still tap a phrase.", "Ɔboafoɔ no nni hɔ seesei. Wobɛtumi de wo nsa amia kasasin bi so."];
   return en ? pair[0] : pair[1];

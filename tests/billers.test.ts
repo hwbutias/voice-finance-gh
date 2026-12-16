@@ -53,3 +53,12 @@ it("demo tokens are 20 digits in groups of 4, stable per payment", () => {
   expect(demoToken("tx_1")).toBe(demoToken("tx_1"));
   expect(demoToken("tx_1")).not.toBe(demoToken("tx_2"));
 });
+
+it("matches what people call a biller", async () => {
+  const { billersMatching } = await import("../src/billers.js");
+  expect(billersMatching("internet").map((b) => b.id)).toEqual(["surfline"]);
+  expect(billersMatching("light").map((b) => b.id)).toEqual(["ecg-prepaid", "ecg-postpaid"]);
+  expect(billersMatching("ECG prepaid").map((b) => b.id)).toEqual(["ecg-prepaid"]);
+  expect(billersMatching("Ghana Water").map((b) => b.id)).toEqual(["ghana-water"]);
+  expect(billersMatching("school fees")).toEqual([]);
+});

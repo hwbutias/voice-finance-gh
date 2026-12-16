@@ -1,7 +1,7 @@
 /** The free keyword stand-in: a few patterns, no AI, and the same checks as a real AI. */
 import { describe, expect, it } from "vitest";
-import { checkProposal } from "../src/server/assistant.js";
-import { createDemoInterpreter, interpretWithRules } from "../src/server/demo-interpreter.js";
+import { checkProposal, checkRequests } from "../src/server/assistant.js";
+import { createDemoInterpreter, interpretAllWithRules, interpretWithRules, splitRequests } from "../src/server/demo-interpreter.js";
 
 const accounts = [
   { id: "mtn-momo-main", name: "MTN MoMo", kind: "mobile_money" },
@@ -46,5 +46,42 @@ describe("demo keyword rules", () => {
     const demo = createDemoInterpreter();
     expect(demo.kind).toBe("demo_rules");
     expect(await demo.interpret({ text: "Send Ama 20", accounts })).toMatchObject({ ok: true });
+  });
+});
+
+describe("several requests and bills (PRD §10.4, BILL-001)", () => {
+  const all = (text: string) => {
+    const checked = checkRequests(interpretAllWithRules({ text, accounts }), ids);
+    if (!checked.ok) throw new Error(checked.detail.join("; "));
+    return checked.intents;
+  };
+
+  it("splits the PRD example into three requests, in order", () => {
+    const [send, airtime, bill] = all("Send Ama 100 cedis, buy me 20 cedis airtime and pay my internet bill");
+    expect(send).toMatchObject({ intent: "money_transfer", amountMinor: 10000, recipient: { name: "Ama" } });
+    expect(airtime).toMatchObject({ intent: "airtime_purchase", amountMinor: 2000, recipient: { type: "self" }, language: "en" });
+    expect(bill).toMatchObject({ intent: "bill_payment", amountMinor: null, recipient: { type: "biller", biller_name: "internet" } });
+    expect(bill!.missingFields).toContain("recipient.customer_reference");
+  });
+
+  it("doesn't split where the next part has no action of its own", () => {
+    expect(splitRequests("Send Ama and Kofi 20 cedis")).toEqual(["Send Ama and Kofi 20 cedis"]);
+    expect(splitRequests("send 50 to Ama then check my balance")).toEqual(["send 50 to Ama", "check my balance"]);
+  });
+
+  it("airtime, data and bills with details", () => {
+    expect(understand("Buy 10 cedis data for Kofi")).toMatchObject({ intent: "data_purchase", amountMinor: 1000, recipient: { type: "contact_name", name: "Kofi" } });
+    expect(understand("top up 024 412 3456 with 5 cedis")).toMatchObject({ intent: "airtime_purchase", amountMinor: 500, recipient: { type: "phone_number" } });
+    expect(understand("Pay ECG 50 cedis for meter 0123 4567 890 from my MTN")).toMatchObject({
+      intent: "bill_payment",
+      amountMinor: 5000,
+      sourceAccountId: "mtn-momo-main",
+      recipient: { type: "biller", biller_name: "ecg", customer_reference: "01234567890" },
+    });
+  });
+
+  it("refuses more than three requests in one message", () => {
+    const r = checkRequests(interpretAllWithRules({ text: "send Ama 1, send Kofi 2, send Yaw 3, send Esi 4", accounts }), ids);
+    expect(r).toMatchObject({ ok: false, reason: "too_many" });
   });
 });

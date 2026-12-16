@@ -66,10 +66,19 @@ export function BillsScreen({ flow, t, hidden, onBack }: Props) {
 function Choose({ flow, t }: { flow: BillsFlow; t: Strings }) {
   const state = useSyncExternalStore(flow.subscribe, flow.getState);
   const b = t.bills;
-  const categories = [...new Set(state.billers.map((x) => x.category))];
+  const shown = state.only ? state.billers.filter((x) => state.only!.includes(x.id)) : state.billers;
+  const categories = [...new Set(shown.map((x) => x.category))];
   return (
     <>
-      {state.saved.length > 0 && (
+      {state.only && (
+        <div role="status" className="mt-4 flex items-center justify-between gap-3 rounded-xl border border-accent bg-surface p-3 text-sm">
+          <span>{b.fromRequest}</span>
+          <button type="button" onClick={() => flow.showAll()} className="shrink-0 font-medium text-ink underline underline-offset-2">
+            {b.showAll}
+          </button>
+        </div>
+      )}
+      {state.saved.length > 0 && !state.only && (
         <section className="mt-4" aria-labelledby="saved-billers">
           <h2 id="saved-billers" className="mb-2 text-sm font-semibold">
             {b.saved}
@@ -106,7 +115,7 @@ function Choose({ flow, t }: { flow: BillsFlow; t: Strings }) {
           <section key={category} className="mb-3" aria-label={b.categories[category]}>
             <h3 className="mb-1.5 text-xs font-medium tracking-wide text-muted uppercase">{b.categories[category]}</h3>
             <ul className="grid grid-cols-2 gap-2">
-              {state.billers
+              {shown
                 .filter((x) => x.category === category)
                 .map((x) => (
                   <li key={x.id}>
@@ -128,7 +137,7 @@ function Details({ flow, t, hidden }: { flow: BillsFlow; t: Strings; hidden: boo
   const state = useSyncExternalStore(flow.subscribe, flow.getState);
   const biller = flow.biller()!;
   const b = t.bills;
-  const [amountText, setAmountText] = useState("");
+  const [amountText, setAmountText] = useState(state.prefillAmount !== null && !biller.bundles ? (state.prefillAmount / 100).toFixed(2) : "");
   const [bundleId, setBundleId] = useState<string | null>(null);
   const [sourceId, setSourceId] = useState(state.accounts[0]?.id ?? "");
   const [amountError, setAmountError] = useState<string | null>(null);

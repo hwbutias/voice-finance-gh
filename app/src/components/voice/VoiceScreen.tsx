@@ -3,8 +3,8 @@ import { SendHorizontal, Volume2, VolumeX, X } from "lucide-react";
 import { formatCedis } from "../../../../src/money.js";
 import { SAMPLES } from "../../voice/samples";
 import type { AssistantKind } from "../../voice/assistant";
-import type { VoiceSession } from "../../voice/session";
-import { assistantText, type Language, type Strings } from "../../i18n";
+import type { BillHandoff, VoiceSession } from "../../voice/session";
+import { assistantText, requestText, type Language, type Strings } from "../../i18n";
 import { DossierSheet } from "../DossierSheet";
 import { ICON } from "../icon";
 import { ApprovalSheet } from "./ApprovalSheet";
@@ -26,9 +26,11 @@ type Props = {
   voiceOut?: SpeechOutput;
   /** The user hid balances on Home: never read them aloud. */
   hideBalances?: boolean;
+  /** Bills, airtime and data continue on the Bills screen, filled in. */
+  onOpenBills?: (handoff: BillHandoff) => void;
 };
 
-export function VoiceScreen({ session, t, language, onClose, startTyping = false, voiceOut, hideBalances = false }: Props) {
+export function VoiceScreen({ session, t, language, onClose, startTyping = false, voiceOut, hideBalances = false, onOpenBills }: Props) {
   const state = useSyncExternalStore(session.subscribe, session.getState);
   const { phase } = state;
   const scroller = useRef<HTMLDivElement>(null);
@@ -212,6 +214,38 @@ export function VoiceScreen({ session, t, language, onClose, startTyping = false
             onChangeAmount={() => input.current?.focus()}
             onCancel={() => session.cancel()}
           />
+        )}
+
+        {phase === "ready" && state.handoff && onOpenBills && (
+          <button
+            type="button"
+            onClick={() => onOpenBills(state.handoff!)}
+            className="min-h-12 w-full rounded-2xl bg-brand px-4 font-medium text-white focus-visible:outline-2 focus-visible:outline-accent dark:bg-accent dark:text-[#171C46]"
+          >
+            {t.queue.openBills}
+          </button>
+        )}
+
+        {(phase === "ready" || phase === "success" || phase === "failure") && state.queue.length > 0 && (
+          <section aria-label={t.queue.waiting(state.queue.length)} className="rounded-2xl border border-dashed border-line p-3">
+            <p className="mb-2 text-xs text-muted">{t.queue.waiting(state.queue.length)}</p>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => void session.next()}
+                className="min-h-12 flex-1 rounded-xl border border-accent bg-surface px-3 text-left text-sm font-medium focus-visible:outline-2 focus-visible:outline-accent"
+              >
+                {t.queue.next(requestText(state.queue[0]!, language === "en"))}
+              </button>
+              <button
+                type="button"
+                onClick={() => session.skipNext()}
+                className="min-h-12 rounded-xl border border-line bg-surface px-4 text-sm font-medium focus-visible:outline-2 focus-visible:outline-accent"
+              >
+                {t.queue.skip}
+              </button>
+            </div>
+          </section>
         )}
 
         {(phase === "success" || phase === "failure") && state.result && (

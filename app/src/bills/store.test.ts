@@ -117,3 +117,38 @@ describe.each(backends)("bills flow (%s)", (_name, make) => {
     expect(flow.getState().step).toBe("details");
   });
 });
+
+describe("starting from the assistant (PRD §10.4 hand-off)", () => {
+  it("airtime: only airtime billers, with the number and amount filled in", async () => {
+    const flow = new BillsFlow(new LocalBills(memory()));
+    flow.prefill({ category: "airtime", billerWords: null, reference: "0244123456", amount: cedis(20) });
+    await flow.load();
+    expect(flow.getState()).toMatchObject({ step: "choose", only: ["mtn-airtime", "telecel-airtime", "at-airtime"], prefillAmount: 2000 });
+    flow.choose("mtn-airtime");
+    expect(flow.getState()).toMatchObject({ step: "details", reference: "0244123456" });
+    expect(await flow.lookUp()).toBe(true);
+    flow.showAll();
+  });
+
+  it("'pay my internet bill': straight to the one biller, or to the saved one", async () => {
+    const storage = memory();
+    const flow = new BillsFlow(new LocalBills(storage));
+    flow.prefill({ category: null, billerWords: "internet", reference: null, amount: null });
+    await flow.load();
+    expect(flow.getState()).toMatchObject({ step: "details", billerId: "surfline", savedId: null });
+
+    await flow.backend.save("surfline", "55123456", "Home wifi");
+    flow.prefill({ category: null, billerWords: "internet", reference: null, amount: null });
+    await flow.load();
+    expect(flow.getState()).toMatchObject({ step: "details", billerId: "surfline", savedId: expect.any(String) });
+    expect(flow.getState().lookup?.customerName).toBe("Akua Asantewaa");
+
+    // "light" could be prepaid or postpaid: the user chooses.
+    flow.prefill({ category: null, billerWords: "light", reference: "01234567890", amount: cedis(50) });
+    await flow.load();
+    expect(flow.getState()).toMatchObject({ step: "choose", only: ["ecg-prepaid", "ecg-postpaid"] });
+    // Restarting forgets the request.
+    await flow.restart();
+    expect(flow.getState()).toMatchObject({ only: null, prefillReference: null, prefillAmount: null });
+  });
+});

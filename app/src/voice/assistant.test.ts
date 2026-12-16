@@ -73,10 +73,19 @@ describe("VoiceSession.ask()", () => {
   });
 
   it("says what typing can do for now", async () => {
-    const { voice } = session({ ok: true, draft: draft({ intent: "airtime_purchase", amount_minor: 500, recipient: { type: "self" } }) });
-    await voice.ask("Buy 5 cedis airtime for me");
+    const { voice } = session({ ok: true, draft: draft({ intent: "cash_out", recipient: null }) });
+    await voice.ask("Withdraw 50 cedis");
     expect(last(voice)).toEqual({ kind: "only_transfers" });
     expect(voice.getState().phase).toBe("ready");
+  });
+
+  it("hands airtime over to the Bills screen, filled in (own number, amount)", async () => {
+    const assistant = new Fake({ ok: true, draft: draft({ intent: "airtime_purchase", amount_minor: 500, recipient: { type: "self" } }) });
+    const voice = new VoiceSession({ delay: async () => {}, assistant, ownPhone: "0244123456" });
+    await voice.ask("Buy 5 cedis airtime for me");
+    expect(last(voice)).toEqual({ kind: "bill_handoff", item: { kind: "airtime", amount: 500, who: null, biller: null } });
+    expect(voice.getState()).toMatchObject({ phase: "ready", handoff: { category: "airtime", reference: "0244123456", amount: 500, billerWords: null } });
+    expect(assistantText(last(voice)!, "en")).toMatch(/GH₵5\.00 airtime for you/);
   });
 
   it("asks which account when none was named, then carries on", async () => {
@@ -198,5 +207,56 @@ describe("draftToRaw", () => {
       reference: null,
       status: "draft",
     });
+  });
+});
+
+describe("several requests in one message (PRD §10.4)", () => {
+  const three: TextAnswer = {
+    ok: true,
+    draft: draft(),
+    drafts: [
+      draft({ recipient: { type: "phone_number", e164: "+233558800487", national: "0558800487" }, amount_minor: 10000 }),
+      draft({ intent: "airtime_purchase", amount_minor: 2000, recipient: { type: "self" } }),
+      draft({ intent: "bill_payment", amount_minor: null, recipient: { type: "biller", biller_name: "internet" } }),
+    ],
+  };
+
+  it("says the plan, then does one at a time; the rest wait for Next", async () => {
+    const { voice } = session(three);
+    await voice.ask("Send 100 to 055 880 0487, buy me 20 cedis airtime and pay my internet bill");
+    const plan = voice.getState().messages.find((m) => m.from === "assistant" && m.message.kind === "plan");
+    expect(plan && plan.from === "assistant" && assistantText(plan.message, "en")).toBe(
+      "I'll do these one at a time, and you'll approve each one on its own: 1. Send GH₵100.00 to 055 ••• 0487 2. GH₵20.00 airtime for you 3. Pay your internet bill",
+    );
+    // The first is a normal transfer with its own card; the others wait.
+    expect(voice.getState().phase).toBe("prepared");
+    expect(voice.getState().queue.map((q) => q.kind)).toEqual(["airtime", "bill"]);
+    await voice.next(); // not while a payment is in progress
+    expect(voice.getState().phase).toBe("prepared");
+
+    voice.cancel();
+    await voice.next();
+    expect(voice.getState()).toMatchObject({ phase: "ready", handoff: { category: "airtime", amount: 2000 }, queue: [{ kind: "bill" }] });
+    await voice.next();
+    expect(voice.getState()).toMatchObject({ handoff: { category: null, billerWords: "internet", reference: null, amount: null }, queue: [] });
+  });
+
+  it("can skip the next one, and a new request drops the rest", async () => {
+    const { voice } = session(three);
+    await voice.ask("three things");
+    voice.cancel();
+    voice.skipNext();
+    expect(voice.getState().queue.map((q) => q.kind)).toEqual(["bill"]);
+    voice.reset();
+    expect(voice.getState().queue).toEqual([]);
+    await voice.next();
+    expect(voice.getState().handoff).toBeNull();
+  });
+
+  it("refuses all of them if any one fails our checks", async () => {
+    const { voice } = session({ ok: true, draft: draft(), drafts: [draft(), draft({ amount_minor: -5 })] });
+    await voice.ask("x and y");
+    expect(last(voice)).toEqual({ kind: "assistant_error", error: "assistant_unclear" });
+    expect(voice.getState().queue).toEqual([]);
   });
 });

@@ -16,7 +16,7 @@ import { MODEL_OUTPUT_SCHEMA, type InterpretInput, type InterpretOutcome, type I
 
 export const CLAUDE_MODEL = "claude-opus-5-5";
 
-const SYSTEM = `You read one short request from a user of a Ghanaian mobile money and banking assistant, written in English, Twi, or a mix, and turn it into a structured draft.
+const SYSTEM = `You read one short message from a user of a Ghanaian mobile money and banking assistant, written in English, Twi, or a mix, and turn it into a structured draft.
 
 Rules:
 - You only describe what the user asked for. You never perform, confirm or approve anything; the app shows the user a confirmation screen afterwards.
@@ -26,7 +26,10 @@ Rules:
 - amount_cedis: the amount in Ghana cedis as digits ("50", "12.50"), converting spoken numbers. Null if no amount was said. Never guess an amount.
 - source_account_id and own_account account_id: only an id from the account list, and only when the user clearly names that account. Otherwise null.
 - recipient: a phone number exactly as given; a person's name as contact_name; "me"/"myself" as self. Null if not said.
-- Never invent details the user did not give. Missing details stay null; the app will ask for them.`;
+- Never invent details the user did not give. Missing details stay null; the app will ask for them.
+- requests: one entry per separate thing asked for, in the order said ("send Ama 100 cedis and buy me 20 cedis airtime" is two). Most messages have one. Never split one payment into several, and never merge two into one.
+- Airtime and data: airtime_purchase / data_purchase; the phone number, contact or self they are for goes in recipient.
+- Bills: bill_payment with recipient type biller; biller_name is what the user called it ("ECG", "internet", "water"); customer_reference only if they said the number.`;
 
 type MessagesClient = Pick<Anthropic, "beta">;
 

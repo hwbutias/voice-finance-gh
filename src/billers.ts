@@ -220,3 +220,26 @@ export const DEMO_REFERENCES: Readonly<Record<string, string>> = {
   "mtn-data": "024 412 3456",
   "telecel-data": "020 123 4567",
 };
+
+/** Words people use for a biller or its kind of bill. */
+const BILLER_WORDS: ReadonlyArray<[RegExp, (b: Biller) => boolean]> = [
+  [/\bprepaid\b/i, (b) => b.id === "ecg-prepaid"],
+  [/\bpostpaid\b/i, (b) => b.id === "ecg-postpaid"],
+  [/\b(ecg|light|electricity|power)\b/i, (b) => b.category === "electricity"],
+  [/\b(water|gwcl)\b/i, (b) => b.category === "water"],
+  [/\b(dstv|tv|television|cable)\b/i, (b) => b.category === "tv"],
+  [/\b(internet|wifi|broadband|surfline)\b/i, (b) => b.category === "internet"],
+];
+
+/**
+ * The billers a spoken or typed name could mean ("internet", "light", "ECG
+ * prepaid"). Several results mean the user must choose; none means unknown.
+ */
+export function billersMatching(words: string): Biller[] {
+  const exact = DEMO_BILLERS.filter((b) => b.name.toLowerCase() === words.trim().toLowerCase());
+  if (exact.length > 0) return exact;
+  for (const [pattern, matches] of BILLER_WORDS) {
+    if (pattern.test(words)) return DEMO_BILLERS.filter(matches);
+  }
+  return [];
+}

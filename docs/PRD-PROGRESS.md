@@ -63,9 +63,13 @@ people, not code. We keep the open decisions listed at the end.
   bundles), reference checked with the biller (name on record, amount due), source and
   fee, confirm, approve on the provider's prompt, receipt with a DEMO prepaid token,
   saved billers. Shown in Activity. Server: `src/server/bills.ts`, `POST /bills/prepare`.
-  Still to do: by voice/typing (arrives with "several requests at once"), bill reminders
+  By typing/voice too (see the next item). Still to do: bill reminders
   and scheduled bills (with 2A notifications), school fees and other billers (partner).
-- ⬜ **Several requests at once (§10.4):** "Send Ama 100 and buy 20 cedis airtime"
+- ✅ **Several requests at once (§10.4):** "Send Ama 100 cedis, buy me 20 cedis airtime
+  and pay my internet bill" becomes up to 3 separate requests. The assistant says the plan,
+  then does one at a time ("Next" / "Skip"); each is confirmed and approved on its own,
+  never as a batch. Airtime, data and bills by typing/voice open the Bills screen filled in
+  (number, amount, matching or saved biller). If any request fails our checks, none is used.
 - ⬜ **More recipients (REC-001):** bank accounts, saved, recent and favourite recipients
 - ⬜ **Receipts** for successful payments (§41 simulation table)
 - ⬜ **Customer cash-in/cash-out with an agent (CASH-001)**, customer side
@@ -110,7 +114,7 @@ one is your decision.
 
 ## Cross-cutting (§25, §41)
 - ⬜ **Admin portal (ADMIN-001)**
-- ✅ Database with migrations; internal API; automated tests (588)
+- ✅ Database with migrations; internal API; automated tests (601)
 
 ## Open decisions (not settled in code)
 Product name, partners and sandbox, cloud provider, real sign-in provider,

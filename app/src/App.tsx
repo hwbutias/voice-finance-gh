@@ -22,6 +22,7 @@ import { ICON } from "./components/icon";
 import { STRINGS, type Language } from "./i18n";
 import { Onboarding } from "./components/onboarding/Onboarding";
 import { AccountsScreen } from "./components/accounts/AccountsScreen";
+import { normalizeGhanaPhone } from "../../src/phone.js";
 import { BillsScreen } from "./components/bills/BillsScreen";
 import { ApiBills } from "./bills/api-backend";
 import { BillsFlow, LocalBills } from "./bills/store";
@@ -86,11 +87,15 @@ export function App() {
   const [showBills, setShowBills] = useState(() => fromQuery("screen", ["bills"] as const) !== null);
   // Contacts: allowed unless the user said "Not now" during onboarding (AUTH-09).
   // Default account (ACC-04): only one that is still connected.
+  // The voice conversation stays open (with any requests still to do) while Bills finishes one.
+  const [voiceAway, setVoiceAway] = useState(false);
   const newSession = () => {
     const contactsAllowed = loadProfile()?.contactsAllowed ?? true;
+    const own = normalizeGhanaPhone(loadProfile()?.phone ?? "");
+    const ownPhone = own.ok ? own.phone.national : null;
     const defaultAccountId = accountsStore.getState().accounts.find((a) => a.isDefault && a.status === "connected")?.id ?? null;
     return new VoiceSession(
-      data === "api" ? { gateway: apiGateway, assistant: apiAssistant, speech, contactsAllowed, defaultAccountId } : { contactsAllowed, defaultAccountId },
+      data === "api" ? { gateway: apiGateway, assistant: apiAssistant, speech, contactsAllowed, defaultAccountId, ownPhone } : { contactsAllowed, defaultAccountId, ownPhone },
     );
   };
   const [voice, setVoice] = useState<VoiceSession | null>(() => (fromQuery("screen", ["voice"] as const) ? newSession() : null));
@@ -252,7 +257,7 @@ export function App() {
       {!voice && !detail && !showAccounts && !showBills && mode === "personal" && tab === "automation" && <AutomationControls store={automation} />}
       {showAccounts && !voice && mode === "personal" && <AccountsControls store={accountsStore} />}
       {mode === "agent" && <AgentControls store={agent} />}
-      {voice && <VoiceControls session={voice} outcome={outcome} onJump={jumpTo} onOutcome={changeOutcome} />}
+      {voice && !voiceAway && <VoiceControls session={voice} outcome={outcome} onJump={jumpTo} onOutcome={changeOutcome} />}
 
       <div className="relative flex min-h-0 w-full max-w-[390px] flex-1 flex-col overflow-hidden bg-canvas sm:h-[844px] sm:flex-none sm:rounded-[44px] sm:border sm:border-line sm:shadow-2xl">
         {onboarding ? (
@@ -265,7 +270,7 @@ export function App() {
           />
         ) : mode === "agent" ? (
           <AgentScreen store={agent} t={t} onSwitchToPersonal={() => setMode("personal")} />
-        ) : voice ? (
+        ) : voice && !voiceAway ? (
           <VoiceScreen
             session={voice}
             t={t}
@@ -273,7 +278,16 @@ export function App() {
             onClose={() => {
               setVoice(null);
               void activity.load(); // a payment may have been made
-            }} startTyping={typing} voiceOut={voiceOut} hideBalances={hidden} />
+            }}
+            startTyping={typing}
+            voiceOut={voiceOut}
+            hideBalances={hidden}
+            onOpenBills={(handoff) => {
+              bills.prefill(handoff);
+              setVoiceAway(true);
+              setShowBills(true);
+            }}
+          />
         ) : showAccounts ? (
           <AccountsScreen store={accountsStore} t={t} onBack={() => setShowAccounts(false)} />
         ) : showBills ? (
@@ -285,6 +299,7 @@ export function App() {
               setShowBills(false);
               void bills.restart();
               void activity.load(); // a bill may have been paid
+              setVoiceAway(false); // back to the conversation, if it sent us here
             }}
           />
         ) : detail === DEMO_DELAYED_ACTIVITY_ID ? (

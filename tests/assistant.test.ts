@@ -172,3 +172,21 @@ describe("Claude interpreter", () => {
     expect(out).toEqual({ ok: false, reason: "unavailable" });
   });
 });
+
+describe("several requests in one message (PRD §10.4)", () => {
+  it("returns one checked draft per request, in order", async () => {
+    const fake = new FakeInterpreter({ ok: true, proposal: { requests: [proposal(), proposal({ intent: "airtime_purchase", amount_cedis: "20", recipient: { type: "self" } })] } });
+    const res = (await api(fake)(request({ text: "Send 50 to 0244123456 and buy me 20 cedis airtime" }))) as { status: number; body: any };
+    expect(res.status).toBe(200);
+    expect(res.body.drafts.map((d: any) => d.intent)).toEqual(["money_transfer", "airtime_purchase"]);
+    expect(res.body.draft).toEqual(res.body.drafts[0]);
+    expect(res.body.drafts[1]).toMatchObject({ amount_minor: 2000, requires_authentication: true, status: "draft" });
+  });
+
+  it("refuses all of them if any one is unsafe, and more than three", async () => {
+    const bad = new FakeInterpreter({ ok: true, proposal: { requests: [proposal(), proposal({ amount_cedis: "-5" })] } });
+    expect(((await api(bad)(request({ text: "x" }))) as any).body.error).toBe("assistant_unclear");
+    const many = new FakeInterpreter({ ok: true, proposal: { requests: [proposal(), proposal(), proposal(), proposal()] } });
+    expect(((await api(many)(request({ text: "x" }))) as any).body.error).toBe("assistant_too_many");
+  });
+});
