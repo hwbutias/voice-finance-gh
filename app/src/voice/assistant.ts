@@ -24,12 +24,25 @@ const KNOWN: readonly AssistantErrorCode[] = ["assistant_unavailable", "assistan
 
 export type TextAnswer = { ok: true; draft: unknown } | { ok: false; error: AssistantErrorCode };
 
+/** "ai": a real AI service; "demo_rules": the free keyword stand-in (no AI); null: off or unreachable. */
+export type AssistantKind = "ai" | "demo_rules" | null;
+
 export interface TextAssistant {
   interpret(text: string): Promise<TextAnswer>;
+  kind(): Promise<AssistantKind>;
 }
 
 export class ApiTextAssistant implements TextAssistant {
   constructor(private readonly client: ApiClient = new ApiClient()) {}
+
+  async kind(): Promise<AssistantKind> {
+    try {
+      const answer = await this.client.call<{ kind: AssistantKind }>("GET", "/assistant/status");
+      return answer.ok && (answer.body.kind === "ai" || answer.body.kind === "demo_rules") ? answer.body.kind : null;
+    } catch {
+      return null;
+    }
+  }
 
   async interpret(text: string): Promise<TextAnswer> {
     try {

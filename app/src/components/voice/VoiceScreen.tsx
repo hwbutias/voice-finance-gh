@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { SendHorizontal, X } from "lucide-react";
 import { cedis } from "../../../../src/money.js";
 import { SAMPLES } from "../../voice/samples";
+import type { AssistantKind } from "../../voice/assistant";
 import type { VoiceSession } from "../../voice/session";
 import { assistantText, type Language, type Strings } from "../../i18n";
 import { DossierSheet } from "../DossierSheet";
@@ -19,7 +20,15 @@ export function VoiceScreen({ session, t, language, onClose }: Props) {
   const scroller = useRef<HTMLDivElement>(null);
   const [dossierOpen, setDossierOpen] = useState(false);
   const [typed, setTyped] = useState("");
-  const canType = session.assistant !== undefined;
+  const [kind, setKind] = useState<AssistantKind>(null);
+  useEffect(() => {
+    let live = true;
+    void session.assistant?.kind().then((k) => live && setKind(k));
+    return () => {
+      live = false;
+    };
+  }, [session]);
+  const canType = session.assistant !== undefined && kind !== null;
   const dossier = dossierOpen ? (state.dispute ? { ok: true as const, dossier: state.dispute.dossier } : session.buildDossier()) : null;
   const lastMessage = useRef<HTMLLIElement>(null);
 
@@ -174,7 +183,7 @@ export function VoiceScreen({ session, t, language, onClose }: Props) {
               </button>
             </div>
             <p id="assistant-text-hint" className="mt-1 text-xs text-muted">
-              {canType ? t.voice.typeHint : t.voice.typeNeedsApi}
+              {!canType ? t.voice.typeNeedsApi : kind === "demo_rules" ? `${t.voice.typeDemoRules} ${t.voice.typeHint}` : t.voice.typeHint}
             </p>
           </form>
         )}

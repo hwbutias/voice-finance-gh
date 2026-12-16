@@ -24,6 +24,9 @@ const draft = (overrides: Record<string, unknown> = {}) => ({
 class Fake implements TextAssistant {
   asked: string[] = [];
   constructor(private answer: TextAnswer) {}
+  async kind() {
+    return "demo_rules" as const;
+  }
   async interpret(text: string) {
     this.asked.push(text);
     return this.answer;
@@ -118,8 +121,11 @@ describe("ApiTextAssistant", () => {
     expect(await new ApiTextAssistant(client(200, { draft: draft() })).interpret("hi")).toEqual({ ok: true, draft: draft() });
     expect(await new ApiTextAssistant(client(422, { error: "assistant_declined", message: "" })).interpret("hi")).toEqual({ ok: false, error: "assistant_declined" });
     expect(await new ApiTextAssistant(client(500, { error: "weird" })).interpret("hi")).toEqual({ ok: false, error: "assistant_unavailable" });
+    expect(await new ApiTextAssistant(client(200, { available: true, kind: "demo_rules" })).kind()).toBe("demo_rules");
+    expect(await new ApiTextAssistant(client(200, { available: false, kind: null })).kind()).toBeNull();
     const offline = new ApiTextAssistant(new ApiClient("http://x", {}, () => Promise.reject(new Error("offline"))));
     expect(await offline.interpret("hi")).toEqual({ ok: false, error: "assistant_unavailable" });
+    expect(await offline.kind()).toBeNull();
   });
 });
 

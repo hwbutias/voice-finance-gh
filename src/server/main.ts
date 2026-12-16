@@ -12,6 +12,7 @@ import { randomBytes, timingSafeEqual } from "node:crypto";
 import { dirname } from "node:path";
 import { openDatabase } from "../db/index.js";
 import { claudeInterpreterFromEnv } from "./claude-interpreter.js";
+import { createDemoInterpreter } from "./demo-interpreter.js";
 import { createDevServer, DEMO_USER, seedDemoData } from "./dev.js";
 import { serve, type ApiRequest } from "./http.js";
 
@@ -40,10 +41,18 @@ const authenticate = (request: ApiRequest): string | null => {
 };
 
 
-const interpreter = claudeInterpreterFromEnv();
+// Claude only when a key is set (this uses API credits). Otherwise the free keyword
+// stand-in, unless VF_ASSISTANT=off. The keyword rules never call any service.
+const interpreter = claudeInterpreterFromEnv() ?? (process.env.VF_ASSISTANT === "off" ? undefined : createDemoInterpreter());
 const { handler } = createDevServer(db, authenticate, { interpreter });
 await serve(handler, port);
 console.log(`Development API on http://127.0.0.1:${port}  (database: ${dbPath})`);
 console.log(fixed ? "Demo sign-in token: from VF_DEV_TOKEN" : `Demo sign-in token (new each start): ${token}`);
-console.log(interpreter ? "Text assistant: Claude (refusal fallbacks on)." : "Text assistant: off (no ANTHROPIC_API_KEY); /assistant/interpret answers 503.");
+console.log(
+  !interpreter
+    ? "Text assistant: off (VF_ASSISTANT=off)."
+    : interpreter.kind === "ai"
+      ? "Text assistant: Claude (uses API credits; refusal fallbacks on)."
+      : "Text assistant: demo keyword rules (no AI, no cost). Set ANTHROPIC_API_KEY to use Claude.",
+);
 console.log("Not for production. Providers are simulated; no real money moves.");

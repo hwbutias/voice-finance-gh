@@ -18,6 +18,7 @@ const proposal = (overrides: Record<string, unknown> = {}) => ({
 });
 
 class FakeInterpreter implements Interpreter {
+  readonly kind = "ai" as const;
   inputs: InterpretInput[] = [];
   constructor(private answer: InterpretOutcome | (() => Promise<InterpretOutcome>)) {}
   async interpret(input: InterpretInput) {
@@ -114,6 +115,12 @@ describe("POST /assistant/interpret", () => {
     expect((await a(request({ text: "" }))).status).toBe(400);
     expect((await a(request({ text: "x".repeat(501) }))).status).toBe(400);
     expect((await a(request({ text: "hi", pin: "1234" }))).status).toBe(400);
+  });
+
+  it("reports whether an assistant is on, and which kind", async () => {
+    const status = (i?: Interpreter) => api(i)({ ...request(undefined), method: "GET", path: "/assistant/status" });
+    expect((await status()).body).toEqual({ available: false, kind: null });
+    expect((await status(new FakeInterpreter({ ok: true, proposal: proposal() }))).body).toEqual({ available: true, kind: "ai" });
   });
 
   it("limits requests per user per minute", async () => {

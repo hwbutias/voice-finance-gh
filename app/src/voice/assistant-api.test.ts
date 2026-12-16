@@ -22,6 +22,7 @@ let base: string;
 const heard: InterpretInput[] = [];
 
 const interpreter: Interpreter = {
+  kind: "demo_rules",
   async interpret(input) {
     heard.push(input);
     return {

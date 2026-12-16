@@ -82,8 +82,12 @@ tests/   automated tests (Vitest)
      confirmation, and the user still taps through the normal screens. It cannot confirm,
      approve or switch anything on. The service is swappable (`Interpreter`); Claude is the
      first one (`src/server/claude-interpreter.ts`: structured output, refusal fallbacks on).
-     Set `ANTHROPIC_API_KEY` before `npm run api` to turn it on; without it the endpoint
-     answers 503 and the app keeps its buttons. Limited to 20 requests per user per minute.
+     Limited to 20 requests per user per minute.
+   - [x] Free demo understanding (`src/server/demo-interpreter.ts`): simple keyword rules,
+     **no AI, no network, no cost**, for a few patterns ("Send Ama 20 cedis", "Send 50 to
+     024…", "What's my balance?"). The dev server uses it by default. Claude is used **only**
+     if you set `ANTHROPIC_API_KEY` (that uses your API credits); `VF_ASSISTANT=off` turns
+     typing off. The typing box says which one is answering.
    - [x] 9b: a typing box on the Voice screen ("Send Ama 20 cedis"). The server's draft is
      checked again in the app, names are matched to contacts on the phone (never sent to
      the AI), and the usual confirmation card fills in; the user still confirms and

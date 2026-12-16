@@ -1,6 +1,7 @@
 /**
  * Text assistant endpoint (step 9):
  *
+ *   GET  /assistant/status      is an assistant on, and is it real AI or the demo rules
  *   POST /assistant/interpret   { text }  →  a draft of what the user asked for
  *
  * The AI service only reads the words and proposes a draft. It never sees or
@@ -10,7 +11,8 @@
  *
  * The AI service is behind the Interpreter interface so it can be swapped
  * (the PRD has not fixed a provider). Claude is the first implementation
- * (claude-interpreter.ts). With no interpreter configured, the endpoint
+ * (claude-interpreter.ts); a free keyword stand-in is demo-interpreter.ts.
+ * With no interpreter configured, the endpoint
  * answers 503 assistant_unavailable and the app falls back to buttons.
  */
 
@@ -34,6 +36,8 @@ export type InterpretOutcome =
   | { ok: false; reason: "refused" | "incomplete" | "busy" | "unavailable" };
 
 export interface Interpreter {
+  /** "ai": a real AI service. "demo_rules": the free keyword stand-in (demo-interpreter.ts). */
+  readonly kind: "ai" | "demo_rules";
   interpret(input: InterpretInput): Promise<InterpretOutcome>;
 }
 
@@ -173,6 +177,11 @@ export function createAssistantApi(deps: AssistantDeps): Handler {
 
   return new Router()
     .add(
+      "GET",
+      "/assistant/status",
+      signed(async () => json(200, { available: deps.interpreter !== undefined, kind: deps.interpreter?.kind ?? null })),
+    )
+    .add(
       "POST",
       "/assistant/interpret",
       signed(async (request, _params, userId) => {
@@ -203,7 +212,7 @@ export function createAssistantApi(deps: AssistantDeps): Handler {
         }
         const checked = checkProposal(outcome.proposal, owned.map((a) => a.id));
         if (!checked.ok) return problem(422, "assistant_unclear", UNCLEAR);
-        return json(200, { draft: draftBody(checked.intent), warnings: checked.intent.warnings });
+        return json(200, { draft: draftBody(checked.intent), warnings: checked.intent.warnings, understood_by: deps.interpreter.kind });
       }),
     )
     .handler();

@@ -32,6 +32,7 @@ type MessagesClient = Pick<Anthropic, "beta">;
 
 export function createClaudeInterpreter(client: MessagesClient = new Anthropic()): Interpreter {
   return {
+    kind: "ai",
     async interpret(input: InterpretInput): Promise<InterpretOutcome> {
       const accountList = input.accounts.map((a) => `- id: ${a.id} | name: ${a.name} | kind: ${a.kind}`).join("\n") || "(none)";
       let response;
