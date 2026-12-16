@@ -97,5 +97,13 @@ tests/   automated tests (Vitest)
      read-only, nothing to confirm. Lists each account and a total; an account whose
      provider can't be reached is shown as such and left out of the total.
    - [x] "Type a request instead" on the Home screen opens the assistant with the typing box
-     ready (the microphone button still opens it for speaking). Needs "Dev API server" with the assistant on; the
+     ready (the microphone button still opens it for speaking).
+   - [x] Real microphone, English only for now (`app/src/voice/speech.ts`): the browser's
+     built-in speech recognition (free; in Chrome the audio goes to Google to become text),
+     behind a swappable `SpeechInput`. Asks for consent first and can be turned off; no
+     recordings are received or kept; the microphone stops when you confirm (before
+     approval); unsure recognition asks you to repeat. Anything that looks like a PIN,
+     password or code (spoken or typed) is not sent to the assistant. Needs "Dev API
+     server"; in the in-browser demo the orb still plays the scripted phrases.
+   - [ ] Twi speech (needs a specialised speech service; not chosen yet) Needs "Dev API server" with the assistant on; the
      in-browser demo shows the box switched off and says why.

@@ -9,6 +9,8 @@ import { DossierSheet } from "../DossierSheet";
 import { ICON } from "../icon";
 import { ApprovalSheet } from "./ApprovalSheet";
 import { ConfirmCard } from "./ConfirmCard";
+import { ConsentSheet } from "./ConsentSheet";
+import { giveVoiceConsent, hasVoiceConsent, withdrawVoiceConsent } from "../../voice/speech";
 import { Orb } from "./Orb";
 import { ResultCard } from "./ResultCard";
 
@@ -30,6 +32,14 @@ export function VoiceScreen({ session, t, language, onClose, startTyping = false
   }, [session]);
   const canType = session.assistant !== undefined && kind !== null;
   const input = useRef<HTMLInputElement>(null);
+  const realMic = session.canListen && kind !== null;
+  const [consented, setConsented] = useState(hasVoiceConsent);
+  const [asking, setAsking] = useState(false);
+  const tapMic = () => {
+    if (!realMic) return void session.start(SAMPLES[0]?.id ?? "");
+    if (consented) return void session.listen();
+    setAsking(true);
+  };
   useEffect(() => {
     if (startTyping && canType) input.current?.focus();
   }, [startTyping, canType]);
@@ -212,11 +222,47 @@ export function VoiceScreen({ session, t, language, onClose, startTyping = false
         <Orb
           phase={phase}
           t={t}
-          onTap={() => void session.start(SAMPLES[0]?.id ?? "")}
+          onTap={tapMic}
           onCancel={() => session.cancel()}
           compact={hasCard}
         />
+        {showSamples && (
+          <p className="mt-2 text-center text-xs text-muted">
+            {realMic ? t.voice.micReal : t.voice.micScripted}
+            {realMic && consented && (
+              <>
+                {" · "}
+                <button
+                  type="button"
+                  className="underline underline-offset-2 hover:text-ink"
+                  onClick={() => {
+                    withdrawVoiceConsent();
+                    setConsented(false);
+                  }}
+                >
+                  {t.voice.micTurnOff}
+                </button>
+              </>
+            )}
+          </p>
+        )}
       </div>
+
+      {asking && (
+        <ConsentSheet
+          t={t}
+          onAllow={() => {
+            giveVoiceConsent();
+            setConsented(true);
+            setAsking(false);
+            void session.listen();
+          }}
+          onLater={() => {
+            setAsking(false);
+            input.current?.focus();
+          }}
+        />
+      )}
 
       {dossier?.ok && (
         <DossierSheet

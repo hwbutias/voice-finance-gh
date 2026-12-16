@@ -22,6 +22,7 @@ import type { MockOutcome } from "../../../src/provider/mock.js";
 import type { ProviderError } from "../../../src/provider/types.js";
 import { matchContacts } from "./contacts";
 import { draftToRaw, type AssistantErrorCode, type TextAssistant } from "./assistant";
+import { MIN_CONFIDENCE, type HeardError, type SpeechInput } from "./speech";
 import { LocalGateway, type GatewayResult, type PaymentGateway, type Quote } from "./gateway";
 import { SAMPLES, type Sample } from "./samples";
 
@@ -75,7 +76,12 @@ export type AssistantMessage =
   | { kind: "only_transfers" }
   /** Read-only answer to "What's my balance?". null amount: that provider could not be reached. */
   | { kind: "balances"; lines: Array<{ name: string; available: Pesewas | null }>; total: Pesewas | null }
-  | { kind: "assistant_error"; error: AssistantErrorCode };
+  | { kind: "assistant_error"; error: AssistantErrorCode }
+  /** The words looked like a PIN, password or code: not sent anywhere. */
+  | { kind: "secret_warning" }
+  /** Speech recognition was unsure: please repeat. */
+  | { kind: "say_again" }
+  | { kind: "mic_problem"; problem: Exclude<HeardError, "aborted"> };
 
 export type Message = { from: "user"; text: string } | { from: "assistant"; message: AssistantMessage };
 
@@ -126,6 +132,8 @@ export type SessionOptions = {
   gateway?: PaymentGateway;
   /** Understands typed requests. Absent in the in-browser demo (no AI service there). */
   assistant?: TextAssistant;
+  /** Real microphone input. Absent: the orb plays the scripted demo phrases. */
+  speech?: SpeechInput;
 };
 
 /** Default source account (PRD ACC-04): Telecel Cash, as in the spec's confirm card. */
@@ -133,6 +141,15 @@ export const DEFAULT_SOURCE_ACCOUNT = "telecel-cash-main";
 
 const ACCOUNT_IDS = DEMO_PROVIDERS.flatMap((p) => p.accounts.map((a) => a.id));
 
+
+/**
+ * Words that look like someone sharing a PIN, password or one-time code.
+ * The app never needs these (approval happens on the provider's own screen),
+ * so such text is not sent to the assistant at all.
+ */
+export function mentionsSecret(text: string): boolean {
+  return /\b(pin|password|passcode|passwd|otp|one[- ]time (?:code|password)|verification code|secret code)\b/i.test(text);
+}
 
 class Halt extends Error {}
 class Aborted extends Error {}
@@ -161,6 +178,7 @@ export class VoiceSession {
   private stopAt: Phase | undefined;
   readonly gateway: PaymentGateway;
   readonly assistant: TextAssistant | undefined;
+  readonly speech: SpeechInput | undefined;
   /** Increases on every new run; older async work sees the change and stops. */
   private run = 0;
   private draft: { amount: Pesewas; sourceAccountId: string; phone: GhanaPhone | null } | null = null;
@@ -172,6 +190,7 @@ export class VoiceSession {
     this.stopAt = options.stopAt;
     this.gateway = options.gateway ?? new LocalGateway();
     this.assistant = options.assistant;
+    this.speech = options.speech;
   }
 
   // ---- subscription (for React's useSyncExternalStore) ------------------------
@@ -228,28 +247,68 @@ export class VoiceSession {
    */
   ask(text: string): Promise<void> {
     const words = text.trim();
-    const assistant = this.assistant;
-    if (!assistant || words === "" || !["ready", "success", "failure"].includes(this.state.phase)) return Promise.resolve();
+    if (!this.assistant || words === "" || !["ready", "success", "failure"].includes(this.state.phase)) return Promise.resolve();
     return this.guarded(async (run) => {
       this.draft = null;
       this.set({ ...initialState(this.state.nextOutcome), messages: [...this.state.messages, { from: "user", text: words }] });
-      await this.enter(run, "processing");
-      const answer = await assistant.interpret(words);
-      this.check(run);
-      if (!answer.ok) return this.speak(run, { kind: "assistant_error", error: answer.error }, "ready");
-
-      const validated = validateIntent(draftToRaw(answer.draft), { accountIds: ACCOUNT_IDS });
-      if (!validated.ok) return this.speak(run, { kind: "assistant_error", error: "assistant_unclear" }, "ready");
-      const intent = validated.intent;
-      this.set({ language: intent.language });
-      if (intent.intent === "balance_enquiry") return this.answerBalance(run, intent.sourceAccountId);
-      if (intent.intent !== "money_transfer") return this.speak(run, { kind: "only_transfers" }, "ready");
-      const missing: Array<"amount" | "recipient"> = [];
-      if (intent.amountMinor === null) missing.push("amount");
-      if (intent.recipient === null) missing.push("recipient");
-      if (missing.length > 0) return this.speak(run, { kind: "need_details", missing }, "ready");
-      await this.proceed(run, intent);
+      await this.understand(run, words);
     });
+  }
+
+  /** True when the real microphone can be used (speech recognition and an assistant to understand it). */
+  get canListen(): boolean {
+    return this.speech?.available === true && this.assistant !== undefined;
+  }
+
+  /**
+   * Real microphone: listen for one request, show the words as they come,
+   * then treat them exactly like a typed request. The app asks for consent
+   * before the first call. Audio is never received or kept here, only text.
+   */
+  listen(): Promise<void> {
+    const speech = this.speech;
+    if (!this.canListen || !speech || !["ready", "success", "failure"].includes(this.state.phase)) return Promise.resolve();
+    return this.guarded(async (run) => {
+      this.draft = null;
+      this.set({ ...initialState(this.state.nextOutcome), messages: this.state.messages });
+      await this.enter(run, "listening", { transcript: "" });
+      const heard = await speech.listen((partial) => {
+        if (run === this.run) this.set({ transcript: partial });
+      });
+      this.check(run);
+      if (!heard.ok) {
+        if (heard.error === "aborted") return this.enter(run, "ready", { transcript: "" });
+        return this.speak(run, { kind: "mic_problem", problem: heard.error }, "ready", { transcript: "" });
+      }
+      this.set({ transcript: "", messages: [...this.state.messages, { from: "user", text: heard.text }] });
+      // PRD: ask for repetition when uncertain.
+      if (heard.confidence !== null && heard.confidence < MIN_CONFIDENCE) return this.speak(run, { kind: "say_again" }, "ready");
+      await this.understand(run, heard.text);
+    });
+  }
+
+  /** Words (typed or spoken) → the assistant's draft → checked again → the usual flow. */
+  private async understand(run: number, words: string): Promise<void> {
+    const assistant = this.assistant;
+    if (!assistant) return;
+    // Never pass on anything that looks like a PIN, password or one-time code.
+    if (mentionsSecret(words)) return this.speak(run, { kind: "secret_warning" }, "ready");
+    await this.enter(run, "processing");
+    const answer = await assistant.interpret(words);
+    this.check(run);
+    if (!answer.ok) return this.speak(run, { kind: "assistant_error", error: answer.error }, "ready");
+
+    const validated = validateIntent(draftToRaw(answer.draft), { accountIds: ACCOUNT_IDS });
+    if (!validated.ok) return this.speak(run, { kind: "assistant_error", error: "assistant_unclear" }, "ready");
+    const intent = validated.intent;
+    this.set({ language: intent.language });
+    if (intent.intent === "balance_enquiry") return this.answerBalance(run, intent.sourceAccountId);
+    if (intent.intent !== "money_transfer") return this.speak(run, { kind: "only_transfers" }, "ready");
+    const missing: Array<"amount" | "recipient"> = [];
+    if (intent.amountMinor === null) missing.push("amount");
+    if (intent.recipient === null) missing.push("recipient");
+    if (missing.length > 0) return this.speak(run, { kind: "need_details", missing }, "ready");
+    await this.proceed(run, intent);
   }
 
   /**
@@ -332,6 +391,8 @@ export class VoiceSession {
   confirm(): Promise<void> {
     const tx = this.state.transaction;
     if (this.state.phase !== "prepared" || !tx) return Promise.resolve();
+    // PRD SEC-AUTH-001: no recording during authentication.
+    this.speech?.stop();
     return this.guarded(async (run) => {
       const auth = await this.gateway.confirmAndAuthorise(tx);
       this.check(run);
@@ -497,6 +558,7 @@ export class VoiceSession {
     const cancelled = tx ? transition(tx, { type: "cancel" }) : null;
     if (cancelled && !cancelled.ok) return;
     if (tx) void this.gateway.cancel(tx).catch(() => {});
+    this.speech?.stop();
     this.run += 1; // stop any running step
     this.set({
       ...initialState(this.state.nextOutcome),
@@ -513,6 +575,7 @@ export class VoiceSession {
 
   /** Start a new conversation. */
   reset(): void {
+    this.speech?.stop();
     this.run += 1;
     this.draft = null;
     this.set(initialState(this.state.nextOutcome));

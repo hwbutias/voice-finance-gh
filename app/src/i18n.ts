@@ -228,6 +228,18 @@ const en = {
     typeHint: "The assistant prepares it; you still check and confirm.",
     typeNeedsApi: "Typing needs the Dev API server with the assistant switched on.",
     typeDemoRules: "Demo understanding: simple keyword rules, not AI. Amounts as digits.",
+    micReal: "Real microphone · English only for now.",
+    micScripted: "The microphone plays demo phrases here.",
+    micTurnOff: "Turn off voice",
+    consentTitle: "Use your voice?",
+    consentBody: [
+      "Your browser turns your speech into text. In Chrome, the audio goes to Google to do this.",
+      "We never receive or keep recordings. Only the text is used to prepare your request.",
+      "The microphone turns off while you approve a payment. Never say a PIN, password or code.",
+      "English only for now. You can turn voice off at any time.",
+    ],
+    consentAllow: "Allow microphone",
+    consentLater: "Not now, I'll type",
     tryPhrase: "Try saying",
     tapToSpeak: "Tap to speak",
     listening: "Listening…",
@@ -509,6 +521,18 @@ const tw: Strings = {
     typeHint: "Ɔboafoɔ no bɛsiesie; wo ara na wobɛhwɛ na woasi so dua.",
     typeNeedsApi: "Kyerɛw hia Dev API server a ɔboafoɔ no wɔ so.",
     typeDemoRules: "Nhwɛsoɔ: nsɛmfua kakra na ɛte aseɛ, ɛnyɛ AI. Kyerɛw sika dodoɔ no wɔ nɔma mu.",
+    micReal: "Microphone ankasa · Borɔfo nko ara seesei.",
+    micScripted: "Microphone no bɔ nhwɛsoɔ kasasin wɔ ha.",
+    micTurnOff: "Dum kasa",
+    consentTitle: "Wopɛ sɛ wode wo nne di dwuma?",
+    consentBody: [
+      "Wo browser dane wo kasa yɛ no nkyerɛwee. Wɔ Chrome mu, nne no kɔ Google hɔ.",
+      "Yɛnnye nne no na yɛnkora so da. Nkyerɛwee no nko ara na yɛde siesie deɛ wopɛ.",
+      "Microphone no dum berɛ a worepene sika soma so. Nka wo PIN, password anaa code da.",
+      "Borɔfo nko ara seesei. Wobɛtumi adum kasa berɛ biara.",
+    ],
+    consentAllow: "Ma microphone kwan",
+    consentLater: "Ɛnnɛ deɛ, mɛkyerɛw",
     tryPhrase: "Ka sɛ",
     tapToSpeak: "Mia na kasa",
     listening: "Meretie…",
@@ -641,6 +665,22 @@ export function assistantText(message: AssistantMessage, language: Language): st
         : "Seesei de, sɛ wokyerɛw a, metumi asoma sika na mahwɛ wo sika dodoɔ. Nneɛma foforɔ wɔ Home so.";
     case "assistant_error":
       return assistantErrorText(message.error, en);
+    case "secret_warning":
+      return en
+        ? "Never share your PIN, password or codes, not even with me. I didn't send that anywhere. You'll approve payments on your provider's own screen."
+        : "Mma obiara wo PIN, password anaa code, mpo me. Mamfa no ankɔ baabiara. Wobɛpene so wɔ wo provider no ankasa screen so.";
+    case "say_again":
+      return en ? "Sorry, I wasn't sure I heard that right. Please say it again." : "Kafra, mante no yie. San ka bio.";
+    case "mic_problem": {
+      const texts: Record<string, [string, string]> = {
+        not_allowed: ["The microphone is blocked. Allow it in your browser, or type your request instead.", "Wɔasiw microphone no kwan. Ma kwan wɔ wo browser mu, anaa kyerɛw deɛ wopɛ."],
+        no_speech: ["I didn't hear anything. Tap the microphone and try again.", "Mante hwee. Mia microphone no so na san ka bio."],
+        unsupported: ["This browser can't do speech recognition. Please type your request.", "Browser yi ntumi nte kasa. Kyerɛw deɛ wopɛ."],
+        failed: ["Speech recognition isn't working right now. Please type your request.", "Kasa-tie nnyɛ adwuma seesei. Kyerɛw deɛ wopɛ."],
+      };
+      const pair = texts[message.problem] ?? texts.failed!;
+      return en ? pair[0] : pair[1];
+    }
     case "balances": {
       const shown = (a: Pesewas | null) => (a === null ? (en ? "couldn't reach it" : "yɛantumi anhu") : formatCedis(a));
       const list = message.lines.map((l) => `${l.name}: ${shown(l.available)}`).join(" · ");

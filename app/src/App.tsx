@@ -16,6 +16,7 @@ import type { MockOutcome } from "../../src/provider/mock.js";
 import { PHASES, sessionAt, VoiceSession, type Phase } from "./voice/session";
 import { ApiGateway } from "./voice/gateway";
 import { ApiTextAssistant } from "./voice/assistant";
+import { BrowserSpeech } from "./voice/speech";
 import { ICON } from "./components/icon";
 import { STRINGS, type Language } from "./i18n";
 
@@ -49,7 +50,8 @@ export function App() {
   const [apiGateway] = useState(() => new ApiGateway("/api"));
   const [apiStatus, setApiStatus] = useState<ApiStatus>("checking");
   const [apiAssistant] = useState(() => new ApiTextAssistant());
-  const newSession = () => new VoiceSession(data === "api" ? { gateway: apiGateway, assistant: apiAssistant } : {});
+  const [speech] = useState(() => new BrowserSpeech());
+  const newSession = () => new VoiceSession(data === "api" ? { gateway: apiGateway, assistant: apiAssistant, speech } : {});
   const [voice, setVoice] = useState<VoiceSession | null>(() => (fromQuery("screen", ["voice"] as const) ? newSession() : null));
   const [outcome, setOutcome] = useState<MockOutcome>("successful");
   const [mode, setMode] = useState<"personal" | "agent">(() => fromQuery("mode", ["personal", "agent"] as const) ?? "personal");
