@@ -43,6 +43,7 @@ import {
 } from "../lifecycle.js";
 import { add, pesewas } from "../money.js";
 import { summarizeBalances, type AccountBalance } from "../balances.js";
+import { compareRoutes, type RouteInput } from "../routing.js";
 import { maskPhone, normalizeGhanaPhone } from "../phone.js";
 import { bankRecipientId, checkAccountNumber, findBank, maskAccount, parseBankRecipient } from "../banks.js";
 import { agentsFor, cashRecipientId, checkCash, customerReference, findAgent, NETWORK_NAMES, parseCashRecipient, verifyAgent, type CashNetwork } from "../cash.js";
@@ -74,6 +75,9 @@ const PrepareBody = z
     recipient_bank: BankBody.optional(),
     amount_minor: amountMinor,
   })
+  .refine((b) => (b.recipient_phone === undefined) !== (b.recipient_bank === undefined), "Send recipient_phone or recipient_bank (one of them).");
+const RoutesBody = z
+  .strictObject({ recipient_phone: z.string().min(1).max(30).optional(), recipient_bank: BankBody.optional(), amount_minor: amountMinor })
   .refine((b) => (b.recipient_phone === undefined) !== (b.recipient_bank === undefined), "Send recipient_phone or recipient_bank (one of them).");
 const VerifyBankBody = z.strictObject({ source_account_id: z.string().min(1).max(100), bank_code: z.string().min(1).max(20), account_number: z.string().min(1).max(30) });
 const ChangeBody = z
@@ -257,7 +261,7 @@ export function createPaymentsApi(deps: PaymentsDeps): Handler {
 
   const providerProblem = (error: ProviderError, message: string, stored?: Stored): ApiResponse => {
     const status =
-      error === "provider_unavailable" ? 503 : error === "recipient_not_found" || error === "insufficient_funds" ? 422 : error === "quote_expired" ? 409 : 502;
+      error === "provider_unavailable" ? 503 : error === "recipient_not_found" || error === "insufficient_funds" || error === "over_limit" ? 422 : error === "quote_expired" ? 409 : 502;
     return problem(status, error, message, stored ? { transaction: view(stored) } : {});
   };
 
@@ -437,6 +441,60 @@ export function createPaymentsApi(deps: PaymentsDeps): Handler {
       const found = await provider.verifyBankAccount({ bankCode: bank.code, accountNumber: number.accountNumber });
       if (!found.ok) return providerProblem(found.error, found.message);
       return json(200, { name: found.value.accountName, bank_code: bank.code, bank_name: found.value.bankName, account_masked: maskAccount(number.accountNumber) });
+    }),
+  );
+
+  // ROUTE-001: every account's own provider quotes this payment; the routes come back best first.
+  // Read-only: nothing is prepared or sent, and the app still asks which account to use.
+  router.add(
+    "POST",
+    "/payments/routes",
+    withUser(async (request, _p, { userId }) => {
+      const body = RoutesBody.safeParse(request.body);
+      if (!body.success) return badRequest(body.error.issues);
+      let payee: { recipientPhoneE164: string; bankAccount?: { bankCode: string; accountNumber: string } };
+      if (body.data.recipient_bank) {
+        const bank = findBank(body.data.recipient_bank.bank_code);
+        if (!bank) return problem(400, "unknown_bank", "We don't know that bank.");
+        const number = checkAccountNumber(body.data.recipient_bank.account_number);
+        if (!number.ok) return problem(400, "invalid_account_number", "A bank account number is 10 to 16 digits.");
+        payee = { recipientPhoneE164: "", bankAccount: { bankCode: bank.code, accountNumber: number.accountNumber } };
+      } else {
+        const phone = normalizeGhanaPhone(body.data.recipient_phone!);
+        if (!phone.ok) return problem(400, "invalid_phone", "That doesn't look like a Ghana mobile number.", { reason: phone.error });
+        payee = { recipientPhoneE164: phone.phone.e164 };
+      }
+      const amount = pesewas(body.data.amount_minor);
+      const defaultId = accounts.defaultAccountOf(userId);
+      const inputs = await Promise.all(
+        accounts.accountsOf(userId, now()).map(async (a): Promise<RouteInput> => {
+          const provider = deps.providers[a.providerId];
+          const base = { accountId: a.id, name: a.displayName, isDefault: a.id === defaultId };
+          if (!provider) return { ...base, available: null, quote: { ok: false, error: "provider_unavailable" } };
+          const [balance, quote] = await Promise.all([
+            provider.getBalance(a.providerAccountRef),
+            provider.quoteTransaction({ transactionId: `ROUTE-CHECK-${randomUUID()}`, sourceAccountId: a.providerAccountRef, amount, ...payee }),
+          ]);
+          return {
+            ...base,
+            available: balance.ok ? balance.value.available : null,
+            quote: quote.ok ? { ok: true, fee: quote.value.fee, arrival: quote.value.arrival ?? null } : { ok: false, error: quote.error },
+          };
+        }),
+      );
+      return json(200, {
+        routes: compareRoutes(inputs, amount).map((r) => ({
+          account_id: r.accountId,
+          name: r.name,
+          available_minor: r.available,
+          fee_minor: r.fee,
+          total_minor: r.total,
+          arrival: r.arrival,
+          status: r.status,
+          is_default: r.isDefault,
+          recommended: r.recommended,
+        })),
+      });
     }),
   );
 

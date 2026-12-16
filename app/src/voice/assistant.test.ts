@@ -134,8 +134,10 @@ describe("VoiceSession.ask()", () => {
     const { voice } = session({ ok: true, draft: draft({ source_account_id: null }) });
     await voice.ask("Send 20 cedis to 055 880 0487");
     expect(voice.getState().phase).toBe("clarification");
-    expect(last(voice)).toEqual({ kind: "choose_account", amount: 2000 });
-    expect(voice.getState().accounts.find((a) => a.accountId === "gcb-savings")).toEqual({ accountId: "gcb-savings", name: "GCB Savings", available: 300_000 });
+    expect(last(voice)).toEqual({ kind: "choose_account", amount: 2000, cheapest: { name: "MTN MoMo", fee: 50 }, defaultCannot: null });
+    expect(voice.getState().accounts.find((a) => a.accountId === "gcb-savings")).toEqual({
+      accountId: "gcb-savings", name: "GCB Savings", available: 300_000, fee: 100, arrival: "within_minutes", status: "ok", recommended: false,
+    });
     await voice.chooseAccount("someone-elses"); // not offered: ignored
     expect(voice.getState().phase).toBe("clarification");
     await voice.chooseAccount("mtn-momo-main");
@@ -150,6 +152,32 @@ describe("VoiceSession.ask()", () => {
     await voice.ask("Send 20 cedis to 055 880 0487");
     expect(voice.getState().phase).toBe("prepared");
     expect(voice.getState().prepared?.sourceName).toBe("GCB Savings"); // shown on the card, so it can be changed
+    // ROUTE-001: a cheaper account is offered, never switched to without the user.
+    expect(voice.getState().prepared).toMatchObject({
+      fee: 100,
+      route: { how: "default", cheapest: false, usable: 3, arrival: "within_minutes" },
+      cheaper: { accountId: "mtn-momo-main", name: "MTN MoMo", fee: 50, saving: 50, arrival: "instant" },
+    });
+    const first = voice.getState().transaction!;
+    await voice.useCheaperRoute();
+    expect(voice.getState().phase).toBe("prepared");
+    expect(voice.getState().prepared).toMatchObject({ sourceName: "MTN MoMo", fee: 50, route: { how: "chosen", cheapest: true }, cheaper: null });
+    expect(voice.getState().transaction!.id).not.toBe(first.id);
+  });
+
+  it("offers the other accounts when the default one can't pay", async () => {
+    const assistant = new Fake({ ok: true, draft: draft({ source_account_id: null }) });
+    const voice = new VoiceSession({ delay: async () => {}, assistant, defaultAccountId: "at-money-main" });
+    await voice.ask("Send 20 cedis to 055 880 0487");
+    expect(voice.getState().phase).toBe("clarification");
+    expect(last(voice)).toEqual({ kind: "choose_account", amount: 2000, cheapest: { name: "MTN MoMo", fee: 50 }, defaultCannot: "AT Money" });
+  });
+
+  it("a named account is used as said, with no comparison", async () => {
+    const assistant = new Fake({ ok: true, draft: draft({ source_account_id: "gcb-savings" }) });
+    const voice = new VoiceSession({ delay: async () => {}, assistant });
+    await voice.ask("Send 20 cedis to 055 880 0487 from my GCB");
+    expect(voice.getState().prepared).toMatchObject({ sourceName: "GCB Savings", route: { how: "named", cheapest: false, usable: 0 }, cheaper: null });
   });
 
   it("asks anyway when the default account can't be used", async () => {

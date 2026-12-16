@@ -26,23 +26,31 @@ describe("happy path: 'Send Ama 100 cedis'", () => {
     const session = instant();
     await session.start("send-ama");
 
-    // No account named: the assistant asks which one, never picks silently.
+    // Which Ama first: the routes depend on who is paid.
     let state = session.getState();
-    expect(state.phase).toBe("clarification");
-    expect(state.accounts.map((a) => a.name)).toEqual(["MTN MoMo", "Telecel Cash", "AT Money", "GCB Savings"]);
-    expect(lastAssistant(session)).toEqual({ kind: "choose_account", amount: cedis(100) });
-    await session.chooseRecipient("c1"); // ignored: not the question being asked
-    await session.chooseAccount("telecel-cash-main");
-
-    state = session.getState();
     expect(state.phase).toBe("clarification");
     expect(state.transcript).toBe("Send Ama 100 cedis");
     expect(state.options).toEqual([
       { contactId: "c1", name: "Ama Mensah", masked: "055 ••• 0487", network: "MTN" },
       { contactId: "c2", name: "Ama Boateng", masked: "020 ••• 4567", network: "Telecel" },
     ]);
-
+    await session.chooseAccount("telecel-cash-main"); // ignored: not the question being asked
     await session.chooseRecipient("c1");
+
+    // No account named: the assistant asks which one, with each provider's quote, never picks silently (ROUTE-001).
+    state = session.getState();
+    expect(state.phase).toBe("clarification");
+    expect(state.accounts.map((a) => [a.name, a.fee, a.arrival, a.status, a.recommended])).toEqual([
+      ["MTN MoMo", cedis(1), "instant", "ok", true],
+      ["Telecel Cash", cedis(1), "instant", "ok", false],
+      ["GCB Savings", cedis(1), "within_minutes", "ok", false],
+      ["AT Money", null, null, "insufficient", false],
+    ]);
+    expect(lastAssistant(session)).toEqual({ kind: "choose_account", amount: cedis(100), cheapest: { name: "MTN MoMo", fee: cedis(1) }, defaultCannot: null });
+    await session.chooseAccount("at-money-main"); // can't pay: ignored
+    expect(session.getState().phase).toBe("clarification");
+    await session.chooseAccount("telecel-cash-main");
+
     state = session.getState();
     expect(state.phase).toBe("prepared");
     expect(state.prepared).toEqual({
@@ -54,6 +62,8 @@ describe("happy path: 'Send Ama 100 cedis'", () => {
       network: "MTN",
       sourceName: "Telecel Cash",
       expectedName: null,
+      route: { how: "chosen", cheapest: false, usable: 3, arrival: "instant" },
+      cheaper: null,
     });
     expect(state.transaction?.status).toBe("awaiting_confirmation");
 
@@ -82,8 +92,8 @@ describe("happy path: 'Send Ama 100 cedis'", () => {
     const session = instant();
     await session.start("code-switch");
     expect(session.getState().language).toBe("mixed");
-    await session.chooseAccount("telecel-cash-main");
     await session.chooseRecipient("c2");
+    await session.chooseAccount("telecel-cash-main");
     expect(session.getState().prepared).toMatchObject({ amount: cedis(50), recipientName: "Ama Boateng", network: "Telecel" });
   });
 });

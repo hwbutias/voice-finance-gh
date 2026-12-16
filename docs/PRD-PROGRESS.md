@@ -214,7 +214,20 @@ one is your decision.
     Twi answers are shown, not spoken (no Twi voice chosen). "Download statement (CSV)" for
     the period: oldest first, money out negative, fee, category, payee, account, status, DEMO
     marked, spreadsheet-safe. `src/insight-commands.ts`, `app/src/insights/answers.ts`.
-- ⬜ Cheapest-route payments (ROUTE-001)
+- 🟡 **Cheapest-route payments (ROUTE-001)**, in parts:
+  - ✅ Part 1: when the user doesn't name an account, the assistant finds the recipient
+    first, then asks every linked account's own provider to quote the payment and compares the
+    routes on fee, balance (amount plus fee must fit), whether the provider answers, its
+    per-payment limit, how soon the money arrives, and the user's default (wins a tie). "Which
+    account?" lists them best first with the fee and arrival, marks the cheapest, and shows why
+    the others can't pay. With a default account, the card says so and offers a cheaper one
+    when it saves at least GH₵0.50 ("Pay from GCB Savings instead": the first payment is
+    cancelled and a new one prepared). If the default can't pay, the others are offered instead
+    of failing. A named account is used as said. The card always shows the account, how it was
+    picked and the arrival time. Never switched silently. Read-only quotes: nothing is prepared
+    by comparing. Demo fees and limits are made up. `src/routing.ts`, `POST /payments/routes`.
+  - ⬜ Part 2: "pay my electricity bill using whichever account charges the lowest fee" (bills,
+    airtime and cash screens, and asking for the cheapest by voice)
 - ⬜ Fraud and scam warnings (FRAUD-001)
 - ⬜ QR / invoice scanning (IMG-001)
 

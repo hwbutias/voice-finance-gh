@@ -32,6 +32,9 @@ const account = (id: string, displayName: string, balanceCedis: number, number: 
 
 /** Default fee: 1% with a GH₵0.50 minimum and GH₵10 maximum (made up for the demo). */
 const DEMO_FEE = { basisPoints: 100, min: pesewas(50), max: cedis(10) } as const;
+/** Made-up per-payment limits for the demo (not any provider's real limits). */
+const DEMO_WALLET_LIMIT = cedis(5_000);
+const DEMO_BANK_LIMIT = cedis(20_000);
 
 export const DEMO_PROVIDERS: readonly MockProviderConfig[] = [
   {
@@ -42,6 +45,7 @@ export const DEMO_PROVIDERS: readonly MockProviderConfig[] = [
     directory: DEMO_DIRECTORY,
     bankDirectory: DEMO_BANK_DIRECTORY,
     fee: DEMO_FEE,
+    maxPerPayment: DEMO_WALLET_LIMIT,
     // Demo only: lets the balance-sweep rule run. Real mandate support is unconfirmed (PRD §17).
     capabilities: ["link_account", "verify_recipient", "balance", "quote", "authorise", "submit", "status", "mandates"],
   },
@@ -53,6 +57,7 @@ export const DEMO_PROVIDERS: readonly MockProviderConfig[] = [
     directory: DEMO_DIRECTORY,
     bankDirectory: DEMO_BANK_DIRECTORY,
     fee: DEMO_FEE,
+    maxPerPayment: DEMO_WALLET_LIMIT,
   },
   {
     providerId: "at-money",
@@ -62,6 +67,7 @@ export const DEMO_PROVIDERS: readonly MockProviderConfig[] = [
     directory: DEMO_DIRECTORY,
     bankDirectory: DEMO_BANK_DIRECTORY,
     fee: DEMO_FEE,
+    maxPerPayment: DEMO_WALLET_LIMIT,
   },
   {
     providerId: "gcb-bank",
@@ -71,6 +77,7 @@ export const DEMO_PROVIDERS: readonly MockProviderConfig[] = [
     directory: DEMO_DIRECTORY,
     bankDirectory: DEMO_BANK_DIRECTORY,
     fee: { basisPoints: 50, min: cedis(1), max: cedis(15) },
+    maxPerPayment: DEMO_BANK_LIMIT,
     // Mandates (automatic debits): demo bank and demo MTN wallet only.
     capabilities: ["link_account", "verify_recipient", "balance", "quote", "authorise", "submit", "status", "mandates"],
   },
@@ -89,6 +96,7 @@ export const DEMO_UNLINKED_PROVIDERS: readonly MockProviderConfig[] = [
     directory: DEMO_DIRECTORY,
     bankDirectory: DEMO_BANK_DIRECTORY,
     fee: { basisPoints: 50, min: cedis(1), max: cedis(15) },
+    maxPerPayment: DEMO_BANK_LIMIT,
   },
 ];
 

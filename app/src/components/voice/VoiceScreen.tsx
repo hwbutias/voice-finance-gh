@@ -173,19 +173,36 @@ export function VoiceScreen({ session, t, language, onClose, startTyping = false
 
         {phase === "clarification" && state.accounts.length > 0 && (
           <div className="grid gap-2">
-            {state.accounts.map((account) => (
-              <button
-                key={account.accountId}
-                type="button"
-                onClick={() => void session.chooseAccount(account.accountId)}
-                className="flex min-h-12 items-center justify-between rounded-2xl border border-line bg-surface px-4 py-2 text-left hover:border-accent focus-visible:outline-2 focus-visible:outline-accent"
-              >
-                <span className="font-medium">{account.name}</span>
-                <span className="money text-sm text-muted">
-                  {hideBalances ? "••••" : account.available === null ? t.voice.balanceUnavailable : formatCedis(account.available)}
-                </span>
-              </button>
-            ))}
+            {state.accounts.map((account) => {
+              const usable = account.status === "ok";
+              return (
+                <button
+                  key={account.accountId}
+                  type="button"
+                  disabled={!usable}
+                  onClick={() => void session.chooseAccount(account.accountId)}
+                  className={`flex min-h-12 items-center justify-between gap-3 rounded-2xl border bg-surface px-4 py-2 text-left focus-visible:outline-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-60 ${
+                    account.recommended ? "border-accent" : "border-line hover:border-accent"
+                  }`}
+                >
+                  <span className="min-w-0">
+                    <span className="flex flex-wrap items-center gap-2 font-medium">
+                      {account.name}
+                      {account.recommended && <span className="rounded-full bg-accent/15 px-2 py-0.5 text-xs font-semibold text-ink">{t.voice.route.cheapest}</span>}
+                    </span>
+                    <span className="block text-xs text-muted">
+                      {usable && account.fee !== null
+                        ? [t.voice.route.fee(formatCedis(account.fee)), account.arrival ? t.voice.route.arrival[account.arrival] : null].filter(Boolean).join(" · ")
+                        : t.voice.route.status[account.status]}
+                    </span>
+                  </span>
+                  <span className="money shrink-0 text-sm text-muted">
+                    {hideBalances ? "••••" : account.available === null ? t.voice.balanceUnavailable : formatCedis(account.available)}
+                  </span>
+                </button>
+              );
+            })}
+            <p className="text-xs text-muted">{t.voice.route.note}</p>
           </div>
         )}
 
@@ -215,6 +232,7 @@ export function VoiceScreen({ session, t, language, onClose, startTyping = false
             t={t}
             onConfirm={() => void session.confirm()}
             onChangeAmount={() => input.current?.focus()}
+            onUseCheaper={() => void session.useCheaperRoute()}
             onCancel={() => session.cancel()}
           />
         )}

@@ -19,6 +19,7 @@ import { maskPhone, type GhanaPhone } from "../../../src/phone.js";
 import { DEMO_PROVIDERS } from "../../../src/provider/demo-data.js";
 import { MockProvider, type MockOutcome } from "../../../src/provider/mock.js";
 import type { ProviderError } from "../../../src/provider/types.js";
+import { compareRoutes, type Route, type RouteStatus } from "../../../src/routing.js";
 import type { Receipt } from "../../../src/receipts.js";
 import { ApiClient, type ApiAnswer as ClientAnswer, type Fetch } from "../api/client";
 import { maskNumber } from "../accounts/store";
@@ -57,6 +58,11 @@ export interface PaymentGateway {
   lookupNetwork(sourceAccountId: string, phone: GhanaPhone): Promise<string | null>;
   /** The provider's registered name and network for a number (REC-04), or null if not found. Never invented. */
   lookupRecipient(sourceAccountId: string, phone: GhanaPhone): Promise<{ name: string; network: string } | null>;
+  /**
+   * ROUTE-001: every account's provider quotes this payment; best first. Read-only.
+   * defaultAccountId: the user's default (wins a tie); the API server knows it already.
+   */
+  routes(payee: Payee, amount: Pesewas, defaultAccountId: string | null): Promise<Route[]>;
   /** Verify the recipient, get the fee, ask to confirm. */
   prepare(input: { sourceAccountId: string; payee: Payee; amount: Pesewas }): Promise<GatewayResult<Quote>>;
   /** Change the amount: voids the confirmation and re-quotes. */
@@ -100,6 +106,8 @@ export class LocalGateway implements PaymentGateway {
   /** Who each payment went to, as verified (for its receipt). */
   private readonly payees = new Map<string, { name: string; masked: string; via: string; bank: boolean }>();
   private counter = 0;
+  /** Quotes asked for only to compare routes (never prepared or sent). */
+  private routeChecks = 0;
 
   constructor() {
     for (const config of DEMO_PROVIDERS) {
@@ -131,6 +139,27 @@ export class LocalGateway implements PaymentGateway {
   async lookupRecipient(sourceAccountId: string, phone: GhanaPhone) {
     const found = await this.account(sourceAccountId).provider.verifyRecipient({ phoneE164: phone.e164 });
     return found.ok ? { name: found.value.registeredName, network: found.value.network } : null;
+  }
+
+  async routes(payee: Payee, amount: Pesewas, defaultAccountId: string | null): Promise<Route[]> {
+    const to = payee.kind === "phone" ? { recipientPhoneE164: payee.phone.e164 } : { recipientPhoneE164: "", bankAccount: { bankCode: payee.bankCode, accountNumber: payee.accountNumber } };
+    const inputs = await Promise.all(
+      [...this.accounts.entries()].map(async ([accountId, a]) => {
+        this.routeChecks += 1;
+        const [balance, quote] = await Promise.all([
+          a.provider.getBalance(accountId),
+          a.provider.quoteTransaction({ transactionId: `ROUTE-CHECK-${this.routeChecks}`, sourceAccountId: accountId, amount, ...to }),
+        ]);
+        return {
+          accountId,
+          name: a.displayName,
+          available: balance.ok ? balance.value.available : null,
+          quote: quote.ok ? { ok: true as const, fee: quote.value.fee, arrival: quote.value.arrival ?? null } : { ok: false as const, error: quote.error },
+          isDefault: accountId === defaultAccountId,
+        };
+      }),
+    );
+    return compareRoutes(inputs, amount);
   }
 
   async prepare(input: { sourceAccountId: string; payee: Payee; amount: Pesewas }) {
@@ -333,6 +362,35 @@ export class ApiGateway implements PaymentGateway {
     return r.ok ? { name: r.body.name, network: r.body.network } : null;
   }
 
+  async routes(payee: Payee, amount: Pesewas): Promise<Route[]> {
+    type Row = {
+      account_id: string;
+      name: string;
+      available_minor: number | null;
+      fee_minor: number | null;
+      total_minor: number | null;
+      arrival: Route["arrival"];
+      status: RouteStatus;
+      is_default: boolean;
+      recommended: boolean;
+    };
+    const recipient = payee.kind === "phone" ? { recipient_phone: payee.phone.e164 } : { recipient_bank: { bank_code: payee.bankCode, account_number: payee.accountNumber } };
+    const r = await this.call<{ routes: Row[] }>("POST", "/payments/routes", { ...recipient, amount_minor: amount });
+    if (!r.ok) return [];
+    const money = (n: number | null) => (n === null ? null : pesewas(n));
+    return r.body.routes.map((x) => ({
+      accountId: x.account_id,
+      name: x.name,
+      available: money(x.available_minor),
+      fee: money(x.fee_minor),
+      total: money(x.total_minor),
+      arrival: x.arrival,
+      status: x.status,
+      isDefault: x.is_default,
+      recommended: x.recommended,
+    }));
+  }
+
   async prepare(input: { sourceAccountId: string; payee: Payee; amount: Pesewas }) {
     const p = input.payee;
     const recipient = p.kind === "phone" ? { recipient_phone: p.phone.e164 } : { recipient_bank: { bank_code: p.bankCode, account_number: p.accountNumber } };
@@ -431,7 +489,7 @@ export class ApiGateway implements PaymentGateway {
 
   private failure(r: Extract<ApiAnswer<unknown>, { ok: false }>, fallback?: Transaction): GatewayFailure {
     const known: ReadonlyArray<string> = [
-      "provider_unavailable", "recipient_not_found", "insufficient_funds", "quote_expired", "quote_not_found", "authorisation_not_found",
+      "provider_unavailable", "recipient_not_found", "insufficient_funds", "over_limit", "quote_expired", "quote_not_found", "authorisation_not_found",
       "authorisation_not_approved", "authorisation_declined", "account_not_found", "invalid_request", "transaction_not_found", "unsupported_capability",
     ];
     const reason = (known.includes(r.error) ? r.error : "failed") as GatewayFailure["reason"];

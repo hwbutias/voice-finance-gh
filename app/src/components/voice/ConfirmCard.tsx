@@ -1,4 +1,5 @@
-import { BadgeCheck, TriangleAlert } from "lucide-react";
+import { BadgeCheck, PiggyBank, TriangleAlert } from "lucide-react";
+import { formatCedis } from "../../../../src/money.js";
 import type { Prepared } from "../../voice/session";
 import type { Strings } from "../../i18n";
 import { ICON } from "../icon";
@@ -10,11 +11,17 @@ type Props = {
   t: Strings;
   onConfirm: () => void;
   onChangeAmount: () => void;
+  /** Pay from the cheaper account the card suggests (ROUTE-001). */
+  onUseCheaper: () => void;
   onCancel: () => void;
 };
 
 /** Spec §4.3: financial facts first, no decoration. */
-export function ConfirmCard({ prepared, changed, t, onConfirm, onChangeAmount, onCancel }: Props) {
+export function ConfirmCard({ prepared, changed, t, onConfirm, onChangeAmount, onUseCheaper, onCancel }: Props) {
+  const r = t.voice.route;
+  const { route, cheaper } = prepared;
+  // ROUTE-001: say how the account was picked, and how soon the money arrives.
+  const why = [r.how[route.how], route.cheapest ? r.cheapestOf(route.usable) : null].filter(Boolean).join(", ");
   const rows: [string, React.ReactNode][] = [
     [t.voice.amount, <Money amount={prepared.amount} className="font-semibold" />],
     [
@@ -28,7 +35,13 @@ export function ConfirmCard({ prepared, changed, t, onConfirm, onChangeAmount, o
       </span>,
     ],
     [prepared.bank ? t.voice.account : t.voice.mobile, <span className="money">{prepared.recipientMasked}</span>],
-    [t.voice.from, prepared.sourceName],
+    [
+      t.voice.from,
+      <span className="block">
+        <span className="font-medium">{prepared.sourceName}</span>
+        <span className="block text-xs text-muted">{[why, route.arrival ? r.arrival[route.arrival] : null].filter(Boolean).join(" · ")}</span>
+      </span>,
+    ],
     [prepared.bank ? t.voice.bank : t.voice.to, prepared.network],
     [t.voice.fee, <Money amount={prepared.fee} />],
   ];
@@ -51,6 +64,18 @@ export function ConfirmCard({ prepared, changed, t, onConfirm, onChangeAmount, o
           <TriangleAlert {...ICON} size={16} className="mt-0.5 shrink-0" />
           {t.recipients.mismatch(prepared.expectedName, prepared.recipientName)}
         </p>
+      )}
+
+      {cheaper && (
+        <div className="mt-3 rounded-xl border border-accent/60 bg-accent/[0.06] p-3 text-sm">
+          <p className="flex items-start gap-2">
+            <PiggyBank {...ICON} size={16} className="mt-0.5 shrink-0" />
+            <span>{r.cheaper(cheaper.name, formatCedis(cheaper.saving), formatCedis(cheaper.fee), cheaper.arrival ? r.arrival[cheaper.arrival] : null)}</span>
+          </p>
+          <button type="button" onClick={onUseCheaper} className="mt-2 min-h-11 w-full rounded-xl border border-line bg-surface text-sm font-medium hover:border-accent">
+            {r.useCheaper(cheaper.name)}
+          </button>
+        </div>
       )}
 
       <dl className="mt-3 divide-y divide-line text-sm">

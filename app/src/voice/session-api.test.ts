@@ -40,12 +40,16 @@ describe("voice assistant over the API", () => {
   it("'Send Ama 100 cedis': which Ama, confirm, approve on the provider, saved as successful", async () => {
     const s = session();
     await s.start("send-ama");
-    await s.chooseAccount("telecel-cash-main");
     expect(s.getState().options.map((o) => `${o.name} ${o.network}`)).toEqual(["Ama Mensah MTN", "Ama Boateng Telecel"]);
-
     await s.chooseRecipient("c1");
+    // The server compared the routes (ROUTE-001).
+    expect(s.getState().accounts.map((a) => [a.accountId, a.status, a.recommended])).toEqual([
+      ["mtn-momo-main", "ok", true], ["telecel-cash-main", "ok", false], ["gcb-savings", "ok", false], ["at-money-main", "insufficient", false],
+    ]);
+    await s.chooseAccount("telecel-cash-main");
     expect(s.getState().prepared).toEqual({
       amount: cedis(100), fee: cedis(1), total: cedis(101), recipientName: "Ama Mensah", recipientMasked: "055 ••• 0487", network: "MTN", sourceName: "Telecel Cash", expectedName: null,
+      route: { how: "chosen", cheapest: false, usable: 3, arrival: "instant" }, cheaper: null,
     });
     const id = s.getState().transaction!.id;
     expect(saved(id)?.transaction.status).toBe("awaiting_confirmation");

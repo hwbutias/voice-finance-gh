@@ -1025,6 +1025,27 @@ const en = {
     correctPlaceholder: "e.g. make it 150 cedis",
     correctHint: "You'll get a new fee and confirm again. To change the person or account, cancel.",
     balanceUnavailable: "Balance unavailable",
+    route: {
+      fee: (fee: string) => `Fee ${fee}`,
+      cheapest: "Cheapest",
+      arrival: { instant: "arrives instantly", within_minutes: "can take a few minutes" },
+      status: {
+        ok: "",
+        insufficient: "Not enough money for this",
+        over_limit: "Over this account's limit for one payment",
+        unavailable: "Provider not answering",
+        not_possible: "Can't pay this from here",
+      },
+      note: "Each fee is the account provider's own quote for this payment. You choose; I never switch accounts for you.",
+      how: {
+        named: "The account you named",
+        default: "Your default account",
+        chosen: "The account you chose",
+      },
+      cheapestOf: (count: number) => `cheapest of ${count} accounts that can pay`,
+      cheaper: (name: string, saving: string, fee: string, arrival: string | null) => `${name} would cost ${saving} less (fee ${fee}${arrival ? `, ${arrival}` : ""}).`,
+      useCheaper: (name: string) => `Pay from ${name} instead`,
+    },
     muteReplies: "Mute spoken replies",
     unmuteReplies: "Read replies aloud",
     consentTitle: "Use your voice?",
@@ -2107,6 +2128,27 @@ const tw: Strings = {
     correctPlaceholder: "Sɛ nhwɛsoɔ: fa cedis 150",
     correctHint: "Wobɛnya ka foforɔ na woasi so dua bio. Sɛ wopɛ sɛ wosesa onipa anaa akawnt a, gyae.",
     balanceUnavailable: "Yɛntumi nhu sika no",
+    route: {
+      fee: (fee: string) => `Ka ${fee}`,
+      cheapest: "Ɛka no sua koraa",
+      arrival: { instant: "ɛkɔ ntɛm ara", within_minutes: "ebetumi agye simma kakra" },
+      status: {
+        ok: "",
+        insufficient: "Sika a ɛwɔ mu nnɔɔso",
+        over_limit: "Ɛboro nea akawnt yi tumi tua prɛko",
+        unavailable: "Provider no nnye so",
+        not_possible: "Wontumi mfi ha ntua yei",
+      },
+      note: "Ka biara yɛ akawnt no provider ankasa ka ma saa tua yi. Wo na wopaw; mensesa akawnt mma wo da.",
+      how: {
+        named: "Akawnt a woka ne din",
+        default: "Wo akawnt titiriw",
+        chosen: "Akawnt a wopaw",
+      },
+      cheapestOf: (count: number) => `ne ka sua sen akawnt ${count} a ebetumi atua no nyinaa`,
+      cheaper: (name: string, saving: string, fee: string, arrival: string | null) => `${name} ka bɛyɛ ${saving} sua (ka ${fee}${arrival ? `, ${arrival}` : ""}).`,
+      useCheaper: (name: string) => `Fa ${name} tua mmom`,
+    },
     muteReplies: "Dum nne a ɛka nsɛm no",
     unmuteReplies: "Kenkan mmuaeɛ no dendeenden",
     consentTitle: "Wopɛ sɛ wode wo nne di dwuma?",
@@ -2293,9 +2335,21 @@ export function assistantText(message: AssistantMessage, language: Language): st
     case "assistant_error":
       return assistantErrorText(message.error, en);
     case "choose_account":
-      return en
-        ? `Which account should I send ${formatCedis(message.amount)} from?`
-        : `Akawnt bɛn mu na memfi mfa ${formatCedis(message.amount)}?`;
+      return [
+        message.defaultCannot
+          ? en
+            ? `Your default account, ${message.defaultCannot}, can't pay this.`
+            : `Wo akawnt titiriw, ${message.defaultCannot}, ntumi ntua yei.`
+          : "",
+        en ? `Which account should I send ${formatCedis(message.amount)} from?` : `Akawnt bɛn mu na memfi mfa ${formatCedis(message.amount)}?`,
+        message.cheapest
+          ? en
+            ? `${message.cheapest.name} is cheapest, with a fee of ${formatCedis(message.cheapest.fee)}.`
+            : `${message.cheapest.name} ka na ɛsua koraa: ${formatCedis(message.cheapest.fee)}.`
+          : "",
+      ]
+        .filter(Boolean)
+        .join(" ");
     case "correction_unclear":
       return en
         ? "Tell me the new amount, for example “make it 150 cedis”. To change the person or account, cancel and start again."

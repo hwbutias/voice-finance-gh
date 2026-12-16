@@ -19,7 +19,8 @@ import { add, parseCedis, type Pesewas } from "../../../src/money.js";
 import { maskPhone, normalizeGhanaPhone, type GhanaPhone } from "../../../src/phone.js";
 import { DEMO_PROVIDERS } from "../../../src/provider/demo-data.js";
 import type { MockOutcome } from "../../../src/provider/mock.js";
-import type { ProviderError } from "../../../src/provider/types.js";
+import type { Arrival, ProviderError } from "../../../src/provider/types.js";
+import { cheaperRoute, type Route, type RouteStatus } from "../../../src/routing.js";
 import { matchContacts } from "./contacts";
 import { matchSavedByName, namesAgree, RecipientBook, recencyOf, type SaveError } from "../recipients/book";
 import { draftToRaw, type AssistantErrorCode, type TextAssistant } from "./assistant";
@@ -63,7 +64,8 @@ export type FailureReason =
 /** What the assistant says. The UI turns these into English or Twi text. */
 export type AssistantMessage =
   | { kind: "clarify_recipient"; name: string; count: number }
-  | { kind: "choose_account"; amount: Pesewas }
+  /** cheapest: the suggested account; defaultCannot: the default account's name when it can't pay this. */
+  | { kind: "choose_account"; amount: Pesewas; cheapest: { name: string; fee: Pesewas } | null; defaultCannot: string | null }
   | { kind: "confirm_summary"; amount: Pesewas; fee: Pesewas; recipientName: string; network: string }
   | { kind: "details_changed" }
   | { kind: "auth_started"; providerName: string }
@@ -140,8 +142,23 @@ export type RuleHandoff = {
 
 export type Message = { from: "user"; text: string } | { from: "assistant"; message: AssistantMessage };
 
-/** An account the user can pay from, offered when they didn't name one. null balance: provider unreachable. */
-export type AccountOption = { accountId: string; name: string; available: Pesewas | null };
+/**
+ * An account the user can pay from, offered when they didn't name one, with what
+ * its provider quoted for this payment (ROUTE-001). null balance: provider unreachable.
+ * fee null: no quote. status says why an account can't be used; only "ok" can be picked.
+ */
+export type AccountOption = {
+  accountId: string;
+  name: string;
+  available: Pesewas | null;
+  fee: Pesewas | null;
+  arrival: Arrival | null;
+  status: RouteStatus;
+  recommended: boolean;
+};
+
+/** How the account on the card was picked, so the card can say so (ROUTE-001: disclose the route). */
+export type RouteChoice = "named" | "default" | "chosen";
 
 export type ClarifyOption = { contactId: string; name: string; masked: string; network: string | null };
 
@@ -157,6 +174,10 @@ export type Prepared = {
   expectedName: string | null;
   /** A bank account (REC-07): recipientMasked is the account's last digits and network the bank. */
   bank?: true;
+  /** How the account was picked, whether it is the cheapest, and of how many accounts that could pay. */
+  route: { how: RouteChoice; cheapest: boolean; usable: number; arrival: Arrival | null };
+  /** A cheaper account the user could switch to (never switched for them). */
+  cheaper: { accountId: string; name: string; fee: Pesewas; saving: Pesewas; arrival: Arrival | null } | null;
 };
 
 export type Result = {
@@ -324,11 +345,14 @@ export class VoiceSession {
   private lastWords = "";
   /** Increases on every new run; older async work sees the change and stops. */
   private run = 0;
-  private draft: { amount: Pesewas; sourceAccountId: string; payee: Payee | null; expected: string | null } | null = null;
+  /** sourceAccountId null: not chosen yet; the routes are compared once the recipient is known. */
+  private draft: { amount: Pesewas; sourceAccountId: string | null; how: RouteChoice; payee: Payee | null; expected: string | null } | null = null;
+  /** The routes compared for the current payment (ROUTE-001). */
+  private routes: Route[] = [];
+  /** Any linked account, to look up which network a number is on before the source is chosen. */
+  private lookupAccountId: string | null = null;
   /** True while listening for a new amount with the card on screen. */
   private correcting = false;
-  /** A transfer waiting for the user to choose the source account. */
-  private pending: ValidatedIntent | null = null;
   /** Names for the current source account (cached for the dossier). */
   private source: { account: string; provider: string; identifier: string } | null = null;
 
@@ -370,7 +394,6 @@ export class VoiceSession {
     if (!sample || !["ready", "success", "failure"].includes(this.state.phase)) return Promise.resolve();
     return this.guarded(async (run) => {
       this.draft = null;
-      this.pending = null;
       this.queued = [];
       this.set({ ...initialState(this.state.nextOutcome), messages: this.state.messages });
       await this.enter(run, "listening", { language: sample.language, transcript: "" });
@@ -403,7 +426,6 @@ export class VoiceSession {
     if (!this.assistant || words === "" || !["ready", "success", "failure"].includes(this.state.phase)) return Promise.resolve();
     return this.guarded(async (run) => {
       this.draft = null;
-      this.pending = null;
       this.queued = [];
       this.set({ ...initialState(this.state.nextOutcome), messages: [...this.state.messages, { from: "user", text: words }] });
       await this.understand(run, words);
@@ -427,7 +449,6 @@ export class VoiceSession {
     if (!["ready", "success", "failure"].includes(this.state.phase)) return Promise.resolve();
     return this.guarded(async (run) => {
       this.draft = null;
-      this.pending = null;
       this.queued = [];
       this.set({ ...initialState(this.state.nextOutcome), messages: this.state.messages });
       await this.enter(run, "listening", { transcript: "" });
@@ -546,7 +567,6 @@ export class VoiceSession {
       const [intent, ...rest] = this.queued;
       this.queued = rest;
       this.draft = null;
-      this.pending = null;
       this.set({ ...initialState(this.state.nextOutcome), messages: this.state.messages, language: this.state.language, queue: rest.map(summarise) });
       await this.handle(run, intent!);
     });
@@ -595,37 +615,68 @@ export class VoiceSession {
   /** From a checked transfer intent (amount and recipient present): find the person, then prepare. */
   private async proceed(run: number, intent: ValidatedIntent): Promise<void> {
     if (intent.recipient === null || intent.amountMinor === null) return this.fail(run, "not_understood", true);
-    if (intent.sourceAccountId !== null) return this.findRecipient(run, intent, intent.sourceAccountId);
+    if (intent.sourceAccountId !== null) return this.findRecipient(run, intent, intent.sourceAccountId, "named");
 
-    // No account named: use the default the user chose (shown on the card, and changeable), or ask.
-    // Never pick one silently.
+    // No account named: the user's default (shown on the card, and changeable), or ask once the
+    // recipient is known, with each account's fee (ROUTE-001). Never pick one silently.
     const balances = await this.gateway.balances();
     this.check(run);
+    this.lookupAccountId = balances[0]?.accountId ?? null;
     if (this.defaultAccountId && balances.some((b) => b.accountId === this.defaultAccountId)) {
-      return this.findRecipient(run, intent, this.defaultAccountId);
+      return this.findRecipient(run, intent, this.defaultAccountId, "default");
     }
-    this.pending = intent;
-    const accounts = balances.map((b) => ({ accountId: b.accountId, name: b.name, available: b.available }));
-    await this.speak(run, { kind: "choose_account", amount: intent.amountMinor }, "clarification", { accounts });
+    await this.findRecipient(run, intent, null, "chosen");
   }
 
-  /** The user picks the account to pay from. */
+  /** Ask which account to pay from, showing what each one's provider quoted. */
+  private async askAccount(run: number, defaultCannot: string | null): Promise<void> {
+    if (!this.draft) return;
+    const accounts: AccountOption[] = this.routes.map((r) => ({
+      accountId: r.accountId,
+      name: r.name,
+      available: r.available,
+      fee: r.fee,
+      arrival: r.arrival,
+      status: r.status,
+      recommended: r.recommended,
+    }));
+    const best = this.routes.find((r) => r.recommended);
+    const cheapest = best && best.fee !== null ? { name: best.name, fee: best.fee } : null;
+    await this.speak(run, { kind: "choose_account", amount: this.draft.amount, cheapest, defaultCannot }, "clarification", { accounts });
+  }
+
+  /** The user picks the account to pay from (only one that can pay). */
   chooseAccount(accountId: string): Promise<void> {
-    const intent = this.pending;
+    const draft = this.draft;
     const account = this.state.accounts.find((a) => a.accountId === accountId);
-    if (this.state.phase !== "clarification" || !intent || !account) return Promise.resolve();
+    if (this.state.phase !== "clarification" || !draft?.payee || draft.sourceAccountId !== null || account?.status !== "ok") return Promise.resolve();
     return this.guarded(async (run) => {
-      this.pending = null;
       this.set({ messages: [...this.state.messages, { from: "user", text: account.name }], accounts: [] });
-      await this.findRecipient(run, intent, accountId);
+      this.draft = { ...draft, sourceAccountId: accountId, how: "chosen" };
+      await this.preparePayee(run, draft.payee!, draft.expected);
+    });
+  }
+
+  /** From the confirmation card: pay from the cheaper account it suggested instead. The old payment is cancelled first. */
+  useCheaperRoute(): Promise<void> {
+    const cheaper = this.state.prepared?.cheaper;
+    const tx = this.state.transaction;
+    const draft = this.draft;
+    if (this.state.phase !== "prepared" || !cheaper || !tx || !draft?.payee) return Promise.resolve();
+    return this.guarded(async (run) => {
+      await this.gateway.cancel(tx);
+      this.set({ messages: [...this.state.messages, { from: "user", text: cheaper.name }] });
+      this.draft = { ...draft, sourceAccountId: cheaper.accountId, how: "chosen" };
+      await this.preparePayee(run, draft.payee!, draft.expected);
     });
   }
 
   /** With the source account known: find the person (asking which one if several match), then prepare. */
-  private async findRecipient(run: number, intent: ValidatedIntent, sourceAccountId: string): Promise<void> {
+  private async findRecipient(run: number, intent: ValidatedIntent, sourceAccountId: string | null, how: RouteChoice): Promise<void> {
     const recipient = intent.recipient;
     if (recipient === null || intent.amountMinor === null) return this.fail(run, "not_understood", true);
-    this.draft = { amount: intent.amountMinor, sourceAccountId, payee: null, expected: null };
+    this.draft = { amount: intent.amountMinor, sourceAccountId, how, payee: null, expected: null };
+    this.routes = [];
 
     if (recipient.type === "phone_number") {
       return this.prepare(run, { e164: recipient.e164, national: recipient.national });
@@ -679,7 +730,8 @@ export class VoiceSession {
     this.choices.clear();
     const options: ClarifyOption[] = [];
     for (const person of people) {
-      const network = await this.gateway.lookupNetwork(this.draft!.sourceAccountId, person.phone);
+      const lookupFrom = this.draft?.sourceAccountId ?? this.lookupAccountId;
+      const network = lookupFrom ? await this.gateway.lookupNetwork(lookupFrom, person.phone) : null;
       this.check(run);
       this.choices.set(person.id, { phone: person.phone, expected: person.expected });
       options.push({ contactId: person.id, name: person.name, masked: maskPhone(person.phone), network });
@@ -950,7 +1002,7 @@ export class VoiceSession {
     if (cancelled && !cancelled.ok) return;
     if (tx) void this.gateway.cancel(tx).catch(() => {});
     this.speech?.stop();
-    this.pending = null;
+    this.routes = [];
     this.run += 1; // stop any running step
     this.set({
       ...initialState(this.state.nextOutcome),
@@ -970,7 +1022,7 @@ export class VoiceSession {
     this.speech?.stop();
     this.run += 1;
     this.draft = null;
-    this.pending = null;
+    this.routes = [];
     this.queued = [];
     this.set(initialState(this.state.nextOutcome));
   }
@@ -986,10 +1038,44 @@ export class VoiceSession {
     if (!this.draft) return;
     this.draft = { ...this.draft, payee, expected };
     await this.enter(run, "processing");
-    this.source = await this.gateway.accountInfo(this.draft.sourceAccountId);
-    const quote = await this.gateway.prepare({ sourceAccountId: this.draft.sourceAccountId, payee, amount: this.draft.amount });
+    const { how, amount } = this.draft;
+    // Compare routes unless the user named the account (then it's their choice, as said).
+    if (how !== "named" && this.routes.length === 0) {
+      this.routes = await this.gateway.routes(payee, amount, this.defaultAccountId);
+      this.check(run);
+    }
+    const source = this.draft.sourceAccountId;
+    if (source === null) {
+      if (this.routes.length === 0) return this.fail(run, "provider_unavailable", true);
+      return this.askAccount(run, null);
+    }
+    if (how === "default") {
+      const own = this.routes.find((r) => r.accountId === source);
+      // The default can't pay this: say so and offer the others, rather than failing.
+      if (own && own.status !== "ok" && this.routes.some((r) => r.status === "ok")) {
+        this.draft = { ...this.draft, sourceAccountId: null, how: "chosen" };
+        return this.askAccount(run, own.name);
+      }
+    }
+    this.source = await this.gateway.accountInfo(source);
+    const quote = await this.gateway.prepare({ sourceAccountId: source, payee, amount });
     this.check(run);
     await this.quoted(run, quote, false);
+  }
+
+  /** What the card says about the account used, and a cheaper one if there is (ROUTE-001). */
+  private routeNotes(fee: Pesewas): Pick<Prepared, "route" | "cheaper"> {
+    const source = this.draft?.sourceAccountId ?? "";
+    const how = this.draft?.how ?? "named";
+    const own = this.routes.find((r) => r.accountId === source);
+    const usable = this.routes.filter((r) => r.status === "ok").length;
+    const route = { how, cheapest: own?.recommended === true && usable > 1, usable, arrival: own?.arrival ?? null };
+    // Compare with the fee actually quoted now, not the earlier estimate.
+    const better = how === "named" ? null : cheaperRoute(this.routes.map((r) => (r.accountId === source ? { ...r, fee } : r)), source);
+    const cheaper = better
+      ? { accountId: better.route.accountId, name: better.route.name, fee: better.route.fee!, saving: better.saving, arrival: better.route.arrival }
+      : null;
+    return { route, cheaper };
   }
 
   /** After verifying the recipient and quoting the fee: ask for confirmation. */
@@ -1006,6 +1092,7 @@ export class VoiceSession {
       sourceName: this.source?.account ?? "",
       expectedName: this.draft?.expected && !namesAgree(this.draft.expected, quote.recipientName) ? this.draft.expected : null,
       ...(quote.bank ? { bank: true as const } : {}),
+      ...this.routeNotes(quote.fee),
     };
     const message: AssistantMessage = changed
       ? { kind: "details_changed" }
@@ -1089,8 +1176,8 @@ export async function sessionAt(phase: Phase, outcome: MockOutcome = "successful
   if (phase === "ready") return session;
   await session.start("send-ama");
   if (phase === "clarification") return session;
-  await session.chooseAccount(DEFAULT_SOURCE_ACCOUNT);
   await session.chooseRecipient("c1");
+  await session.chooseAccount(DEFAULT_SOURCE_ACCOUNT);
   if (phase === "prepared") return session;
   await session.confirm();
   if (phase === "authentication") return session;

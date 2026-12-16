@@ -310,3 +310,23 @@ describe("balances", () => {
     expect((await call("GET", "/balances", { token: null })).status).toBe(401);
   });
 });
+
+describe("POST /payments/routes (ROUTE-001)", () => {
+  it("quotes every account and returns them best first, without preparing anything", async () => {
+    const r = await call("POST", "/payments/routes", { body: { recipient_phone: AMA, amount_minor: cedis(100) } });
+    expect(r.status).toBe(200);
+    expect(r.body.routes).toEqual([
+      { account_id: "acc-telecel", name: "acc-telecel", available_minor: cedis(600), fee_minor: cedis(1), total_minor: cedis(101), arrival: "instant", status: "ok", is_default: false, recommended: true },
+      { account_id: "acc-at", name: "acc-at", available_minor: 0, fee_minor: null, total_minor: null, arrival: null, status: "insufficient", is_default: false, recommended: false },
+    ]);
+    expect(new TransactionRepository(db).listByUser("u1")).toEqual([]);
+  });
+  it("says when a provider can't be reached, and checks the input", async () => {
+    providers["telecel-cash"]!.setAvailable(false);
+    const r = await call("POST", "/payments/routes", { body: { recipient_phone: AMA, amount_minor: cedis(100) } });
+    expect(r.body.routes.map((x: any) => [x.account_id, x.status, x.recommended])).toEqual([["acc-at", "insufficient", false], ["acc-telecel", "unavailable", false]]);
+    expect((await call("POST", "/payments/routes", { body: { amount_minor: cedis(1) } })).status).toBe(400);
+    expect((await call("POST", "/payments/routes", { body: { recipient_phone: "123", amount_minor: cedis(1) } })).status).toBe(400);
+    expect((await call("POST", "/payments/routes", { token: null, body: { recipient_phone: AMA, amount_minor: cedis(1) } })).status).toBe(401);
+  });
+});

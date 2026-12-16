@@ -57,6 +57,8 @@ export type ProviderError =
   | "mandate_expired"
   /** More than the standing approval allows per debit. */
   | "mandate_limit_exceeded"
+  /** More than this account may send in one payment. */
+  | "over_limit"
   /** The provider's fee is not the fee we expected (and showed): don't go ahead. */
   | "fee_changed";
 
@@ -113,7 +115,12 @@ export type TransactionQuote = {
   fee: Pesewas;
   total: Pesewas;
   expiresAt: string;
+  /** How soon the money should arrive, as the provider says (ROUTE-001). Unknown if absent. */
+  arrival?: Arrival;
 };
+
+/** "instant": seconds; "within_minutes": a bank is involved, so it can take a few minutes. */
+export type Arrival = "instant" | "within_minutes";
 
 export type AuthorisationRequest = { transactionId: string; quoteId: string };
 

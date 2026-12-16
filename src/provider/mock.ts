@@ -57,6 +57,8 @@ export type MockProviderConfig = {
   /** Bank accounts the provider can name (stands in for an account-name lookup). */
   bankDirectory?: readonly MockBankAccount[];
   fee: FeeSchedule;
+  /** The most one payment may be (a made-up demo limit). No limit if absent. */
+  maxPerPayment?: Pesewas;
   /** Defaults to everything except mandates. */
   capabilities?: readonly Capability[];
   /** How long a quote stays valid. Default 5 minutes. */
@@ -293,6 +295,9 @@ export class MockProvider implements FinancialProviderAdapter {
       return this.fail("recipient_not_found", "No registered name found for this number.");
     }
 
+    if (this.config.maxPerPayment !== undefined && request.amount > this.config.maxPerPayment) {
+      return this.fail("over_limit", "More than this account may send in one payment.");
+    }
     const fee = calculateFee(request.amount, this.config.fee);
     const total = add(request.amount, fee);
     if (balance < total) return this.fail("insufficient_funds", "Balance is too low for amount plus fee.");
@@ -305,6 +310,7 @@ export class MockProvider implements FinancialProviderAdapter {
       fee,
       total,
       expiresAt: new Date(this.now().getTime() + ttl).toISOString(),
+      arrival: this.config.kind === "bank" || request.bankAccount ? "within_minutes" : "instant",
     };
     this.quotes.set(quote.quoteId, { quote, sourceAccountId: request.sourceAccountId });
     return this.ok(quote);
