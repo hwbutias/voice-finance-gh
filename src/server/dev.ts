@@ -43,6 +43,8 @@ export function seedDemoData(db: Database, now: Date): void {
     });
   }
 
+  db.prepare("UPDATE users SET phone_e164 = ? WHERE id = ? AND phone_e164 IS NULL").run(DEMO_PHONE, DEMO_USER);
+
   // The demo user is also a registered agent (DEMO commission rates; real rates depend on network agreements).
   const agents = new AgentRepository(db);
   if (!agents.agentIdForUser(DEMO_USER)) {
@@ -58,7 +60,14 @@ export function seedDemoData(db: Database, now: Date): void {
 
 }
 
-export function createDevServer(db: Database, authenticate: Authenticate, options: { now?: () => Date; interpreter?: Interpreter | undefined } = {}) {
+/** The demo user's phone: signing in with it opens the demo data. Any other number starts an empty profile. */
+export const DEMO_PHONE = "+233244123456";
+
+export function createDevServer(
+  db: Database,
+  authenticate: Authenticate,
+  options: { now?: () => Date; interpreter?: Interpreter | undefined; newCode?: () => string } = {},
+) {
   const accounts = new AccountRepository(db);
   const now = options.now ?? (() => new Date());
   // Includes a provider the demo user hasn't linked yet, so "Add an account" has something to find.
@@ -73,6 +82,8 @@ export function createDevServer(db: Database, authenticate: Authenticate, option
     authenticate,
     ...(options.now ? { now: options.now } : {}),
     interpreter: options.interpreter,
+    revealCode: true, // no SMS provider in development: the app shows the code, labelled DEMO
+    ...(options.newCode ? { newCode: options.newCode } : {}),
     transferFee: (providerId, amount) => {
       const config = ALL_DEMO_PROVIDERS.find((p) => p.providerId === providerId);
       if (!config) throw new Error(`Unknown provider ${providerId}`);

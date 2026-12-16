@@ -1,4 +1,4 @@
-import { Bell, Eye, EyeOff } from "lucide-react";
+import { Bell, Eye, EyeOff, UserRound } from "lucide-react";
 import { partOfDay, type Language, type Strings } from "../i18n";
 import { ICON } from "./icon";
 
@@ -23,11 +23,17 @@ export function Header({ name, t, language, onLanguageChange, hidden, onToggleHi
         className="grid size-11 shrink-0 place-items-center rounded-full bg-brand text-sm font-semibold text-hero-text"
         aria-hidden="true"
       >
-        {name.slice(0, 1)}
+        {name ? name.slice(0, 1) : <UserRound {...ICON} size={20} />}
       </div>
       <div className="min-w-0 flex-1">
-        <p className="truncate text-sm text-muted">{t.greeting[partOfDay(now)]},</p>
-        <h1 className="truncate text-lg font-semibold tracking-[-0.02em]">{name}</h1>
+        {name ? (
+          <>
+            <p className="truncate text-sm text-muted">{t.greeting[partOfDay(now)]},</p>
+            <h1 className="truncate text-lg font-semibold tracking-[-0.02em]">{name}</h1>
+          </>
+        ) : (
+          <h1 className="text-base leading-tight font-semibold tracking-[-0.02em]">{t.greeting[partOfDay(now)]}</h1>
+        )}
       </div>
 
       <div role="group" aria-label={t.language} className="flex rounded-full border border-line bg-surface p-0.5 text-xs font-semibold">

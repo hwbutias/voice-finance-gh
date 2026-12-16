@@ -5,17 +5,15 @@ import type { Language, Strings } from "../../i18n";
 import { giveVoiceConsent, withdrawVoiceConsent } from "../../voice/speech";
 import {
   AVAILABLE_MODES,
-  checkCode,
-  issueCode,
   nextStep,
   parsePhone,
   previousStep,
   saveProfile,
   type Mode,
-  type PendingCode,
   type Profile,
   type Step,
 } from "../../onboarding/flow";
+import { LocalSignIn, type SignInBackend } from "../../onboarding/sign-in";
 import { ICON } from "../icon";
 
 type Props = {
@@ -23,6 +21,8 @@ type Props = {
   language: Language;
   onLanguageChange: (language: Language) => void;
   onDone: (profile: Profile) => void;
+  /** Where the code is made and checked: this device (demo) or the dev API server. */
+  signIn?: SignInBackend;
 };
 
 const COUNTED: readonly Step[] = ["language", "phone", "code", "mode", "privacy", "permissions"];
@@ -32,12 +32,16 @@ const primary =
 const field =
   "mt-1 min-h-12 w-full rounded-2xl border border-line bg-surface px-4 text-base focus-visible:outline-2 focus-visible:outline-accent";
 
-export function Onboarding({ t, language, onLanguageChange, onDone }: Props) {
+export function Onboarding({ t, language, onLanguageChange, onDone, signIn: given }: Props) {
+  const [fallback] = useState(() => new LocalSignIn());
+  const signIn: SignInBackend = given ?? fallback;
   const o = t.onboarding;
   const [step, setStep] = useState<Step>("welcome");
   const [phoneInput, setPhoneInput] = useState("");
   const [phoneError, setPhoneError] = useState(false);
-  const [pending, setPending] = useState<PendingCode | null>(null);
+  /** The code to show (demo: no SMS) once one was sent. */
+  const [pending, setPending] = useState<{ code: string } | null>(null);
+  const [busy, setBusy] = useState(false);
   const [phone, setPhone] = useState<GhanaPhone | null>(null);
   const [codeInput, setCodeInput] = useState("");
   const [codeError, setCodeError] = useState<string | null>(null);
@@ -50,29 +54,35 @@ export function Onboarding({ t, language, onLanguageChange, onDone }: Props) {
   const go = (next: Step) => setStep(next);
   const position = COUNTED.indexOf(step);
 
-  const sendCode = () => {
+  const sendCode = async () => {
     const parsed = parsePhone(phoneInput);
     if (!parsed) return setPhoneError(true);
     setPhoneError(false);
+    setBusy(true);
+    const sent = await signIn.sendCode(parsed);
+    setBusy(false);
+    if (!sent.ok) return setCodeError(sent.message);
     setPhone(parsed);
-    setPending(issueCode(parsed, Date.now()));
+    setPending({ code: sent.demoCode });
     setCodeInput("");
     setCodeError(null);
     go("code");
   };
 
-  const verify = () => {
-    if (!pending) return;
-    const { result, pending: updated } = checkCode(pending, codeInput, Date.now());
-    setPending(updated);
-    if (result === "ok") return go("mode");
-    setCodeError(result === "wrong" ? o.codeWrong : result === "expired" ? o.codeExpired : o.codeLocked);
+  const verify = async () => {
+    if (!pending || !phone) return;
+    setBusy(true);
+    const checked = await signIn.verify(phone, codeInput, language);
+    setBusy(false);
+    if (checked.ok) return go("mode");
+    const r = checked.result;
+    setCodeError(r === "wrong" ? o.codeWrong : r === "expired" ? o.codeExpired : r === "too_many_attempts" ? o.codeLocked : (checked.message ?? o.codeWrong));
   };
 
   const finish = () => {
-    if (!pending) return;
+    if (!phone) return;
     const saved: Profile = {
-      phone: pending.phone,
+      phone: phone.e164,
       language,
       mode,
       agreedAt: new Date().toISOString(),
@@ -159,7 +169,7 @@ export function Onboarding({ t, language, onLanguageChange, onDone }: Props) {
             className="flex flex-1 flex-col"
             onSubmit={(e) => {
               e.preventDefault();
-              sendCode();
+              void sendCode();
             }}
           >
             <h1 className="text-2xl font-semibold">{o.phoneTitle}</h1>
@@ -184,8 +194,13 @@ export function Onboarding({ t, language, onLanguageChange, onDone }: Props) {
                 {o.phoneInvalid}
               </p>
             )}
+            {!phoneError && codeError && (
+              <p className="mt-2 text-sm text-error" role="alert">
+                {codeError}
+              </p>
+            )}
             <div className="mt-auto pt-6">
-              <button type="submit" className={primary} disabled={phoneInput.trim() === ""}>
+              <button type="submit" className={primary} disabled={phoneInput.trim() === "" || busy}>
                 {o.sendCode}
               </button>
             </div>
@@ -197,7 +212,7 @@ export function Onboarding({ t, language, onLanguageChange, onDone }: Props) {
             className="flex flex-1 flex-col"
             onSubmit={(e) => {
               e.preventDefault();
-              verify();
+              void verify();
             }}
           >
             <h1 className="text-2xl font-semibold">{o.codeTitle}</h1>
@@ -228,11 +243,11 @@ export function Onboarding({ t, language, onLanguageChange, onDone }: Props) {
               <ShieldCheck {...ICON} size={18} className="mt-0.5 shrink-0" />
               {o.codeNote}
             </p>
-            <button type="button" onClick={sendCode} className="mt-4 self-start text-sm font-medium underline underline-offset-2">
+            <button type="button" onClick={() => void sendCode()} className="mt-4 self-start text-sm font-medium underline underline-offset-2">
               {o.resend}
             </button>
             <div className="mt-auto pt-6">
-              <button type="submit" className={primary} disabled={codeInput.length !== 6}>
+              <button type="submit" className={primary} disabled={codeInput.length !== 6 || busy}>
                 {o.verify}
               </button>
             </div>

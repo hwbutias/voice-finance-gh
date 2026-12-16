@@ -39,8 +39,14 @@ people, not code. We keep the open decisions listed at the end.
   switch to agent mode (business shown as later); sign out; delete my data on this
   device (theme and language kept). Server-side deletion and device management come
   with real sign-in.
-- ⬜ **Working app sign-in (prototype level):** real sessions instead of the
-  developer token. The real identity provider is still undecided.
+- ✅ **Working app sign-in (prototype level):** on the dev API server, onboarding
+  signs in with phone + one-time code (shown on screen: no SMS provider yet; stored
+  only as a hash, 5 minutes, 5 tries, resend after 30 s) and gets a session for this
+  device (30 days; only its hash is stored). Profile lists your devices and signs
+  them out; sign out ends the session. The demo number 024 412 3456 opens the demo
+  user's data; any other number starts an empty profile. The dev token still works
+  for tools. The real identity provider, SMS and secure on-phone storage are still
+  to be decided.
 
 ## Phase 1B: English/Twi assistant, recipient intelligence, simulated transactions
 - ✅ Structured intent and validator (AI-001, §31)
@@ -98,7 +104,7 @@ one is your decision.
 
 ## Cross-cutting (§25, §41)
 - ⬜ **Admin portal (ADMIN-001)**
-- ✅ Database with migrations; internal API; automated tests (552)
+- ✅ Database with migrations; internal API; automated tests (563)
 
 ## Open decisions (not settled in code)
 Product name, partners and sandbox, cloud provider, real sign-in provider,

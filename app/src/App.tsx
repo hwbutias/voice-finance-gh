@@ -29,6 +29,11 @@ import { ActivityScreen } from "./components/activity/ActivityScreen";
 import { PaymentDetailScreen } from "./components/activity/PaymentDetailScreen";
 import { clearProfile, deleteLocalData, loadProfile, updateProfile, type Profile } from "./onboarding/flow";
 import { ProfileScreen } from "./components/profile/ProfileScreen";
+import { clearSession, LocalSignIn, ServerSignIn, sessionToken } from "./onboarding/sign-in";
+
+/** The demo user's number on the dev server (src/server/dev.ts). */
+const DEMO_PHONE = "+233244123456";
+import { ApiClient } from "./api/client";
 import { giveVoiceConsent, hasVoiceConsent, withdrawVoiceConsent } from "./voice/speech";
 import { repliesMuted, setRepliesMuted } from "./voice/voice-out";
 
@@ -93,6 +98,7 @@ export function App() {
     return !loadProfile() && !["screen", "state", "mode"].some((k) => query.has(k));
   });
   const finishOnboarding = (done: Profile) => {
+    if (data === "api") reloadApi();
     setProfile(done);
     setOnboarding(false);
     setMode(done.mode === "agent" ? "agent" : "personal");
@@ -101,7 +107,16 @@ export function App() {
   const [apiAgent] = useState(() => new ApiAgentStore());
   const [tab, setTab] = useState<"home" | "activity" | "automation" | "profile">(() => fromQuery("screen", ["automation", "activity", "profile"] as const) ?? "home");
   const [voiceConsent, setVoiceConsent] = useState(hasVoiceConsent);
+  type Device = { id: string; device: string; current: boolean; lastSeenAt: string };
+  const [devices, setDevices] = useState<Device[] | null>(null);
+  const loadDevices = async () => {
+    if (!sessionToken()) return setDevices(null);
+    const r = await new ApiClient().call<{ sessions: Array<{ id: string; device: string; current: boolean; last_seen_at: string }> }>("GET", "/auth/sessions");
+    setDevices(r.ok ? r.body.sessions.map((d) => ({ id: d.id, device: d.device, current: d.current, lastSeenAt: d.last_seen_at })) : null);
+  };
   const [spokenReplies, setSpokenReplies] = useState(() => !repliesMuted());
+  const [localSignIn] = useState(() => new LocalSignIn());
+  const [serverSignIn] = useState(() => new ServerSignIn());
   const [localActivity] = useState(() => new LocalActivityStore());
   const [apiActivity] = useState(() => new ApiActivityStore());
   const activity: ActivityBackend = data === "api" ? apiActivity : localActivity;
@@ -113,6 +128,7 @@ export function App() {
       // The assistant screen can change these too ("Turn off voice", mute): read them fresh.
       setVoiceConsent(hasVoiceConsent());
       setSpokenReplies(!repliesMuted());
+      void loadDevices();
     }
     if (next === "home" || next === "activity" || next === "automation" || next === "profile") setTab(next);
   };
@@ -162,12 +178,16 @@ export function App() {
       if (!live) return;
       setApiStatus(ok ? "connected" : "unreachable");
       // Opening the app also checks payments that were still in progress (PRD §36.1).
-      if (ok) void Promise.all([apiAutomation.load(), apiAgent.load(), apiAccounts.load(), apiActivity.load()]);
+      if (ok) reloadApi();
     });
     return () => {
       live = false;
     };
   }, [data, apiGateway, apiAutomation, apiAgent, apiAccounts, apiActivity]);
+  /** Everything from the server again (after signing in or out, the user may be someone else). */
+  function reloadApi() {
+    void Promise.all([apiAutomation.load(), apiAgent.load(), apiAccounts.load(), apiActivity.load()]);
+  }
   const changeOutcome = (next: MockOutcome) => {
     setOutcome(next);
     voice?.setNextOutcome(next);
@@ -198,6 +218,7 @@ export function App() {
             <button
               type="button"
               onClick={() => {
+                clearSession();
                 clearProfile();
                 setProfile(null);
                 setVoice(null);
@@ -227,7 +248,13 @@ export function App() {
 
       <div className="relative flex min-h-0 w-full max-w-[390px] flex-1 flex-col overflow-hidden bg-canvas sm:h-[844px] sm:flex-none sm:rounded-[44px] sm:border sm:border-line sm:shadow-2xl">
         {onboarding ? (
-          <Onboarding t={t} language={language} onLanguageChange={setLanguage} onDone={finishOnboarding} />
+          <Onboarding
+            t={t}
+            language={language}
+            onLanguageChange={setLanguage}
+            onDone={finishOnboarding}
+            signIn={data === "api" && apiStatus === "connected" ? serverSignIn : localSignIn}
+          />
         ) : mode === "agent" ? (
           <AgentScreen store={agent} t={t} onSwitchToPersonal={() => setMode("personal")} />
         ) : voice ? (
@@ -277,14 +304,21 @@ export function App() {
                 }}
                 onContacts={(on) => setProfile(updateProfile({ contactsAllowed: on }) ?? profile)}
                 onManageAccounts={() => setShowAccounts(true)}
+                devices={devices}
+                onSignOutDevice={(id) => void new ApiClient().call("DELETE", `/auth/sessions/${id}`).then(loadDevices)}
                 onAgentMode={() => setMode("agent")}
                 onSignOut={() => {
+                  if (sessionToken()) void new ApiClient().call("POST", "/auth/sign-out").finally(() => {
+                    clearSession();
+                    if (data === "api") reloadApi();
+                  });
                   clearProfile();
                   setProfile(null);
                   setTab("home");
                   setOnboarding(true);
                 }}
                 onDeleteData={() => {
+                  if (sessionToken()) void new ApiClient().call("POST", "/auth/sign-out");
                   deleteLocalData();
                   setProfile(null);
                   setVoiceConsent(false);
@@ -313,7 +347,8 @@ export function App() {
                 onLanguageChange={setLanguage}
                 now={new Date()}
                 onOpenActivity={setDetail}
-                {...(automationState.automation.rules.length > 0 ? { rules: homeRules } : {})}
+                {...(data === "api" || automationState.automation.rules.length > 0 ? { rules: homeRules } : {})}
+                name={data === "local" || !sessionToken() || profile?.phone === DEMO_PHONE ? "Akua" : ""}
                 onOpenRules={() => setTab("automation")}
                 onType={() => openVoice(true)}
                 hidden={hidden}

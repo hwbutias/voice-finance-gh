@@ -1,0 +1,177 @@
+/**
+ * App sign-in, prototype level (PRD AUTH-001, §32):
+ *
+ *   POST   /auth/register          { phone, language? }        send a one-time sign-in code
+ *   POST   /auth/verify            { phone, code, device? }    check it; start a session on this device
+ *   GET    /auth/sessions          your signed-in devices
+ *   DELETE /auth/sessions/:id      sign a device out
+ *   POST   /auth/sign-out          sign this device out
+ *
+ * There is no SMS provider yet (not decided), so in development the code comes
+ * back in the response as `demo_code` and the app shows it, clearly labelled.
+ *
+ * Safety:
+ *  - These are APP credentials only. Financial approval still happens on the
+ *    provider's own prompt; no endpoint accepts a PIN or password.
+ *  - Codes and session tokens are stored only as SHA-256 hashes; codes expire
+ *    after 5 minutes and allow 5 tries; a new code can be sent every 30 seconds.
+ *  - Sessions expire after 30 days and can be signed out from any device.
+ */
+
+import { createHash, randomBytes, randomInt, randomUUID, timingSafeEqual } from "node:crypto";
+import { z } from "zod";
+import type { Database } from "../db/index.js";
+import { maskPhone, normalizeGhanaPhone } from "../phone.js";
+import { badRequest, json, problem, Router, signedIn, type ApiRequest, type Authenticate, type Handler } from "./http.js";
+
+export const CODE_TTL_MS = 5 * 60_000;
+export const MAX_CODE_ATTEMPTS = 5;
+export const RESEND_AFTER_MS = 30_000;
+export const SESSION_TTL_MS = 30 * 24 * 60 * 60_000;
+
+export type AuthDeps = {
+  db: Database;
+  now?: () => Date;
+  /** Six digits. Tests pass a fixed one. */
+  newCode?: () => string;
+  /** Development only: return the code in the response (no SMS provider yet). */
+  revealCode?: boolean;
+};
+
+const sha256 = (value: string) => createHash("sha256").update(value).digest("hex");
+const sameHash = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
+const tokenOf = (request: ApiRequest) => (request.headers.authorization ?? "").replace(/^Bearer /, "");
+
+const RegisterBody = z.strictObject({ phone: z.string().min(1).max(30), language: z.enum(["en", "tw"]).optional() });
+const VerifyBody = z.strictObject({
+  phone: z.string().min(1).max(30),
+  code: z.string().regex(/^\d{6}$/, "Six digits."),
+  device: z.string().trim().min(1).max(60).optional(),
+  language: z.enum(["en", "tw"]).optional(),
+});
+const EmptyBody = z.union([z.undefined(), z.strictObject({})]);
+
+/** Who a session token belongs to, or null (unknown, expired or signed out). */
+export function sessionAuthenticator(db: Database, now: () => Date = () => new Date()): Authenticate {
+  return (request) => {
+    const token = tokenOf(request);
+    if (token.length < 32) return null;
+    const row = db
+      .prepare("SELECT id, user_id FROM sessions WHERE token_hash = ? AND revoked_at IS NULL AND expires_at > ?")
+      .get(sha256(token), now().toISOString()) as { id: string; user_id: string } | undefined;
+    if (!row) return null;
+    db.prepare("UPDATE sessions SET last_seen_at = ? WHERE id = ?").run(now().toISOString(), row.id);
+    return row.user_id;
+  };
+}
+
+export function createAuthApi(deps: AuthDeps, authenticate: Authenticate): Handler {
+  const now = deps.now ?? (() => new Date());
+  const newCode = deps.newCode ?? (() => String(randomInt(0, 1_000_000)).padStart(6, "0"));
+  const db = deps.db;
+  const signed = signedIn(authenticate);
+
+  const currentSessionId = (request: ApiRequest) =>
+    (db.prepare("SELECT id FROM sessions WHERE token_hash = ?").get(sha256(tokenOf(request))) as { id: string } | undefined)?.id ?? null;
+
+  const router = new Router();
+
+  router.add("POST", "/auth/register", async (request) => {
+    const body = RegisterBody.safeParse(request.body);
+    if (!body.success) return badRequest(body.error.issues);
+    const phone = normalizeGhanaPhone(body.data.phone);
+    if (!phone.ok) return problem(400, "invalid_phone", "That doesn't look like a Ghana mobile number.");
+    const e164 = phone.phone.e164;
+    const at = now();
+
+    const previous = db.prepare("SELECT sent_at FROM sign_in_codes WHERE phone_e164 = ?").get(e164) as { sent_at: string } | undefined;
+    if (previous && at.getTime() - Date.parse(previous.sent_at) < RESEND_AFTER_MS) {
+      return problem(429, "wait_before_resending", "A code was sent a moment ago. Wait 30 seconds before asking again.");
+    }
+    const code = newCode();
+    const expiresAt = new Date(at.getTime() + CODE_TTL_MS).toISOString();
+    db.prepare(
+      `INSERT INTO sign_in_codes (phone_e164, code_hash, sent_at, expires_at, attempts) VALUES (?, ?, ?, ?, 0)
+       ON CONFLICT(phone_e164) DO UPDATE SET code_hash = excluded.code_hash, sent_at = excluded.sent_at, expires_at = excluded.expires_at, attempts = 0`,
+    ).run(e164, sha256(`${e164}:${code}`), at.toISOString(), expiresAt);
+    return json(202, { phone_masked: maskPhone(phone.phone), expires_at: expiresAt, ...(deps.revealCode ? { demo_code: code } : {}) });
+  });
+
+  router.add("POST", "/auth/verify", async (request) => {
+    const body = VerifyBody.safeParse(request.body);
+    if (!body.success) return badRequest(body.error.issues);
+    const phone = normalizeGhanaPhone(body.data.phone);
+    if (!phone.ok) return problem(400, "invalid_phone", "That doesn't look like a Ghana mobile number.");
+    const e164 = phone.phone.e164;
+    const at = now();
+
+    const row = db.prepare("SELECT code_hash, expires_at, attempts FROM sign_in_codes WHERE phone_e164 = ?").get(e164) as
+      | { code_hash: string; expires_at: string; attempts: number }
+      | undefined;
+    if (!row) return problem(404, "no_code", "Ask for a code first.");
+    if (row.attempts >= MAX_CODE_ATTEMPTS) return problem(429, "too_many_attempts", "Too many tries. Ask for a new code.");
+    if (row.expires_at <= at.toISOString()) return problem(410, "code_expired", "That code has expired. Ask for a new one.");
+    if (!sameHash(row.code_hash, sha256(`${e164}:${body.data.code}`))) {
+      db.prepare("UPDATE sign_in_codes SET attempts = attempts + 1 WHERE phone_e164 = ?").run(e164);
+      const left = MAX_CODE_ATTEMPTS - row.attempts - 1;
+      return problem(401, "code_wrong", "That code isn't right.", { attempts_left: left });
+    }
+    // A code works once.
+    db.prepare("DELETE FROM sign_in_codes WHERE phone_e164 = ?").run(e164);
+
+    let user = db.prepare("SELECT id FROM users WHERE phone_e164 = ?").get(e164) as { id: string } | undefined;
+    const newUser = !user;
+    if (!user) {
+      user = { id: `u_${randomUUID()}` };
+      db.prepare("INSERT INTO users (id, display_name, preferred_language, created_at, phone_e164) VALUES (?, ?, ?, ?, ?)").run(
+        user.id,
+        "",
+        body.data.language ?? "en",
+        at.toISOString(),
+        e164,
+      );
+    }
+    const token = randomBytes(32).toString("base64url");
+    const sessionId = `s_${randomUUID()}`;
+    db.prepare(
+      "INSERT INTO sessions (id, user_id, token_hash, device_label, created_at, last_seen_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+    ).run(sessionId, user.id, sha256(token), body.data.device ?? "This device", at.toISOString(), at.toISOString(), new Date(at.getTime() + SESSION_TTL_MS).toISOString());
+    return json(200, { token, session_id: sessionId, user: { id: user.id, phone_masked: maskPhone(phone.phone), new_user: newUser } });
+  });
+
+  router.add(
+    "GET",
+    "/auth/sessions",
+    signed(async (request, _p, userId) => {
+      const current = currentSessionId(request);
+      const rows = db
+        .prepare("SELECT id, device_label, created_at, last_seen_at FROM sessions WHERE user_id = ? AND revoked_at IS NULL AND expires_at > ? ORDER BY last_seen_at DESC")
+        .all(userId, now().toISOString()) as Array<{ id: string; device_label: string; created_at: string; last_seen_at: string }>;
+      return json(200, {
+        sessions: rows.map((r) => ({ id: r.id, device: r.device_label, signed_in_at: r.created_at, last_seen_at: r.last_seen_at, current: r.id === current })),
+      });
+    }),
+  );
+
+  router.add(
+    "DELETE",
+    "/auth/sessions/:id",
+    signed(async (request, { id }, userId) => {
+      if (!EmptyBody.safeParse(request.body).success) return problem(400, "invalid_request", "This request takes no body.");
+      const changed = db.prepare("UPDATE sessions SET revoked_at = ? WHERE id = ? AND user_id = ? AND revoked_at IS NULL").run(now().toISOString(), id!, userId).changes;
+      return changed === 1 ? json(200, { signed_out: true }) : problem(404, "not_found", "No such device.");
+    }),
+  );
+
+  router.add(
+    "POST",
+    "/auth/sign-out",
+    signed(async (request) => {
+      const id = currentSessionId(request);
+      if (id) db.prepare("UPDATE sessions SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL").run(now().toISOString(), id);
+      return json(200, { signed_out: true });
+    }),
+  );
+
+  return router.handler();
+}

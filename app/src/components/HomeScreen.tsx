@@ -34,9 +34,11 @@ type Props = {
   activity?: readonly ActivityItem[];
   openableActivity?: readonly string[];
   onSeeAllActivity?: () => void;
+  /** Who to greet: the demo user's name, or "" for someone new (we don't ask for a name yet). */
+  name?: string;
 };
 
-export function HomeScreen({ t, language, onLanguageChange, now, onOpenActivity, rules = DEMO_RULES, onOpenRules, onType, hidden: hiddenProp, onToggleHidden, loadAccounts = loadDemoAccounts, accountsVersion, onManageAccounts, activity = DEMO_ACTIVITY, openableActivity = [DEMO_DELAYED_ACTIVITY_ID], onSeeAllActivity }: Props) {
+export function HomeScreen({ t, language, onLanguageChange, now, onOpenActivity, rules = DEMO_RULES, onOpenRules, onType, hidden: hiddenProp, onToggleHidden, loadAccounts = loadDemoAccounts, accountsVersion, onManageAccounts, activity = DEMO_ACTIVITY, openableActivity = [DEMO_DELAYED_ACTIVITY_ID], onSeeAllActivity, name = "Akua" }: Props) {
   const [accounts, setAccounts] = useState<DemoAccount[] | null>(null);
   const [hiddenLocal, setHiddenLocal] = useState(false);
   const hidden = hiddenProp ?? hiddenLocal;
@@ -56,7 +58,7 @@ export function HomeScreen({ t, language, onLanguageChange, now, onOpenActivity,
   return (
     <>
       <Header
-        name="Akua"
+        name={name}
         t={t}
         language={language}
         onLanguageChange={onLanguageChange}
@@ -84,6 +86,11 @@ export function HomeScreen({ t, language, onLanguageChange, now, onOpenActivity,
           )}
           <QuickActions t={t} />
           <AccountsStrip accounts={accounts} hidden={hidden} t={t} {...(onManageAccounts ? { onManage: onManageAccounts } : {})} />
+          {accounts.length === 0 && onManageAccounts && (
+            <button type="button" onClick={onManageAccounts} className="mx-5 mt-1 min-h-12 w-[calc(100%-2.5rem)] rounded-2xl border border-dashed border-line px-4 text-left text-sm text-muted hover:border-accent">
+              {t.accounts.noneYet}
+            </button>
+          )}
           <RulesPreview rules={rules} hidden={hidden} t={t} onSeeAll={onOpenRules} />
           <RecentActivity
             items={activity}

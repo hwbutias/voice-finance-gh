@@ -3,14 +3,20 @@ import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 
 /**
- * "/api/..." goes to the local dev API server. The proxy adds the dev sign-in
- * token on the way through, so the token never reaches the browser.
+ * "/api/..." goes to the local dev API server. When the app has no session of
+ * its own (it hasn't signed in on the server), the proxy adds the dev token on
+ * the way through, so that token never reaches the browser.
  */
+const devToken = process.env.VF_DEV_TOKEN;
 const api: Record<string, ProxyOptions> = {
   "/api": {
     target: process.env.VF_API_URL ?? "http://127.0.0.1:8787",
     rewrite: (path) => path.replace(/^\/api/, ""),
-    headers: process.env.VF_DEV_TOKEN ? { authorization: `Bearer ${process.env.VF_DEV_TOKEN}` } : {},
+    configure: (proxy) => {
+      proxy.on("proxyReq", (outgoing, incoming) => {
+        if (devToken && !incoming.headers.authorization) outgoing.setHeader("authorization", `Bearer ${devToken}`);
+      });
+    },
   },
 };
 

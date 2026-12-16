@@ -15,6 +15,7 @@ export function RulesPreview({ rules, hidden, t, onSeeAll }: { rules: readonly D
           {t.seeAll}
         </button>
       </div>
+      {rules.length === 0 && <p className="mt-3 rounded-2xl border border-line bg-surface p-4 text-sm text-muted">{t.automation.empty}</p>}
       <ul className="mt-3 space-y-3">
         {rules.map((rule) => (
           <li key={rule.id} className="rounded-2xl border border-line bg-surface p-4">

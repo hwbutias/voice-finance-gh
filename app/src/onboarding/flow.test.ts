@@ -62,7 +62,7 @@ describe("contacts choice (AUTH-09)", () => {
 
 describe("deleting data on this device", () => {
   it("removes personal data and keeps theme and language", () => {
-    const data = new Map([["onboarding", "x"], ["voiceConsent", "x"], ["voiceReplies", "x"], ["accountsLocal", "x"], ["theme", "dark"], ["lang", "tw"]]);
+    const data = new Map([["onboarding", "x"], ["voiceConsent", "x"], ["voiceReplies", "x"], ["accountsLocal", "x"], ["session", "x"], ["theme", "dark"], ["lang", "tw"]]);
     deleteLocalData({ removeItem: (k: string) => void data.delete(k) });
     expect([...data.keys()]).toEqual(["theme", "lang"]);
   });

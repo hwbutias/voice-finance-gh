@@ -19,6 +19,9 @@ export class ApiClient {
 
   async call<T>(method: string, path: string, body?: unknown, extraHeaders: Record<string, string> = {}): Promise<ApiAnswer<T>> {
     const headers: Record<string, string> = { ...this.headers, ...extraHeaders };
+    // Signed in on the server: send this device's session (otherwise the dev proxy signs in as the demo user).
+    const session = typeof localStorage === "undefined" ? null : localStorage.getItem("session");
+    if (session && !Object.keys(headers).some((h) => h.toLowerCase() === "authorization")) headers.Authorization = `Bearer ${session}`;
     if (body !== undefined) headers["Content-Type"] = "application/json";
     const res = await this.fetchFn(this.baseUrl + path, { method, headers, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
     const json = (await res.json().catch(() => ({}))) as Record<string, unknown>;

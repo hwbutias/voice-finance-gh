@@ -3,6 +3,7 @@
 import type { AgentLedger, AgentNetwork } from "../agent.js";
 import type { Pesewas } from "../money.js";
 import { createAccountsApi } from "./accounts.js";
+import { createAuthApi } from "./auth.js";
 import { createAgentApi } from "./agent.js";
 import { createAssistantApi, type Interpreter } from "./assistant.js";
 import { createAutomationApi } from "./automation.js";
@@ -15,6 +16,9 @@ export type ApiDeps = PaymentsDeps & {
   reportedFloats: (agentId: string, ledger: AgentLedger) => Promise<Record<AgentNetwork, Pesewas | null>>;
   /** The text assistant's AI service; absent means /assistant/* answers 503. */
   interpreter?: Interpreter | undefined;
+  /** Development only: sign-in codes come back in the response (no SMS provider yet). */
+  revealCode?: boolean;
+  newCode?: () => string;
 };
 
 export function createApi(deps: ApiDeps) {
@@ -24,10 +28,16 @@ export function createApi(deps: ApiDeps) {
   const sweeps = createSweepRunner(deps);
   const assistant = createAssistantApi(deps);
   const manage = createAccountsApi(deps);
+  const auth = createAuthApi(
+    { db: deps.db, ...(deps.now ? { now: deps.now } : {}), ...(deps.newCode ? { newCode: deps.newCode } : {}), revealCode: deps.revealCode ?? false },
+    deps.authenticate,
+  );
   // "/accounts" alone is the payments list; anything under it is account management.
   const handler: Handler = (request) =>
-    request.path.startsWith("/accounts/")
-      ? manage(request)
+    request.path.startsWith("/auth/")
+      ? auth(request)
+      : request.path.startsWith("/accounts/")
+        ? manage(request)
       : request.path.startsWith("/assistant/") ? assistant(request) : request.path.startsWith("/automation/") ? automation.handler(request) : request.path.startsWith("/agent/") ? agent.handler(request) : payments(request);
   return {
     handler,

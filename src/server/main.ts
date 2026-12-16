@@ -1,8 +1,9 @@
 /**
  * Development API server:  npm run api
  *
- * NOT FOR PRODUCTION. Sign-in uses a demo token (random, or VF_DEV_TOKEN);
- * real sign-in (phone + OTP via an identity provider) is not decided yet.
+ * NOT FOR PRODUCTION. Sign-in: phone + one-time code (shown on screen: no SMS
+ * provider yet) gives a session; the dev token (random, or VF_DEV_TOKEN) still
+ * works for tools and the Vite proxy. The real identity provider is not decided.
  * Providers are the in-memory mocks, so their state (quotes, approvals,
  * balances) resets on restart while the database keeps its records.
  */
@@ -13,6 +14,7 @@ import { dirname } from "node:path";
 import { openDatabase } from "../db/index.js";
 import { claudeInterpreterFromEnv } from "./claude-interpreter.js";
 import { createDemoInterpreter } from "./demo-interpreter.js";
+import { sessionAuthenticator } from "./auth.js";
 import { createDevServer, DEMO_USER, seedDemoData } from "./dev.js";
 import { serve, type ApiRequest } from "./http.js";
 
@@ -34,7 +36,10 @@ if (fixed !== undefined && fixed.length < 32) {
   process.exit(1);
 }
 const token = fixed ?? randomBytes(24).toString("base64url");
-const authenticate = (request: ApiRequest): string | null => {
+// A signed-in session (phone + code), or the dev token the Vite proxy adds when there is none.
+const session = sessionAuthenticator(db);
+const authenticate = (request: ApiRequest): string | null => session(request) ?? devToken(request);
+const devToken = (request: ApiRequest): string | null => {
   const given = Buffer.from((request.headers.authorization ?? "").replace(/^Bearer /, ""));
   const expected = Buffer.from(token);
   return given.length === expected.length && timingSafeEqual(given, expected) ? DEMO_USER : null;

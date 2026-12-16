@@ -29,6 +29,9 @@ type Props = {
   onAgentMode: () => void;
   onSignOut: () => void;
   onDeleteData: () => void;
+  /** Signed-in devices (server sign-in only); null when signed in on this device only. */
+  devices?: Array<{ id: string; device: string; current: boolean; lastSeenAt: string }> | null;
+  onSignOutDevice?: (id: string) => void;
 };
 
 /** A labelled on/off switch: state in words as well as position (never colour alone). */
@@ -150,6 +153,26 @@ export function ProfileScreen(props: Props) {
             {p.pinNote}
           </p>
           <p className="py-3 text-xs text-muted">{p.privacySummary}</p>
+        </Section>
+
+        <Section title={p.devices}>
+          {props.devices ? (
+            props.devices.map((d) => (
+              <div key={d.id} className="flex items-center justify-between gap-3 py-3">
+                <div>
+                  <p className="font-medium">{d.current ? `${d.device} (${p.thisDevice})` : d.device}</p>
+                  <p className="text-xs text-muted">{p.lastSeen(new Date(d.lastSeenAt).toLocaleString("en-GH", { timeZone: "Africa/Accra" }))}</p>
+                </div>
+                {!d.current && props.onSignOutDevice && (
+                  <button type="button" onClick={() => props.onSignOutDevice?.(d.id)} className="min-h-10 rounded-xl border border-line px-3 text-sm font-medium">
+                    {p.signOutDevice}
+                  </button>
+                )}
+              </div>
+            ))
+          ) : (
+            <p className="py-3 text-xs text-muted">{p.devicesLocal}</p>
+          )}
         </Section>
 
         <Section title={p.sections.modeTitle}>

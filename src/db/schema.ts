@@ -250,4 +250,29 @@ export const MIGRATIONS: readonly string[] = [
     expires_at           TEXT NOT NULL
   ) STRICT;
   `,
+  // 7: app sign-in (prototype): phone + one-time code, then a session per device.
+  // Only hashes of codes and session tokens are stored. These are app credentials,
+  // never financial ones: payments are still approved on the provider's own prompt.
+  `
+  ALTER TABLE users ADD COLUMN phone_e164 TEXT;
+  CREATE UNIQUE INDEX users_phone ON users(phone_e164) WHERE phone_e164 IS NOT NULL;
+  CREATE TABLE sign_in_codes (
+    phone_e164  TEXT PRIMARY KEY,
+    code_hash   TEXT NOT NULL,
+    sent_at     TEXT NOT NULL,
+    expires_at  TEXT NOT NULL,
+    attempts    INTEGER NOT NULL DEFAULT 0 CHECK (attempts >= 0)
+  ) STRICT;
+  CREATE TABLE sessions (
+    id            TEXT PRIMARY KEY,
+    user_id       TEXT NOT NULL REFERENCES users(id),
+    token_hash    TEXT NOT NULL UNIQUE,
+    device_label  TEXT NOT NULL CHECK (length(device_label) BETWEEN 1 AND 60),
+    created_at    TEXT NOT NULL,
+    last_seen_at  TEXT NOT NULL,
+    expires_at    TEXT NOT NULL,
+    revoked_at    TEXT
+  ) STRICT;
+  CREATE INDEX sessions_user ON sessions(user_id);
+  `,
 ];
