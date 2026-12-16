@@ -75,6 +75,7 @@ export function draftToRaw(draft: unknown): unknown {
     currency: d.currency,
     amount_minor: d.amount_minor,
     source_account_id: d.source_account_id,
+    source_preference: d.source_preference,
     recipient,
     reference: d.reference,
     rule: d.rule,

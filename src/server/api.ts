@@ -50,7 +50,7 @@ export function createApi(deps: ApiDeps) {
         ? business(request)
       : request.path.startsWith("/insights/")
         ? insights(request)
-      : request.path.startsWith("/bills/") && request.path !== "/bills/prepare"
+      : request.path.startsWith("/bills/") && request.path !== "/bills/prepare" && request.path !== "/bills/routes"
         ? bills(request)
       : request.path.startsWith("/accounts/")
         ? manage(request)

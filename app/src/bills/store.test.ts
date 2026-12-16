@@ -132,6 +132,32 @@ describe.each(backends)("bills flow (%s)", (_name, make) => {
   });
 });
 
+describe.each(backends)("cheapest account for a bill (ROUTE-001, %s)", (_name, make) => {
+  it("compares every account's fee, picks none by itself, and the confirmation says where the money comes from", async () => {
+    server = null;
+    const flow = new BillsFlow(await make());
+    await flow.load();
+    flow.choose("ecg-prepaid");
+    flow.setReference("0123 4567 890");
+    await flow.lookUp();
+    expect(await flow.compare({ amount: cedis(300) })).toBe("gcb-savings");
+    expect(flow.getState().routes!.map((r) => [r.accountId, r.fee, r.status])).toEqual([
+      ["gcb-savings", 150, "ok"],
+      ["mtn-momo-main", 300, "ok"],
+      ["telecel-cash-main", 300, "ok"],
+      ["at-money-main", null, "insufficient"],
+    ]);
+    expect(flow.getState().payment).toBeNull();
+    expect(await flow.prepare({ sourceAccountId: "gcb-savings", amount: cedis(300) })).toBe(true);
+    expect(flow.getState().paidFrom).toEqual({ name: "GCB Savings", cheapest: true, usable: 3, arrival: "within_minutes" });
+    expect(flow.getState().payment).toMatchObject({ fee: 150 });
+    // A different amount than compared: no claim about the cheapest.
+    await flow.edit();
+    expect(await flow.prepare({ sourceAccountId: "mtn-momo-main", amount: cedis(20) })).toBe(true);
+    expect(flow.getState().paidFrom).toEqual({ name: "MTN MoMo", cheapest: false, usable: 0, arrival: null });
+  });
+});
+
 describe("starting from the assistant (PRD §10.4 hand-off)", () => {
   it("airtime: only airtime billers, with the number and amount filled in", async () => {
     const flow = new BillsFlow(new LocalBills(memory()));
@@ -161,8 +187,12 @@ describe("starting from the assistant (PRD §10.4 hand-off)", () => {
     flow.prefill({ category: null, billerWords: "light", reference: "01234567890", amount: cedis(50) });
     await flow.load();
     expect(flow.getState()).toMatchObject({ step: "choose", only: ["ecg-prepaid", "ecg-postpaid"] });
+    // "using whichever account charges the lowest fee" is remembered for the Bills screen.
+    flow.prefill({ category: null, billerWords: "electricity", reference: null, amount: null, cheapest: true });
+    await flow.load();
+    expect(flow.getState().cheapestAsked).toBe(true);
     // Restarting forgets the request.
     await flow.restart();
-    expect(flow.getState()).toMatchObject({ only: null, prefillReference: null, prefillAmount: null });
+    expect(flow.getState()).toMatchObject({ only: null, prefillReference: null, prefillAmount: null, cheapestAsked: false });
   });
 });

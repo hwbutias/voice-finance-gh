@@ -19,7 +19,8 @@ import { maskPhone, type GhanaPhone } from "../../../src/phone.js";
 import { DEMO_PROVIDERS } from "../../../src/provider/demo-data.js";
 import { MockProvider, type MockOutcome } from "../../../src/provider/mock.js";
 import type { ProviderError } from "../../../src/provider/types.js";
-import { compareRoutes, type Route, type RouteStatus } from "../../../src/routing.js";
+import { compareRoutes, type Route } from "../../../src/routing.js";
+import { toRoute, type RouteRow } from "../api/routes";
 import type { Receipt } from "../../../src/receipts.js";
 import { ApiClient, type ApiAnswer as ClientAnswer, type Fetch } from "../api/client";
 import { maskNumber } from "../accounts/store";
@@ -363,32 +364,9 @@ export class ApiGateway implements PaymentGateway {
   }
 
   async routes(payee: Payee, amount: Pesewas): Promise<Route[]> {
-    type Row = {
-      account_id: string;
-      name: string;
-      available_minor: number | null;
-      fee_minor: number | null;
-      total_minor: number | null;
-      arrival: Route["arrival"];
-      status: RouteStatus;
-      is_default: boolean;
-      recommended: boolean;
-    };
     const recipient = payee.kind === "phone" ? { recipient_phone: payee.phone.e164 } : { recipient_bank: { bank_code: payee.bankCode, account_number: payee.accountNumber } };
-    const r = await this.call<{ routes: Row[] }>("POST", "/payments/routes", { ...recipient, amount_minor: amount });
-    if (!r.ok) return [];
-    const money = (n: number | null) => (n === null ? null : pesewas(n));
-    return r.body.routes.map((x) => ({
-      accountId: x.account_id,
-      name: x.name,
-      available: money(x.available_minor),
-      fee: money(x.fee_minor),
-      total: money(x.total_minor),
-      arrival: x.arrival,
-      status: x.status,
-      isDefault: x.is_default,
-      recommended: x.recommended,
-    }));
+    const r = await this.call<{ routes: RouteRow[] }>("POST", "/payments/routes", { ...recipient, amount_minor: amount });
+    return r.ok ? r.body.routes.map(toRoute) : [];
   }
 
   async prepare(input: { sourceAccountId: string; payee: Payee; amount: Pesewas }) {

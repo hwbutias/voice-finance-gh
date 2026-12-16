@@ -129,6 +129,10 @@ const en = {
     fromRequest: "These fit what you asked for.",
     showAll: "Show all billers",
     from: "Pay from",
+    findCheapest: "Find the cheapest account",
+    cheapestAsked: "You asked for the account with the lowest fee: I'll compare them before you continue.",
+    cheapestPicked: "The cheapest account that can pay is selected. You can pick another.",
+    compareFirst: "Enter the amount first, then compare.",
     continue: "Continue",
     confirmTitle: "Check before you pay",
     biller: "Biller",
@@ -1041,6 +1045,7 @@ const en = {
         named: "The account you named",
         default: "Your default account",
         chosen: "The account you chose",
+        cheapest: "Picked because you asked for the lowest fee",
       },
       cheapestOf: (count: number) => `cheapest of ${count} accounts that can pay`,
       cheaper: (name: string, saving: string, fee: string, arrival: string | null) => `${name} would cost ${saving} less (fee ${fee}${arrival ? `, ${arrival}` : ""}).`,
@@ -1234,6 +1239,10 @@ const tw: Strings = {
     fromRequest: "Yeinom ne deɛ wobisaeɛ no hyia.",
     showAll: "Kyerɛ wɔn nyinaa",
     from: "Tua firi",
+    findCheapest: "Hwehwɛ akawnt a ne ka sua koraa",
+    cheapestAsked: "Wobisaa akawnt a ne ka sua koraa: mɛhwɛ ne nyinaa ansa na woakɔ so.",
+    cheapestPicked: "Yɛapaw akawnt a ne ka sua koraa a ebetumi atua. Wobɛtumi apaw foforɔ.",
+    compareFirst: "Kyerɛw sika dodoɔ no kane, na afei hwɛ.",
     continue: "Kɔ so",
     confirmTitle: "Hwɛ ansa na woatua",
     biller: "Deɛ ɔgye ka no",
@@ -2144,6 +2153,7 @@ const tw: Strings = {
         named: "Akawnt a woka ne din",
         default: "Wo akawnt titiriw",
         chosen: "Akawnt a wopaw",
+        cheapest: "Yɛpaw efisɛ wobisaa ka a ɛsua koraa",
       },
       cheapestOf: (count: number) => `ne ka sua sen akawnt ${count} a ebetumi atua no nyinaa`,
       cheaper: (name: string, saving: string, fee: string, arrival: string | null) => `${name} ka bɛyɛ ${saving} sua (ka ${fee}${arrival ? `, ${arrival}` : ""}).`,
@@ -2250,8 +2260,8 @@ export function assistantText(message: AssistantMessage, language: Language): st
         : `Mahu nnipa ${message.count} a wɔfrɛ wɔn ${message.name}. Hwan na wopɛ?`;
     case "confirm_summary":
       return en
-        ? `Send ${formatCedis(message.amount)} to ${message.recipientName} on ${message.network}? The fee is ${formatCedis(message.fee)}.`
-        : `Memfa ${formatCedis(message.amount)} nkɔma ${message.recipientName} wɔ ${message.network} so? Ka no yɛ ${formatCedis(message.fee)}.`;
+        ? `Send ${formatCedis(message.amount)} to ${message.recipientName} on ${message.network}? The fee is ${formatCedis(message.fee)}.${message.cheapestFrom ? ` From ${message.cheapestFrom}, the cheapest account, as you asked.` : ""}`
+        : `Memfa ${formatCedis(message.amount)} nkɔma ${message.recipientName} wɔ ${message.network} so? Ka no yɛ ${formatCedis(message.fee)}.${message.cheapestFrom ? ` Efi ${message.cheapestFrom}, akawnt a ne ka sua koraa, sɛdeɛ wobisaeɛ no.` : ""}`;
     case "details_changed":
       return en
         ? "The amount changed, so I got a new quote. Please check it and confirm again."

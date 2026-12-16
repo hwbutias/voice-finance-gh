@@ -214,7 +214,7 @@ one is your decision.
     Twi answers are shown, not spoken (no Twi voice chosen). "Download statement (CSV)" for
     the period: oldest first, money out negative, fee, category, payee, account, status, DEMO
     marked, spreadsheet-safe. `src/insight-commands.ts`, `app/src/insights/answers.ts`.
-- 🟡 **Cheapest-route payments (ROUTE-001)**, in parts:
+- ✅ **Cheapest-route payments (ROUTE-001)**, in parts:
   - ✅ Part 1: when the user doesn't name an account, the assistant finds the recipient
     first, then asks every linked account's own provider to quote the payment and compares the
     routes on fee, balance (amount plus fee must fit), whether the provider answers, its
@@ -226,8 +226,18 @@ one is your decision.
     of failing. A named account is used as said. The card always shows the account, how it was
     picked and the arrival time. Never switched silently. Read-only quotes: nothing is prepared
     by comparing. Demo fees and limits are made up. `src/routing.ts`, `POST /payments/routes`.
-  - ⬜ Part 2: "pay my electricity bill using whichever account charges the lowest fee" (bills,
-    airtime and cash screens, and asking for the cheapest by voice)
+  - ✅ Part 2: asking for the cheapest ("Pay my electricity bill using whichever account charges
+    the lowest fee", "from the cheapest account", Twi "akawnt a ka a ɛsua koraa"): a new
+    optional intent field, `source_preference: "cheapest"`, from the keyword rules (and in the
+    AI schema, unused). A named account wins over it. For a transfer, the cheapest account that
+    can pay is used, even over the default, and the card and the spoken summary say so ("From
+    GCB Savings, the cheapest account, as you asked") before the user confirms. If none can pay,
+    all are listed with why. Bills, airtime and data: the "Pay from" list shows each account's
+    fee and arrival after "Find the cheapest account" (which selects the cheapest, in view);
+    when the request asked for the cheapest, the first Continue compares and selects, the second
+    goes on. The confirmation shows "Pay from" with "cheapest of N accounts". `POST
+    /bills/routes`. Cash with an agent isn't compared: the money comes from the wallet on the
+    agent's network.
 - ⬜ Fraud and scam warnings (FRAUD-001)
 - ⬜ QR / invoice scanning (IMG-001)
 

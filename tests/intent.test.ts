@@ -40,6 +40,7 @@ describe("the PRD §31 example", () => {
       currency: "GHS",
       amountMinor: 10000,
       sourceAccountId: "selected_account",
+      sourcePreference: null,
       recipient: { type: "phone_number", e164: "+233558800487", national: "0558800487" },
       reference: "food",
       rule: null,
@@ -260,5 +261,14 @@ describe("automation rule drafts (PRD §18)", () => {
   it("has no way to say a rule is active", () => {
     expect(errorsOf(ruleOf({ status: "active" }))[0]?.code).toBe("invalid_shape");
     expect(errorsOf({ ...ruleOf({}), status: "active" })[0]?.code).toBe("invalid_shape");
+  });
+});
+
+describe("the account with the lowest fee (ROUTE-001)", () => {
+  it("is kept when no account is named, and dropped when one is", () => {
+    expect(intentOf({ ...PRD_EXAMPLE, source_account_id: null, source_preference: "cheapest" }).sourcePreference).toBe("cheapest");
+    expect(intentOf({ ...PRD_EXAMPLE, source_preference: "cheapest" }, ACCOUNTS)).toMatchObject({ sourceAccountId: "selected_account", sourcePreference: null });
+    expect(intentOf(PRD_EXAMPLE).sourcePreference).toBeNull();
+    expect(validateIntent({ ...PRD_EXAMPLE, source_preference: "fastest" }).ok).toBe(false);
   });
 });

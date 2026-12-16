@@ -155,3 +155,19 @@ describe("drafting automation rules (PRD §18)", () => {
     expect(understand("What's my balance?").intent).toBe("balance_enquiry");
   });
 });
+
+describe("asking for the lowest fee (ROUTE-001)", () => {
+  it.each([
+    ["Pay my electricity bill using whichever account charges the lowest fee", "bill_payment"],
+    ["Send 300 cedis to 055 880 0487 from the cheapest account", "money_transfer"],
+    ["Send Ama 50 cedis using whichever account is cheaper", "money_transfer"],
+    ["Buy me 20 cedis airtime with the lowest fee", "airtime_purchase"],
+    ["Fa sika 100 kɔma Ama, fa akawnt a ka a ɛsua koraa", "money_transfer"],
+  ])("%s", (text, intent) => {
+    expect(understand(text)).toMatchObject({ intent, sourceAccountId: null, sourcePreference: "cheapest" });
+  });
+  it("a named account wins; plain requests have no preference", () => {
+    expect(understand("Send 300 cedis to 055 880 0487 from my GCB, the cheapest")).toMatchObject({ sourceAccountId: "gcb-savings", sourcePreference: null });
+    expect(understand("Send Ama 20 cedis").sourcePreference).toBeNull();
+  });
+});

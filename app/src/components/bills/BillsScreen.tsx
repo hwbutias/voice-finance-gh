@@ -2,7 +2,7 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { ArrowLeft, Bell, BellRing, Bookmark, Droplet, Smartphone, Trash2, Tv, Wifi, Zap, type LucideIcon } from "lucide-react";
 import type { BillCategory } from "../../../../src/billers.js";
 import { DAYS_BEFORE_CHOICES, MAX_DUE_DAY } from "../../../../src/reminders.js";
-import { formatCedis, parseCedis } from "../../../../src/money.js";
+import { formatCedis, parseCedis, type Pesewas } from "../../../../src/money.js";
 import { rowStatus } from "../../activity/store";
 import type { BillsFlow, SavedBiller } from "../../bills/store";
 import type { Strings } from "../../i18n";
@@ -158,25 +158,51 @@ function Details({ flow, t, hidden }: { flow: BillsFlow; t: Strings; hidden: boo
   const [bundleId, setBundleId] = useState<string | null>(null);
   const [sourceId, setSourceId] = useState(state.accounts[0]?.id ?? "");
   const [amountError, setAmountError] = useState<string | null>(null);
+  const [picked, setPicked] = useState(false);
   const checked = state.lookup !== null;
 
-  const submit = (e: React.FormEvent) => {
+  /** The amount or bundle as entered, or null (with the reason shown) if it isn't valid yet. */
+  const howMuch = (showError: boolean): { amount: Pesewas } | { bundleId: string } | null => {
+    if (biller.bundles) return bundleId ? { bundleId } : null;
+    const parsed = parseCedis(amountText);
+    if (!parsed.ok || parsed.pesewas < biller.min || parsed.pesewas > biller.max) {
+      if (showError) setAmountError(b.limits(formatCedis(biller.min), formatCedis(biller.max)));
+      return null;
+    }
+    setAmountError(null);
+    return { amount: parsed.pesewas };
+  };
+  // Fees shown only for the amount they were quoted for.
+  const current = biller.bundles ? (bundleId ? { bundleId } : null) : (() => {
+    const parsed = parseCedis(amountText);
+    return parsed.ok ? { amount: parsed.pesewas } : null;
+  })();
+  const routes = current && state.routesFor === `${"amount" in current ? current.amount : ""}|${"bundleId" in current ? current.bundleId : ""}` ? state.routes : null;
+  const routeOf = (id: string) => routes?.find((r) => r.accountId === id) ?? null;
+
+  const findCheapest = async (input: { amount: Pesewas } | { bundleId: string }) => {
+    const best = await flow.compare(input);
+    if (best) setSourceId(best);
+    setPicked(best !== null);
+    return best;
+  };
+
+  const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!checked) {
       void flow.lookUp();
       return;
     }
-    if (biller.bundles) {
-      if (bundleId) void flow.prepare({ sourceAccountId: sourceId, bundleId });
+    const input = howMuch(true);
+    if (!input) return;
+    // ROUTE-001: asked for the lowest fee and not compared yet for this amount: compare first and
+    // show the result; the user continues with the account in view (never paid from silently).
+    if (state.cheapestAsked && !routes) {
+      await findCheapest(input);
       return;
     }
-    const parsed = parseCedis(amountText);
-    if (!parsed.ok || parsed.pesewas < biller.min || parsed.pesewas > biller.max) {
-      setAmountError(b.limits(formatCedis(biller.min), formatCedis(biller.max)));
-      return;
-    }
-    setAmountError(null);
-    void flow.prepare({ sourceAccountId: sourceId, amount: parsed.pesewas });
+    if (routeOf(sourceId) && routeOf(sourceId)!.status !== "ok") return;
+    void flow.prepare({ sourceAccountId: sourceId, ...input });
   };
 
   return (
@@ -277,18 +303,64 @@ function Details({ flow, t, hidden }: { flow: BillsFlow; t: Strings; hidden: boo
           )}
 
           <div>
-            <label htmlFor="bill-from" className="mb-1.5 block text-sm font-medium">
-              {b.from}
-            </label>
-            <select id="bill-from" value={sourceId} onChange={(e) => setSourceId(e.target.value)} className="min-h-12 w-full rounded-xl border border-line bg-surface px-3 text-base">
-              {state.accounts.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.name}
-                  {a.masked ? ` · ${a.masked}` : ""}
-                  {a.available !== null && !hidden ? ` · ${formatCedis(a.available)}` : ""}
-                </option>
-              ))}
-            </select>
+            <fieldset>
+              <legend className="mb-1.5 text-sm font-medium">{b.from}</legend>
+              {state.cheapestAsked && !routes && <p className="mb-2 text-xs text-muted">{b.cheapestAsked}</p>}
+              <div className="space-y-2">
+                {state.accounts.map((a) => {
+                  const route = routeOf(a.id);
+                  const usable = !route || route.status === "ok";
+                  return (
+                    <label
+                      key={a.id}
+                      className={`flex min-h-12 items-center justify-between gap-3 rounded-xl border border-line bg-surface px-3 py-2 has-[:checked]:border-accent ${usable ? "cursor-pointer" : "cursor-not-allowed opacity-60"}`}
+                    >
+                      <span className="flex min-w-0 items-center gap-2 text-sm">
+                        <input
+                          type="radio"
+                          name="bill-from"
+                          value={a.id}
+                          disabled={!usable}
+                          checked={sourceId === a.id}
+                          onChange={() => {
+                            setSourceId(a.id);
+                            setPicked(false);
+                          }}
+                        />
+                        <span className="min-w-0">
+                          <span className="flex flex-wrap items-center gap-2 font-medium">
+                            {a.name}
+                            {route?.recommended && <span className="rounded-full bg-accent/15 px-2 py-0.5 text-xs font-semibold">{t.voice.route.cheapest}</span>}
+                          </span>
+                          <span className="block text-xs text-muted">
+                            {route
+                              ? route.status === "ok" && route.fee !== null
+                                ? [t.voice.route.fee(formatCedis(route.fee)), route.arrival ? t.voice.route.arrival[route.arrival] : null].filter(Boolean).join(" · ")
+                                : t.voice.route.status[route.status]
+                              : a.masked}
+                          </span>
+                        </span>
+                      </span>
+                      {a.available !== null && <Money amount={a.available} hidden={hidden} className="shrink-0 text-sm text-muted" />}
+                    </label>
+                  );
+                })}
+              </div>
+              <button
+                type="button"
+                disabled={state.busy}
+                onClick={() => {
+                  const input = howMuch(true);
+                  if (input) void findCheapest(input);
+                }}
+                className={`${secondary} mt-2`}
+              >
+                {b.findCheapest}
+              </button>
+              <p role="status" className="mt-1 text-xs text-muted">
+                {routes && picked ? b.cheapestPicked : routes ? t.voice.route.note : ""}
+              </p>
+            </fieldset>
           </div>
 
           <button type="submit" disabled={state.busy || !sourceId || (biller.bundles !== null && !bundleId)} className={primary}>
@@ -302,6 +374,8 @@ function Details({ flow, t, hidden }: { flow: BillsFlow; t: Strings; hidden: boo
 
 function Summary({ flow, t, hidden }: { flow: BillsFlow; t: Strings; hidden: boolean }) {
   const p = flow.getState().payment!;
+  const from = flow.getState().paidFrom;
+  const r = t.voice.route;
   const b = t.bills;
   const row = (label: string, value: React.ReactNode, strong = false) => (
     <div className="flex items-start justify-between gap-4 py-2.5">
@@ -315,6 +389,16 @@ function Summary({ flow, t, hidden }: { flow: BillsFlow; t: Strings; hidden: boo
       {row(b.reference, p.referenceMasked)}
       {p.customerName && row(b.customer, p.customerName)}
       {p.bundleLabel && row(b.bundleRow, p.bundleLabel)}
+      {from?.name &&
+        row(
+          t.bills.from,
+          <span className="block">
+            {from.name}
+            {(from.cheapest || from.arrival) && (
+              <span className="block text-xs font-normal text-muted">{[from.cheapest ? r.cheapestOf(from.usable) : null, from.arrival ? r.arrival[from.arrival] : null].filter(Boolean).join(" · ")}</span>
+            )}
+          </span>,
+        )}
       {row(t.activity.amount, <Money amount={p.amount} hidden={hidden} />)}
       {row(b.fee, <Money amount={p.fee} hidden={hidden} />)}
       {row(b.total, <Money amount={p.total} hidden={hidden} />, true)}

@@ -21,7 +21,7 @@ export function ConfirmCard({ prepared, changed, t, onConfirm, onChangeAmount, o
   const r = t.voice.route;
   const { route, cheaper } = prepared;
   // ROUTE-001: say how the account was picked, and how soon the money arrives.
-  const why = [r.how[route.how], route.cheapest ? r.cheapestOf(route.usable) : null].filter(Boolean).join(", ");
+  const why = [r.how[route.how], route.cheapest ? r.cheapestOf(route.usable) : null].filter(Boolean).join(": ");
   const rows: [string, React.ReactNode][] = [
     [t.voice.amount, <Money amount={prepared.amount} className="font-semibold" />],
     [

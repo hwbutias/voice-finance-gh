@@ -66,7 +66,8 @@ export type AssistantMessage =
   | { kind: "clarify_recipient"; name: string; count: number }
   /** cheapest: the suggested account; defaultCannot: the default account's name when it can't pay this. */
   | { kind: "choose_account"; amount: Pesewas; cheapest: { name: string; fee: Pesewas } | null; defaultCannot: string | null }
-  | { kind: "confirm_summary"; amount: Pesewas; fee: Pesewas; recipientName: string; network: string }
+  /** cheapestFrom: the account picked because the user asked for the lowest fee (ROUTE-001), said aloud. */
+  | { kind: "confirm_summary"; amount: Pesewas; fee: Pesewas; recipientName: string; network: string; cheapestFrom?: string }
   | { kind: "details_changed" }
   | { kind: "auth_started"; providerName: string }
   | { kind: "success"; total: Pesewas; recipientName: string }
@@ -125,6 +126,8 @@ export type BillHandoff = {
   /** Phone number (airtime/data) or meter/customer number, as known. */
   reference: string | null;
   amount: Pesewas | null;
+  /** ROUTE-001: the user asked for the account with the lowest fee. */
+  cheapest: boolean;
 };
 
 /**
@@ -158,7 +161,7 @@ export type AccountOption = {
 };
 
 /** How the account on the card was picked, so the card can say so (ROUTE-001: disclose the route). */
-export type RouteChoice = "named" | "default" | "chosen";
+export type RouteChoice = "named" | "default" | "chosen" | "cheapest";
 
 export type ClarifyOption = { contactId: string; name: string; masked: string; network: string | null };
 
@@ -595,6 +598,7 @@ export class VoiceSession {
       billerWords: r?.type === "biller" ? r.biller_name : null,
       reference,
       amount: intent.amountMinor,
+      cheapest: intent.sourcePreference === "cheapest" && intent.sourceAccountId === null,
     };
   }
 
@@ -616,6 +620,14 @@ export class VoiceSession {
   private async proceed(run: number, intent: ValidatedIntent): Promise<void> {
     if (intent.recipient === null || intent.amountMinor === null) return this.fail(run, "not_understood", true);
     if (intent.sourceAccountId !== null) return this.findRecipient(run, intent, intent.sourceAccountId, "named");
+    // "Whichever account charges the lowest fee": compared once the recipient is known; the card and
+    // the spoken summary say which account it is, before the user confirms.
+    if (intent.sourcePreference === "cheapest") {
+      const balances = await this.gateway.balances();
+      this.check(run);
+      this.lookupAccountId = balances[0]?.accountId ?? null;
+      return this.findRecipient(run, intent, null, "cheapest");
+    }
 
     // No account named: the user's default (shown on the card, and changeable), or ask once the
     // recipient is known, with each account's fee (ROUTE-001). Never pick one silently.
@@ -1044,6 +1056,12 @@ export class VoiceSession {
       this.routes = await this.gateway.routes(payee, amount, this.defaultAccountId);
       this.check(run);
     }
+    if (this.draft.sourceAccountId === null && how === "cheapest") {
+      const best = this.routes.find((r) => r.recommended);
+      // None can pay: show them all, with why.
+      if (best) this.draft = { ...this.draft, sourceAccountId: best.accountId };
+      else this.draft = { ...this.draft, how: "chosen" };
+    }
     const source = this.draft.sourceAccountId;
     if (source === null) {
       if (this.routes.length === 0) return this.fail(run, "provider_unavailable", true);
@@ -1098,7 +1116,14 @@ export class VoiceSession {
       ? { kind: "details_changed" }
       : prepared.expectedName
         ? { kind: "name_mismatch", expected: prepared.expectedName, registered: prepared.recipientName, amount: prepared.amount, fee: prepared.fee }
-        : { kind: "confirm_summary", amount: prepared.amount, fee: prepared.fee, recipientName: prepared.recipientName, network: prepared.network };
+        : {
+            kind: "confirm_summary",
+            amount: prepared.amount,
+            fee: prepared.fee,
+            recipientName: prepared.recipientName,
+            network: prepared.network,
+            ...(prepared.route.how === "cheapest" ? { cheapestFrom: prepared.sourceName } : {}),
+          };
     await this.speak(run, message, "prepared", { transaction: quote.transaction, prepared, changed });
   }
 

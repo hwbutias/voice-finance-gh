@@ -219,6 +219,9 @@ From here the work follows the PRD's own release roadmap, tracked in
    - [x] Cheapest route, part 1: type "Send 300 cedis to 055 880 0487" with no default
      account. "Which account?" lists each account's fee and arrival, cheapest first. With a
      default account (Accounts → Make default), the card offers a cheaper account if there is one.
+   - [x] Cheapest route, part 2: type "Pay my electricity bill using whichever account charges
+     the lowest fee" (then Open Bills), or "Send 300 cedis to 055 880 0487 from the cheapest
+     account". On Bills, "Find the cheapest account" compares the fees.
    - [x] Insights, part 2: ask "How much did I send to my mother last month?" in the box on
      the Insights screen, or to the assistant on Home (then tap "Open Insights"). "Read the
      summary aloud" (English) and "Download statement (CSV)" are under the box.

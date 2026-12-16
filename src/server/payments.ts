@@ -41,7 +41,7 @@ import {
   type TransactionEvent,
   type TransactionStatus,
 } from "../lifecycle.js";
-import { add, pesewas } from "../money.js";
+import { add, pesewas, type Pesewas } from "../money.js";
 import { summarizeBalances, type AccountBalance } from "../balances.js";
 import { compareRoutes, type RouteInput } from "../routing.js";
 import { maskPhone, normalizeGhanaPhone } from "../phone.js";
@@ -49,7 +49,7 @@ import { bankRecipientId, checkAccountNumber, findBank, maskAccount, parseBankRe
 import { agentsFor, cashRecipientId, checkCash, customerReference, findAgent, NETWORK_NAMES, parseCashRecipient, verifyAgent, type CashNetwork } from "../cash.js";
 import { buildReceipt, receiptNumber, type Receipt } from "../receipts.js";
 import { billAmount, billRecipientId, demoToken, findBiller, lookupBill, parseBillRecipient } from "../billers.js";
-import type { FinancialProviderAdapter, ProviderError } from "../provider/types.js";
+import type { FinancialProviderAdapter, ProviderError, TransactionRequest } from "../provider/types.js";
 import { AccountRepository, TransactionRepository, type AccountRecord, type Database, type ProviderContext, type RepoResult, type Stored } from "../db/index.js";
 import { badRequest, json, problem, Router, signedIn, type ApiRequest, type ApiResponse, type Authenticate, type Handler } from "./http.js";
 
@@ -97,17 +97,21 @@ const ReportBody = z.strictObject({
 });
 const AgentCodeBody = z.strictObject({ agent_code: z.string().min(1).max(20) });
 const EmptyBody = z.union([z.undefined(), z.strictObject({})]);
-const BillPrepareBody = z
-  .strictObject({
-    source_account_id: z.string().min(1).max(100),
-    biller_id: z.string().min(1).max(50).optional(),
-    reference: z.string().min(1).max(30).optional(),
-    saved_biller_id: z.string().min(1).max(100).optional(),
-    amount_minor: amountMinor.optional(),
-    bundle_id: z.string().min(1).max(50).optional(),
-  })
-  .refine((b) => (b.saved_biller_id !== undefined) !== (b.biller_id !== undefined && b.reference !== undefined), "Send saved_biller_id, or biller_id and reference.")
-  .refine((b) => (b.amount_minor === undefined) !== (b.bundle_id === undefined), "Send amount_minor or bundle_id.");
+const BillFields = {
+  biller_id: z.string().min(1).max(50).optional(),
+  reference: z.string().min(1).max(30).optional(),
+  saved_biller_id: z.string().min(1).max(100).optional(),
+  amount_minor: amountMinor.optional(),
+  bundle_id: z.string().min(1).max(50).optional(),
+};
+type BillFieldsIn = { biller_id?: string | undefined; reference?: string | undefined; saved_biller_id?: string | undefined; amount_minor?: number | undefined; bundle_id?: string | undefined };
+const billChecks = <T extends z.ZodType<BillFieldsIn>>(schema: T) =>
+  schema
+    .refine((b) => (b.saved_biller_id !== undefined) !== (b.biller_id !== undefined && b.reference !== undefined), "Send saved_biller_id, or biller_id and reference.")
+    .refine((b) => (b.amount_minor === undefined) !== (b.bundle_id === undefined), "Send amount_minor or bundle_id.");
+const BillPrepareBody = billChecks(z.strictObject({ source_account_id: z.string().min(1).max(100), ...BillFields }));
+/** ROUTE-001 for a bill: the same, without an account (every account is compared). */
+const BillRoutesBody = billChecks(z.strictObject(BillFields));
 
 export function createPaymentsApi(deps: PaymentsDeps): Handler {
   const now = deps.now ?? (() => new Date());
@@ -360,6 +364,67 @@ export function createPaymentsApi(deps: PaymentsDeps): Handler {
     return json(200, view(asking.value));
   };
 
+  /** The biller, checked reference and amount of a bill (typed or saved). */
+  const resolveBill = (
+    userId: string,
+    data: BillFieldsIn,
+  ): { ok: true; billerId: string; reference: string; amount: Pesewas } | { ok: false; response: ApiResponse } => {
+    let billerId = data.biller_id;
+    let typed = data.reference;
+    if (data.saved_biller_id !== undefined) {
+      const saved = deps.db.prepare("SELECT biller_id, reference FROM saved_billers WHERE id = ? AND user_id = ?").get(data.saved_biller_id, userId) as
+        | { biller_id: string; reference: string }
+        | undefined;
+      if (!saved) return { ok: false, response: problem(404, "saved_biller_not_found", "No such saved biller.") };
+      billerId = saved.biller_id;
+      typed = saved.reference;
+    }
+    const biller = findBiller(billerId!);
+    if (!biller) return { ok: false, response: problem(404, "unknown_biller", "That biller isn't available.") };
+    const looked = lookupBill(biller.id, typed!);
+    if (!looked.ok) return { ok: false, response: problem(looked.error === "invalid_reference" ? 400 : 422, looked.error, looked.message) };
+    const amountInput: { amount?: Pesewas; bundleId?: string } = {};
+    if (data.amount_minor !== undefined) amountInput.amount = pesewas(data.amount_minor);
+    if (data.bundle_id !== undefined) amountInput.bundleId = data.bundle_id;
+    const amount = billAmount(biller, amountInput);
+    if (!amount.ok) return { ok: false, response: problem(422, amount.error, amount.message) };
+    return { ok: true, billerId: biller.id, reference: looked.value.reference, amount: amount.amount };
+  };
+
+  /** ROUTE-001: every linked account's provider quotes the payment (read-only); best first. */
+  const routesFor = async (userId: string, amount: Pesewas, payee: Omit<TransactionRequest, "transactionId" | "sourceAccountId" | "amount">) => {
+    const defaultId = accounts.defaultAccountOf(userId);
+    const inputs = await Promise.all(
+      accounts.accountsOf(userId, now()).map(async (a): Promise<RouteInput> => {
+        const provider = deps.providers[a.providerId];
+        const base = { accountId: a.id, name: a.displayName, isDefault: a.id === defaultId };
+        if (!provider) return { ...base, available: null, quote: { ok: false, error: "provider_unavailable" } };
+        const [balance, quote] = await Promise.all([
+          provider.getBalance(a.providerAccountRef),
+          provider.quoteTransaction({ transactionId: `ROUTE-CHECK-${randomUUID()}`, sourceAccountId: a.providerAccountRef, amount, ...payee }),
+        ]);
+        return {
+          ...base,
+          available: balance.ok ? balance.value.available : null,
+          quote: quote.ok ? { ok: true, fee: quote.value.fee, arrival: quote.value.arrival ?? null } : { ok: false, error: quote.error },
+        };
+      }),
+    );
+    return json(200, {
+      routes: compareRoutes(inputs, amount).map((r) => ({
+        account_id: r.accountId,
+        name: r.name,
+        available_minor: r.available,
+        fee_minor: r.fee,
+        total_minor: r.total,
+        arrival: r.arrival,
+        status: r.status,
+        is_default: r.isDefault,
+        recommended: r.recommended,
+      })),
+    });
+  };
+
   // ---- routes -------------------------------------------------------------------
 
   const router = new Router();
@@ -464,37 +529,19 @@ export function createPaymentsApi(deps: PaymentsDeps): Handler {
         if (!phone.ok) return problem(400, "invalid_phone", "That doesn't look like a Ghana mobile number.", { reason: phone.error });
         payee = { recipientPhoneE164: phone.phone.e164 };
       }
-      const amount = pesewas(body.data.amount_minor);
-      const defaultId = accounts.defaultAccountOf(userId);
-      const inputs = await Promise.all(
-        accounts.accountsOf(userId, now()).map(async (a): Promise<RouteInput> => {
-          const provider = deps.providers[a.providerId];
-          const base = { accountId: a.id, name: a.displayName, isDefault: a.id === defaultId };
-          if (!provider) return { ...base, available: null, quote: { ok: false, error: "provider_unavailable" } };
-          const [balance, quote] = await Promise.all([
-            provider.getBalance(a.providerAccountRef),
-            provider.quoteTransaction({ transactionId: `ROUTE-CHECK-${randomUUID()}`, sourceAccountId: a.providerAccountRef, amount, ...payee }),
-          ]);
-          return {
-            ...base,
-            available: balance.ok ? balance.value.available : null,
-            quote: quote.ok ? { ok: true, fee: quote.value.fee, arrival: quote.value.arrival ?? null } : { ok: false, error: quote.error },
-          };
-        }),
-      );
-      return json(200, {
-        routes: compareRoutes(inputs, amount).map((r) => ({
-          account_id: r.accountId,
-          name: r.name,
-          available_minor: r.available,
-          fee_minor: r.fee,
-          total_minor: r.total,
-          arrival: r.arrival,
-          status: r.status,
-          is_default: r.isDefault,
-          recommended: r.recommended,
-        })),
-      });
+      return routesFor(userId, pesewas(body.data.amount_minor), payee);
+    }),
+  );
+
+  router.add(
+    "POST",
+    "/bills/routes",
+    withUser(async (request, _p, { userId }) => {
+      const body = BillRoutesBody.safeParse(request.body);
+      if (!body.success) return badRequest(body.error.issues);
+      const bill = resolveBill(userId, body.data);
+      if (!bill.ok) return bill.response;
+      return routesFor(userId, bill.amount, { recipientPhoneE164: "", biller: { billerId: bill.billerId, reference: bill.reference } });
     }),
   );
 
@@ -554,31 +601,14 @@ export function createPaymentsApi(deps: PaymentsDeps): Handler {
       const account = ownAccount(userId, body.data.source_account_id);
       if (!account) return problem(404, "account_not_found", "No such account.");
 
-      let billerId = body.data.biller_id;
-      let typed = body.data.reference;
-      if (body.data.saved_biller_id !== undefined) {
-        const saved = deps.db.prepare("SELECT biller_id, reference FROM saved_billers WHERE id = ? AND user_id = ?").get(body.data.saved_biller_id, userId) as
-          | { biller_id: string; reference: string }
-          | undefined;
-        if (!saved) return problem(404, "saved_biller_not_found", "No such saved biller.");
-        billerId = saved.biller_id;
-        typed = saved.reference;
-      }
-      const biller = findBiller(billerId!);
-      if (!biller) return problem(404, "unknown_biller", "That biller isn't available.");
-      const looked = lookupBill(biller.id, typed!);
-      if (!looked.ok) return problem(looked.error === "invalid_reference" ? 400 : 422, looked.error, looked.message);
-      const amountInput: { amount?: ReturnType<typeof pesewas>; bundleId?: string } = {};
-      if (body.data.amount_minor !== undefined) amountInput.amount = pesewas(body.data.amount_minor);
-      if (body.data.bundle_id !== undefined) amountInput.bundleId = body.data.bundle_id;
-      const amount = billAmount(biller, amountInput);
-      if (!amount.ok) return problem(422, amount.error, amount.message);
+      const bill = resolveBill(userId, body.data);
+      if (!bill.ok) return bill.response;
 
       const draft = createTransaction(newId(), {
-        amount: amount.amount,
+        amount: bill.amount,
         fee: null,
         sourceAccountId: account.id,
-        recipientId: billRecipientId({ billerId: biller.id, reference: looked.value.reference }),
+        recipientId: billRecipientId({ billerId: bill.billerId, reference: bill.reference }),
       });
       const created = transactions.create(userId, draft, { now: now(), idempotencyKey: key });
       if (!created.ok) return fromRepo(created);

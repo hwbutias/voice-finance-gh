@@ -125,3 +125,23 @@ describe("saved billers (BILL-06)", () => {
     expect((await prepare({ saved_biller_id: saved.body.saved.id, amount_minor: 2000 })).body.error).toBe("saved_biller_not_found");
   });
 });
+
+describe("POST /bills/routes (ROUTE-001)", () => {
+  it("compares every account for a bill, cheapest first, without preparing anything", async () => {
+    const r = await call("POST", "/bills/routes", { biller_id: "ecg-prepaid", reference: "0123 4567 890", amount_minor: 30000 });
+    expect(r.status).toBe(200);
+    expect(r.body.routes.map((x: any) => [x.account_id, x.fee_minor, x.arrival, x.status, x.recommended])).toEqual([
+      ["gcb-savings", 150, "within_minutes", "ok", true],
+      ["mtn-momo-main", 300, "instant", "ok", false],
+      ["telecel-cash-main", 300, "instant", "ok", false],
+      ["at-money-main", null, null, "insufficient", false],
+    ]);
+    expect((await call("GET", "/transactions")).body.transactions ?? []).toEqual([]);
+  });
+  it("checks the bill like preparing does", async () => {
+    expect((await call("POST", "/bills/routes", { biller_id: "ecg-prepaid", reference: "12", amount_minor: 5000 })).status).toBe(400);
+    expect((await call("POST", "/bills/routes", { biller_id: "ecg-prepaid", reference: "0123 4567 890" })).status).toBe(400);
+    expect((await call("POST", "/bills/routes", { saved_biller_id: "nope", amount_minor: 5000 })).status).toBe(404);
+    expect((await call("POST", "/bills/routes", { biller_id: "ecg-prepaid", reference: "0123 4567 890", amount_minor: 5000 }, {}, null)).status).toBe(401);
+  });
+});

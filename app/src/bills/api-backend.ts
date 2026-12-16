@@ -5,7 +5,9 @@ import { pesewas } from "../../../src/money.js";
 import type { Receipt } from "../../../src/receipts.js";
 import { ApiClient, type ApiAnswer, type Fetch } from "../api/client";
 import type { ReminderSetting } from "../../../src/reminders.js";
-import { orderPayFrom, type BillAnswer, type BillerInfo, type BillLookupInfo, type BillPayment, type BillsBackend, type PayFrom, type PrepareBill, type SavedBiller } from "./store";
+import type { Route } from "../../../src/routing.js";
+import { toRoute, type RouteRow } from "../api/routes";
+import { orderPayFrom, type BillAnswer, type BillTarget, type BillerInfo, type BillLookupInfo, type BillPayment, type BillsBackend, type PayFrom, type PrepareBill, type SavedBiller } from "./store";
 
 type BillerRow = {
   id: string;
@@ -122,12 +124,13 @@ export class ApiBills implements BillsBackend {
     return { ok: true, value: { referenceMasked: r.body.reference_masked, customerName: r.body.customer_name, outstanding: r.body.outstanding_minor === null ? null : pesewas(r.body.outstanding_minor) } };
   }
 
+  async routes(input: BillTarget): Promise<BillAnswer<Route[]>> {
+    const r = await this.client.call<{ routes: RouteRow[] }>("POST", "/bills/routes", billBody(input));
+    return r.ok ? { ok: true, value: r.body.routes.map(toRoute) } : fail(r);
+  }
+
   async prepare(input: PrepareBill): Promise<BillAnswer<BillPayment>> {
-    const body: Record<string, unknown> = { source_account_id: input.sourceAccountId };
-    if ("savedId" in input) body.saved_biller_id = input.savedId;
-    else Object.assign(body, { biller_id: input.billerId, reference: input.reference });
-    if (input.amount !== undefined) body.amount_minor = input.amount;
-    if (input.bundleId !== undefined) body.bundle_id = input.bundleId;
+    const body: Record<string, unknown> = { source_account_id: input.sourceAccountId, ...billBody(input) };
     const r = await this.client.call<TxView>("POST", "/bills/prepare", body, { "Idempotency-Key": crypto.randomUUID() });
     return r.ok ? { ok: true, value: toPayment(r.body) } : fail(r);
   }
@@ -175,4 +178,12 @@ export class ApiBills implements BillsBackend {
   async declineDemo(payment: BillPayment) {
     await this.client.call("POST", `/dev/transactions/${payment.id}/decline`);
   }
+}
+
+/** The bill part of a request body: which bill, and how much. */
+function billBody(input: BillTarget): Record<string, unknown> {
+  const body: Record<string, unknown> = "savedId" in input ? { saved_biller_id: input.savedId } : { biller_id: input.billerId, reference: input.reference };
+  if (input.amount !== undefined) body.amount_minor = input.amount;
+  if (input.bundleId !== undefined) body.bundle_id = input.bundleId;
+  return body;
 }

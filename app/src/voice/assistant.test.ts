@@ -173,6 +173,29 @@ describe("VoiceSession.ask()", () => {
     expect(last(voice)).toEqual({ kind: "choose_account", amount: 2000, cheapest: { name: "MTN MoMo", fee: 50 }, defaultCannot: "AT Money" });
   });
 
+  it("'whichever account charges the lowest fee': picks the cheapest, even over the default, and says so before confirming", async () => {
+    const assistant = new Fake({ ok: true, draft: draft({ source_account_id: null, source_preference: "cheapest", amount_minor: 30000 }) });
+    const voice = new VoiceSession({ delay: async () => {}, assistant, defaultAccountId: "mtn-momo-main" });
+    await voice.ask("Send 300 cedis to 055 880 0487 from the cheapest account");
+    expect(voice.getState().phase).toBe("prepared");
+    expect(voice.getState().prepared).toMatchObject({ sourceName: "GCB Savings", fee: 150, route: { how: "cheapest", cheapest: true, usable: 3, arrival: "within_minutes" }, cheaper: null });
+    expect(last(voice)).toMatchObject({ kind: "confirm_summary", fee: 150, cheapestFrom: "GCB Savings" });
+  });
+
+  it("asked for the cheapest but none can pay: shows them all, with why", async () => {
+    const assistant = new Fake({ ok: true, draft: draft({ source_account_id: null, source_preference: "cheapest", amount_minor: 900_000 }) });
+    const voice = new VoiceSession({ delay: async () => {}, assistant });
+    await voice.ask("Send 9000 cedis to 055 880 0487 from the cheapest account");
+    expect(voice.getState().phase).toBe("clarification");
+    expect(voice.getState().accounts.map((a) => [a.accountId, a.status])).toEqual([
+      ["gcb-savings", "insufficient"],
+      ["mtn-momo-main", "over_limit"],
+      ["telecel-cash-main", "over_limit"],
+      ["at-money-main", "over_limit"],
+    ]);
+    expect(last(voice)).toMatchObject({ kind: "choose_account", cheapest: null });
+  });
+
   it("a named account is used as said, with no comparison", async () => {
     const assistant = new Fake({ ok: true, draft: draft({ source_account_id: "gcb-savings" }) });
     const voice = new VoiceSession({ delay: async () => {}, assistant });

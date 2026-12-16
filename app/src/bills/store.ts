@@ -32,6 +32,7 @@ import { add, pesewas, type Pesewas } from "../../../src/money.js";
 import { DEMO_PROVIDERS } from "../../../src/provider/demo-data.js";
 import { MockProvider } from "../../../src/provider/mock.js";
 import { maskNumber } from "../accounts/store";
+import { compareRoutes, type Route } from "../../../src/routing.js";
 import type { Receipt } from "../../../src/receipts.js";
 import { completedAt, LocalReceipts } from "../receipts/local";
 
@@ -88,13 +89,17 @@ export type BillPayment = {
 
 export type BillAnswer<T> = { ok: true; value: T } | { ok: false; error: string; message: string };
 
-export type PrepareBill = { sourceAccountId: string; amount?: Pesewas; bundleId?: string } & ({ billerId: string; reference: string } | { savedId: string });
+/** Which bill and how much, without the account to pay from. */
+export type BillTarget = { amount?: Pesewas; bundleId?: string } & ({ billerId: string; reference: string } | { savedId: string });
+export type PrepareBill = { sourceAccountId: string } & BillTarget;
 
 export interface BillsBackend {
   readonly mode: "local" | "api";
   catalogue(): Promise<BillAnswer<{ billers: BillerInfo[]; saved: SavedBiller[] }>>;
   accounts(): Promise<PayFrom[]>;
   lookup(billerId: string, reference: string): Promise<BillAnswer<BillLookupInfo>>;
+  /** ROUTE-001: every account's provider quotes this bill (read-only); best first. */
+  routes(input: BillTarget): Promise<BillAnswer<Route[]>>;
   prepare(input: PrepareBill): Promise<BillAnswer<BillPayment>>;
   /** The user confirms what they saw; the provider's own approval prompt starts. */
   confirm(payment: BillPayment): Promise<BillAnswer<BillPayment>>;
@@ -150,6 +155,13 @@ export type BillsState = {
   /** From the assistant: the number and amount the user said. */
   prefillReference: string | null;
   prefillAmount: Pesewas | null;
+  /** ROUTE-001: the user asked the assistant for the account with the lowest fee. */
+  cheapestAsked: boolean;
+  /** The accounts compared for this bill and amount (best first), and which amount they were for. */
+  routes: Route[] | null;
+  routesFor: string | null;
+  /** On the confirmation: the account paid from, and whether it was the cheapest of those compared. */
+  paidFrom: { name: string; cheapest: boolean; usable: number; arrival: Route["arrival"] } | null;
   busy: boolean;
   error: string | null;
 };
@@ -169,12 +181,19 @@ const EMPTY: BillsState = {
   only: null,
   prefillReference: null,
   prefillAmount: null,
+  cheapestAsked: false,
+  routes: null,
+  routesFor: null,
+  paidFrom: null,
   busy: false,
   error: null,
 };
 
 /** What the assistant understood (see VoiceSession's BillHandoff). */
-export type BillPrefill = { category: "airtime" | "data" | null; billerWords: string | null; reference: string | null; amount: Pesewas | null };
+export type BillPrefill = { category: "airtime" | "data" | null; billerWords: string | null; reference: string | null; amount: Pesewas | null; cheapest?: boolean };
+
+/** Which amount or bundle a comparison was for: a new one needs comparing again. */
+const routesKey = (input: { amount?: Pesewas; bundleId?: string }) => `${input.amount ?? ""}|${input.bundleId ?? ""}`;
 
 export const STILL_WAITING_BILL = "Still waiting for your approval on the provider's prompt.";
 
@@ -243,7 +262,7 @@ export class BillsFlow {
       request.category !== null
         ? this.state.billers.filter((b) => b.category === request.category).map((b) => b.id)
         : billersMatching(request.billerWords ?? "").map((b) => b.id).filter((id) => this.state.billers.some((b) => b.id === id));
-    this.set({ ...EMPTY, loaded: true, billers: this.state.billers, saved: this.state.saved, accounts: this.state.accounts, prefillReference: request.reference, prefillAmount: request.amount });
+    this.set({ ...EMPTY, loaded: true, billers: this.state.billers, saved: this.state.saved, accounts: this.state.accounts, prefillReference: request.reference, prefillAmount: request.amount, cheapestAsked: request.cheapest === true });
     // A saved biller that fits, when the user didn't say a number: use it.
     const saved = request.reference === null ? this.state.saved.filter((x) => ids.includes(x.billerId)) : [];
     if (saved.length === 1) return void this.chooseSaved(saved[0]!.id);
@@ -268,7 +287,7 @@ export class BillsFlow {
 
   choose(billerId: string, reference = "") {
     const said = reference || this.state.prefillReference || "";
-    this.set({ step: "details", billerId, savedId: null, reference: said, lookup: null, payment: null, error: null, savedNow: false });
+    this.set({ step: "details", billerId, savedId: null, reference: said, lookup: null, payment: null, error: null, savedNow: false, routes: null, routesFor: null });
   }
 
   /** A saved biller: its reference is already known, so check it with the biller straight away. */
@@ -284,11 +303,30 @@ export class BillsFlow {
       payment: null,
       error: null,
       savedNow: false,
+      routes: null,
+      routesFor: null,
     });
   }
 
   setReference(reference: string) {
-    this.set({ reference, lookup: null, error: null });
+    this.set({ reference, lookup: null, error: null, routes: null, routesFor: null });
+  }
+
+  /**
+   * ROUTE-001: ask every account's provider to quote this bill. Returns the
+   * cheapest account that can pay (the screen selects it, in view), or null.
+   */
+  async compare(input: { amount?: Pesewas; bundleId?: string }): Promise<string | null> {
+    const { billerId, savedId, reference } = this.state;
+    if (!billerId) return null;
+    this.set({ busy: true, error: null });
+    const r = await this.backend.routes({ ...input, ...(savedId ? { savedId } : { billerId, reference }) });
+    if (!r.ok) {
+      this.set({ busy: false, error: r.message, routes: null, routesFor: null });
+      return null;
+    }
+    this.set({ busy: false, routes: r.value, routesFor: routesKey(input) });
+    return r.value.find((x) => x.recommended)?.accountId ?? null;
   }
 
   async lookUp(): Promise<boolean> {
@@ -306,7 +344,17 @@ export class BillsFlow {
     this.set({ busy: true, error: null });
     const target = savedId ? { savedId } : { billerId, reference };
     const r = await this.backend.prepare({ ...input, ...target });
-    this.set(r.ok ? { busy: false, step: "confirm", payment: r.value } : { busy: false, error: r.message });
+    // Only a comparison for this same amount says anything about the account chosen.
+    const routes = this.state.routesFor === routesKey(input) ? this.state.routes : null;
+    const route = routes?.find((x) => x.accountId === input.sourceAccountId);
+    const usable = routes?.filter((x) => x.status === "ok").length ?? 0;
+    const paidFrom = {
+      name: this.state.accounts.find((a) => a.id === input.sourceAccountId)?.name ?? route?.name ?? "",
+      cheapest: route?.recommended === true && usable > 1,
+      usable,
+      arrival: route?.arrival ?? null,
+    };
+    this.set(r.ok ? { busy: false, step: "confirm", payment: r.value, paidFrom } : { busy: false, error: r.message });
     return r.ok;
   }
 
@@ -387,6 +435,7 @@ export class LocalBills implements BillsBackend {
   private readonly receipts = new LocalReceipts();
   private readonly payments = new Map<string, { tx: Transaction; quoteId: string | null; authId: string | null; billerId: string; reference: string; customerName: string | null }>();
   private counter = 0;
+  private routeChecks = 0;
 
   constructor(
     private readonly storage: Pick<Storage, "getItem" | "setItem"> | null = typeof localStorage === "undefined" ? null : localStorage,
@@ -488,7 +537,31 @@ export class LocalBills implements BillsBackend {
     return r.ok ? { ok: true, value: { referenceMasked: r.value.referenceMasked, customerName: r.value.customerName, outstanding: r.value.outstanding } } : { ok: false, error: r.error, message: r.message };
   }
 
-  async prepare(input: PrepareBill): Promise<BillAnswer<BillPayment>> {
+  async routes(input: BillTarget): Promise<BillAnswer<Route[]>> {
+    const bill = this.resolve(input);
+    if (!bill.ok) return bill;
+    const { billerId, reference, amount } = bill.value;
+    const inputs = await Promise.all(
+      [...this.providers.entries()].map(async ([accountId, a]) => {
+        this.routeChecks += 1;
+        const [balance, quote] = await Promise.all([
+          a.provider.getBalance(accountId),
+          a.provider.quoteTransaction({ transactionId: `ROUTE-CHECK-${this.routeChecks}`, sourceAccountId: accountId, amount, recipientPhoneE164: "", biller: { billerId, reference } }),
+        ]);
+        return {
+          accountId,
+          name: a.name,
+          available: balance.ok ? balance.value.available : null,
+          quote: quote.ok ? { ok: true as const, fee: quote.value.fee, arrival: quote.value.arrival ?? null } : { ok: false as const, error: quote.error },
+          isDefault: false,
+        };
+      }),
+    );
+    return { ok: true, value: compareRoutes(inputs, amount) };
+  }
+
+  /** The biller, checked reference and amount (shared by routes and prepare). */
+  private resolve(input: BillTarget): BillAnswer<{ billerId: string; reference: string; amount: Pesewas; customerName: string | null }> {
     let billerId: string;
     let typed: string;
     if ("savedId" in input) {
@@ -509,17 +582,23 @@ export class LocalBills implements BillsBackend {
     if (input.bundleId !== undefined) amountInput.bundleId = input.bundleId;
     const amount = billAmount(biller, amountInput);
     if (!amount.ok) return { ok: false, error: amount.error, message: amount.message };
+    return { ok: true, value: { billerId, reference: looked.value.reference, amount: amount.amount, customerName: looked.value.customerName } };
+  }
+
+  async prepare(input: PrepareBill): Promise<BillAnswer<BillPayment>> {
+    const bill = this.resolve(input);
+    if (!bill.ok) return bill;
+    const { billerId, reference, amount, customerName } = bill.value;
     const source = this.providers.get(input.sourceAccountId);
     if (!source) return { ok: false, error: "account_not_found", message: "No such account." };
 
-    const reference = looked.value.reference;
     this.counter += 1;
-    let tx = createTransaction(`BILL-TX-${this.counter}`, { amount: amount.amount, fee: null, sourceAccountId: input.sourceAccountId, recipientId: billRecipientId({ billerId, reference }) });
+    let tx = createTransaction(`BILL-TX-${this.counter}`, { amount, fee: null, sourceAccountId: input.sourceAccountId, recipientId: billRecipientId({ billerId, reference }) });
     tx = apply(apply(tx, { type: "start_validation" }), { type: "recipient_verified" });
-    const quote = await source.provider.quoteTransaction({ transactionId: tx.id, sourceAccountId: input.sourceAccountId, amount: amount.amount, recipientPhoneE164: "", biller: { billerId, reference } });
+    const quote = await source.provider.quoteTransaction({ transactionId: tx.id, sourceAccountId: input.sourceAccountId, amount, recipientPhoneE164: "", biller: { billerId, reference } });
     if (!quote.ok) return { ok: false, error: quote.error, message: quote.error === "insufficient_funds" ? `${source.name} doesn't have enough for this and the fee.` : quote.message };
     tx = apply(apply(tx, { type: "fee_quoted", fee: quote.value.fee }), { type: "request_confirmation" });
-    this.payments.set(tx.id, { tx, quoteId: quote.value.quoteId, authId: null, billerId, reference, customerName: looked.value.customerName });
+    this.payments.set(tx.id, { tx, quoteId: quote.value.quoteId, authId: null, billerId, reference, customerName });
     return { ok: true, value: this.view(tx.id) };
   }
 

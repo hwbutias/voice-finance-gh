@@ -62,12 +62,16 @@ const nullableString = { type: ["string", "null"] } as const;
 export const PROPOSAL_SCHEMA = {
   type: "object",
   additionalProperties: false,
-  required: ["intent", "language", "amount_cedis", "source_account_id", "recipient", "reference", "rule"],
+  required: ["intent", "language", "amount_cedis", "source_account_id", "source_preference", "recipient", "reference", "rule"],
   properties: {
     intent: { type: "string", enum: [...INTENTS] },
     language: { type: "string", enum: ["en", "tw", "mixed"] },
     amount_cedis: { ...nullableString, description: 'Amount in Ghana cedis as digits, e.g. "50" or "12.50"; null if not said.' },
     source_account_id: { ...nullableString, description: "ID of the user's account to pay from, only if clearly named; else null." },
+    source_preference: {
+      anyOf: [{ type: "null" }, { type: "string", enum: ["cheapest"] }],
+      description: '"cheapest" if the user asked to pay from whichever account charges the lowest fee; else null.',
+    },
     recipient: {
       anyOf: [
         { type: "null" },
@@ -121,6 +125,8 @@ const ModelProposal = z.strictObject({
   language: z.enum(["en", "tw", "mixed"]),
   amount_cedis: z.string().max(20).nullable(),
   source_account_id: z.string().max(64).nullable(),
+  /** Optional so that answers from before routing existed still check. */
+  source_preference: z.enum(["cheapest"]).nullable().optional(),
   recipient: z.record(z.string(), z.unknown()).nullable(),
   reference: z.string().max(140).nullable(),
   /** Optional so that answers from before rules existed still check. */
@@ -190,6 +196,7 @@ export function checkProposal(proposal: unknown, accountIds: readonly string[]):
       currency: "GHS",
       amount_minor: amountMinor,
       source_account_id: p.source_account_id,
+      source_preference: p.source_preference ?? null,
       recipient: p.recipient === null ? null : dropNulls(p.recipient),
       reference: p.reference,
       rule,
@@ -233,6 +240,7 @@ export function draftBody(intent: ValidatedIntent) {
     currency: intent.currency,
     amount_minor: intent.amountMinor,
     source_account_id: intent.sourceAccountId,
+    source_preference: intent.sourcePreference,
     recipient: intent.recipient,
     reference: intent.reference,
     rule: intent.rule && {

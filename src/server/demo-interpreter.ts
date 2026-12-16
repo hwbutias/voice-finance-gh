@@ -186,6 +186,9 @@ function billerName(text: string): string {
   return word ?? "bill";
 }
 
+/** ROUTE-001: "using whichever account charges the lowest fee", "from the cheapest account". */
+const CHEAPEST = /\b(cheapest|lowest fee|least fee|smallest fee|lowest charges?|whichever (?:account )?is cheaper|cheaper account)\b|ka a ɛsua (?:koraa|sen biara)/i;
+
 /** All the requests in one message, in order. */
 export function interpretAllWithRules(input: InterpretInput): { requests: unknown[] } {
   return { requests: splitRequests(input.text).map((text) => interpretWithRules({ ...input, text })) };
@@ -194,7 +197,7 @@ export function interpretAllWithRules(input: InterpretInput): { requests: unknow
 /** One request. */
 export function interpretWithRules(input: InterpretInput): unknown {
   const text = input.text;
-  const base = { language: language(text), amount_cedis: null, source_account_id: null, recipient: null, reference: null };
+  const base = { language: language(text), amount_cedis: null, source_account_id: null, source_preference: CHEAPEST.test(text) ? "cheapest" : null, recipient: null, reference: null };
   if (looksLikeRule(text)) return { ...base, intent: "create_automation", rule: ruleDraft(text, input.accounts) };
   if (MONEY_QUESTION.test(text.trim())) return { ...base, intent: "financial_summary" };
   if (BALANCE.test(text)) return { ...base, intent: "balance_enquiry", source_account_id: namedAccount(text, input.accounts) };

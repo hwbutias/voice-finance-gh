@@ -204,6 +204,8 @@ export const AiIntentSchema = z.strictObject({
     z.number().int("amount must be whole pesewas").positive().max(Number.MAX_SAFE_INTEGER),
   ),
   source_account_id: maybe(text(64)),
+  /** ROUTE-001: "whichever account charges the lowest fee". Ignored when an account is named. */
+  source_preference: maybe(z.enum(["cheapest"])),
   recipient: maybe(RecipientSchema),
   reference: maybe(text(140)),
   /** Only with create_automation. */
@@ -234,6 +236,8 @@ export type ValidatedIntent = {
   currency: "GHS";
   amountMinor: Pesewas | null;
   sourceAccountId: string | null;
+  /** "cheapest": the user asked for the account with the lowest fee (only when no account is named). */
+  sourcePreference: "cheapest" | null;
   recipient: ValidatedRecipient | null;
   reference: string | null;
   /** create_automation only: the rule as described, never active. */
@@ -408,6 +412,8 @@ export function validateIntent(raw: unknown, context: ValidationContext = {}): I
       currency: "GHS",
       amountMinor: ai.amount_minor != null ? pesewas(ai.amount_minor) : null,
       sourceAccountId: ai.source_account_id ?? null,
+      // A named account wins: the user said which one.
+      sourcePreference: ai.source_account_id ? null : (ai.source_preference ?? null),
       recipient,
       reference: ai.reference ?? null,
       rule:
