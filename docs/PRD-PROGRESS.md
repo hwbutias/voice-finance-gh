@@ -310,7 +310,7 @@ one is your decision.
 
 ## Cross-cutting (§25, §41)
 - ⬜ **Admin portal (ADMIN-001)**
-- ✅ Database with migrations; internal API; automated tests (814)
+- ✅ Database with migrations; internal API; automated tests (934)
 
 ## Open decisions (not settled in code)
 Product name, partners and sandbox, cloud provider, real sign-in provider,
