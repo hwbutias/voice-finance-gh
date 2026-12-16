@@ -1,0 +1,93 @@
+# Progress against the PRD
+
+This follows the PRD's own release roadmap (§40) and its prototype checklist
+(§41). Each line is one step we build, test and explain before the next.
+
+Legend: ✅ done · 🟡 partly done · ⬜ not started · ⛔ blocked on a decision or partner
+(not something code can settle)
+
+## Phase 0: research and validation
+⛔ User research, competitor testing, Twi speech benchmarking. This is work for
+people, not code. We keep the open decisions listed at the end.
+
+## Phase 1A: mobile interface, onboarding and simulated accounts
+- ✅ Mobile-first interface, light/dark themes, English and draft Twi text
+- ✅ Home: total balance, accounts, rules, recent activity (demo list)
+- ✅ Simulated accounts (MTN MoMo, Telecel Cash, AT Money, GCB Savings)
+- ⬜ **Onboarding (AUTH-001):** welcome, language, phone registration with demo
+  code, mode (individual / business / agent), privacy and terms, microphone
+  and contacts permissions
+- ⬜ **Connecting accounts (ACC-001):** add an account, verify ownership (demo),
+  custom names, default account (ACC-04), connection status, reconnect, disconnect
+- ⬜ **Activity tab:** payment history and details from the server; the status
+  after the app was closed mid-payment (§36.1)
+- ⬜ **Profile tab:** language, privacy, voice consent, default account, sign out
+- ⬜ **Working app sign-in (prototype level):** real sessions instead of the
+  developer token. The real identity provider is still undecided.
+
+## Phase 1B: English/Twi assistant, recipient intelligence, simulated transactions
+- ✅ Structured intent and validator (AI-001, §31)
+- ✅ Typed assistant: Claude-ready, free demo rules by default
+- ✅ English microphone with consent; spoken replies with mute
+- ✅ Asks when details are missing; which account; which Ama; change the amount
+  with fresh confirmation (§10.3)
+- ✅ Cancel before submission; mic off during authentication; PIN/OTP blocked (§14)
+- ✅ Contacts matched on the device; unsaved numbers verified by registered
+  name (§12.1)
+- ✅ Transaction lifecycle, pending/unknown handling, status checks, disputes (§13)
+- ⬜ **Bills, airtime and data (BILL-001)**, by buttons and by voice/typing
+- ⬜ **Several requests at once (§10.4):** "Send Ama 100 and buy 20 cedis airtime"
+- ⬜ **More recipients (REC-001):** bank accounts, saved, recent and favourite recipients
+- ⬜ **Receipts** for successful payments (§41 simulation table)
+- ⬜ **Customer cash-in/cash-out with an agent (CASH-001)**, customer side
+- 🟡 **Twi:** screen text drafted and the mixed-language demo works. Native-speaker
+  review is still needed. Twi speech needs a speech service (⛔ not chosen).
+
+## Phase 1C: provider sandbox integrations
+⛔ No provider partnerships are confirmed (§28). The adapters are ready to swap
+mock for live (§41.2). The Addendum lists sandbox options (e.g. Kowri); choosing
+one is your decision.
+
+## Phase 2A: connected dashboard and automation simulator
+- ✅ Unified balance with "couldn't reach" disclosure (UNI-001)
+- ✅ Balance-limit rules, preview, limits, mandate approval, pause/resume/delete,
+  emergency stop, history, automatic transfers sent once (AUTO-001/002)
+- ✅ Circular rules rejected; duplicate provider events handled once
+- ⬜ Create a rule by voice/typing (the AI may only draft it)
+- ⬜ **Notifications** (§41: "working application notifications")
+
+## Phase 2B: authorised automation integrations
+⛔ Needs real providers and mandates.
+
+## Phase 3A: agent and business dashboards
+- ✅ Agent dashboard: float, cash, cash-in/out, commissions, alerts, reconciliation
+- ⬜ Agent voice commands (§19.1), discreet mode
+- ⬜ **Business mode (BIZ-001):** sales, expenses, invoices, reports
+
+## Phase 3B: live agent integrations
+⛔ Needs partners.
+
+## Phase 4: advanced intelligence
+- ⬜ Spending insights (INS-001)
+- ⬜ Cheapest-route payments (ROUTE-001)
+- ⬜ Fraud and scam warnings (FRAUD-001)
+- ⬜ QR / invoice scanning (IMG-001)
+
+## Phase 5: accessibility and expansion
+- 🟡 Accessibility: large targets, contrast, screen-reader labels, text
+  alternative, discreet audio. Still to do: adjustable text size, simplified
+  mode, offline drafts with connectivity indicator.
+- ⛔ Feature-phone (IVR): needs telecom partners.
+
+## Cross-cutting (§25, §41)
+- ⬜ **Admin portal (ADMIN-001)**
+- ✅ Database with migrations; internal API; automated tests (513)
+
+## Open decisions (not settled in code)
+Product name, partners and sandbox, cloud provider, real sign-in provider,
+speech/Twi service, AI provider for production, commission rates, pricing,
+native Twi reviewer.
+
+## Order we follow from here
+Finish Phase 1A first, then Phase 1B, then the remaining 2A and 3A items, then
+Phase 4, admin portal, Phase 5. One step at a time.
