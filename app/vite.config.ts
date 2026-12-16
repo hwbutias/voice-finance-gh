@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import { defineConfig, type ProxyOptions } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
@@ -23,5 +24,7 @@ const api: Record<string, ProxyOptions> = {
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   server: { port: 5173, proxy: api },
+  // Two pages: the customer app, and the separate staff admin portal (ADMIN-001).
+  build: { rolldownOptions: { input: { main: fileURLToPath(new URL("./index.html", import.meta.url)), admin: fileURLToPath(new URL("./admin.html", import.meta.url)) } } },
   preview: { proxy: api },
 });

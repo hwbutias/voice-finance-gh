@@ -3,6 +3,7 @@
 import type { AgentLedger, AgentNetwork } from "../agent.js";
 import type { Pesewas } from "../money.js";
 import { createAccountsApi } from "./accounts.js";
+import { createAdminApi } from "./admin.js";
 import { createAuthApi } from "./auth.js";
 import { createAgentApi } from "./agent.js";
 import { createAssistantApi, type Interpreter } from "./assistant.js";
@@ -43,8 +44,12 @@ export function createApi(deps: ApiDeps) {
     deps.authenticate,
   );
   // "/accounts" alone is the payments list; anything under it is account management.
+  // ADMIN-001: staff have their own sign-in; customer tokens don't open it.
+  const admin = createAdminApi({ db: deps.db, ...(deps.now ? { now: deps.now } : {}), ...(deps.newCode ? { newCode: deps.newCode } : {}), revealCode: deps.revealCode ?? false });
   const handler: Handler = (request) =>
-    request.path.startsWith("/auth/")
+    request.path.startsWith("/admin/")
+      ? admin(request)
+      : request.path.startsWith("/auth/")
       ? auth(request)
       : request.path === "/notifications" || request.path.startsWith("/notifications/")
         ? notifications(request)

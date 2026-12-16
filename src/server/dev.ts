@@ -17,6 +17,7 @@ import { ALL_DEMO_PROVIDERS, DEMO_PROVIDERS } from "../provider/demo-data.js";
 import { calculateFee, MockProvider } from "../provider/mock.js";
 import { maskAccountNumber } from "./accounts.js";
 import { createApi } from "./api.js";
+import { seedDemoStaff } from "./admin.js";
 import type { Interpreter } from "./assistant.js";
 import { badRequest, json, problem, Router, type ApiRequest, type Authenticate, type Handler } from "./http.js";
 import { parseCashRecipient } from "../cash.js";
@@ -25,6 +26,7 @@ export const DEMO_USER = "demo-user";
 
 /** Create the demo user, their accounts and agent profile, once. */
 export function seedDemoData(db: Database, now: Date): void {
+  seedDemoStaff(db, now);
   const accounts = new AccountRepository(db);
   if (!accounts.getUser(DEMO_USER)) {
     accounts.addUser({ id: DEMO_USER, displayName: "Akua", preferredLanguage: "en" }, now);

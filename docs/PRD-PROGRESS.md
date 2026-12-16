@@ -309,8 +309,27 @@ one is your decision.
 - ⛔ Feature-phone (IVR): needs telecom partners.
 
 ## Cross-cutting (§25, §41)
-- ⬜ **Admin portal (ADMIN-001)**
-- ✅ Database with migrations; internal API; automated tests (934)
+- 🟡 **Admin portal (ADMIN-001)**, in parts. A separate page (`app/admin.html`) and API
+  (`/admin/*`, `src/server/admin.ts`), migration 20.
+  - ✅ Part 1: foundation and fraud review. Staff sign in separately from customers (email
+    and a one-time code, hashed; 5 tries; 8-hour sessions; sign-out; the same answer for an
+    unknown email). No identity provider is chosen, so the code is shown in development;
+    production needs single sign-on with a second factor. The PRD's eight roles (super admin,
+    operations, compliance, fraud analyst, support, finance, technical, read-only auditor)
+    get only the permissions in `src/admin/roles.ts`: everyone sees totals (Overview, no
+    names or single payments); fraud analysts, compliance and auditors see the review queue
+    with masked phone numbers and recipients; only fraud analysts decide (once, with a
+    reason; lifting an automatic pause lets the customer send again); auditors, compliance
+    and the super admin read the audit log; the super admin and auditors see staff access.
+    There is no admin endpoint or permission to move money, change a payment, see or reset
+    PINs, passwords or provider credentials, or sign in as a customer; staff and customer
+    tokens don't open each other's API. Everything staff open or decide, every refusal and
+    every failed sign-in goes into an append-only audit trail (`admin_audit`).
+  - ⬜ Part 2: transaction monitoring and reconciliation, customers and agents, automation
+    monitoring (read-only, masked).
+  - ⬜ Part 3: support tickets and disputes, compliance records, providers and system
+    health, notifications and feature flags, language and AI analytics, adding/removing staff.
+- ✅ Database with migrations; internal API; automated tests (942)
 
 ## Open decisions (not settled in code)
 Product name, partners and sandbox, cloud provider, real sign-in provider,

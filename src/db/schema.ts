@@ -14,6 +14,7 @@
  */
 
 import { TRANSACTION_STATUSES } from "../lifecycle.js";
+import { STAFF_ROLES } from "../admin/roles.js";
 
 const statusList = TRANSACTION_STATUSES.map((s) => `'${s}'`).join(", ");
 
@@ -644,5 +645,54 @@ export const MIGRATIONS: readonly string[] = [
   DROP TABLE notifications;
   ALTER TABLE notifications_v19 RENAME TO notifications;
   CREATE INDEX notifications_user ON notifications(user_id, created_at);
+  `,
+  // 20: ADMIN-001 staff access. Staff are separate from customers: their own sign-in
+  // (codes and sessions stored as hashes), a role each, and an append-only audit
+  // trail of everything staff look at or decide.
+  `
+  CREATE TABLE staff (
+    id           TEXT PRIMARY KEY,
+    email        TEXT NOT NULL UNIQUE CHECK (email = lower(email) AND length(email) BETWEEN 3 AND 120),
+    name         TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 80),
+    role         TEXT NOT NULL CHECK (role IN (${STAFF_ROLES.map((r) => `'${r}'`).join(", ")})),
+    created_at   TEXT NOT NULL,
+    disabled_at  TEXT
+  ) STRICT;
+  CREATE TRIGGER staff_no_delete BEFORE DELETE ON staff
+  BEGIN SELECT RAISE(ABORT, 'staff records cannot be deleted'); END;
+
+  CREATE TABLE staff_codes (
+    email       TEXT PRIMARY KEY,
+    code_hash   TEXT NOT NULL,
+    sent_at     TEXT NOT NULL,
+    expires_at  TEXT NOT NULL,
+    attempts    INTEGER NOT NULL DEFAULT 0 CHECK (attempts >= 0)
+  ) STRICT;
+
+  CREATE TABLE staff_sessions (
+    id          TEXT PRIMARY KEY,
+    staff_id    TEXT NOT NULL REFERENCES staff(id),
+    token_hash  TEXT NOT NULL UNIQUE,
+    created_at  TEXT NOT NULL,
+    expires_at  TEXT NOT NULL,
+    revoked_at  TEXT
+  ) STRICT;
+
+  CREATE TABLE admin_audit (
+    id          INTEGER PRIMARY KEY,
+    staff_id    TEXT REFERENCES staff(id),
+    action      TEXT NOT NULL CHECK (length(action) BETWEEN 1 AND 60),
+    outcome     TEXT NOT NULL CHECK (outcome IN ('ok', 'denied', 'failed')),
+    subject_id  TEXT,
+    user_id     TEXT REFERENCES users(id),
+    detail      TEXT NOT NULL DEFAULT '{}',
+    at          TEXT NOT NULL
+  ) STRICT;
+  CREATE INDEX admin_audit_at ON admin_audit(at);
+  CREATE INDEX admin_audit_user ON admin_audit(user_id, at);
+  CREATE TRIGGER admin_audit_no_update BEFORE UPDATE ON admin_audit
+  BEGIN SELECT RAISE(ABORT, 'the audit trail cannot be changed'); END;
+  CREATE TRIGGER admin_audit_no_delete BEFORE DELETE ON admin_audit
+  BEGIN SELECT RAISE(ABORT, 'the audit trail cannot be deleted'); END;
   `,
 ];

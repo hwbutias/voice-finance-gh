@@ -33,6 +33,14 @@ pending transactions and change what networks report), `?screen=automation` to o
 simulate incoming money; sweeps are applied to demo balances directly).
 The Twi text is an unreviewed draft and needs native-speaker review.
 
+Admin portal (staff, ADMIN-001): with `npm run dev:full` running, open
+http://localhost:5173/admin.html and pick a demo staff role (fictional people; the
+sign-in code is shown on screen because no email/SMS service is chosen). A fraud
+analyst can review and decide flagged scam reports, automatic pauses and high-risk
+payments; an auditor can read everything and the audit log but decide nothing;
+other roles see only totals for now. Staff can't move money, see credentials or
+act as a customer. It works with the dev API only (not the in-browser demo).
+
 ## Project layout
 
 ```
