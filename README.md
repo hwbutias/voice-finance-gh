@@ -216,5 +216,8 @@ From here the work follows the PRD's own release roadmap, tracked in
    - [x] Insights, part 1: on Home, "Where your money went". Money in and out, fees,
      spending by category compared with the period before, regular payments, anything unusual
      for you, and what the numbers may be missing. Tap a payment's category to correct it.
+   - [x] Insights, part 2: ask "How much did I send to my mother last month?" in the box on
+     the Insights screen, or to the assistant on Home (then tap "Open Insights"). "Read the
+     summary aloud" (English) and "Download statement (CSV)" are under the box.
    - [ ] Twi speech (needs a specialised speech service; not chosen yet) Needs "Dev API server" with the assistant on; the
      in-browser demo shows the box switched off and says why.

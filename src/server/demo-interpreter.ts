@@ -18,6 +18,8 @@
  * semicolons when the next part starts with its own action ("Send Ama 100
  * cedis, buy me 20 cedis airtime and pay my internet bill" is three).
  *
+ *   "How much did I send to my mother last month?"  (answered on the Insights screen)
+ *
  * Amounts must be written as digits. Anything else becomes help_request.
  * Its answer goes through exactly the same checks as a real AI's, so
  * replacing it with one changes nothing else.
@@ -30,6 +32,9 @@ const PHONE = /(?:\+?233|0)[\s-]?\d{2}[\s-]?\d{3}[\s-]?\d{4}/;
 const TWI = /[ɛɔ]|\b(mɛpɛ|mepɛ|sɛ|kɔma|koma|sika|me|wo|ɛhe|soma|sendi)\b/i;
 const ENGLISH = /\b(send|transfer|pay|balance|cedis?|how|much|my|to|from|what)\b/i;
 const BALANCE = /\b(balance|balances)\b|how much (?:money )?(?:do i have|is in|is left|have i got)|\bsika\s+(?:sɛn|ahe)\b/i;
+/** A question about past money (INS-001), not a request to move any. */
+const MONEY_QUESTION =
+  /^(?:please\s+)?(?:how much (?:did|have|money) i?\s*(?:i\s+)?(?:send|sent|spend|spent|pay|paid|give|gave|receive|received|get|got|earn|earned|transfer|transferred)|how much (?:money )?(?:came|come) in|how much (?:did|have) i (?:pay|paid) in fees|how am i doing|anything unusual|is there anything unusual|what are my (?:regular|recurring|monthly) payments|where did my money go|(?:give me|show me|read me) (?:a |my )?(?:summary|insights|spending)|download my statement)|sika s(?:ɛ|e)n na me(?:de|fa)\s+maa/i;
 const TRANSFER = /\b(send|sendi|transfer|pay|soma|kɔma|koma)\b/i;
 const AIRTIME = /\b(airtime|credit|top[\s-]?up|recharge)\b/i;
 const DATA = /\b(data|bundles?)\b/i;
@@ -191,6 +196,7 @@ export function interpretWithRules(input: InterpretInput): unknown {
   const text = input.text;
   const base = { language: language(text), amount_cedis: null, source_account_id: null, recipient: null, reference: null };
   if (looksLikeRule(text)) return { ...base, intent: "create_automation", rule: ruleDraft(text, input.accounts) };
+  if (MONEY_QUESTION.test(text.trim())) return { ...base, intent: "financial_summary" };
   if (BALANCE.test(text)) return { ...base, intent: "balance_enquiry", source_account_id: namedAccount(text, input.accounts) };
   const source = namedAccount(text, input.accounts);
   // Cash with an agent: the app asks which agent on its Cash screen.

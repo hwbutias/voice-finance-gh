@@ -491,6 +491,46 @@ const en = {
     demo: "DEMO",
     close: "Close",
     save: "Save",
+    ask: {
+      label: "Ask about your money",
+      placeholder: "e.g. How much did I send to my mother last month?",
+      send: "Ask",
+      listen: "Speak your question",
+      listening: "Listening…",
+      examples: ["How much did I send to my mother last month?", "How much did I spend on transport this month?", "Anything unusual?", "How am I doing this month?"],
+      periods: { week: "this week", month: "this month so far", last_month: "last month" },
+      help: "I can tell you how much you sent to someone, spent on something, received or paid in fees, what's unusual, your regular payments, or a summary. Try one of the examples.",
+      failed: "I couldn't work that out just now. Please try again.",
+      paidTo: (names: string, when: string, amount: string, count: number) => `${cap(when)} you sent ${names} ${amount}${count === 1 ? "" : ` in ${count} payments`}.`,
+      paidToNone: (who: string, when: string) => `I found no completed payments to “${who}” ${when}. I can only see payments made with this app and on your linked accounts.`,
+      pendingTo: (count: number, amount: string) => (count === 1 ? `Another payment of ${amount} is still in progress.` : `${count} more payments (${amount}) are still in progress.`),
+      spent: (when: string, amount: string, count: number, on: string | null) =>
+        `${cap(when)} you spent ${amount}${on ? ` on ${on}` : ""}${count === 1 ? ", in 1 payment." : `, in ${count} payments.`}${on ? "" : " Money moved between your own accounts isn't counted."}`,
+      received: (when: string, amount: string, count: number) => `${cap(when)} ${amount} came in${count === 1 ? ", in 1 payment." : `, in ${count} payments.`}`,
+      receivedScope: "That's money your linked accounts reported receiving; cash in hand isn't seen.",
+      fees: (when: string, amount: string) => `${cap(when)} you paid ${amount} in fees.`,
+      unusualNone: (when: string) => `Nothing looks unusual ${when}, compared with your own records.`,
+      unusualSome: (count: number, when: string) => `${count === 1 ? "One thing looks" : `${count} things look`} unusual ${when}, compared with your own records:`,
+      recurringNone: "I haven't found regular payments yet. I need about three months of payments to the same person.",
+      recurring: (lines: string) => `Your regular payments: ${lines}.`,
+      recurringLine: (name: string, amount: string) => `${name}, about ${amount} a month`,
+      summary: (when: string, moneyIn: string, moneyOut: string, fees: string) => `${cap(when)}: ${moneyIn} came in and ${moneyOut} went out, with ${fees} in fees.`,
+      topCategory: (category: string, amount: string) => `Most went on ${category.toLowerCase()}: ${amount}.`,
+      comparedOut: (amount: string) => `In the period before, ${amount} went out.`,
+      unusualCount: (count: number) => (count === 1 ? "One thing looks unusual; see below." : `${count} things look unusual; see below.`),
+      statement: (when: string) => `Here's your statement for ${when}. It's downloading as a spreadsheet file.`,
+    },
+    readAloud: "Read the summary aloud",
+    notSpokenTwi: "Answers are shown in Twi but not spoken yet: spoken Twi needs a speech service that hasn't been chosen.",
+    hiddenNotSpoken: "Balances are hidden, so answers are shown, not spoken.",
+    download: "Download statement (CSV)",
+    downloadHint: "Every payment in this period, with its category, fee and status, for a spreadsheet. It stays on your phone.",
+    statement: {
+      headers: ["Date", "In or out", "Amount (GHS)", "Fee (GHS)", "Category", "Paid to / from", "Account", "Status", "Note"] as [string, string, string, string, string, string, string, string, string],
+      direction: { in: "In", out: "Out" },
+      status: { done: "Completed", pending: "In progress (not counted)", failed: "Failed (not counted)" },
+      demo: "DEMO",
+    },
     categories: {
       people: "Sent to people",
       food: "Food",
@@ -962,6 +1002,7 @@ const en = {
   queue: {
     openBills: "Open Bills",
     openCash: "Open Cash",
+    openInsights: "Open Insights",
     reviewRule: "Review the rule",
     next: (what: string) => `Next: ${what}`,
     skip: "Skip",
@@ -1536,6 +1577,46 @@ const tw: Strings = {
     demo: "DEMO",
     close: "To mu",
     save: "Kora",
+    ask: {
+      label: "Bisa wo sika ho asɛm",
+      placeholder: "s.ɛ. Sika sɛn na mede maa me maame bosome a atwam?",
+      send: "Bisa",
+      listen: "Ka wo asɛmmisa",
+      listening: "Meretie…",
+      examples: ["Sika sɛn na mede maa me maame bosome a atwam?", "How much did I spend on transport this month?", "Anything unusual?", "How am I doing this month?"],
+      periods: { week: "nnawɔtwe yi", month: "bosome yi de besi nnɛ", last_month: "bosome a atwam" },
+      help: "Metumi aka sika a wode maa obi, deɛ wosɛe wɔ biribi so, sika a ɛbaeɛ anaa ka a wotuaeɛ, deɛ ɛnyɛ sɛdeɛ ɛteɛ, sika a wotua daa, anaa nsɛm tiawa. Sɔ nhwɛsoɔ no baako hwɛ.",
+      failed: "Mentumi nhunu seesei. Yɛ bio.",
+      paidTo: (names: string, when: string, amount: string, count: number) => `${cap(when)} wode ${amount} maa ${names}${count === 1 ? "" : ` (tua ${count})`}.`,
+      paidToNone: (who: string, when: string) => `Menhunu tua biara a ɛwieeɛ a ɛkɔɔ “${who}” hɔ ${when}. Tua a wode app yi yɛeɛ ne w'akawnt a wode aka ho nko ara na mehunu.`,
+      pendingTo: (count: number, amount: string) => (count === 1 ? `Tua foforɔ a ɛyɛ ${amount} da so rekɔ so.` : `Tua ${count} foforɔ (${amount}) da so rekɔ so.`),
+      spent: (when: string, amount: string, count: number, on: string | null) =>
+        `${cap(when)} wosɛee ${amount}${on ? ` wɔ ${on} so` : ""} (tua ${count}).${on ? "" : " Yɛmfa sika a wode firii w'akawnt baako kɔɔ foforɔ mu nka ho."}`,
+      received: (when: string, amount: string, count: number) => `${cap(when)} ${amount} baeɛ (tua ${count}).`,
+      receivedScope: "Ɛyɛ sika a w'akawnt kaa sɛ ɛbaeɛ; yɛnhunu sika a ɛwɔ wo nsam.",
+      fees: (when: string, amount: string) => `${cap(when)} wotuaa ${amount} sɛ ka.`,
+      unusualNone: (when: string) => `Biribiara nni hɔ a ɛnyɛ sɛdeɛ ɛteɛ ${when}, sɛ yɛde toto wo nkrataa ho a.`,
+      unusualSome: (count: number, when: string) => `Nneɛma ${count} nnyɛ sɛdeɛ ɛteɛ ${when}, sɛ yɛde toto wo nkrataa ho a:`,
+      recurringNone: "Menhunuu sika a wotua daa biara ɛ. Ɛhia bɛyɛ bosome mmiɛnsa tua a ɛkɔ obi korɔ hɔ.",
+      recurring: (lines: string) => `Sika a wotua daa: ${lines}.`,
+      recurringLine: (name: string, amount: string) => `${name}, bɛyɛ ${amount} bosome biara`,
+      summary: (when: string, moneyIn: string, moneyOut: string, fees: string) => `${cap(when)}: ${moneyIn} baeɛ na ${moneyOut} kɔeɛ, na ka yɛ ${fees}.`,
+      topCategory: (category: string, amount: string) => `Deɛ ɛdɔɔso no kɔɔ ${category.toLowerCase()} so: ${amount}.`,
+      comparedOut: (amount: string) => `Berɛ a atwam no mu, ${amount} na ɛkɔeɛ.`,
+      unusualCount: (count: number) => `Nneɛma ${count} nnyɛ sɛdeɛ ɛteɛ; hwɛ aseɛ hɔ.`,
+      statement: (when: string) => `Wo krataa a ɛfa ${when} ho nie. Ɛreba sɛ spreadsheet file.`,
+    },
+    readAloud: "Kenkan nsɛm tiawa no dendeenden",
+    notSpokenTwi: "Yɛkyerɛw mmuaeɛ no wɔ Twi mu nanso yɛnkasa no ɛ: Twi kasa hia kasa dwumadie a yɛnnya nyiiɛ.",
+    hiddenNotSpoken: "Woakata sika so, enti yɛkyerɛ mmuaeɛ no, yɛnka.",
+    download: "Twe krataa no (CSV)",
+    downloadHint: "Tua biara a ɛwɔ saa berɛ yi mu, ne ne kuo, ka ne tebea, ma spreadsheet. Ɛtena wo fon so.",
+    statement: {
+      headers: ["Da", "Ɛbaeɛ anaa ɛkɔeɛ", "Sika (GHS)", "Ka (GHS)", "Kuo", "Ɛkɔɔ / ɛfiri", "Akawnt", "Tebea", "Nsɛm"] as [string, string, string, string, string, string, string, string, string],
+      direction: { in: "Ɛbaeɛ", out: "Ɛkɔeɛ" },
+      status: { done: "Awie", pending: "Ɛrekɔ so (yɛmfaa nkaa ho)", failed: "Anyɛ yie (yɛmfaa nkaa ho)" },
+      demo: "DEMO",
+    },
     categories: {
       people: "Sika a wode maa nnipa",
       food: "Aduane",
@@ -2003,6 +2084,7 @@ const tw: Strings = {
   queue: {
     openBills: "Bue Bills",
     openCash: "Bue Cash",
+    openInsights: "Bue Insights",
     reviewRule: "Hwɛ mmara no",
     next: (what: string) => `Deɛ ɛdi hɔ: ${what}`,
     skip: "Twa mu",
@@ -2200,6 +2282,10 @@ export function assistantText(message: AssistantMessage, language: Language): st
         ? `I've drafted a rule${parts ? `: ${parts}` : ""}. It isn't saved or switched on. Review it, fill in anything missing, and turn it on yourself; your provider asks for its own approval. Tap “Review the rule”.`
         : `Mayɛ mmara bi ho draft${parts ? `: ${parts}` : ""}. Yɛmfaa no nsiei na yɛnsɔɔ no. Hwɛ mu, fa deɛ aka ka ho, na wo ara sɔ; wo provider bɛbisa ne pene. Mia “Hwɛ mmara no”.`;
     }
+    case "insights_handoff":
+      return en
+        ? "I'll answer that from your records on the Insights screen. Tap “Open Insights”."
+        : "Mɛbua wo wɔ Insights screen no so, firi wo nkrataa mu. Mia “Bue Insights”.";
     case "bill_handoff":
       return en
         ? `Let's finish this on the Bills screen: ${requestText(message.item, true)}. I've filled in what you told me. Tap “Open Bills”.`

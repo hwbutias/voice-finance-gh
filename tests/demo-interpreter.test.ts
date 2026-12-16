@@ -35,6 +35,13 @@ describe("demo keyword rules", () => {
     expect(understand("What's my balance?")).toMatchObject({ intent: "balance_enquiry", sourceAccountId: null });
     expect(understand("How much is in my GCB?")).toMatchObject({ intent: "balance_enquiry", sourceAccountId: "gcb-savings" });
   });
+  it("questions about past money go to Insights; requests to send don't (INS-001)", () => {
+    for (const q of ["How much did I send to my mother last month?", "How much have I spent on transport?", "Anything unusual?", "How am I doing this month?", "Sika sɛn na mede maa me maame bosome a atwam?"]) {
+      expect(understand(q).intent).toBe("financial_summary");
+    }
+    expect(understand("Send my mother 300 cedis").intent).toBe("money_transfer");
+    expect(understand("How much is in my GCB?").intent).toBe("balance_enquiry");
+  });
   it("notices Twi and mixed language", () => {
     expect(understand("Mɛpɛ sɛ me sendi Ama 50 cedis").language).toBe("mixed");
     expect(understand("Me sika sɛn?")).toMatchObject({ intent: "balance_enquiry", language: "tw" });

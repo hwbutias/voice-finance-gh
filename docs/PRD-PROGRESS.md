@@ -191,7 +191,7 @@ one is your decision.
 ⛔ Needs partners.
 
 ## Phase 4: advanced intelligence
-- 🟡 **Spending insights (INS-001)**, in parts:
+- ✅ **Spending insights (INS-001)**, in parts:
   - ✅ Part 1: Insights screen (Home → "Where your money went", or `?screen=insights`) for this
     week / this month / last month: money in and out, fees, money moved between your own
     accounts (not counted as spending), spending and income by category as ranked bars with
@@ -204,8 +204,16 @@ one is your decision.
     statement lines (money received, which is now kept, and four months of DEMO history for
     the demo user). No AI service. `src/insights.ts`, `src/insights-demo.ts`,
     `/insights/summary`, `/insights/movements`, migration 17.
-  - ⬜ Part 2: voice questions ("How much did I send to my mother last month?"), spoken
-    summaries in English and Twi, and statement download
+  - ✅ Part 2: ask box on the Insights screen (typed or spoken) for questions such as "How much
+    did I send to my mother last month?", "How much did I spend on transport?", fees, money
+    received, unusual, regular payments and a summary, in English and Twi (keyword rules, no AI
+    service). Family words (mother, maame, ɛna…) match payees named that way. Answers say what
+    they can't see and mention only the payments still in progress that belong to the question.
+    The home assistant hands money questions over ("Open Insights" asks it there). "Read the
+    summary aloud" and spoken answers are English only and never while balances are hidden;
+    Twi answers are shown, not spoken (no Twi voice chosen). "Download statement (CSV)" for
+    the period: oldest first, money out negative, fee, category, payee, account, status, DEMO
+    marked, spreadsheet-safe. `src/insight-commands.ts`, `app/src/insights/answers.ts`.
 - ⬜ Cheapest-route payments (ROUTE-001)
 - ⬜ Fraud and scam warnings (FRAUD-001)
 - ⬜ QR / invoice scanning (IMG-001)

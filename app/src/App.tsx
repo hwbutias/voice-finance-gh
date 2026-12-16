@@ -180,6 +180,8 @@ export function App() {
   const [apiInsights] = useState(() => new ApiInsights());
   const insights: InsightsBackend = data === "api" ? apiInsights : localInsights;
   const [showInsights, setShowInsights] = useState(() => fromQuery("screen", ["insights"] as const) !== null);
+  /** A question from the assistant, asked again on the Insights screen. */
+  const [insightsQuestion, setInsightsQuestion] = useState<string | null>(null);
   // The in-browser demo turns what its automation does into notifications, as the server does.
   useEffect(() => feedFromAutomation(localAutomation, localNotices), [localAutomation, localNotices]);
   // ...and its bill reminders that are due (checked whenever notifications load).
@@ -368,6 +370,11 @@ export function App() {
               setVoiceAway(true);
               setShowCash(true);
             }}
+            onOpenInsights={(question) => {
+              setInsightsQuestion(question);
+              setVoiceAway(true);
+              setShowInsights(true);
+            }}
             onOpenRule={(rule) => {
               setDraftedRule(rule);
               setVoiceAway(true);
@@ -419,7 +426,17 @@ export function App() {
         ) : detail ? (
           <PaymentDetailScreen store={activity} id={detail} t={t} hidden={hidden} onBack={() => setDetail(null)} />
         ) : showInsights ? (
-          <InsightsScreen store={insights} t={t} hidden={hidden} onBack={() => setShowInsights(false)} />
+          <InsightsScreen
+            store={insights}
+            t={t}
+            language={language}
+            hidden={hidden}
+            question={insightsQuestion}
+            onBack={() => {
+              setShowInsights(false);
+              setInsightsQuestion(null);
+            }}
+          />
         ) : showNotifications ? (
           <NotificationsScreen
             store={notices}

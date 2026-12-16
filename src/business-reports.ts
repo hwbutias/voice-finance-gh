@@ -89,7 +89,7 @@ export function csvCell(value: string | number | null): string {
 }
 
 /** Amount as plain cedis with two decimals, e.g. 1234.50 (no symbol or commas, for spreadsheets). */
-const plainCedis = (p: Pesewas) => `${p < 0 ? "-" : ""}${Math.floor(Math.abs(p) / 100)}.${String(Math.abs(p) % 100).padStart(2, "0")}`;
+export const plainCedis = (p: Pesewas) => `${p < 0 ? "-" : ""}${Math.floor(Math.abs(p) / 100)}.${String(Math.abs(p) % 100).padStart(2, "0")}`;
 
 export type CsvLabels = {
   headers: [string, string, string, string, string, string, string, string, string, string, string];

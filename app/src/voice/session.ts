@@ -83,6 +83,8 @@ export type AssistantMessage =
   | { kind: "bill_handoff"; item: RequestSummary }
   /** Cash with an agent is finished on the Cash screen (CASH-001), filled in from the request. */
   | { kind: "cash_handoff"; item: RequestSummary }
+  /** A question about past spending is answered on the Insights screen (INS-001). */
+  | { kind: "insights_handoff" }
   /** An automation rule, drafted from the request: the user reviews it and switches it on themselves (PRD §18.3). */
   | { kind: "rule_handoff"; rule: RuleHandoff }
   /** Read-only answer to "What's my balance?". null amount: that provider could not be reached. */
@@ -191,6 +193,8 @@ export type VoiceState = {
   cashHandoff: { kind: "cash_out" | "cash_in"; amount: Pesewas | null } | null;
   /** Set when the current request is a rule to review on the Rules screen. */
   ruleHandoff: RuleHandoff | null;
+  /** Set when the current request is a question for Insights: the words, to ask there. */
+  insightsHandoff: { question: string } | null;
   /** After a successful payment to someone not saved yet: offer to save them (REC-09). */
   saveOffer: { name: string; masked: string; saved: boolean } | null;
 };
@@ -295,6 +299,7 @@ const initialState = (nextOutcome: MockOutcome = "successful"): VoiceState => ({
   handoff: null,
   cashHandoff: null,
   ruleHandoff: null,
+  insightsHandoff: null,
   saveOffer: null,
 });
 
@@ -315,6 +320,8 @@ export class VoiceSession {
   private choices = new Map<string, { phone: GhanaPhone; expected: string | null }>();
   /** The rest of a several-request message, not started yet. */
   private queued: ValidatedIntent[] = [];
+  /** The words of the request being handled, for a question handed to Insights. */
+  private lastWords = "";
   /** Increases on every new run; older async work sees the change and stops. */
   private run = 0;
   private draft: { amount: Pesewas; sourceAccountId: string; payee: Payee | null; expected: string | null } | null = null;
@@ -467,6 +474,7 @@ export class VoiceSession {
   private async understand(run: number, words: string): Promise<void> {
     const assistant = this.assistant;
     if (!assistant) return;
+    this.lastWords = words;
     // Never pass on anything that looks like a PIN, password or one-time code.
     if (mentionsSecret(words)) return this.speak(run, { kind: "secret_warning" }, "ready");
     await this.enter(run, "processing");
@@ -495,7 +503,7 @@ export class VoiceSession {
   /** One request: answer it, start the transfer, or hand over to the Bills screen. */
   private async handle(run: number, intent: ValidatedIntent): Promise<void> {
     // A handoff belongs to one request only.
-    this.set({ handoff: null, cashHandoff: null, ruleHandoff: null });
+    this.set({ handoff: null, cashHandoff: null, ruleHandoff: null, insightsHandoff: null });
     if (intent.intent === "create_automation" && intent.rule) {
       // The assistant only drafts the rule; nothing is saved or switched on here.
       const r = intent.rule;
@@ -510,6 +518,7 @@ export class VoiceSession {
       return this.speak(run, { kind: "rule_handoff", rule }, "ready", { ruleHandoff: rule });
     }
     if (intent.intent === "balance_enquiry") return this.answerBalance(run, intent.sourceAccountId);
+    if (intent.intent === "financial_summary") return this.speak(run, { kind: "insights_handoff" }, "ready", { insightsHandoff: { question: this.lastWords } });
     if (intent.intent === "cash_out" || intent.intent === "cash_in") {
       return this.speak(run, { kind: "cash_handoff", item: summarise(intent) }, "ready", { cashHandoff: { kind: intent.intent, amount: intent.amountMinor } });
     }

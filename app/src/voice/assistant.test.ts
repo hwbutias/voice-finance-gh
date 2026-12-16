@@ -87,6 +87,13 @@ describe("VoiceSession.ask()", () => {
     expect(voice.getState()).toMatchObject({ phase: "ready", cashHandoff: { kind: "cash_out", amount: 5000 }, handoff: null });
   });
 
+  it("hands questions about past money over to Insights, with the words (INS-001)", async () => {
+    const { voice } = session({ ok: true, draft: draft({ intent: "financial_summary", amount_minor: null, recipient: null }) });
+    await voice.ask("How much did I send to my mother last month?");
+    expect(last(voice)).toEqual({ kind: "insights_handoff" });
+    expect(voice.getState()).toMatchObject({ phase: "ready", insightsHandoff: { question: "How much did I send to my mother last month?" }, cashHandoff: null, transaction: null });
+  });
+
   it("drafts an automation rule for review and never saves or switches it on (PRD §18.3)", async () => {
     const rule = { kind: "balance_cap", source_account_id: "mtn-momo-main", destination_account_id: "gcb-savings", keep_minor: 100_000, daily_limit_minor: null };
     const { voice } = session({ ok: true, draft: draft({ intent: "create_automation", amount_minor: null, recipient: null, source_account_id: null, rule }) });

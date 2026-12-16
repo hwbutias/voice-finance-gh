@@ -1,23 +1,48 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { ArrowLeft, Info, Repeat, TriangleAlert, X } from "lucide-react";
-import { IN_CATEGORIES, INSIGHT_PERIODS, OUT_CATEGORIES, type CategoryTotal, type InsightCategory, type InsightGap, type Totals } from "../../../../src/insights.js";
+import { ArrowLeft, Download, Info, Repeat, TriangleAlert, Volume2, X } from "lucide-react";
+import { IN_CATEGORIES, INSIGHT_PERIODS, OUT_CATEGORIES, statementCsv, type InsightPeriod, type CategoryTotal, type InsightCategory, type InsightGap, type Totals } from "../../../../src/insights.js";
 import { formatCedis, subtract, type Pesewas } from "../../../../src/money.js";
-import type { InsightsBackend, MovementRow } from "../../insights/store";
-import type { Strings } from "../../i18n";
+import type { InsightsBackend, MovementRow, PeriodData } from "../../insights/store";
+import type { Language, Strings } from "../../i18n";
+import { summaryText } from "../../insights/answers";
+import { BrowserVoice, type SpeechOutput } from "../../voice/voice-out";
+import { InsightsAsk, maySpeak } from "./InsightsAsk";
 import { dayLabel } from "../../business/messages";
 import { ICON } from "../icon";
 import { Money } from "../Money";
 
-type Props = { store: InsightsBackend; t: Strings; hidden: boolean; onBack: () => void };
+type Props = { store: InsightsBackend; t: Strings; language: Language; hidden: boolean; onBack: () => void; voice?: SpeechOutput; question?: string | null };
+
+/** Save one period's payments as a CSV file on this device. */
+export function downloadStatement(data: PeriodData, t: Strings): void {
+  const corrections = new Map(data.movements.map((m) => [m.id, m.category]));
+  const csv = statementCsv(data.movements, corrections, data.summary.range, { ...t.insights.statement, category: t.insights.categories });
+  const url = URL.createObjectURL(new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `statement-${data.summary.range.from}-to-${data.summary.range.to}.csv`;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1_000);
+}
 
 /** INS-001: where the money went, from the user's own records. */
-export function InsightsScreen({ store, t, hidden, onBack }: Props) {
+export function InsightsScreen({ store, t, language, hidden, onBack, voice: voiceIn, question = null }: Props) {
+  const [voice] = useState<SpeechOutput>(() => voiceIn ?? new BrowserVoice());
   const { period, summary, movements, loaded, error } = useSyncExternalStore(store.subscribe, store.getState);
   const s = t.insights;
   const [editing, setEditing] = useState<MovementRow | null>(null);
   useEffect(() => void store.load(), [store]);
   const cat = (c: InsightCategory) => s.categories[c];
   const money = (p: Pesewas) => (hidden ? "GH₵ ••••••" : formatCedis(p));
+  const onAction = async (action: { kind: "statement" | "show"; period: InsightPeriod }) => {
+    if (action.period !== period) await store.load(action.period);
+    if (action.kind === "statement") {
+      const data = await store.periodData(action.period);
+      if (data) downloadStatement(data, t);
+    }
+  };
 
   return (
     <div className="flex h-full flex-col bg-canvas">
@@ -41,6 +66,7 @@ export function InsightsScreen({ store, t, hidden, onBack }: Props) {
             </button>
           ))}
         </div>
+        <InsightsAsk store={store} t={t} language={language} hidden={hidden} voice={voice} question={question} onAction={(a) => void onAction(a)} />
 
         {!loaded || !summary ? (
           <p className="px-5 py-8 text-center text-muted" role="status">
@@ -140,6 +166,24 @@ export function InsightsScreen({ store, t, hidden, onBack }: Props) {
               </section>
             )}
             <p className="mx-5 mt-3 text-xs text-muted">{s.scope}</p>
+
+            <div className="mx-5 mt-4 grid gap-2">
+              {maySpeak(language, hidden) && (
+                <button type="button" onClick={() => voice.speak(summaryText(summary, period, t))} className="flex min-h-12 items-center justify-center gap-2 rounded-xl border border-line bg-surface px-4 font-medium">
+                  <Volume2 {...ICON} size={18} />
+                  {s.readAloud}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => void store.periodData(period).then((d) => d && downloadStatement(d, t))}
+                className="flex min-h-12 items-center justify-center gap-2 rounded-xl bg-brand px-4 font-medium text-white dark:bg-accent dark:text-[#171C46]"
+              >
+                <Download {...ICON} size={18} />
+                {s.download}
+              </button>
+              <p className="text-xs text-muted">{s.downloadHint}</p>
+            </div>
 
             <section aria-label={s.paymentsTitle} className="mt-5">
               <h2 className="px-5 text-sm font-semibold">{s.paymentsTitle}</h2>

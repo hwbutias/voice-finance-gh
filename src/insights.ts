@@ -23,7 +23,7 @@
  */
 
 import { dayOf, type DayRange } from "./business.js";
-import { previousRange, reportRange } from "./business-reports.js";
+import { csvCell, plainCedis, previousRange, reportRange } from "./business-reports.js";
 import { add, cedis, subtract, ZERO, type Pesewas } from "./money.js";
 
 export const INSIGHT_CATEGORIES = [
@@ -314,3 +314,32 @@ export function summaryFor(movements: readonly Movement[], corrections: Correcti
 
 /** Change from the period before, for "up GH₵40 on last month". */
 export const change = (now: Pesewas, before: Pesewas): Pesewas => subtract(now, before);
+
+export type StatementLabels = {
+  headers: [string, string, string, string, string, string, string, string, string];
+  direction: { in: string; out: string };
+  status: Record<Movement["status"], string>;
+  category: Record<InsightCategory, string>;
+  demo: string;
+};
+
+/**
+ * The period's payments as a CSV statement, oldest first: one row per payment,
+ * money in positive and money out negative, the fee in its own column. Pending
+ * and failed payments are listed with their status so nothing is hidden.
+ */
+export function statementCsv(movements: readonly Movement[], corrections: Corrections, range: DayRange, labels: StatementLabels): string {
+  const rows = movements
+    .filter((m) => inRange(m, range))
+    .slice()
+    .sort((a, b) => a.at.localeCompare(b.at) || a.id.localeCompare(b.id))
+    .map((m) => {
+      // Amounts are numbers this code wrote, so they go in as they are: the
+      // spreadsheet guard in csvCell would turn "-300.00" into text.
+      const [day, direction] = [dayOf(new Date(m.at)), labels.direction[m.direction]].map(csvCell);
+      const amount = plainCedis((m.direction === "in" ? m.amount : -m.amount) as Pesewas);
+      const rest = [labels.category[categoryOf(m, corrections)], m.counterparty, m.accountName, labels.status[m.status], m.demo ? labels.demo : ""].map(csvCell);
+      return [day, direction, amount, plainCedis(m.fee), ...rest].join(",");
+    });
+  return [labels.headers.map(csvCell).join(","), ...rows].join("\r\n") + "\r\n";
+}

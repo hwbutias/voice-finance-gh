@@ -36,11 +36,16 @@ export type InsightsState = {
   error: string | null;
 };
 
+/** One period's numbers and payments, for answering a question without changing the screen. */
+export type PeriodData = { summary: InsightSummary; movements: MovementRow[] };
+
 export interface InsightsBackend {
   readonly mode: "local" | "api";
   getState: () => InsightsState;
   subscribe: (listener: () => void) => () => void;
   load(period?: InsightPeriod): Promise<boolean>;
+  /** Null if it couldn't be worked out (the error says why). */
+  periodData(period: InsightPeriod): Promise<PeriodData | null>;
   /** Change a payment's category; null puts the rule's category back. */
   correct(id: string, category: InsightCategory | null): Promise<boolean>;
 }
@@ -71,7 +76,7 @@ export class LocalInsights extends Observable implements InsightsBackend {
     this.compute(this.state.period);
   }
 
-  private compute(period: InsightPeriod): void {
+  private data(period: InsightPeriod): PeriodData {
     const summary = insightSummary(this.all, this.corrections, period, this.now());
     const movements = this.all
       .filter((m) => {
@@ -80,7 +85,15 @@ export class LocalInsights extends Observable implements InsightsBackend {
       })
       .reverse()
       .map((m) => ({ ...m, category: categoryOf(m, this.corrections), ruleCategory: ruleCategory(m), corrected: this.corrections.has(m.id) }));
-    this.set({ period, summary, movements, loaded: true, error: null });
+    return { summary, movements };
+  }
+
+  private compute(period: InsightPeriod): void {
+    this.set({ period, ...this.data(period), loaded: true, error: null });
+  }
+
+  async periodData(period: InsightPeriod): Promise<PeriodData | null> {
+    return this.data(period);
   }
 
   async load(period: InsightPeriod = this.state.period): Promise<boolean> {
@@ -194,18 +207,24 @@ export class ApiInsights extends Observable implements InsightsBackend {
     this.client = new ApiClient(options.baseUrl ?? "/api", options.headers ?? {}, options.fetchFn);
   }
 
-  async load(period: InsightPeriod = this.state.period): Promise<boolean> {
+  async periodData(period: InsightPeriod): Promise<PeriodData | null> {
     try {
       const q = `?period=${period}`;
       const [s, m] = await Promise.all([this.client.call<SummaryView>("GET", `/insights/summary${q}`), this.client.call<{ movements: MovementView[] }>("GET", `/insights/movements${q}`)]);
-      if (!s.ok) return (this.set({ error: s.message, loaded: true }), false);
-      if (!m.ok) return (this.set({ error: m.message, loaded: true }), false);
-      this.set({ period, summary: toSummary(s.body), movements: m.body.movements.map(toRow), loaded: true, error: null });
-      return true;
+      if (!s.ok) return (this.set({ error: s.message, loaded: true }), null);
+      if (!m.ok) return (this.set({ error: m.message, loaded: true }), null);
+      return { summary: toSummary(s.body), movements: m.body.movements.map(toRow) };
     } catch {
       this.set({ error: "The dev API server can't be reached. Start it with npm run dev:full.", loaded: true });
-      return false;
+      return null;
     }
+  }
+
+  async load(period: InsightPeriod = this.state.period): Promise<boolean> {
+    const data = await this.periodData(period);
+    if (!data) return false;
+    this.set({ period, ...data, loaded: true, error: null });
+    return true;
   }
 
   async correct(id: string, category: InsightCategory | null): Promise<boolean> {
