@@ -10,6 +10,9 @@ import type { AssistantMessage, RequestSummary } from "./voice/session";
 
 export type Language = "en" | "tw";
 
+/** First letter in capitals, for a period word that starts a sentence. */
+const cap = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
 const en = {
   greeting: { morning: "Good morning", afternoon: "Good afternoon", evening: "Good evening" },
   totalBalance: "Total accessible balance",
@@ -498,7 +501,52 @@ const en = {
     reasonHint: "Records are never deleted. It stays in your history, marked cancelled, and is left out of totals.",
     confirmCancel: "Cancel record",
     keep: "Keep it",
-    tabs: { money: "Sales and expenses", invoices: "Invoices" },
+    ask: {
+      label: "Ask about your business",
+      placeholder: "e.g. How much did I sell this week?",
+      send: "Ask",
+      listen: "Speak a question",
+      listening: "Listening…",
+      examples: ["How much did I sell this week?", "How much did I spend on transport this month?", "Who owes me?", "Record an expense of 20 cedis for transport"],
+      periods: { today: "today", week: "this week", month: "this month", last_month: "last month" },
+      sales: (period: string, amount: string, count: number) =>
+        count === 0 ? `No sales recorded ${period}.` : `${cap(period)} you recorded ${amount} in sales from ${count} record${count === 1 ? "" : "s"}.`,
+      expenses: (period: string, amount: string, count: number, on: string | null) =>
+        count === 0 ? `No expenses${on ? ` on ${on}` : ""} recorded ${period}.` : `${cap(period)} you recorded ${amount} spent${on ? ` on ${on}` : ""}, from ${count} record${count === 1 ? "" : "s"}.`,
+      net: (period: string, net: string, sales: string, expenses: string) =>
+        `Money in minus money out ${period}: ${net} (sales ${sales}, expenses ${expenses}). That's from your records. It isn't profit.`,
+      noExpensesNote: "No expenses were recorded, so this can't show profit.",
+      missingDays: (n: number) => (n === 1 ? "1 day has nothing recorded." : `${n} days have nothing recorded.`),
+      owed: (total: string, lines: string) => `Customers owe you ${total}: ${lines}.`,
+      owedNone: "Nobody owes you right now.",
+      overdue: (count: number, lines: string) => `${count} invoice${count === 1 ? " is" : "s are"} overdue: ${lines}.`,
+      overdueNone: "No invoices are overdue.",
+      overdueLine: (invoice: string, who: string, amount: string, due: string) => `${invoice} from ${who}, ${amount}, due ${due}`,
+      record: (what: string, amount: string | null, on: string | null) =>
+        `I've filled in ${what}${amount ? ` of ${amount}` : ""}${on ? ` for ${on}` : ""}. Check it and tap Save record. Nothing is saved until you do.`,
+      aSale: "a sale",
+      anExpense: "an expense",
+      report: (period: string) => `Here is your report for ${period}.`,
+      help: "I can tell you your sales, expenses, or money in minus money out for today, this week, this month or last month; who owes you; and which invoices are overdue. I can also fill in a sale or expense for you to check.",
+    },
+    report: {
+      tab: "Report",
+      periods: { today: "Today", week: "This week", month: "This month", last_month: "Last month" },
+      range: (from: string, to: string) => (from === to ? from : `${from} to ${to}`),
+      compared: (range: string) => `Compared with ${range}`,
+      change: (now: string, before: string) => `${now} (before: ${before})`,
+      noPrevious: "Nothing was recorded in the period before, so there's nothing to compare with.",
+      invoicesTitle: "Invoices",
+      issued: (count: number, total: string) => (count === 0 ? "No invoices issued in this period." : `${count} issued in this period, ${total} in total.`),
+      collected: (amount: string) => `${amount} collected on invoices in this period (already in sales).`,
+      owedNow: (amount: string, overdue: string) => `Owed to you now: ${amount}, of which ${overdue} is overdue.`,
+      download: "Download records (CSV)",
+      downloadHint: "Every record in this period, cancelled ones marked. Opens in Excel, Google Sheets or Numbers.",
+      readAloud: "Read the report aloud",
+      spoken: (period: string, sales: string, expenses: string, net: string) =>
+        `Report for ${period}. Sales ${sales}. Expenses ${expenses}. Money in minus money out ${net}. This is from your records, not profit.`,
+    },
+    tabs: { money: "Sales and expenses", invoices: "Invoices", report: "Report" },
     inv: {
       owed: "Customers owe you",
       overdueCount: (n: number) => (n === 1 ? "1 invoice is overdue" : `${n} invoices are overdue`),
@@ -595,6 +643,7 @@ const en = {
       recordOnly: "This only records it. No money is sent or taken.",
       close: "Close",
       badAmount: "Enter an amount, like 25 or 25.50.",
+      fromCommand: "Filled in from what you asked. Check every detail, then save.",
     },
   },
   automation: {
@@ -1384,7 +1433,51 @@ const tw: Strings = {
     reasonHint: "Yɛnyi nkrataa mfi hɔ da. Ɛbɛtena wo abakɔsɛm mu sɛ woatwa mu, na yɛremfa nka ho.",
     confirmCancel: "Twa mu",
     keep: "Gyae no hɔ",
-    tabs: { money: "Nea wotɔn ne ka", invoices: "Invoice" },
+    ask: {
+      label: "Bisa w'adwuma ho asɛm",
+      placeholder: "Sɛ nhwɛso: Nnawɔtwe yi metɔn sɛn?",
+      send: "Bisa",
+      listen: "Ka w'asɛmmisa",
+      listening: "Mretie…",
+      examples: ["Nnawɔtwe yi metɔn sɛn?", "How much did I spend on transport this month?", "Hena na ɔde me ka?", "Record an expense of 20 cedis for transport"],
+      periods: { today: "ɛnnɛ", week: "nnawɔtwe yi", month: "bosome yi", last_month: "bosome a atwam" },
+      sales: (period: string, amount: string, count: number) => (count === 0 ? `Wonkyerɛw biribiara a wotɔn ${period}.` : `${cap(period)} wokyerɛw sɛ wotɔn ${amount} (nkrataa ${count}).`),
+      expenses: (period: string, amount: string, count: number, on: string | null) =>
+        count === 0 ? `Wonkyerɛw ka biara${on ? ` wɔ ${on} ho` : ""} ${period}.` : `${cap(period)} wokyerɛw ka ${amount}${on ? ` wɔ ${on} ho` : ""} (nkrataa ${count}).`,
+      net: (period: string, net: string, sales: string, expenses: string) =>
+        `Sika a ɛbaa mu yi nea ɛfirii mu ${period}: ${net} (nea wotɔn ${sales}, ka ${expenses}). Efi wo nkrataa mu. Ɛnyɛ mfaso.`,
+      noExpensesNote: "Wonkyerɛw ka biara, enti ɛrentumi nkyerɛ mfaso.",
+      missingDays: (n: number) => `Nna ${n} a wonkyerɛw hwee.`,
+      owed: (total: string, lines: string) => `Nkurɔfo de wo ${total}: ${lines}.`,
+      owedNone: "Obiara nni wo ka seesei.",
+      overdue: (count: number, lines: string) => `Invoice ${count} bere atwam: ${lines}.`,
+      overdueNone: "Invoice biara bere nnwaam.",
+      overdueLine: (invoice: string, who: string, amount: string, due: string) => `${invoice} a ɛfi ${who}, ${amount}, na ɛsɛ sɛ wɔtua ${due}`,
+      record: (what: string, amount: string | null, on: string | null) =>
+        `Mahyɛ ${what}${amount ? ` ${amount}` : ""}${on ? ` wɔ ${on} ho` : ""} ma wo. Hwɛ mu na mia Kora. Yɛrenkora hwee kosi sɛ wobɛyɛ saa.`,
+      aSale: "nea wotɔn",
+      anExpense: "ka",
+      report: (period: string) => `Wo amanneɛbɔ a ɛfa ${period} ho ni.`,
+      help: "Metumi aka nea wotɔn, ka, anaa sika a ɛbaa mu yi nea ɛfirii mu ɛnnɛ, nnawɔtwe yi, bosome yi anaa bosome a atwam; nea ɔde wo ka; ne invoice a bere atwam. Metumi nso ahyɛ nea wotɔn anaa ka ma wo ama woahwɛ.",
+    },
+    report: {
+      tab: "Amanneɛbɔ",
+      periods: { today: "Ɛnnɛ", week: "Nnawɔtwe yi", month: "Bosome yi", last_month: "Bosome a atwam" },
+      range: (from: string, to: string) => (from === to ? from : `${from} kosi ${to}`),
+      compared: (range: string) => `Yɛde toto ${range} ho`,
+      change: (now: string, before: string) => `${now} (kan no: ${before})`,
+      noPrevious: "Wonkyerɛw hwee wɔ bere a ɛdii kan no mu, enti biribiara nni hɔ a yɛde bɛtoto ho.",
+      invoicesTitle: "Invoice",
+      issued: (count: number, total: string) => (count === 0 ? "Wommaa invoice biara wɔ saa bere yi mu." : `Wode invoice ${count} mae, ne nyinaa ${total}.`),
+      collected: (amount: string) => `Wonyaa ${amount} fi invoice so wɔ saa bere yi mu (ɛka nea wotɔn ho dedaw).`,
+      owedNow: (amount: string, overdue: string) => `Nea wɔde wo seesei: ${amount}; emu ${overdue} bere atwam.`,
+      download: "Twe nkrataa no (CSV)",
+      downloadHint: "Nkrataa nyinaa a ɛwɔ saa bere yi mu, ne nea woatwa mu. Ebue wɔ Excel, Google Sheets anaa Numbers mu.",
+      readAloud: "Kenkan amanneɛbɔ no dennen",
+      spoken: (period: string, sales: string, expenses: string, net: string) =>
+        `Amanneɛbɔ a ɛfa ${period} ho. Nea wotɔn ${sales}. Ka ${expenses}. Sika a ɛbaa mu yi nea ɛfirii mu ${net}. Efi wo nkrataa mu, ɛnyɛ mfaso.`,
+    },
+    tabs: { money: "Nea wotɔn ne ka", invoices: "Invoice", report: "Amanneɛbɔ" },
     inv: {
       owed: "Ka a nkurɔfo de wo",
       overdueCount: (n: number) => `Invoice ${n} bere atwam`,
@@ -1478,6 +1571,7 @@ const tw: Strings = {
       recordOnly: "Ɛkyerɛw nko ara. Wɔmmfa sika biara nkɔ anaa wɔnnye.",
       close: "To mu",
       badAmount: "Kyerɛw sika dodow, te sɛ 25 anaa 25.50.",
+      fromCommand: "Yɛahyɛ mu firi nea wobisae. Hwɛ biribiara mu, na kora.",
     },
   },
   automation: {

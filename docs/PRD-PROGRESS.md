@@ -161,8 +161,15 @@ one is your decision.
     not income until paid. Invoices are cancelled, never edited or deleted, and only without
     payments. `src/business-invoices.ts`, `/business/customers`, `/business/invoices`,
     `/business/receipts/:id`, migration 14. A provider "request to pay" needs a partner.
-  - ⬜ Part 3: reports and export, voice summaries, business accounts (ACC-10), revenue
-    sweeps to the bank, employee permissions
+  - ✅ Part 3a: reports, export and voice summaries. Report tab for today / this week / this
+    month / last month, compared with the period before (or says there's nothing to compare),
+    with invoices issued, collected and owed. "Download records (CSV)" (safe against
+    spreadsheet formulas) and "Read the report aloud". Ask by typing or speaking: sales,
+    expenses (by category), money in minus money out (never called profit, with what's
+    missing), who owes you, overdue invoices; "Record an expense of 20 cedis for transport"
+    only fills in the form. Keyword rules, no AI service. `src/business-reports.ts`,
+    `src/business-commands.ts`.
+  - ⬜ Part 3b: business accounts (ACC-10), revenue sweeps to the bank, employee permissions
 
 ## Phase 3B: live agent integrations
 ⛔ Needs partners.

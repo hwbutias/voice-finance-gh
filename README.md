@@ -198,5 +198,10 @@ From here the work follows the PRD's own release roadmap, tracked in
      sale with a receipt), see who owes what and what is overdue, and share a payment request
      or receipt yourself (Share, Copy text, or SMS when the customer's phone is saved). The
      app never messages customers or collects money.
+   - [x] Business mode, part 3a: ask about the business by typing or speaking ("How much did
+     I sell this week?", "Who owes me?", "Record an expense of 20 cedis for transport"), the
+     Report tab (`?mode=business&tab=report`) with a comparison to the period before, a CSV
+     download of the records, and "Read the report aloud". Answers come from your own
+     records; nothing goes to an AI service.
    - [ ] Twi speech (needs a specialised speech service; not chosen yet) Needs "Dev API server" with the assistant on; the
      in-browser demo shows the box switched off and says why.

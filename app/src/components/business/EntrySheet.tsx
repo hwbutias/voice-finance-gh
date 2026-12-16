@@ -6,20 +6,22 @@ import { todayInGhana, type BusinessBackend } from "../../business/store";
 import type { Strings } from "../../i18n";
 import { ICON } from "../icon";
 
-type Props = { store: BusinessBackend; t: Strings; kind: EntryKind; onClose: () => void };
+import type { EntryPrefill } from "../../business/commands";
+
+type Props = { store: BusinessBackend; t: Strings; kind: EntryKind; onClose: () => void; prefill?: EntryPrefill | null };
 
 const chip = (on: boolean) =>
   `min-h-10 rounded-xl px-3 text-sm font-medium ${on ? "bg-brand text-white dark:bg-accent dark:text-[#171C46]" : "border border-line bg-canvas"}`;
 
 /** Record a sale or an expense. Only a record: no money moves. */
-export function EntrySheet({ store, t, kind, onClose }: Props) {
+export function EntrySheet({ store, t, kind, onClose, prefill = null }: Props) {
   const g = t.business;
   const s = g.sheet;
   const { error } = useSyncExternalStore(store.subscribe, store.getState);
   const today = todayInGhana();
-  const [amountText, setAmountText] = useState("");
-  const [category, setCategory] = useState<EntryCategory | null>(null);
-  const [method, setMethod] = useState<PaymentMethod>("cash");
+  const [amountText, setAmountText] = useState(prefill?.amount ? (prefill.amount / 100).toFixed(2) : "");
+  const [category, setCategory] = useState<EntryCategory | null>(prefill?.category ?? null);
+  const [method, setMethod] = useState<PaymentMethod>(prefill?.method ?? "cash");
   const [date, setDate] = useState(today);
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
@@ -93,6 +95,7 @@ export function EntrySheet({ store, t, kind, onClose }: Props) {
           <input className={field} maxLength={120} value={note} onChange={(e) => setNote(e.target.value)} placeholder={kind === "sale" ? s.notePlaceholder : ""} />
         </label>
 
+        {prefill && <p className="mt-3 rounded-xl bg-canvas px-3 py-2 text-xs text-muted">{s.fromCommand}</p>}
         <p className="mt-3 text-xs text-muted">{s.recordOnly}</p>
         {error && (
           <p role="alert" className="mt-3 rounded-xl border border-error/30 bg-error/5 p-3 text-sm text-error">

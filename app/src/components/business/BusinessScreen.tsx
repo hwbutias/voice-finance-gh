@@ -10,6 +10,10 @@ import { dayLabel } from "../../business/messages";
 import { EntrySheet } from "./EntrySheet";
 import { InvoiceSheet } from "./InvoiceSheet";
 import { InvoicesTab } from "./InvoicesTab";
+import { BusinessAsk } from "./BusinessAsk";
+import { ReportTab } from "./ReportTab";
+import type { EntryPrefill } from "../../business/commands";
+import type { ReportPeriod } from "../../../../src/business-reports.js";
 import { NewInvoiceSheet } from "./NewInvoiceSheet";
 
 type Props = { store: BusinessBackend; t: Strings; onSwitchToPersonal: () => void };
@@ -22,7 +26,12 @@ export function BusinessScreen({ store, t, onSwitchToPersonal }: Props) {
   const [sheet, setSheet] = useState<EntryKind | null>(null);
   const [editing, setEditing] = useState(false);
   const [cancelling, setCancelling] = useState<BusinessEntry | null>(null);
-  const [tab, setTab] = useState<"money" | "invoices">(() => (new URLSearchParams(window.location.search).get("tab") === "invoices" ? "invoices" : "money"));
+  const [tab, setTab] = useState<"money" | "invoices" | "report">(() => {
+    const asked = new URLSearchParams(window.location.search).get("tab");
+    return asked === "invoices" || asked === "report" ? asked : "money";
+  });
+  const [prefill, setPrefill] = useState<EntryPrefill | null>(null);
+  const [reportPeriod, setReportPeriod] = useState<ReportPeriod>("month");
   const [newInvoice, setNewInvoice] = useState(false);
   const [openInvoice, setOpenInvoice] = useState<string | null>(null);
   useEffect(() => void store.load(), [store]);
@@ -70,15 +79,28 @@ export function BusinessScreen({ store, t, onSwitchToPersonal }: Props) {
     <div className="flex h-full flex-col">
       {header}
       <main className="flex-1 overflow-y-auto pb-6">
-        <div role="tablist" className="mx-5 mt-4 grid grid-cols-2 rounded-xl border border-line bg-surface p-1">
-          {(["money", "invoices"] as const).map((k) => (
+        <BusinessAsk
+          store={store}
+          t={t}
+          onAction={(action) => {
+            if (action.kind === "report") {
+              setReportPeriod(action.period);
+              setTab("report");
+              return;
+            }
+            setPrefill(action.prefill);
+            setSheet(action.prefill.kind);
+          }}
+        />
+        <div role="tablist" className="mx-5 mt-4 grid grid-cols-3 rounded-xl border border-line bg-surface p-1">
+          {(["money", "invoices", "report"] as const).map((k) => (
             <button
               key={k}
               type="button"
               role="tab"
               aria-selected={tab === k}
               onClick={() => setTab(k)}
-              className={`min-h-10 rounded-lg text-sm font-medium ${tab === k ? "bg-brand text-white dark:bg-accent dark:text-[#171C46]" : "text-ink"}`}
+              className={`min-h-10 rounded-lg px-1 text-sm leading-tight font-medium ${tab === k ? "bg-brand text-white dark:bg-accent dark:text-[#171C46]" : "text-ink"}`}
             >
               {g.tabs[k]}
             </button>
@@ -86,6 +108,8 @@ export function BusinessScreen({ store, t, onSwitchToPersonal }: Props) {
         </div>
         {tab === "invoices" ? (
           <InvoicesTab store={store} t={t} onNew={() => setNewInvoice(true)} onOpen={setOpenInvoice} />
+        ) : tab === "report" ? (
+          <ReportTab store={store} t={t} period={reportPeriod} onPeriod={setReportPeriod} />
         ) : (
         <>
         <div role="group" aria-label={g.periodsLabel} className="flex gap-2 px-5 pt-4">
@@ -137,7 +161,7 @@ export function BusinessScreen({ store, t, onSwitchToPersonal }: Props) {
             <button
               key={kind}
               type="button"
-              onClick={() => setSheet(kind)}
+              onClick={() => (setPrefill(null), setSheet(kind))}
               className="flex min-h-16 items-center gap-3 rounded-2xl bg-brand px-4 text-left text-white dark:bg-accent dark:text-[#171C46]"
             >
               {kind === "sale" ? <ArrowDownLeft {...ICON} size={22} /> : <ArrowUpRight {...ICON} size={22} />}
@@ -218,7 +242,19 @@ export function BusinessScreen({ store, t, onSwitchToPersonal }: Props) {
         )}
       </main>
 
-      {sheet && <EntrySheet store={store} t={t} kind={sheet} onClose={() => setSheet(null)} />}
+      {sheet && (
+        <EntrySheet
+          key={`${sheet}-${prefill ? "prefilled" : "blank"}`}
+          store={store}
+          t={t}
+          kind={sheet}
+          prefill={prefill}
+          onClose={() => {
+            setSheet(null);
+            setPrefill(null);
+          }}
+        />
+      )}
       {cancelling && <CancelSheet store={store} t={t} entry={cancelling} onClose={() => setCancelling(null)} />}
       {newInvoice && (
         <NewInvoiceSheet
