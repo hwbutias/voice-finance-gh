@@ -181,5 +181,10 @@ From here the work follows the PRD's own release roadmap, tracked in
      due day and how many days before (`src/reminders.ts`, `PUT/DELETE
      /bills/saved/:id/reminder`). The reminder appears in Notifications; tapping it opens
      that biller. It never pays anything by itself.
+   - [x] Agent commands (`?mode=agent`): type or say "What's my MTN float?", "How much
+     have I earned today?", "Alert me when Telecel float is below 800", "Reconcile today's
+     transactions" or "Deposit 500 cedis into 0244123456". Cash commands only fill in the
+     cash sheet (network guessed from the number, flagged to check); the agent still taps
+     Send to network. Discreet mode masks customer numbers and turns off spoken replies.
    - [ ] Twi speech (needs a specialised speech service; not chosen yet) Needs "Dev API server" with the assistant on; the
      in-browser demo shows the box switched off and says why.

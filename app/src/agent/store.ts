@@ -47,6 +47,8 @@ export interface AgentBackend {
   setFloatReport(floatReport: FloatReport): Promise<void>;
   /** Null (with an error) if it couldn't run. */
   runReconciliation(countedCash: Pesewas): Promise<Reconciliation | null>;
+  /** Warn when this network's float is at or below the threshold (AGENT-07). */
+  setFloatAlert(network: AgentNetwork, threshold: Pesewas): Promise<boolean>;
   clearError(): void;
 }
 
@@ -136,6 +138,11 @@ export class AgentStore implements AgentBackend {
 
   async setFloatReport(floatReport: FloatReport): Promise<void> {
     this.set({ floatReport });
+  }
+
+  async setFloatAlert(network: AgentNetwork, threshold: Pesewas): Promise<boolean> {
+    this.set({ ledger: setFloatAlert(this.state.ledger, network, threshold), error: null });
+    return true;
   }
 
   async runReconciliation(countedCash: Pesewas): Promise<Reconciliation> {

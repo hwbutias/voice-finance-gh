@@ -7,6 +7,8 @@ import type { AgentBackend } from "../../agent/store";
 import { formatTime, type Strings } from "../../i18n";
 import { ICON } from "../icon";
 import { Money } from "../Money";
+import type { CashPrefill } from "../../agent/commands";
+import { AgentAsk } from "./AgentAsk";
 import { CashSheet } from "./CashSheet";
 import { ReconcileSheet } from "./ReconcileSheet";
 
@@ -19,8 +21,15 @@ export function AgentScreen({ store, t, onSwitchToPersonal }: Props) {
   const { ledger, reconciliation } = useSyncExternalStore(store.subscribe, store.getState);
   const g = t.agent;
   const [filter, setFilter] = useState<NetworkFilter>("all");
-  const [discreet, setDiscreet] = useState(false);
+  // Remembered on this device: an agent working in public keeps it on.
+  const [discreet, setDiscreetState] = useState(() => localStorage.getItem("agentDiscreet") === "on");
+  const setDiscreet = (on: boolean) => {
+    setDiscreetState(on);
+    if (on) localStorage.setItem("agentDiscreet", "on");
+    else localStorage.removeItem("agentDiscreet");
+  };
   const [sheet, setSheet] = useState<AgentTransactionKind | "reconcile" | null>(null);
+  const [prefill, setPrefill] = useState<CashPrefill | null>(null);
   const now = new Date();
   const summary = summarize(ledger, filter, now);
   const alerts = lowFloatAlerts(ledger).filter((a) => filter === "all" || a.network === filter);
@@ -56,6 +65,17 @@ export function AgentScreen({ store, t, onSwitchToPersonal }: Props) {
       </header>
 
       <main className="flex-1 overflow-y-auto pb-6">
+        <AgentAsk
+          store={store}
+          t={t}
+          discreet={discreet}
+          onAction={(action) => {
+            if (action.kind === "reconcile") return setSheet("reconcile");
+            if (action.prefill.network) setFilter(action.prefill.network);
+            setPrefill(action.prefill);
+            setSheet(action.prefill.direction);
+          }}
+        />
         <div role="group" aria-label={g.networks} className="flex gap-2 overflow-x-auto px-5 pt-4">
           {(["all", ...AGENT_NETWORKS] as const).map((n) => (
             <button
@@ -102,7 +122,7 @@ export function AgentScreen({ store, t, onSwitchToPersonal }: Props) {
             <button
               key={kind}
               type="button"
-              onClick={() => setSheet(kind)}
+              onClick={() => (setPrefill(null), setSheet(kind))}
               className="flex min-h-16 items-center gap-3 rounded-2xl bg-brand px-4 text-left text-white dark:bg-accent dark:text-[#171C46]"
             >
               {kind === "cash_in" ? <ArrowDownLeft {...ICON} size={22} /> : <ArrowUpRight {...ICON} size={22} />}
@@ -156,7 +176,17 @@ export function AgentScreen({ store, t, onSwitchToPersonal }: Props) {
       </main>
 
       {(sheet === "cash_in" || sheet === "cash_out") && (
-        <CashSheet store={store} t={t} kind={sheet} network={filter === "all" ? "mtn" : filter} onClose={() => setSheet(null)} />
+        <CashSheet
+          store={store}
+          t={t}
+          kind={sheet}
+          network={prefill?.network ?? (filter === "all" ? "mtn" : filter)}
+          prefill={prefill}
+          onClose={() => {
+            setSheet(null);
+            setPrefill(null);
+          }}
+        />
       )}
       {sheet === "reconcile" && <ReconcileSheet store={store} t={t} onClose={() => setSheet(null)} />}
     </div>

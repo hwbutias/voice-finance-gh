@@ -141,7 +141,12 @@ one is your decision.
 
 ## Phase 3A: agent and business dashboards
 - ✅ Agent dashboard: float, cash, cash-in/out, commissions, alerts, reconciliation
-- ⬜ Agent voice commands (§19.1), discreet mode
+- ✅ Agent voice commands (§19.1), discreet mode: "Ask or give a command" box (type, or
+  speak when the microphone is allowed) for float (one network or all), today's earnings,
+  float alerts, reconcile, and cash-in/out ("Deposit 500 cedis into 0244123456" opens the
+  sheet filled in; the network guessed from the number is flagged). Discreet mode masks
+  numbers and stays silent. Nothing is recorded until the agent taps Send to network.
+  `src/agent-commands.ts`, `app/src/agent/commands.ts`.
 - ⬜ **Business mode (BIZ-001):** sales, expenses, invoices, reports
 
 ## Phase 3B: live agent integrations

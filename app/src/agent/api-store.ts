@@ -95,6 +95,14 @@ export class ApiAgentStore implements AgentBackend {
     });
   }
 
+  async setFloatAlert(network: AgentNetwork, threshold: Pesewas): Promise<boolean> {
+    return this.guard(async () => {
+      const r = await this.client.call("POST", "/agent/float-alerts", { network, threshold_minor: threshold });
+      if (!r.ok) return this.fail(r);
+      return this.refresh();
+    }, false);
+  }
+
   async setFloatReport(floatReport: FloatReport): Promise<void> {
     await this.guard(async () => {
       const r = await this.client.call("POST", `/dev/agent/float-report/${floatReport}`);

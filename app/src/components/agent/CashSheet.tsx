@@ -2,20 +2,29 @@ import { useState, useSyncExternalStore } from "react";
 import { X } from "lucide-react";
 import { AGENT_NETWORKS, availableCash, availableFloat, expectedCommission, NETWORK_NAMES, type AgentNetwork, type AgentTransactionKind } from "../../../../src/agent.js";
 import { add, formatCedis, parseCedis, subtract } from "../../../../src/money.js";
+import type { CashPrefill } from "../../agent/commands";
 import type { AgentBackend } from "../../agent/store";
 import type { Strings } from "../../i18n";
 import { ICON } from "../icon";
 
-type Props = { store: AgentBackend; t: Strings; kind: AgentTransactionKind; network: AgentNetwork; onClose: () => void };
+type Props = {
+  store: AgentBackend;
+  t: Strings;
+  kind: AgentTransactionKind;
+  network: AgentNetwork;
+  /** From a spoken or typed command: what was said, for the agent to check. */
+  prefill?: CashPrefill | null;
+  onClose: () => void;
+};
 
 /** Start a cash-in or cash-out. It stays pending until the network confirms. */
-export function CashSheet({ store, t, kind, network: initial, onClose }: Props) {
+export function CashSheet({ store, t, kind, network: initial, prefill = null, onClose }: Props) {
   const g = t.agent;
   const s = g.sheet;
   const { ledger, error } = useSyncExternalStore(store.subscribe, store.getState);
   const [network, setNetwork] = useState<AgentNetwork>(initial);
-  const [phone, setPhone] = useState("");
-  const [amountText, setAmountText] = useState("");
+  const [phone, setPhone] = useState(prefill?.phone ?? "");
+  const [amountText, setAmountText] = useState(prefill?.amount != null ? (prefill.amount / 100).toFixed(2) : "");
   const parsed = parseCedis(amountText);
   const amount = parsed.ok ? parsed.pesewas : null;
   const name = NETWORK_NAMES[network];
@@ -60,7 +69,9 @@ export function CashSheet({ store, t, kind, network: initial, onClose }: Props) 
               </button>
             ))}
           </div>
+          {prefill?.networkGuessed && network === prefill.network && <p className="mt-1 text-xs text-warning">{s.networkGuessed}</p>}
         </fieldset>
+        {prefill && <p className="mt-2 rounded-xl bg-canvas px-3 py-2 text-xs text-muted">{s.fromCommand}</p>}
 
         <label className="mt-3 block text-sm font-medium">
           {s.customer}
