@@ -147,7 +147,16 @@ one is your decision.
   sheet filled in; the network guessed from the number is flagged). Discreet mode masks
   numbers and stays silent. Nothing is recorded until the agent taps Send to network.
   `src/agent-commands.ts`, `app/src/agent/commands.ts`.
-- ⬜ **Business mode (BIZ-001):** sales, expenses, invoices, reports
+- 🟡 **Business mode (BIZ-001)**, in parts:
+  - ✅ Part 1: business profile (set up at sign-up or from Profile), sales and expenses with
+    categories and how they were paid, kept apart from personal payments. Records are never
+    edited or deleted: a wrong one is cancelled with a reason and stays visible. Summary for
+    today / this week / this month shows "money in minus money out", never called profit, and
+    says what may be missing (no expenses, days with nothing recorded, cancelled records).
+    `src/business.ts`, `/business/*`, migration 13.
+  - ⬜ Part 2: customers, invoices and payment requests, outstanding balances, receipts
+  - ⬜ Part 3: reports and export, voice summaries, business accounts (ACC-10), revenue
+    sweeps to the bank, employee permissions
 
 ## Phase 3B: live agent integrations
 ⛔ Needs partners.

@@ -18,9 +18,8 @@ import type { Language } from "../i18n";
 export const STEPS = ["welcome", "language", "phone", "code", "mode", "privacy", "permissions", "done"] as const;
 export type Step = (typeof STEPS)[number];
 
-/** Business mode is in the PRD (BIZ-001) but not built yet. */
 export type Mode = "individual" | "business" | "agent";
-export const AVAILABLE_MODES: readonly Mode[] = ["individual", "agent"];
+export const AVAILABLE_MODES: readonly Mode[] = ["individual", "agent", "business"];
 
 export type Profile = {
   phone: string;

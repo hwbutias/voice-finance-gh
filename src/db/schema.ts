@@ -352,4 +352,42 @@ export const MIGRATIONS: readonly string[] = [
   ALTER TABLE notifications_v12 RENAME TO notifications;
   CREATE INDEX notifications_user ON notifications(user_id, created_at);
   `,
+  // 13: business records (BIZ-001). One business per user for now. Records are
+  // never edited or deleted: a wrong one is cancelled with a reason and kept.
+  `
+  CREATE TABLE businesses (
+    id          TEXT PRIMARY KEY,
+    user_id     TEXT NOT NULL UNIQUE REFERENCES users(id),
+    name        TEXT NOT NULL CHECK (length(name) BETWEEN 2 AND 60),
+    trade       TEXT CHECK (trade IS NULL OR length(trade) <= 40),
+    created_at  TEXT NOT NULL,
+    updated_at  TEXT NOT NULL
+  ) STRICT;
+  CREATE TABLE business_entries (
+    id           TEXT PRIMARY KEY,
+    business_id  TEXT NOT NULL REFERENCES businesses(id),
+    kind         TEXT NOT NULL CHECK (kind IN ('sale', 'expense')),
+    amount_minor INTEGER NOT NULL CHECK (amount_minor > 0),
+    category     TEXT NOT NULL CHECK (
+                   (kind = 'sale' AND category IN ('goods', 'services', 'other')) OR
+                   (kind = 'expense' AND category IN ('stock', 'transport', 'rent', 'utilities', 'wages', 'airtime_data', 'fees', 'other'))),
+    method       TEXT NOT NULL CHECK (method IN ('cash', 'momo', 'bank')),
+    note         TEXT CHECK (note IS NULL OR length(note) <= 120),
+    occurred_on  TEXT NOT NULL CHECK (occurred_on GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
+    created_at   TEXT NOT NULL,
+    voided_at    TEXT,
+    void_reason  TEXT CHECK (void_reason IS NULL OR length(void_reason) BETWEEN 3 AND 120),
+    position     INTEGER NOT NULL,
+    CHECK ((voided_at IS NULL) = (void_reason IS NULL))
+  ) STRICT;
+  CREATE INDEX business_entries_business ON business_entries(business_id, occurred_on);
+  -- Only cancelling is allowed, once, and nothing else about the record may change.
+  CREATE TRIGGER business_entries_locked BEFORE UPDATE ON business_entries
+  WHEN OLD.voided_at IS NOT NULL OR NEW.kind <> OLD.kind OR NEW.amount_minor <> OLD.amount_minor
+    OR NEW.category <> OLD.category OR NEW.method <> OLD.method OR NEW.note IS NOT OLD.note
+    OR NEW.occurred_on <> OLD.occurred_on OR NEW.created_at <> OLD.created_at OR NEW.business_id <> OLD.business_id
+  BEGIN SELECT RAISE(ABORT, 'business records can only be cancelled, not changed'); END;
+  CREATE TRIGGER business_entries_no_delete BEFORE DELETE ON business_entries
+  BEGIN SELECT RAISE(ABORT, 'business records cannot be deleted'); END;
+  `,
 ];

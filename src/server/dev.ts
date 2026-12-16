@@ -9,7 +9,8 @@
 import { z } from "zod";
 import type { IncomingEvent } from "../automation.js";
 import { AGENT_NETWORKS, createLedger, setFloatAlert } from "../agent.js";
-import { AccountRepository, AgentRepository, TransactionRepository, type Database } from "../db/index.js";
+import { AccountRepository, AgentRepository, BusinessRepository, TransactionRepository, type Database } from "../db/index.js";
+import { DEMO_BUSINESS, demoBusinessEntries } from "../business-demo.js";
 import { cedis, pesewas } from "../money.js";
 import { ALL_DEMO_PROVIDERS, DEMO_PROVIDERS } from "../provider/demo-data.js";
 import { calculateFee, MockProvider } from "../provider/mock.js";
@@ -57,6 +58,13 @@ export function seedDemoData(db: Database, now: Date): void {
     });
     ledger = setFloatAlert(setFloatAlert(ledger, "telecel", cedis(500)), "at", cedis(500));
     agents.createAgent("demo-agent", DEMO_USER, ledger, now);
+  }
+
+  // And has a small business with two weeks of DEMO sales and expenses (BIZ-001).
+  const business = new BusinessRepository(db);
+  if (!business.profileForUser(DEMO_USER)) {
+    const profile = business.saveProfile(DEMO_USER, "demo-business", DEMO_BUSINESS, now);
+    for (const entry of demoBusinessEntries(now)) business.add(profile.id, entry);
   }
 
 }

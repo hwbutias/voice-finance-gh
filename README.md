@@ -186,5 +186,12 @@ From here the work follows the PRD's own release roadmap, tracked in
      transactions" or "Deposit 500 cedis into 0244123456". Cash commands only fill in the
      cash sheet (network guessed from the number, flagged to check); the agent still taps
      Send to network. Discreet mode masks customer numbers and turns off spoken replies.
+   - [x] Business mode, part 1 (`?mode=business`, or choose Business at sign-up, or Profile →
+     Switch to business mode): set up the business, record sales and expenses (category, how
+     it was paid, date, note), and see today / this week / this month. The total is "money in
+     minus money out" from what you recorded, never called profit, with notes on what may be
+     missing. Wrong records are cancelled with a reason, never deleted. Recording never moves
+     money. `src/business.ts`, `GET/PUT /business/profile`, `GET/POST /business/entries`,
+     `POST /business/entries/:id/void`, `GET /business/summary`.
    - [ ] Twi speech (needs a specialised speech service; not chosen yet) Needs "Dev API server" with the assistant on; the
      in-browser demo shows the box switched off and says why.

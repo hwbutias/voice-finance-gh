@@ -11,6 +11,8 @@ import { ApiAutomationStore } from "./automation/api-store";
 import { AgentScreen } from "./components/agent/AgentScreen";
 import { AgentStore, type AgentBackend, type FloatReport } from "./agent/store";
 import { ApiAgentStore } from "./agent/api-store";
+import { BusinessScreen } from "./components/business/BusinessScreen";
+import { ApiBusiness, LocalBusiness, type BusinessBackend } from "./business/store";
 import { cedis, formatCedis, type Pesewas } from "../../src/money.js";
 import { HomeScreen } from "./components/HomeScreen";
 import { TransactionDetailScreen } from "./components/TransactionDetailScreen";
@@ -119,8 +121,8 @@ export function App() {
   };
   const [voice, setVoice] = useState<VoiceSession | null>(() => (fromQuery("screen", ["voice"] as const) ? newSession() : null));
   const [outcome, setOutcome] = useState<MockOutcome>("successful");
-  const [mode, setMode] = useState<"personal" | "agent">(
-    () => fromQuery("mode", ["personal", "agent"] as const) ?? (loadProfile()?.mode === "agent" ? "agent" : "personal"),
+  const [mode, setMode] = useState<"personal" | "agent" | "business">(
+    () => fromQuery("mode", ["personal", "agent", "business"] as const) ?? modeOf(loadProfile()?.mode),
   );
   // First open: onboarding (AUTH-001). Screenshot links that jump to a screen skip it; ?onboarding=1 forces it.
   const [profile, setProfile] = useState<Profile | null>(loadProfile);
@@ -133,10 +135,12 @@ export function App() {
     if (data === "api") reloadApi();
     setProfile(done);
     setOnboarding(false);
-    setMode(done.mode === "agent" ? "agent" : "personal");
+    setMode(modeOf(done.mode));
   };
   const [localAgent] = useState(() => new AgentStore());
   const [apiAgent] = useState(() => new ApiAgentStore());
+  const [localBusiness] = useState(() => new LocalBusiness());
+  const [apiBusiness] = useState(() => new ApiBusiness());
   const [tab, setTab] = useState<"home" | "activity" | "automation" | "profile">(() => fromQuery("screen", ["automation", "activity", "profile"] as const) ?? "home");
   const [voiceConsent, setVoiceConsent] = useState(hasVoiceConsent);
   type Device = { id: string; device: string; current: boolean; lastSeenAt: string };
@@ -195,6 +199,7 @@ export function App() {
   const [apiAutomation] = useState(() => new ApiAutomationStore());
   const automation: AutomationBackend = data === "api" ? apiAutomation : localAutomation;
   const agent: AgentBackend = data === "api" ? apiAgent : localAgent;
+  const business: BusinessBackend = data === "api" ? apiBusiness : localBusiness;
   useEffect(() => void localAutomation.seedDemoRule(), [localAutomation]);
   useEffect(() => void localAccounts.load(), [localAccounts]);
   const automationState = useSyncExternalStore(automation.subscribe, automation.getState);
@@ -245,7 +250,7 @@ export function App() {
   }, [data, apiGateway, apiAutomation, apiAgent, apiAccounts, apiActivity]);
   /** Everything from the server again (after signing in or out, the user may be someone else). */
   function reloadApi() {
-    void Promise.all([apiAutomation.load(), apiAgent.load(), apiAccounts.load(), apiActivity.load(), apiNotices.load()]);
+    void Promise.all([apiAutomation.load(), apiAgent.load(), apiBusiness.load(), apiAccounts.load(), apiActivity.load(), apiNotices.load()]);
   }
   const changeOutcome = (next: MockOutcome) => {
     setOutcome(next);
@@ -269,9 +274,14 @@ export function App() {
         <span className="flex items-center gap-2">
           Prototype · simulated data only
           {!onboarding && !voice && !detail && !showAccounts && !showBills && !showCash && !showRecipients && mode === "personal" && (
-            <button type="button" onClick={() => setMode("agent")} className="min-h-8 rounded-full border border-line bg-surface px-2.5 font-medium text-ink">
-              Agent mode
-            </button>
+            <>
+              <button type="button" onClick={() => setMode("agent")} className="min-h-8 rounded-full border border-line bg-surface px-2.5 font-medium text-ink">
+                Agent mode
+              </button>
+              <button type="button" onClick={() => setMode("business")} className="min-h-8 rounded-full border border-line bg-surface px-2.5 font-medium text-ink">
+                Business mode
+              </button>
+            </>
           )}
           {!onboarding && (
             <button
@@ -316,6 +326,8 @@ export function App() {
           />
         ) : mode === "agent" ? (
           <AgentScreen store={agent} t={t} onSwitchToPersonal={() => setMode("personal")} />
+        ) : mode === "business" ? (
+          <BusinessScreen store={business} t={t} onSwitchToPersonal={() => setMode("personal")} />
         ) : voice && !voiceAway ? (
           <VoiceScreen
             session={voice}
@@ -443,6 +455,7 @@ export function App() {
                 devices={devices}
                 onSignOutDevice={(id) => void new ApiClient().call("DELETE", `/auth/sessions/${id}`).then(loadDevices)}
                 onAgentMode={() => setMode("agent")}
+                onBusinessMode={() => setMode("business")}
                 onSignOut={() => {
                   if (sessionToken()) void new ApiClient().call("POST", "/auth/sign-out").finally(() => {
                     clearSession();
@@ -697,4 +710,9 @@ function AgentControls({ store }: { store: AgentBackend }) {
       </label>
     </div>
   );
+}
+
+/** The app's screen set for the mode chosen at sign-up. */
+function modeOf(mode: Profile["mode"] | undefined): "personal" | "agent" | "business" {
+  return mode === "agent" ? "agent" : mode === "business" ? "business" : "personal";
 }
