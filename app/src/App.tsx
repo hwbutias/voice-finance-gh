@@ -327,7 +327,18 @@ export function App() {
         ) : mode === "agent" ? (
           <AgentScreen store={agent} t={t} onSwitchToPersonal={() => setMode("personal")} />
         ) : mode === "business" ? (
-          <BusinessScreen store={business} t={t} onSwitchToPersonal={() => setMode("personal")} />
+          <BusinessScreen
+            store={business}
+            t={t}
+            onSwitchToPersonal={() => setMode("personal")}
+            accounts={accountsStore}
+            onSweep={(rule) => {
+              // A revenue sweep is an ordinary automation rule: open the rule editor filled in.
+              setDraftedRule(rule);
+              setMode("personal");
+              setTab("automation");
+            }}
+          />
         ) : voice && !voiceAway ? (
           <VoiceScreen
             session={voice}

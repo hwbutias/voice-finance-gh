@@ -452,4 +452,8 @@ export const MIGRATIONS: readonly string[] = [
     OR NEW.invoice_id IS NOT OLD.invoice_id OR NEW.receipt_number IS NOT OLD.receipt_number
   BEGIN SELECT RAISE(ABORT, 'business records can only be cancelled, not changed'); END;
   `,
+  // 15: personal or business use for each linked account (ACC-10, UNI-04).
+  `
+  ALTER TABLE financial_accounts ADD COLUMN purpose TEXT NOT NULL DEFAULT 'personal' CHECK (purpose IN ('personal', 'business'));
+  `,
 ];

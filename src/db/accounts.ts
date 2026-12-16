@@ -31,7 +31,12 @@ export type ManagedAccount = AccountRecord & {
   linkedAt: string;
   consentExpiresAt: string | null;
   isDefault: boolean;
+  /** ACC-10: business accounts are shown in Business mode, apart from personal money. */
+  purpose: AccountPurpose;
 };
+
+export const ACCOUNT_PURPOSES = ["personal", "business"] as const;
+export type AccountPurpose = (typeof ACCOUNT_PURPOSES)[number];
 
 export type LinkRequestStatus = "waiting" | "approved" | "declined" | "finished";
 export type LinkRequest = {
@@ -61,6 +66,7 @@ type AccountRow = {
   nickname: string | null;
   consent_expires_at: string | null;
   revoked_at: string | null;
+  purpose: AccountPurpose;
 };
 
 const toRecord = (r: AccountRow): AccountRecord => ({
@@ -141,12 +147,17 @@ export class AccountRepository {
       linkedAt: r.linked_at,
       consentExpiresAt: r.consent_expires_at,
       isDefault: r.id === defaultId,
+      purpose: r.purpose,
     }));
   }
 
   /** True only if the account exists and belongs to this user (used before preparing payments). */
   owns(userId: string, accountId: string): boolean {
     return this.db.prepare("SELECT 1 FROM financial_accounts WHERE id = ? AND user_id = ?").get(accountId, userId) !== undefined;
+  }
+
+  setPurpose(userId: string, accountId: string, purpose: AccountPurpose): boolean {
+    return this.db.prepare("UPDATE financial_accounts SET purpose = ? WHERE id = ? AND user_id = ?").run(purpose, accountId, userId).changes === 1;
   }
 
   setNickname(userId: string, accountId: string, nickname: string | null): boolean {

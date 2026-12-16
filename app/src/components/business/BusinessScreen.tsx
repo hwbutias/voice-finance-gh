@@ -11,15 +11,18 @@ import { EntrySheet } from "./EntrySheet";
 import { InvoiceSheet } from "./InvoiceSheet";
 import { InvoicesTab } from "./InvoicesTab";
 import { BusinessAsk } from "./BusinessAsk";
+import { BusinessAccounts } from "./BusinessAccounts";
+import type { AccountsBackend } from "../../accounts/store";
+import type { RuleHandoff } from "../../voice/session";
 import { ReportTab } from "./ReportTab";
 import type { EntryPrefill } from "../../business/commands";
 import type { ReportPeriod } from "../../../../src/business-reports.js";
 import { NewInvoiceSheet } from "./NewInvoiceSheet";
 
-type Props = { store: BusinessBackend; t: Strings; onSwitchToPersonal: () => void };
+type Props = { store: BusinessBackend; t: Strings; onSwitchToPersonal: () => void; accounts: AccountsBackend; onSweep: (rule: RuleHandoff) => void };
 
 
-export function BusinessScreen({ store, t, onSwitchToPersonal }: Props) {
+export function BusinessScreen({ store, t, onSwitchToPersonal, accounts, onSweep }: Props) {
   const { profile, entries, loaded, error } = useSyncExternalStore(store.subscribe, store.getState);
   const g = t.business;
   const [period, setPeriod] = useState<Period>("today");
@@ -172,6 +175,8 @@ export function BusinessScreen({ store, t, onSwitchToPersonal }: Props) {
             </button>
           ))}
         </div>
+
+        <BusinessAccounts accounts={accounts} t={t} onSweep={onSweep} />
 
         {summary.expensesByCategory.length > 0 && (
           <Breakdown title={g.spentOn} rows={summary.expensesByCategory.map((c) => ({ label: g.categories[c.category], amount: c.amount }))} total={summary.expenses} />

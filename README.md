@@ -203,5 +203,10 @@ From here the work follows the PRD's own release roadmap, tracked in
      Report tab (`?mode=business&tab=report`) with a comparison to the period before, a CSV
      download of the records, and "Read the report aloud". Answers come from your own
      records; nothing goes to an AI service.
+   - [x] Business mode, part 3b-1: "Business accounts" card. Choose which connected accounts
+     are for the business (they're tagged "Business" in Accounts) and see their balances.
+     "Sweep sales to the bank" opens an automatic rule, filled in, to move sales above an
+     amount you choose from the business wallet to the bank. It's an ordinary rule: nothing
+     moves until you turn it on and approve on the provider's prompt.
    - [ ] Twi speech (needs a specialised speech service; not chosen yet) Needs "Dev API server" with the assistant on; the
      in-browser demo shows the box switched off and says why.

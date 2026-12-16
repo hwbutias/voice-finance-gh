@@ -66,3 +66,19 @@ describe("in-browser accounts (ACC-001)", () => {
     expect(maskNumber("1441 0001 2345")).toBe("••• 2345");
   });
 });
+
+describe("personal and business accounts in the browser (ACC-10)", () => {
+  it("marks an account for business, remembered on this device", async () => {
+    const storage = memory();
+    const store = new LocalAccountsStore(storage);
+    await store.load();
+    expect(store.getState().accounts.every((a) => a.purpose === "personal")).toBe(true);
+    await store.setPurpose("mtn-momo-main", "business");
+    expect(store.getState().accounts.find((a) => a.id === "mtn-momo-main")?.purpose).toBe("business");
+    const again = new LocalAccountsStore(storage);
+    await again.load();
+    expect(again.getState().accounts.filter((a) => a.purpose === "business").map((a) => a.id)).toEqual(["mtn-momo-main"]);
+    await again.setPurpose("mtn-momo-main", "personal");
+    expect(again.getState().accounts.every((a) => a.purpose === "personal")).toBe(true);
+  });
+});

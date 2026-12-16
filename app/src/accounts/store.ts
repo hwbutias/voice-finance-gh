@@ -27,6 +27,8 @@ export type AccountItem = {
   masked: string;
   status: ConnectionStatus;
   isDefault: boolean;
+  /** ACC-10: shown in Business mode when "business". */
+  purpose: "personal" | "business";
 };
 
 export type ProviderOption = { id: string; name: string; kind: ProviderKind };
@@ -72,6 +74,8 @@ export interface AccountsBackend {
   cancelLink(): void;
   rename(accountId: string, nickname: string | null): Promise<void>;
   makeDefault(accountId: string): Promise<void>;
+  /** ACC-10: keep business money apart from personal money. */
+  setPurpose(accountId: string, purpose: "personal" | "business"): Promise<void>;
   disconnect(accountId: string): Promise<void>;
   /** Balances for Home: connected accounts only, under their own names. */
   balances(): Promise<DemoAccount[]>;
@@ -112,6 +116,8 @@ type Saved = {
   revoked: string[];
   expired: string[];
   defaultId: string | null;
+  /** Accounts marked for business use (older saved data has none). */
+  business?: string[];
 };
 
 const KEY = "accountsLocal";
@@ -165,6 +171,7 @@ export class LocalAccountsStore extends Observable implements AccountsBackend {
           masked: a.number ? maskNumber(a.number) : "•••",
           status: s.revoked.includes(a.id) ? ("revoked" as const) : s.expired.includes(a.id) ? ("expired" as const) : ("connected" as const),
           isDefault: s.defaultId === a.id,
+          purpose: (s.business ?? []).includes(a.id) ? "business" : "personal",
         })),
     );
   }
@@ -255,6 +262,14 @@ export class LocalAccountsStore extends Observable implements AccountsBackend {
       return { ...s, nicknames };
     });
     this.refresh({ error: null, notice: { kind: "renamed", name: this.find(accountId)?.name ?? "" } });
+  }
+
+  async setPurpose(accountId: string, purpose: "personal" | "business") {
+    this.save((s) => {
+      const others = (s.business ?? []).filter((id) => id !== accountId);
+      return { ...s, business: purpose === "business" ? [...others, accountId] : others };
+    });
+    this.refresh({ error: null, notice: null });
   }
 
   async makeDefault(accountId: string) {

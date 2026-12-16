@@ -6,7 +6,7 @@
  *   POST   /accounts/:id/reconnect       start reconnecting an expired or disconnected account (same approval)
  *   GET    /accounts/links/:id           has the provider said yes yet?
  *   POST   /accounts/links/:id/finish    once approved: the account is connected (optionally with your own name)
- *   PATCH  /accounts/:id                 your own name for it, or make it the default account to pay from
+ *   PATCH  /accounts/:id                 your own name for it, make it the default account to pay from, or mark it personal / business (ACC-10)
  *   DELETE /accounts/:id                 disconnect: kept in history, no longer usable; rules that use it are paused
  *
  * (GET /accounts, the list of accounts you can pay from, is in payments.ts.)
@@ -22,7 +22,7 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { pauseRule } from "../automation.js";
-import { AccountRepository, AutomationRepository, type Database, type LinkRequest, type ManagedAccount } from "../db/index.js";
+import { ACCOUNT_PURPOSES, AccountRepository, AutomationRepository, type Database, type LinkRequest, type ManagedAccount } from "../db/index.js";
 import { maskPhone, normalizeGhanaPhone } from "../phone.js";
 import type { FinancialProviderAdapter } from "../provider/types.js";
 import { badRequest, json, problem, Router, signedIn, type Authenticate, type Handler } from "./http.js";
@@ -55,8 +55,8 @@ const Nickname = z.string().trim().min(1).max(30);
 const LinkBody = z.strictObject({ provider_id: z.string().min(1).max(60), account_number: AccountNumber });
 const FinishBody = z.union([z.undefined(), z.strictObject({ nickname: Nickname.optional() })]);
 const PatchBody = z
-  .strictObject({ nickname: Nickname.nullable().optional(), make_default: z.literal(true).optional() })
-  .refine((b) => b.nickname !== undefined || b.make_default !== undefined, "Send nickname or make_default.");
+  .strictObject({ nickname: Nickname.nullable().optional(), make_default: z.literal(true).optional(), purpose: z.enum(ACCOUNT_PURPOSES).optional() })
+  .refine((b) => b.nickname !== undefined || b.make_default !== undefined || b.purpose !== undefined, "Send nickname, make_default or purpose.");
 const EmptyBody = z.union([z.undefined(), z.strictObject({})]);
 
 export function createAccountsApi(deps: AccountsDeps): Handler {
@@ -80,6 +80,7 @@ export function createAccountsApi(deps: AccountsDeps): Handler {
     is_default: a.isDefault,
     linked_at: a.linkedAt,
     consent_expires_at: a.consentExpiresAt,
+    purpose: a.purpose,
   });
 
   const linkView = (request: LinkRequest, extra: Record<string, unknown> = {}) => ({
@@ -259,6 +260,7 @@ export function createAccountsApi(deps: AccountsDeps): Handler {
       }
       if (body.data.nickname !== undefined) accounts.setNickname(userId, account.id, body.data.nickname);
       if (body.data.make_default) accounts.setDefaultAccount(userId, account.id);
+      if (body.data.purpose) accounts.setPurpose(userId, account.id, body.data.purpose);
       return json(200, { account: await view(managed(userId, account.id)!) });
     }),
   );

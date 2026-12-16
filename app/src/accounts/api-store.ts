@@ -21,6 +21,7 @@ type AccountView = {
   masked: string;
   status: ConnectionStatus;
   is_default: boolean;
+  purpose: "personal" | "business";
 };
 type LinkView = { id: string; status: "waiting" | "approved" | "declined" | "finished"; masked: string; reconnects: string | null; provider_name?: string; instructions?: string };
 type BalancesView = {
@@ -37,6 +38,7 @@ const toItem = (a: AccountView): AccountItem => ({
   masked: a.masked,
   status: a.status,
   isDefault: a.is_default,
+  purpose: a.purpose,
 });
 
 export class ApiAccountsStore extends Observable implements AccountsBackend {
@@ -102,6 +104,12 @@ export class ApiAccountsStore extends Observable implements AccountsBackend {
     const r = await this.client.call<{ account: AccountView }>("PATCH", `/accounts/${encodeURIComponent(accountId)}`, { nickname: nickname?.trim() ? nickname.trim().slice(0, 30) : null });
     if (!r.ok) return this.fail(r);
     await this.load({ error: null, notice: { kind: "renamed", name: r.body.account.name } });
+  }
+
+  async setPurpose(accountId: string, purpose: "personal" | "business") {
+    const r = await this.client.call<{ account: AccountView }>("PATCH", `/accounts/${encodeURIComponent(accountId)}`, { purpose });
+    if (!r.ok) return this.fail(r);
+    await this.load({ error: null, notice: null });
   }
 
   async makeDefault(accountId: string) {

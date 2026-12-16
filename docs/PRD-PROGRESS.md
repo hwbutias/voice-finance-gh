@@ -169,7 +169,13 @@ one is your decision.
     missing), who owes you, overdue invoices; "Record an expense of 20 cedis for transport"
     only fills in the form. Keyword rules, no AI service. `src/business-reports.ts`,
     `src/business-commands.ts`.
-  - ⬜ Part 3b: business accounts (ACC-10), revenue sweeps to the bank, employee permissions
+  - ✅ Part 3b-1: business accounts and revenue sweeps. Any connected account can be marked
+    for business (ACC-10, UNI-04; tagged "Business" in Accounts). Business mode shows those
+    accounts' balances (and says when a total is incomplete). "Sweep sales to the bank" opens
+    the existing automation rule editor filled in (business wallet → bank); nothing moves
+    until the owner turns it on and approves on the provider's prompt. Migration 15,
+    `PATCH /accounts/:id {purpose}`.
+  - ⬜ Part 3b-2: employee permissions
 
 ## Phase 3B: live agent integrations
 ⛔ Needs partners.

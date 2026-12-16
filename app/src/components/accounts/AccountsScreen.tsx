@@ -105,6 +105,7 @@ function AccountCard({ account, store, t }: { account: AccountItem; store: Accou
                 {a.defaultBadge}
               </span>
             )}
+            {account.purpose === "business" && <span className="shrink-0 rounded-full border border-line px-2 py-0.5 text-[11px] font-semibold text-muted">{t.business.accounts.tag}</span>}
           </p>
           <p className="truncate text-sm text-muted">
             {account.providerName} · {account.masked}

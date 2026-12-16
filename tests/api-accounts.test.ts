@@ -197,3 +197,19 @@ describe("maskAccountNumber", () => {
     expect(maskAccountNumber("1441 0001 2345")).toBe("••• 2345");
   });
 });
+
+describe("personal and business accounts (ACC-10)", () => {
+  it("every account starts personal; the owner can mark one for business and back", async () => {
+    const before = await call("GET", "/accounts/manage");
+    expect(new Set(before.body.accounts.map((a: any) => a.purpose))).toEqual(new Set(["personal"]));
+    const marked = await call("PATCH", "/accounts/mtn-momo-main", { purpose: "business" });
+    expect(marked.body.account).toMatchObject({ id: "mtn-momo-main", purpose: "business" });
+    expect((await call("GET", "/accounts/manage")).body.accounts.find((a: any) => a.id === "mtn-momo-main").purpose).toBe("business");
+    expect((await call("PATCH", "/accounts/mtn-momo-main", { purpose: "personal" })).body.account.purpose).toBe("personal");
+  });
+
+  it("refuses other values and other people's accounts", async () => {
+    expect((await call("PATCH", "/accounts/mtn-momo-main", { purpose: "shared" })).status).toBe(400);
+    expect((await call("PATCH", "/accounts/mtn-momo-main", { purpose: "business" }, "other")).status).toBe(404);
+  });
+});
