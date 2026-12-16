@@ -17,7 +17,18 @@ import {
   type EntryKind,
   type PaymentMethod,
 } from "../../../src/business.js";
-import { DEMO_BUSINESS, demoBusinessEntries } from "../../../src/business-demo.js";
+import { DEMO_BUSINESS, demoBusiness } from "../../../src/business-demo.js";
+import {
+  cancelInvoice as cancelInvoiceCore,
+  checkCustomer,
+  createInvoice as createInvoiceCore,
+  recordInvoicePayment,
+  type Customer,
+  type Invoice,
+  type InvoiceCategory,
+  type InvoiceLine,
+} from "../../../src/business-invoices.js";
+import { normalizeGhanaPhone } from "../../../src/phone.js";
 import { pesewas, type Pesewas } from "../../../src/money.js";
 import { ApiClient, type ApiAnswer, type Fetch } from "../api/client";
 
@@ -26,6 +37,9 @@ export type BusinessState = {
   profile: BusinessProfile | null;
   /** Newest first, cancelled ones included. */
   entries: BusinessEntry[];
+  customers: Customer[];
+  /** Newest first. */
+  invoices: Invoice[];
   loaded: boolean;
   error: string | null;
 };
@@ -39,6 +53,9 @@ export type NewEntry = {
   occurredOn: string;
 };
 
+export type NewInvoice = { customerId: string; category: InvoiceCategory; lines: InvoiceLine[]; issuedOn: string; dueOn: string; paymentNote: string | null };
+export type NewPayment = { amount: Pesewas; method: PaymentMethod; occurredOn: string };
+
 export interface BusinessBackend {
   readonly mode: "local" | "api";
   getState: () => BusinessState;
@@ -49,6 +66,12 @@ export interface BusinessBackend {
   record(entry: NewEntry): Promise<boolean>;
   /** Cancel a wrong record; it stays in the history with the reason. */
   cancel(id: string, reason: string): Promise<boolean>;
+  /** The new customer, or the existing one with the same name. Null if refused. */
+  addCustomer(name: string, phone: string | null): Promise<Customer | null>;
+  createInvoice(invoice: NewInvoice): Promise<Invoice | null>;
+  /** A payment received on an invoice: recorded as a sale, with a receipt number. */
+  recordPayment(invoiceId: string, payment: NewPayment): Promise<BusinessEntry | null>;
+  cancelInvoice(invoiceId: string, reason: string): Promise<boolean>;
   clearError(): void;
 }
 
@@ -56,7 +79,7 @@ const newestFirst = (entries: BusinessEntry[]) =>
   entries.slice().sort((a, b) => (a.occurredOn === b.occurredOn ? b.createdAt.localeCompare(a.createdAt) : b.occurredOn.localeCompare(a.occurredOn)));
 
 abstract class Observable {
-  protected state: BusinessState = { profile: null, entries: [], loaded: false, error: null };
+  protected state: BusinessState = { profile: null, entries: [], customers: [], invoices: [], loaded: false, error: null };
   private readonly listeners = new Set<() => void>();
   getState = (): BusinessState => this.state;
   subscribe = (listener: () => void): (() => void) => {
@@ -81,9 +104,12 @@ export class LocalBusiness extends Observable implements BusinessBackend {
     super();
     if (options.demo ?? true) {
       const at = this.now();
+      const demo = demoBusiness(at);
       this.state = {
         profile: { id: "DEMO-BUSINESS", ...DEMO_BUSINESS, createdAt: at.toISOString() },
-        entries: newestFirst(demoBusinessEntries(at)),
+        entries: newestFirst(demo.entries),
+        customers: demo.customers,
+        invoices: demo.invoices,
         loaded: true,
         error: null,
       };
@@ -115,6 +141,44 @@ export class LocalBusiness extends Observable implements BusinessBackend {
     this.set({ entries: this.state.entries.map((e) => (e.id === id ? r.value : e)), error: null });
     return true;
   }
+
+  async addCustomer(name: string, phone: string | null): Promise<Customer | null> {
+    const checked = checkCustomer({ name, phone });
+    if (!checked.ok) return (this.set({ error: checked.message }), null);
+    const same = this.state.customers.find((c) => c.name.toLowerCase() === checked.value.name.toLowerCase());
+    if (same) return same;
+    const customer: Customer = { id: `LOCAL-CUS-${++this.counter}`, ...checked.value, createdAt: this.now().toISOString() };
+    this.set({ customers: [...this.state.customers, customer].sort((a, b) => a.name.localeCompare(b.name)), error: null });
+    return customer;
+  }
+
+  async createInvoice(invoice: NewInvoice): Promise<Invoice | null> {
+    const number = Math.max(0, ...this.state.invoices.map((i) => i.number)) + 1;
+    const r = createInvoiceCore({ ...invoice, id: `LOCAL-INV-${++this.counter}`, number, now: this.now() });
+    if (!r.ok) return (this.set({ error: r.message }), null);
+    this.set({ invoices: [r.value, ...this.state.invoices], error: null });
+    return r.value;
+  }
+
+  async recordPayment(invoiceId: string, payment: NewPayment): Promise<BusinessEntry | null> {
+    const receiptNumber = Math.max(0, ...this.state.entries.map((e) => e.receiptNumber ?? 0)) + 1;
+    const r = recordInvoicePayment(this.state.invoices.find((i) => i.id === invoiceId), this.state.entries, {
+      ...payment,
+      id: `LOCAL-PAY-${++this.counter}`,
+      receiptNumber,
+      now: this.now(),
+    });
+    if (!r.ok) return (this.set({ error: r.message }), null);
+    this.set({ entries: newestFirst([r.value, ...this.state.entries]), error: null });
+    return r.value;
+  }
+
+  async cancelInvoice(invoiceId: string, reason: string): Promise<boolean> {
+    const r = cancelInvoiceCore(this.state.invoices.find((i) => i.id === invoiceId), this.state.entries, reason, this.now());
+    if (!r.ok) return (this.set({ error: r.message }), false);
+    this.set({ invoices: this.state.invoices.map((i) => (i.id === invoiceId ? r.value : i)), error: null });
+    return true;
+  }
 }
 
 type ProfileView = { id: string; name: string; trade: string | null; created_at: string };
@@ -129,7 +193,42 @@ type EntryView = {
   created_at: string;
   voided_at: string | null;
   void_reason: string | null;
+  invoice_id: string | null;
+  receipt_number: number | null;
 };
+type CustomerView = { id: string; name: string; phone: string | null; created_at: string };
+type InvoiceView = {
+  id: string;
+  number: number;
+  customer_id: string;
+  category: InvoiceCategory;
+  lines: Array<{ description: string; quantity: number; unit_price_minor: number }>;
+  total_minor: number;
+  issued_on: string;
+  due_on: string;
+  payment_note: string | null;
+  created_at: string;
+  cancelled_at: string | null;
+  cancel_reason: string | null;
+};
+const toCustomer = (v: CustomerView): Customer => {
+  const phone = v.phone ? normalizeGhanaPhone(v.phone) : null;
+  return { id: v.id, name: v.name, phoneE164: phone?.ok ? phone.phone.e164 : null, createdAt: v.created_at };
+};
+const toInvoice = (v: InvoiceView): Invoice => ({
+  id: v.id,
+  number: v.number,
+  customerId: v.customer_id,
+  category: v.category,
+  lines: v.lines.map((l) => ({ description: l.description, quantity: l.quantity, unitPrice: pesewas(l.unit_price_minor) })),
+  total: pesewas(v.total_minor),
+  issuedOn: v.issued_on,
+  dueOn: v.due_on,
+  paymentNote: v.payment_note,
+  createdAt: v.created_at,
+  cancelledAt: v.cancelled_at,
+  cancelReason: v.cancel_reason,
+});
 
 const toEntry = (v: EntryView): BusinessEntry => ({
   id: v.id,
@@ -142,6 +241,8 @@ const toEntry = (v: EntryView): BusinessEntry => ({
   createdAt: v.created_at,
   voidedAt: v.voided_at,
   voidReason: v.void_reason,
+  invoiceId: v.invoice_id,
+  receiptNumber: v.receipt_number,
 });
 
 /** Records kept on the dev API server. */
@@ -158,11 +259,17 @@ export class ApiBusiness extends Observable implements BusinessBackend {
     return this.guard(async () => {
       const p = await this.client.call<{ profile: ProfileView | null }>("GET", "/business/profile");
       if (!p.ok) return this.fail(p);
-      if (!p.body.profile) return (this.set({ profile: null, entries: [], loaded: true, error: null }), true);
+      if (!p.body.profile) return (this.set({ profile: null, entries: [], customers: [], invoices: [], loaded: true, error: null }), true);
       const profile = { id: p.body.profile.id, name: p.body.profile.name, trade: p.body.profile.trade, createdAt: p.body.profile.created_at };
-      const e = await this.client.call<{ entries: EntryView[] }>("GET", "/business/entries");
+      const [e, c, i] = await Promise.all([
+        this.client.call<{ entries: EntryView[] }>("GET", "/business/entries"),
+        this.client.call<{ customers: CustomerView[] }>("GET", "/business/customers"),
+        this.client.call<{ invoices: InvoiceView[] }>("GET", "/business/invoices"),
+      ]);
       if (!e.ok) return this.fail(e);
-      this.set({ profile, entries: newestFirst(e.body.entries.map(toEntry)), loaded: true, error: null });
+      if (!c.ok) return this.fail(c);
+      if (!i.ok) return this.fail(i);
+      this.set({ profile, entries: newestFirst(e.body.entries.map(toEntry)), customers: c.body.customers.map(toCustomer), invoices: i.body.invoices.map(toInvoice), loaded: true, error: null });
       return true;
     });
   }
@@ -198,18 +305,78 @@ export class ApiBusiness extends Observable implements BusinessBackend {
     });
   }
 
-  private async guard(run: () => Promise<boolean>): Promise<boolean> {
+  async addCustomer(name: string, phone: string | null): Promise<Customer | null> {
+    return this.guard(async () => {
+      const r = await this.client.call<CustomerView>("POST", "/business/customers", { name, phone: phone?.trim() || null });
+      // Same name as an existing customer: use that one.
+      if (!r.ok && r.error === "duplicate_customer") return toCustomer(r.body.customer as CustomerView);
+      if (!r.ok) return this.fail(r, null);
+      const customer = toCustomer(r.body);
+      this.set({ customers: [...this.state.customers, customer].sort((a, b) => a.name.localeCompare(b.name)), error: null });
+      return customer;
+    }, null);
+  }
+
+  async createInvoice(invoice: NewInvoice): Promise<Invoice | null> {
+    return this.guard(async () => {
+      const r = await this.client.call<InvoiceView>(
+        "POST",
+        "/business/invoices",
+        {
+          customer_id: invoice.customerId,
+          category: invoice.category,
+          lines: invoice.lines.map((l) => ({ description: l.description, quantity: l.quantity, unit_price_minor: l.unitPrice })),
+          issued_on: invoice.issuedOn,
+          due_on: invoice.dueOn,
+          payment_note: invoice.paymentNote,
+        },
+        { "Idempotency-Key": crypto.randomUUID() },
+      );
+      if (!r.ok) return this.fail(r, null);
+      const made = toInvoice(r.body);
+      this.set({ invoices: [made, ...this.state.invoices], error: null });
+      return made;
+    }, null);
+  }
+
+  async recordPayment(invoiceId: string, payment: NewPayment): Promise<BusinessEntry | null> {
+    return this.guard(async () => {
+      const r = await this.client.call<EntryView>(
+        "POST",
+        `/business/invoices/${encodeURIComponent(invoiceId)}/payments`,
+        { amount_minor: payment.amount, method: payment.method, occurred_on: payment.occurredOn },
+        { "Idempotency-Key": crypto.randomUUID() },
+      );
+      if (!r.ok) return this.fail(r, null);
+      const entry = toEntry(r.body);
+      this.set({ entries: newestFirst([entry, ...this.state.entries]), error: null });
+      return entry;
+    }, null);
+  }
+
+  async cancelInvoice(invoiceId: string, reason: string): Promise<boolean> {
+    return this.guard(async () => {
+      const r = await this.client.call<InvoiceView>("POST", `/business/invoices/${encodeURIComponent(invoiceId)}/cancel`, { reason });
+      if (!r.ok) return this.fail(r);
+      this.set({ invoices: this.state.invoices.map((i) => (i.id === invoiceId ? toInvoice(r.body) : i)), error: null });
+      return true;
+    });
+  }
+
+  private async guard<T>(run: () => Promise<T>, onError: T = false as T): Promise<T> {
     try {
       return await run();
     } catch {
       this.set({ error: "The dev API server can't be reached. Start it with npm run dev:full." });
-      return false;
+      return onError;
     }
   }
 
-  private fail(r: Extract<ApiAnswer<unknown>, { ok: false }>): false {
+  private fail(r: Extract<ApiAnswer<unknown>, { ok: false }>): false;
+  private fail<T>(r: Extract<ApiAnswer<unknown>, { ok: false }>, value: T): T;
+  private fail(r: Extract<ApiAnswer<unknown>, { ok: false }>, value: unknown = false): unknown {
     this.set({ error: r.message, loaded: true });
-    return false;
+    return value;
   }
 }
 

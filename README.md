@@ -193,5 +193,10 @@ From here the work follows the PRD's own release roadmap, tracked in
      missing. Wrong records are cancelled with a reason, never deleted. Recording never moves
      money. `src/business.ts`, `GET/PUT /business/profile`, `GET/POST /business/entries`,
      `POST /business/entries/:id/void`, `GET /business/summary`.
+   - [x] Business mode, part 2: the Invoices tab (`?mode=business&tab=invoices`). Make an
+     invoice for a customer (new or saved), record payments as they come in (each becomes a
+     sale with a receipt), see who owes what and what is overdue, and share a payment request
+     or receipt yourself (Share, Copy text, or SMS when the customer's phone is saved). The
+     app never messages customers or collects money.
    - [ ] Twi speech (needs a specialised speech service; not chosen yet) Needs "Dev API server" with the assistant on; the
      in-browser demo shows the box switched off and says why.

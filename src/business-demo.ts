@@ -5,7 +5,8 @@
  */
 
 import { dayOf, recordEntry, voidEntry, type BusinessEntry, type EntryCategory, type EntryKind, type PaymentMethod } from "./business.js";
-import { pesewas } from "./money.js";
+import { createInvoice, recordInvoicePayment, type Customer, type Invoice } from "./business-invoices.js";
+import { cedis, pesewas } from "./money.js";
 
 export const DEMO_BUSINESS = { name: "Akua's Provisions (demo)", trade: "Provisions shop" } as const;
 
@@ -50,4 +51,47 @@ export function demoBusinessEntries(now: Date, idPrefix = "DEMO-BIZ"): BusinessE
     add(3, "sale", 400, "goods", "cash", null);
   }
   return entries;
+}
+
+/** DEMO customers and invoices: one paid, one part paid, one overdue. */
+export function demoBusiness(now: Date, idPrefix = "DEMO-BIZ"): { entries: BusinessEntry[]; customers: Customer[]; invoices: Invoice[] } {
+  const entries = demoBusinessEntries(now, idPrefix);
+  const at = (daysAgo: number) => new Date(now.getTime() - daysAgo * 86_400_000);
+  const customer = (id: string, name: string, phoneE164: string | null): Customer => ({ id: `${idPrefix}-CUS-${id}`, name, phoneE164, createdAt: at(14).toISOString() });
+  const customers = [customer("1", "Auntie Esi (chop bar)", "+233201234567"), customer("2", "Kojo Mensah", null), customer("3", "St. Mary's School canteen", "+233551112222")];
+  const howToPay = "MTN MoMo 024 412 3456 (Akua)";
+  const plans: Array<{ customer: Customer; issued: number; due: number; lines: Invoice["lines"]; payments: Array<[number, number]> }> = [
+    { customer: customers[0]!, issued: 12, due: 5, lines: [{ description: "Bag of rice (50 kg)", quantity: 2, unitPrice: cedis(450) }, { description: "Cooking oil (5 L)", quantity: 3, unitPrice: pesewas(8_550) }], payments: [[8, 1_156.5]] },
+    { customer: customers[1]!, issued: 10, due: 3, lines: [{ description: "Provisions on credit", quantity: 1, unitPrice: cedis(250) }], payments: [] },
+    { customer: customers[2]!, issued: 6, due: -4, lines: [{ description: "Sugar (bag)", quantity: 5, unitPrice: cedis(120) }, { description: "Tinned milk", quantity: 10, unitPrice: cedis(12) }], payments: [[2, 300]] },
+  ];
+  const invoices: Invoice[] = [];
+  let receipt = 0;
+  plans.forEach((plan, i) => {
+    const made = createInvoice({
+      id: `${idPrefix}-INV-${i + 1}`,
+      number: i + 1,
+      customerId: plan.customer.id,
+      category: "goods",
+      lines: plan.lines,
+      issuedOn: dayOf(at(plan.issued)),
+      dueOn: dayOf(at(plan.due)),
+      paymentNote: howToPay,
+      now: at(plan.issued),
+    });
+    if (!made.ok) return;
+    invoices.push(made.value);
+    for (const [daysAgo, amount] of plan.payments) {
+      const paid = recordInvoicePayment(made.value, entries, {
+        id: `${idPrefix}-PAY-${++receipt}`,
+        receiptNumber: receipt,
+        amount: pesewas(Math.round(amount * 100)),
+        method: "momo",
+        occurredOn: dayOf(at(daysAgo)),
+        now: at(daysAgo),
+      });
+      if (paid.ok) entries.push(paid.value);
+    }
+  });
+  return { entries, customers, invoices: invoices.reverse() };
 }

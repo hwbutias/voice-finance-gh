@@ -154,7 +154,13 @@ one is your decision.
     today / this week / this month shows "money in minus money out", never called profit, and
     says what may be missing (no expenses, days with nothing recorded, cancelled records).
     `src/business.ts`, `/business/*`, migration 13.
-  - ⬜ Part 2: customers, invoices and payment requests, outstanding balances, receipts
+  - ✅ Part 2: customers, invoices (numbered INV-0001…, items, due date, the owner's own "how
+    to pay" text), payments on invoices (each recorded as a sale with a receipt number
+    RCT-0001…, never more than is owed), what each customer owes and what is overdue,
+    payment requests and receipts as text the owner shares (Share, Copy, SMS). An invoice is
+    not income until paid. Invoices are cancelled, never edited or deleted, and only without
+    payments. `src/business-invoices.ts`, `/business/customers`, `/business/invoices`,
+    `/business/receipts/:id`, migration 14. A provider "request to pay" needs a partner.
   - ⬜ Part 3: reports and export, voice summaries, business accounts (ACC-10), revenue
     sweeps to the bank, employee permissions
 

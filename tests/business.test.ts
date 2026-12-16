@@ -59,6 +59,8 @@ describe("recording sales and expenses", () => {
         createdAt: NOW.toISOString(),
         voidedAt: null,
         voidReason: null,
+        invoiceId: null,
+        receiptNumber: null,
       },
     });
   });

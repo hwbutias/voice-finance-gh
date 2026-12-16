@@ -10,7 +10,7 @@ import { z } from "zod";
 import type { IncomingEvent } from "../automation.js";
 import { AGENT_NETWORKS, createLedger, setFloatAlert } from "../agent.js";
 import { AccountRepository, AgentRepository, BusinessRepository, TransactionRepository, type Database } from "../db/index.js";
-import { DEMO_BUSINESS, demoBusinessEntries } from "../business-demo.js";
+import { DEMO_BUSINESS, demoBusiness } from "../business-demo.js";
 import { cedis, pesewas } from "../money.js";
 import { ALL_DEMO_PROVIDERS, DEMO_PROVIDERS } from "../provider/demo-data.js";
 import { calculateFee, MockProvider } from "../provider/mock.js";
@@ -64,7 +64,10 @@ export function seedDemoData(db: Database, now: Date): void {
   const business = new BusinessRepository(db);
   if (!business.profileForUser(DEMO_USER)) {
     const profile = business.saveProfile(DEMO_USER, "demo-business", DEMO_BUSINESS, now);
-    for (const entry of demoBusinessEntries(now)) business.add(profile.id, entry);
+    const demo = demoBusiness(now);
+    for (const c of demo.customers) business.addCustomer(profile.id, c);
+    for (const invoice of demo.invoices.slice().reverse()) business.addInvoice(profile.id, invoice);
+    for (const entry of demo.entries) business.add(profile.id, entry);
   }
 
 }

@@ -6,12 +6,14 @@ import type { BusinessBackend } from "../../business/store";
 import type { Strings } from "../../i18n";
 import { ICON } from "../icon";
 import { Money } from "../Money";
+import { dayLabel } from "../../business/messages";
 import { EntrySheet } from "./EntrySheet";
+import { InvoiceSheet } from "./InvoiceSheet";
+import { InvoicesTab } from "./InvoicesTab";
+import { NewInvoiceSheet } from "./NewInvoiceSheet";
 
 type Props = { store: BusinessBackend; t: Strings; onSwitchToPersonal: () => void };
 
-/** "Wed 16 Dec". English day and month names in both languages for now (Twi names need native review). */
-const dayLabel = (day: string) => new Date(`${day}T12:00:00Z`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
 
 export function BusinessScreen({ store, t, onSwitchToPersonal }: Props) {
   const { profile, entries, loaded, error } = useSyncExternalStore(store.subscribe, store.getState);
@@ -20,6 +22,9 @@ export function BusinessScreen({ store, t, onSwitchToPersonal }: Props) {
   const [sheet, setSheet] = useState<EntryKind | null>(null);
   const [editing, setEditing] = useState(false);
   const [cancelling, setCancelling] = useState<BusinessEntry | null>(null);
+  const [tab, setTab] = useState<"money" | "invoices">(() => (new URLSearchParams(window.location.search).get("tab") === "invoices" ? "invoices" : "money"));
+  const [newInvoice, setNewInvoice] = useState(false);
+  const [openInvoice, setOpenInvoice] = useState<string | null>(null);
   useEffect(() => void store.load(), [store]);
 
   const now = new Date();
@@ -65,6 +70,24 @@ export function BusinessScreen({ store, t, onSwitchToPersonal }: Props) {
     <div className="flex h-full flex-col">
       {header}
       <main className="flex-1 overflow-y-auto pb-6">
+        <div role="tablist" className="mx-5 mt-4 grid grid-cols-2 rounded-xl border border-line bg-surface p-1">
+          {(["money", "invoices"] as const).map((k) => (
+            <button
+              key={k}
+              type="button"
+              role="tab"
+              aria-selected={tab === k}
+              onClick={() => setTab(k)}
+              className={`min-h-10 rounded-lg text-sm font-medium ${tab === k ? "bg-brand text-white dark:bg-accent dark:text-[#171C46]" : "text-ink"}`}
+            >
+              {g.tabs[k]}
+            </button>
+          ))}
+        </div>
+        {tab === "invoices" ? (
+          <InvoicesTab store={store} t={t} onNew={() => setNewInvoice(true)} onOpen={setOpenInvoice} />
+        ) : (
+        <>
         <div role="group" aria-label={g.periodsLabel} className="flex gap-2 px-5 pt-4">
           {PERIODS.map((p) => (
             <button
@@ -185,8 +208,10 @@ export function BusinessScreen({ store, t, onSwitchToPersonal }: Props) {
             </div>
           ))
         )}
+        </>
+        )}
         <p className="mt-4 px-5 text-xs text-muted">{store.mode === "api" ? g.demoServer : g.demoLocal}</p>
-        {error && !sheet && !cancelling && (
+        {error && !sheet && !cancelling && !newInvoice && !openInvoice && (
           <p role="alert" className="mx-5 mt-3 rounded-xl border border-error/30 bg-error/5 p-3 text-sm text-error">
             {error}
           </p>
@@ -195,6 +220,18 @@ export function BusinessScreen({ store, t, onSwitchToPersonal }: Props) {
 
       {sheet && <EntrySheet store={store} t={t} kind={sheet} onClose={() => setSheet(null)} />}
       {cancelling && <CancelSheet store={store} t={t} entry={cancelling} onClose={() => setCancelling(null)} />}
+      {newInvoice && (
+        <NewInvoiceSheet
+          store={store}
+          t={t}
+          onClose={() => setNewInvoice(false)}
+          onCreated={(id) => {
+            setNewInvoice(false);
+            setOpenInvoice(id);
+          }}
+        />
+      )}
+      {openInvoice && <InvoiceSheet store={store} t={t} invoiceId={openInvoice} onClose={() => setOpenInvoice(null)} />}
     </div>
   );
 }

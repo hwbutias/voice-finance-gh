@@ -84,3 +84,46 @@ describe("over the API", () => {
     expect(store.getState().profile?.name).toBe("Esi's Chop Bar");
   });
 });
+
+describe("invoices in the browser", () => {
+  it("demo invoices, a new customer and invoice, a payment with a receipt, and the texts to share", async () => {
+    const { invoiceState } = await import("../../../src/business-invoices.js");
+    const { paymentRequestText, receiptText } = await import("./messages");
+    const { STRINGS } = await import("../i18n");
+    const store = new LocalBusiness(() => NOW);
+    expect(store.getState().invoices.map((i) => invoiceState(i, store.getState().entries, NOW).status)).toEqual(["part_paid", "unpaid", "paid"]);
+
+    const customer = (await store.addCustomer("Abena Boutique", "055 123 4567"))!;
+    expect(await store.addCustomer(" abena boutique ", null)).toEqual(customer);
+    const invoice = (await store.createInvoice({
+      customerId: customer.id,
+      category: "goods",
+      lines: [{ description: "Rice (5 kg)", quantity: 4, unitPrice: cedis(60) }],
+      issuedOn: "2026-12-16",
+      dueOn: "2026-12-20",
+      paymentNote: "MoMo 024 412 3456 (Akua)",
+    }))!;
+    expect(invoice.number).toBe(4);
+    const payment = (await store.recordPayment(invoice.id, { amount: cedis(100), method: "momo", occurredOn: "2026-12-16" }))!;
+    expect(payment.receiptNumber).toBe(3);
+    expect(await store.recordPayment(invoice.id, { amount: cedis(500), method: "momo", occurredOn: "2026-12-16" })).toBeNull();
+    expect(await store.cancelInvoice(invoice.id, "Wrong customer")).toBe(false);
+
+    const profile = store.getState().profile!;
+    const request = paymentRequestText(STRINGS.en, profile, invoice, customer, store.getState().entries, NOW);
+    expect(request).toBe(
+      [
+        "Hello Abena Boutique, this is Akua's Provisions (demo).",
+        "Invoice INV-0004 from Wed 16 Dec: GH₵240.00.",
+        "- Rice (5 kg) × 4: GH₵240.00",
+        "Paid so far: GH₵100.00.",
+        "Amount due: GH₵140.00, by Sun 20 Dec.",
+        "How to pay: MoMo 024 412 3456 (Akua)",
+        "Thank you.",
+      ].join("\n"),
+    );
+    expect(receiptText(STRINGS.en, profile, payment, invoice, customer)).toBe(
+      ["Akua's Provisions (demo)", "Receipt RCT-0003", "Received from Abena Boutique: GH₵100.00 by Mobile money on Wed 16 Dec.", "For invoice INV-0004 (total GH₵240.00)."].join("\n"),
+    );
+  });
+});

@@ -390,4 +390,66 @@ export const MIGRATIONS: readonly string[] = [
   CREATE TRIGGER business_entries_no_delete BEFORE DELETE ON business_entries
   BEGIN SELECT RAISE(ABORT, 'business records cannot be deleted'); END;
   `,
+  // 14: customers, invoices and their items, and payments on invoices (BIZ-001 part 2).
+  // A payment is a sale record linked to its invoice, with a receipt number.
+  `
+  CREATE TABLE business_customers (
+    id           TEXT PRIMARY KEY,
+    business_id  TEXT NOT NULL REFERENCES businesses(id),
+    name         TEXT NOT NULL CHECK (length(name) BETWEEN 2 AND 60),
+    phone_e164   TEXT CHECK (phone_e164 IS NULL OR phone_e164 GLOB '+233[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]'),
+    created_at   TEXT NOT NULL
+  ) STRICT;
+  CREATE INDEX business_customers_business ON business_customers(business_id);
+
+  CREATE TABLE business_invoices (
+    id            TEXT PRIMARY KEY,
+    business_id   TEXT NOT NULL REFERENCES businesses(id),
+    number        INTEGER NOT NULL CHECK (number > 0),
+    customer_id   TEXT NOT NULL REFERENCES business_customers(id),
+    category      TEXT NOT NULL CHECK (category IN ('goods', 'services')),
+    total_minor   INTEGER NOT NULL CHECK (total_minor > 0),
+    issued_on     TEXT NOT NULL CHECK (issued_on GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
+    due_on        TEXT NOT NULL CHECK (due_on GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
+    payment_note  TEXT CHECK (payment_note IS NULL OR length(payment_note) <= 120),
+    created_at    TEXT NOT NULL,
+    cancelled_at  TEXT,
+    cancel_reason TEXT CHECK (cancel_reason IS NULL OR length(cancel_reason) BETWEEN 3 AND 120),
+    UNIQUE (business_id, number),
+    CHECK (due_on >= issued_on),
+    CHECK ((cancelled_at IS NULL) = (cancel_reason IS NULL))
+  ) STRICT;
+  CREATE TRIGGER business_invoices_locked BEFORE UPDATE ON business_invoices
+  WHEN OLD.cancelled_at IS NOT NULL OR NEW.number <> OLD.number OR NEW.customer_id <> OLD.customer_id OR NEW.category <> OLD.category
+    OR NEW.total_minor <> OLD.total_minor OR NEW.issued_on <> OLD.issued_on OR NEW.due_on <> OLD.due_on
+    OR NEW.payment_note IS NOT OLD.payment_note OR NEW.business_id <> OLD.business_id OR NEW.created_at <> OLD.created_at
+  BEGIN SELECT RAISE(ABORT, 'invoices can only be cancelled, not changed'); END;
+  CREATE TRIGGER business_invoices_no_delete BEFORE DELETE ON business_invoices
+  BEGIN SELECT RAISE(ABORT, 'invoices cannot be deleted'); END;
+
+  CREATE TABLE business_invoice_lines (
+    invoice_id   TEXT NOT NULL REFERENCES business_invoices(id),
+    position     INTEGER NOT NULL,
+    description  TEXT NOT NULL CHECK (length(description) BETWEEN 1 AND 80),
+    quantity     INTEGER NOT NULL CHECK (quantity BETWEEN 1 AND 9999),
+    unit_minor   INTEGER NOT NULL CHECK (unit_minor > 0),
+    PRIMARY KEY (invoice_id, position)
+  ) STRICT;
+  CREATE TRIGGER business_invoice_lines_no_update BEFORE UPDATE ON business_invoice_lines
+  BEGIN SELECT RAISE(ABORT, 'invoice items cannot be changed'); END;
+  CREATE TRIGGER business_invoice_lines_no_delete BEFORE DELETE ON business_invoice_lines
+  BEGIN SELECT RAISE(ABORT, 'invoice items cannot be deleted'); END;
+
+  ALTER TABLE business_entries ADD COLUMN invoice_id TEXT REFERENCES business_invoices(id);
+  ALTER TABLE business_entries ADD COLUMN receipt_number INTEGER CHECK (receipt_number IS NULL OR receipt_number > 0);
+  CREATE UNIQUE INDEX business_receipt_numbers ON business_entries(business_id, receipt_number) WHERE receipt_number IS NOT NULL;
+  CREATE INDEX business_entries_invoice ON business_entries(invoice_id) WHERE invoice_id IS NOT NULL;
+  DROP TRIGGER business_entries_locked;
+  CREATE TRIGGER business_entries_locked BEFORE UPDATE ON business_entries
+  WHEN OLD.voided_at IS NOT NULL OR NEW.kind <> OLD.kind OR NEW.amount_minor <> OLD.amount_minor
+    OR NEW.category <> OLD.category OR NEW.method <> OLD.method OR NEW.note IS NOT OLD.note
+    OR NEW.occurred_on <> OLD.occurred_on OR NEW.created_at <> OLD.created_at OR NEW.business_id <> OLD.business_id
+    OR NEW.invoice_id IS NOT OLD.invoice_id OR NEW.receipt_number IS NOT OLD.receipt_number
+  BEGIN SELECT RAISE(ABORT, 'business records can only be cancelled, not changed'); END;
+  `,
 ];

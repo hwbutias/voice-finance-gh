@@ -54,6 +54,10 @@ export type BusinessEntry = {
   createdAt: string;
   voidedAt: string | null;
   voidReason: string | null;
+  /** Set when this sale is a payment on an invoice (src/business-invoices.ts). */
+  invoiceId: string | null;
+  /** The receipt number issued for an invoice payment. */
+  receiptNumber: number | null;
 };
 
 export type BusinessError =
@@ -133,6 +137,8 @@ export function recordEntry(entries: readonly BusinessEntry[], input: EntryInput
       createdAt: input.now.toISOString(),
       voidedAt: null,
       voidReason: null,
+      invoiceId: null,
+      receiptNumber: null,
     },
   };
 }
