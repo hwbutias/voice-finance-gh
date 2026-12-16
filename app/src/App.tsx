@@ -19,6 +19,7 @@ import { BusinessScreen } from "./components/business/BusinessScreen";
 import { ApiBusiness, LocalBusiness, type BusinessBackend } from "./business/store";
 import { cedis, formatCedis, type Pesewas } from "../../src/money.js";
 import { HomeScreen } from "./components/HomeScreen";
+import { ScanScreen } from "./components/scan/ScanScreen";
 import { TransactionDetailScreen } from "./components/TransactionDetailScreen";
 import { DEMO_DELAYED, DEMO_DELAYED_ACTIVITY_ID } from "./demo";
 import { VoiceScreen } from "./components/voice/VoiceScreen";
@@ -106,6 +107,8 @@ export function App() {
   const [apiBills] = useState(() => new BillsFlow(new ApiBills()));
   const bills = data === "api" ? apiBills : localBills;
   const [showBills, setShowBills] = useState(() => fromQuery("screen", ["bills"] as const) !== null);
+  // IMG-001: scan a merchant's code, then pay it through Bills.
+  const [showScan, setShowScan] = useState(() => fromQuery("screen", ["scan"] as const) !== null);
   const [localCash] = useState(() => new CashFlow(new LocalCash(localSafety)));
   const [apiCash] = useState(() => new CashFlow(new ApiCash()));
   const cash = data === "api" ? apiCash : localCash;
@@ -291,7 +294,7 @@ export function App() {
       <div className="flex w-full max-w-[390px] items-center justify-between px-4 py-2 text-xs text-muted sm:px-0">
         <span className="flex items-center gap-2">
           Prototype · simulated data only
-          {!onboarding && !voice && !detail && !showAccounts && !showBills && !showCash && !showRecipients && mode === "personal" && (
+          {!onboarding && !voice && !detail && !showAccounts && !showBills && !showScan && !showCash && !showRecipients && mode === "personal" && (
             <>
               <button type="button" onClick={() => setMode("agent")} className="min-h-8 rounded-full border border-line bg-surface px-2.5 font-medium text-ink">
                 Agent mode
@@ -328,7 +331,7 @@ export function App() {
       </div>
 
       <DataControls data={data} status={apiStatus} onChange={changeData} />
-      {!voice && !detail && !showAccounts && !showBills && !showCash && mode === "personal" && tab === "automation" && <AutomationControls store={automation} />}
+      {!voice && !detail && !showAccounts && !showBills && !showScan && !showCash && mode === "personal" && tab === "automation" && <AutomationControls store={automation} />}
       {showAccounts && !voice && mode === "personal" && <AccountsControls store={accountsStore} />}
       {mode === "agent" && <AgentControls store={agent} />}
       {voice && !voiceAway && <VoiceControls session={voice} outcome={outcome} onJump={jumpTo} onOutcome={changeOutcome} />}
@@ -409,6 +412,16 @@ export function App() {
           />
         ) : showAccounts ? (
           <AccountsScreen store={accountsStore} t={t} onBack={() => setShowAccounts(false)} />
+        ) : showScan ? (
+          <ScanScreen
+            t={t}
+            onBack={() => setShowScan(false)}
+            onPay={(r) => {
+              bills.prefill({ category: null, billerWords: null, reference: r.reference, amount: r.amount, qr: r.qr });
+              setShowScan(false);
+              setShowBills(true);
+            }}
+          />
         ) : showBills ? (
           <BillsScreen
             flow={bills}
@@ -589,6 +602,7 @@ export function App() {
                 onSeeAllActivity={() => setTab("activity")}
                 onPayBills={() => setShowBills(true)}
                 onWithdraw={() => setShowCash(true)}
+                onScan={() => setShowScan(true)}
               />
             </main>
             <BottomNav active="home" t={t} onVoice={() => openVoice()} onTab={changeTab} />

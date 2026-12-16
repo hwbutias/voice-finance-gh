@@ -92,6 +92,7 @@ export function ruleCategory(m: Movement): InsightCategory {
     case "airtime_data":
       return "airtime_data";
     case "bill":
+      if (m.billCategory === "merchant") return "shopping"; // a shop paid by QR (IMG-001)
       return m.billCategory === "airtime" || m.billCategory === "data" ? "airtime_data" : UTILITY_BILLS.has(m.billCategory ?? "") ? "utilities" : "other";
     default:
       return "people";

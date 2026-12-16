@@ -1,5 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { ArrowLeft, Bell, BellRing, Bookmark, Droplet, Smartphone, Trash2, Tv, Wifi, Zap, type LucideIcon } from "lucide-react";
+import { ArrowLeft, Bell, BellRing, Bookmark, Droplet, QrCode, Smartphone, Store, Trash2, TriangleAlert, Tv, Wifi, Zap, type LucideIcon } from "lucide-react";
+import { sameMerchantName } from "../../scan/names";
 import type { BillCategory } from "../../../../src/billers.js";
 import { DAYS_BEFORE_CHOICES, MAX_DUE_DAY } from "../../../../src/reminders.js";
 import { formatCedis, parseCedis, type Pesewas } from "../../../../src/money.js";
@@ -11,7 +12,7 @@ import { Money } from "../Money";
 import { StatusPill } from "../StatusPill";
 import { ReceiptButton } from "../ReceiptSheet";
 
-const CATEGORY_ICON: Record<BillCategory, LucideIcon> = { electricity: Zap, water: Droplet, tv: Tv, internet: Wifi, airtime: Smartphone, data: Smartphone };
+const CATEGORY_ICON: Record<BillCategory, LucideIcon> = { electricity: Zap, water: Droplet, tv: Tv, internet: Wifi, airtime: Smartphone, data: Smartphone, merchant: Store };
 
 const primary =
   "flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-brand px-4 font-medium text-white disabled:opacity-50 dark:bg-accent dark:text-[#171C46] focus-visible:outline-2 focus-visible:outline-accent";
@@ -70,7 +71,9 @@ function Choose({ flow, t }: { flow: BillsFlow; t: Strings }) {
   const b = t.bills;
   /** The saved biller whose reminder form is open. */
   const [reminderFor, setReminderFor] = useState<string | null>(null);
-  const shown = state.only ? state.billers.filter((x) => state.only!.includes(x.id)) : state.billers;
+  // Merchants are paid by scanning their code (IMG-001), not chosen from this list.
+  const listed = state.billers.filter((x) => x.category !== "merchant");
+  const shown = state.only ? listed.filter((x) => state.only!.includes(x.id)) : listed;
   const categories = [...new Set(shown.map((x) => x.category))];
   return (
     <>
@@ -215,8 +218,9 @@ function Details({ flow, t, hidden }: { flow: BillsFlow; t: Strings; hidden: boo
           <div className="flex gap-2">
             <input
               id="bill-ref"
-              inputMode={biller.isPhone ? "tel" : "numeric"}
+              inputMode={biller.isPhone ? "tel" : biller.kind === "merchant" ? "text" : "numeric"}
               autoComplete="off"
+              readOnly={state.qr !== null}
               value={state.reference}
               onChange={(e) => flow.setReference(e.target.value)}
               className="min-h-12 flex-1 rounded-xl border border-line bg-surface px-3 text-base focus-visible:outline-2 focus-visible:outline-accent"
@@ -227,10 +231,25 @@ function Details({ flow, t, hidden }: { flow: BillsFlow; t: Strings; hidden: boo
               </button>
             )}
           </div>
-          {biller.demoReference && !checked && (
+          {biller.demoReference && !checked && !state.qr && (
             <button type="button" onClick={() => flow.setReference(biller.demoReference!)} className="mt-1.5 text-sm font-medium text-ink underline underline-offset-2">
               {b.tryDemo(biller.demoReference)}
             </button>
+          )}
+        </div>
+      )}
+
+      {state.lookup && state.qr && (
+        <div className="space-y-2">
+          <p className="flex items-start gap-2 rounded-xl bg-surface p-3 text-sm text-muted">
+            <QrCode {...ICON} size={16} className="mt-0.5 shrink-0" />
+            {b.qr.fromCode}
+          </p>
+          {state.lookup.customerName && !sameMerchantName(state.qr.codeName, state.lookup.customerName) && (
+            <p role="alert" className="flex items-start gap-2 rounded-xl border border-warning/50 bg-warning/[0.06] p-3 text-sm text-warning">
+              <TriangleAlert {...ICON} size={16} className="mt-0.5 shrink-0" />
+              {b.qr.nameDiffers(state.qr.codeName, state.lookup.customerName)}
+            </p>
           )}
         </div>
       )}
@@ -283,6 +302,7 @@ function Details({ flow, t, hidden }: { flow: BillsFlow; t: Strings; hidden: boo
                 inputMode="decimal"
                 autoComplete="off"
                 value={amountText}
+                readOnly={state.qr?.amountFixed === true}
                 onChange={(e) => {
                   setAmountText(e.target.value);
                   setAmountError(null);
@@ -292,7 +312,7 @@ function Details({ flow, t, hidden }: { flow: BillsFlow; t: Strings; hidden: boo
                 className="min-h-12 w-full rounded-xl border border-line bg-surface px-3 text-base focus-visible:outline-2 focus-visible:outline-accent"
               />
               <p id="bill-amount-help" className={`mt-1 text-xs ${amountError ? "text-error" : "text-muted"}`}>
-                {amountError ?? b.limits(formatCedis(biller.min), formatCedis(biller.max))}
+                {amountError ?? (state.qr?.amountFixed ? b.qr.amountFixed : b.limits(formatCedis(biller.min), formatCedis(biller.max)))}
               </p>
               {state.lookup.outstanding !== null && (
                 <button type="button" onClick={() => setAmountText((state.lookup!.outstanding! / 100).toFixed(2))} className="mt-1 text-sm font-medium text-ink underline underline-offset-2">
@@ -477,7 +497,7 @@ function Done({ flow, t, hidden, onHome }: { flow: BillsFlow; t: Strings; hidden
       )}
       <Summary flow={flow} t={t} hidden={hidden} />
       {p.status === "successful" && <ReceiptButton load={() => flow.receipt()} t={t} hidden={hidden} />}
-      {state.savedId === null &&
+      {state.savedId === null && state.qr === null &&
         (state.savedNow ? (
           <p role="status" className="text-sm text-success">
             {b.savedNow}

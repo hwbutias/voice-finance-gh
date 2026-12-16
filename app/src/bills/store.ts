@@ -158,6 +158,8 @@ export type BillsState = {
   prefillAmount: Pesewas | null;
   /** ROUTE-001: the user asked the assistant for the account with the lowest fee. */
   cheapestAsked: boolean;
+  /** IMG-001: this payment came from a scanned code; what it fixed can't be changed here. */
+  qr: QrPrefill | null;
   /** The accounts compared for this bill and amount (best first), and which amount they were for. */
   routes: Route[] | null;
   routesFor: string | null;
@@ -183,6 +185,7 @@ const EMPTY: BillsState = {
   prefillReference: null,
   prefillAmount: null,
   cheapestAsked: false,
+  qr: null,
   routes: null,
   routesFor: null,
   paidFrom: null,
@@ -191,7 +194,10 @@ const EMPTY: BillsState = {
 };
 
 /** What the assistant understood (see VoiceSession's BillHandoff). */
-export type BillPrefill = { category: "airtime" | "data" | null; billerWords: string | null; reference: string | null; amount: Pesewas | null; cheapest?: boolean };
+export type BillPrefill = { category: "airtime" | "data" | null; billerWords: string | null; reference: string | null; amount: Pesewas | null; cheapest?: boolean; qr?: QrPrefill };
+
+/** IMG-001: a scanned merchant code: which merchant, the name printed on it, and whether it set the amount. */
+export type QrPrefill = { billerId: string; codeName: string; amountFixed: boolean };
 
 /** Which amount or bundle a comparison was for: a new one needs comparing again. */
 const routesKey = (input: { amount?: Pesewas; bundleId?: string }) => `${input.amount ?? ""}|${input.bundleId ?? ""}`;
@@ -259,6 +265,14 @@ export class BillsFlow {
   }
 
   private applyPrefill(request: BillPrefill) {
+    if (request.qr) {
+      // A scanned code names the merchant and reference: check them with the provider straight away.
+      const qr = request.qr;
+      this.set({ ...EMPTY, loaded: true, billers: this.state.billers, saved: this.state.saved, accounts: this.state.accounts, prefillReference: request.reference, prefillAmount: request.amount, qr });
+      this.choose(qr.billerId);
+      void this.lookUp();
+      return;
+    }
     const ids =
       request.category !== null
         ? this.state.billers.filter((b) => b.category === request.category).map((b) => b.id)

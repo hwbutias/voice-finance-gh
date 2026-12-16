@@ -236,5 +236,11 @@ From here the work follows the PRD's own release roadmap, tracked in
      half an hour and sending pauses itself for 30 minutes. Type "I've been scammed" to go
      straight to the report form. With "Dev API server", signing in on a second phone notifies
      you, and that phone's payments carry a warning for a day.
+   - [x] QR scanning, part 1: Home → "Scan a code to pay". Try the demo codes: Esi's
+     Provisions (you type the amount), Kofi's Chop Bar (GH₵45.50 for bill INV-2041, filled in
+     and locked), a code with a different name on it (warning), an unknown merchant and a
+     damaged code (both refused). "Continue to pay" goes through the normal bill steps. The
+     camera and photo options need a browser with a QR reader (e.g. Chrome on Android); you
+     can also paste a code's text. Only made-up demo merchants; no AI.
    - [ ] Twi speech (needs a specialised speech service; not chosen yet) Needs "Dev API server" with the assistant on; the
      in-browser demo shows the box switched off and says why.

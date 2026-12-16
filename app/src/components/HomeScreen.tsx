@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { ChartBar, Keyboard } from "lucide-react";
+import { ChartBar, Keyboard, QrCode } from "lucide-react";
 import { summarizeBalances } from "../../../src/balances.js";
 import { DEMO_ACTIVITY, DEMO_DELAYED_ACTIVITY_ID, DEMO_RULES, loadDemoAccounts, type ActivityItem, type DemoAccount, type DemoRule } from "../demo";
 import type { Language, Strings } from "../i18n";
@@ -34,6 +34,8 @@ type Props = {
   onPayBills?: () => void;
   /** Cash with an agent (CASH-001). */
   onWithdraw?: () => void;
+  /** IMG-001: scan a merchant's QR code to pay. */
+  onScan?: () => void;
   /** Unread notifications (the bell's badge). */
   unread?: number;
   onOpenNotifications?: () => void;
@@ -47,7 +49,7 @@ type Props = {
   name?: string;
 };
 
-export function HomeScreen({ t, language, onLanguageChange, now, onOpenActivity, rules = DEMO_RULES, onOpenRules, onType, hidden: hiddenProp, onToggleHidden, loadAccounts = loadDemoAccounts, accountsVersion, onManageAccounts, activity = DEMO_ACTIVITY, openableActivity = [DEMO_DELAYED_ACTIVITY_ID], onSeeAllActivity, onPayBills, onWithdraw, unread = 0, onOpenNotifications, onOpenInsights, name = "Akua" }: Props) {
+export function HomeScreen({ t, language, onLanguageChange, now, onOpenActivity, rules = DEMO_RULES, onOpenRules, onType, hidden: hiddenProp, onToggleHidden, loadAccounts = loadDemoAccounts, accountsVersion, onManageAccounts, activity = DEMO_ACTIVITY, openableActivity = [DEMO_DELAYED_ACTIVITY_ID], onSeeAllActivity, onPayBills, onWithdraw, onScan, unread = 0, onOpenNotifications, onOpenInsights, name = "Akua" }: Props) {
   const [accounts, setAccounts] = useState<DemoAccount[] | null>(null);
   const [hiddenLocal, setHiddenLocal] = useState(false);
   const hidden = hiddenProp ?? hiddenLocal;
@@ -95,6 +97,15 @@ export function HomeScreen({ t, language, onLanguageChange, now, onOpenActivity,
             </div>
           )}
           <QuickActions t={t} {...(onPayBills ? { onPayBills } : {})} {...(onWithdraw ? { onWithdraw } : {})} />
+          {onScan && (
+            <button
+              type="button"
+              onClick={onScan}
+              className="mx-5 mt-3 flex min-h-12 w-[calc(100%-2.5rem)] items-center gap-3 rounded-2xl border border-line bg-surface px-4 text-left text-sm font-medium hover:border-accent focus-visible:outline-2 focus-visible:outline-accent"
+            >
+              <QrCode {...ICON} size={20} /> {t.scan.open}
+            </button>
+          )}
           <AccountsStrip accounts={accounts} hidden={hidden} t={t} {...(onManageAccounts ? { onManage: onManageAccounts } : {})} />
           {accounts.length === 0 && onManageAccounts && (
             <button type="button" onClick={onManageAccounts} className="mx-5 mt-1 min-h-12 w-[calc(100%-2.5rem)] rounded-2xl border border-dashed border-line px-4 text-left text-sm text-muted hover:border-accent">

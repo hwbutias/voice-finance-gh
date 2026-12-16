@@ -11,12 +11,18 @@
  * A bill payment travels through the same lifecycle as a transfer. Its
  * recipient is written "bill:<billerId>:<reference>" so the payment record
  * keeps exactly what was paid.
+ *
+ * IMG-001: merchants that take QR payments are billers too (category
+ * "merchant"), reached by scanning their code (src/qr.ts), not from the list.
+ * Their reference is the code's bill number, or the merchant's own ID. The
+ * demo merchants are made up.
  */
 
 import { cedis, pesewas, type Pesewas } from "./money.js";
 import { maskPhone, normalizeGhanaPhone } from "./phone.js";
+import { DEMO_QR_SCHEME } from "./qr.js";
 
-export type BillCategory = "electricity" | "water" | "tv" | "internet" | "airtime" | "data";
+export type BillCategory = "electricity" | "water" | "tv" | "internet" | "airtime" | "data" | "merchant";
 
 export type Bundle = { id: string; label: string; price: Pesewas };
 
@@ -25,9 +31,9 @@ export type Biller = {
   name: string;
   category: BillCategory;
   /** prepaid: buy credit (a token comes back); postpaid: pay a bill; topup: airtime/data for a phone. */
-  kind: "prepaid" | "postpaid" | "topup";
+  kind: "prepaid" | "postpaid" | "topup" | "merchant";
   /** What the reference is called on screen. */
-  reference: "meter_number" | "customer_number" | "smartcard_number" | "phone_number";
+  reference: "meter_number" | "customer_number" | "smartcard_number" | "phone_number" | "payment_reference";
   /** Digits only, this many (phone numbers are checked as Ghana numbers instead). */
   referenceDigits?: readonly [min: number, max: number];
   min: Pesewas;
@@ -36,10 +42,14 @@ export type Biller = {
   bundles?: readonly Bundle[];
   /** For airtime and data: the network the number must be on. */
   network?: "MTN" | "Telecel" | "AT";
+  /** Merchants: the scheme and merchant ID their QR code carries. */
+  qr?: { scheme: string; merchantId: string };
   demo: true;
 };
 
 const b = (biller: Omit<Biller, "demo">): Biller => ({ ...biller, demo: true });
+const merchant = (id: string, name: string, merchantId: string): Biller =>
+  b({ id, name, category: "merchant", kind: "merchant", reference: "payment_reference", min: cedis(1), max: cedis(5_000), qr: { scheme: DEMO_QR_SCHEME, merchantId } });
 
 export const DEMO_BILLERS: readonly Biller[] = [
   b({ id: "ecg-prepaid", name: "ECG Prepaid", category: "electricity", kind: "prepaid", reference: "meter_number", referenceDigits: [11, 11], min: cedis(5), max: cedis(2_000) }),
@@ -79,6 +89,10 @@ export const DEMO_BILLERS: readonly Biller[] = [
       { id: "telecel-10gb", label: "10 GB · 30 days", price: cedis(60) },
     ],
   }),
+  // IMG-001: made-up shops that take (DEMO) QR payments.
+  merchant("merchant-esi-provisions", "Esi's Provisions, Madina", "804512"),
+  merchant("merchant-kofi-chop-bar", "Kofi's Chop Bar, Osu", "804733"),
+  merchant("merchant-good-health-pharmacy", "Good Health Pharmacy, Kumasi", "805120"),
 ];
 
 /** The biller's own records, standing in for its account lookup (all fictional). */
@@ -105,7 +119,7 @@ export type BillRecipient = { billerId: string; reference: string };
 export const billRecipientId = (r: BillRecipient) => `bill:${r.billerId}:${r.reference}`;
 
 export function parseBillRecipient(recipientId: string): BillRecipient | null {
-  const match = /^bill:([a-z0-9-]+):(\+?\d+)$/.exec(recipientId);
+  const match = /^bill:([a-z0-9-]+):(\+?\d+|[A-Za-z0-9-]{1,25})$/.exec(recipientId);
   return match ? { billerId: match[1]!, reference: match[2]! } : null;
 }
 
@@ -126,6 +140,10 @@ export type CheckedReference = { ok: true; reference: string } | { ok: false; er
 
 /** Tidy and check a reference the user typed: digits for meters and customer numbers, a Ghana number for airtime. */
 export function checkReference(biller: Biller, typed: string): CheckedReference {
+  if (biller.reference === "payment_reference") {
+    const ref = typed.trim();
+    return /^[A-Za-z0-9-]{1,25}$/.test(ref) ? { ok: true, reference: ref } : { ok: false, error: "invalid_reference", message: "A payment reference is up to 25 letters, digits or dashes." };
+  }
   if (biller.reference === "phone_number") {
     const phone = normalizeGhanaPhone(typed);
     return phone.ok ? { ok: true, reference: phone.phone.e164 } : { ok: false, error: "invalid_reference", message: "That doesn't look like a Ghana mobile number." };
@@ -164,6 +182,8 @@ export function lookupBill(billerId: string, typed: string): { ok: true; value: 
     }
     return { ok: true, value: { ...base, customerName: null, outstanding: null } };
   }
+  // A merchant's registered name is the merchant itself (the provider checks it when paying).
+  if (biller.kind === "merchant") return { ok: true, value: { ...base, customerName: biller.name, outstanding: null } };
   const record = DEMO_BILL_ACCOUNTS[billerId]?.[reference];
   if (!record) return { ok: false, error: "account_not_found", message: `${biller.name} has no account with that number.` };
   return { ok: true, value: { ...base, customerName: record.name, outstanding: record.outstanding } };
@@ -205,7 +225,12 @@ export const REFERENCE_WORDS: Record<Biller["reference"], string> = {
   customer_number: "customer number",
   smartcard_number: "smartcard number",
   phone_number: "phone number",
+  payment_reference: "payment reference",
 };
+
+/** IMG-001: the merchant a scanned code pays, if it is one we support. */
+export const merchantForQr = (scheme: string, merchantId: string): Biller | null =>
+  DEMO_BILLERS.find((x) => x.qr?.scheme === scheme && x.qr.merchantId === merchantId) ?? null;
 
 /** Fictional numbers to try in the demo. */
 export const DEMO_REFERENCES: Readonly<Record<string, string>> = {

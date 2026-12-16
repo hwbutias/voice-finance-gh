@@ -273,7 +273,23 @@ one is your decision.
     reviewers' own screens come with the admin portal (ADMIN-001). Extra verification beyond the
     warning and the provider's own prompt needs the identity provider (not decided). Records
     can't be deleted. `src/server/safety.ts`, migration 19.
-- ⬜ QR / invoice scanning (IMG-001)
+- 🟡 **QR and invoice scanning (IMG-001)**, in parts (no OCR or AI service: none is chosen):
+  - ✅ Part 1: merchant QR codes. Home → "Scan a code to pay" reads a code with the camera or
+    a photo (the browser's own QR reader, on the device; the photo isn't kept or sent), or
+    from pasted text. `src/qr.ts` reads the EMVCo-style layout Ghana's QR codes use: it checks
+    the check digits (a changed or cut code is refused), Ghana and cedis, the merchant, the
+    name and town, an amount (dynamic codes) and a bill number or reference. Only the made-up
+    `GH.DEMO.QR` scheme is supported; the real GhQR merchant template comes with the payment
+    partner (GhIPSS participation, not decided). Merchants are billers (three demo shops), so
+    the payment goes through the normal Bills steps: the provider checks the merchant and
+    reference, then the user picks the account, checks the fee, confirms and approves on the
+    provider's prompt. Missing details are shown ("Not in the code: you'll type it"). The
+    merchant and reference can't be edited; a code's amount can't be changed. If the name on
+    the code doesn't fit the registered merchant, a warning says swapped QR stickers are a
+    known scam. An unknown merchant is refused. Text in a code is data only: nothing in it is
+    followed. A scanned one-off isn't offered as a saved biller. Merchant payments count as
+    "shopping" in Insights.
+  - ⬜ Part 2: invoice and bill photos.
 
 ## Phase 5: accessibility and expansion
 - 🟡 Accessibility: large targets, contrast, screen-reader labels, text
