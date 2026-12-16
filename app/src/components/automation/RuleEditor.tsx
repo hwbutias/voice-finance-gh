@@ -4,20 +4,48 @@ import type { BalanceCapRule, FeeHandling } from "../../../../src/automation.js"
 import { formatCedis, parseCedis } from "../../../../src/money.js";
 import type { AutomationBackend, DraftInput, PreviewDecision, PreviewResult } from "../../automation/store";
 import type { Strings } from "../../i18n";
+import type { RuleHandoff } from "../../voice/session";
 import { ICON } from "../icon";
 
-type Props = { store: AutomationBackend; t: Strings; rule: BalanceCapRule | null; onClose: () => void };
+type Props = {
+  store: AutomationBackend;
+  t: Strings;
+  rule: BalanceCapRule | null;
+  /** A new rule the assistant drafted from what the user said. Nothing is saved until they tap a button. */
+  drafted?: RuleHandoff | null;
+  onClose: () => void;
+};
 
 /** Create or edit a balance-cap rule, with a live preview of where the money goes. */
-export function RuleEditor({ store, t, rule, onClose }: Props) {
+export function RuleEditor({ store, t, rule, drafted = null, onClose }: Props) {
   const e = t.automation.editor;
   const accounts = store.getState().accounts;
+  const owned = (id: string | null | undefined) => (id && accounts.some((a) => a.id === id) ? id : null);
+  const draftSource = owned(drafted?.sourceAccountId);
+  const draftDestination = owned(drafted?.destinationAccountId);
+  const startSource = rule?.sourceAccountId ?? draftSource ?? "mtn-momo-main";
+  const missing = drafted
+    ? [
+        ...(draftSource ? [] : [e.missingParts.source]),
+        ...(draftDestination ? [] : [e.missingParts.destination]),
+        ...(drafted.keep === null ? [e.missingParts.keep] : []),
+      ]
+    : [];
   const [name, setName] = useState(rule?.name ?? (store.getState().automation.rules.length === 0 ? "Wallet Balance Protection" : `Rule ${store.getState().automation.rules.length + 1}`));
-  const [source, setSource] = useState(rule?.sourceAccountId ?? "mtn-momo-main");
-  const [destination, setDestination] = useState(rule?.destinationAccountId ?? "gcb-savings");
-  const [keep, setKeep] = useState(rule ? (rule.maxBalance / 100).toString() : "1000");
+  const [source, setSource] = useState(startSource);
+  // A drafted rule that didn't say where the extra goes starts with nothing chosen ("").
+  const [destination, setDestination] = useState(
+    rule?.destinationAccountId ??
+      draftDestination ??
+      (drafted ? "" : null) ??
+      (startSource === "gcb-savings" ? (accounts.find((a) => a.id !== startSource)?.id ?? "gcb-savings") : "gcb-savings"),
+  );
+  // A drafted rule leaves unsaid amounts empty, so the user fills them in rather than accepting a guess.
+  const [keep, setKeep] = useState(rule ? (rule.maxBalance / 100).toString() : drafted ? (drafted.keep === null ? "" : (drafted.keep / 100).toString()) : "1000");
   // A rule needs a limit before it can be switched on (the provider's standing approval needs a ceiling).
-  const [limit, setLimit] = useState(rule ? (rule.dailyLimit === null ? "" : (rule.dailyLimit / 100).toString()) : "5000");
+  const [limit, setLimit] = useState(
+    rule ? (rule.dailyLimit === null ? "" : (rule.dailyLimit / 100).toString()) : drafted?.dailyLimit != null ? (drafted.dailyLimit / 100).toString() : "5000",
+  );
   const [feeHandling, setFeeHandling] = useState<FeeHandling>(rule?.feeHandling ?? "from_transfer");
   const [busy, setBusy] = useState(false);
   // After a first save, later saves update the same rule instead of adding duplicates.
@@ -28,7 +56,7 @@ export function RuleEditor({ store, t, rule, onClose }: Props) {
   const parsedLimit = limit.trim() === "" ? null : parseCedis(limit);
   const limitOk = parsedLimit === null || (parsedLimit.ok && parsedLimit.pesewas > 0);
   const input: DraftInput | null =
-    parsed.ok && limitOk
+    parsed.ok && limitOk && destination !== ""
       ? { name, sourceAccountId: source, destinationAccountId: destination, maxBalance: parsed.pesewas, dailyLimit: parsedLimit?.ok ? parsedLimit.pesewas : null, feeHandling }
       : null;
   const inputKey = JSON.stringify(input);
@@ -78,6 +106,13 @@ export function RuleEditor({ store, t, rule, onClose }: Props) {
           </button>
         </div>
 
+        {drafted && (
+          <div role="note" className="mt-3 rounded-xl border border-accent/40 bg-accent/10 p-3 text-sm">
+            <p className="font-semibold">{e.draftedTitle}</p>
+            <p className="mt-1">{e.drafted}</p>
+            {missing.length > 0 && <p className="mt-1 font-medium">{e.draftedMissing(missing)}</p>}
+          </div>
+        )}
         <label className="mt-3 block text-sm font-medium">
           {e.name}
           <input className={field} value={name} onChange={(ev) => setName(ev.target.value)} maxLength={60} />
@@ -93,7 +128,8 @@ export function RuleEditor({ store, t, rule, onClose }: Props) {
           </label>
           <label className="block text-sm font-medium">
             {e.to}
-            <select className={field} value={destination} onChange={(ev) => setDestination(ev.target.value)}>
+            <select className={field} value={destination} onChange={(ev) => setDestination(ev.target.value)} aria-invalid={destination === ""}>
+              {destination === "" && <option value="" disabled>{e.chooseAccount}</option>}
               {accounts.filter((acc) => acc.id !== source).map((acc) => (
                 <option key={acc.id} value={acc.id}>{acc.name}</option>
               ))}
@@ -102,9 +138,9 @@ export function RuleEditor({ store, t, rule, onClose }: Props) {
         </div>
         <label className="mt-3 block text-sm font-medium">
           {e.keep}
-          <input className={`${field} money`} inputMode="decimal" value={keep} onChange={(ev) => setKeep(ev.target.value)} aria-invalid={!parsed.ok} />
+          <input className={`${field} money`} inputMode="decimal" value={keep} onChange={(ev) => setKeep(ev.target.value)} aria-invalid={keep.trim() !== "" && !parsed.ok} />
         </label>
-        {!parsed.ok && <p className="mt-1 text-sm text-error">{e.invalidAmount}</p>}
+        {keep.trim() !== "" && !parsed.ok && <p className="mt-1 text-sm text-error">{e.invalidAmount}</p>}
         <label className="mt-3 block text-sm font-medium">
           {e.dailyLimit}
           <input className={`${field} money`} inputMode="decimal" value={limit} onChange={(ev) => setLimit(ev.target.value)} aria-invalid={!limitOk} aria-describedby="limit-hint" />

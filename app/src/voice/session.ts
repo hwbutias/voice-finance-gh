@@ -83,6 +83,8 @@ export type AssistantMessage =
   | { kind: "bill_handoff"; item: RequestSummary }
   /** Cash with an agent is finished on the Cash screen (CASH-001), filled in from the request. */
   | { kind: "cash_handoff"; item: RequestSummary }
+  /** An automation rule, drafted from the request: the user reviews it and switches it on themselves (PRD §18.3). */
+  | { kind: "rule_handoff"; rule: RuleHandoff }
   /** Read-only answer to "What's my balance?". null amount: that provider could not be reached. */
   | { kind: "balances"; lines: Array<{ name: string; available: Pesewas | null }>; total: Pesewas | null }
   | { kind: "assistant_error"; error: AssistantErrorCode }
@@ -103,7 +105,7 @@ export type AssistantMessage =
 
 /** One request, in words the UI can show ("Send GH₵100 to Ama", "GH₵20 airtime for you"). */
 export type RequestSummary = {
-  kind: "transfer" | "airtime" | "data" | "bill" | "balance" | "cash_out" | "cash_in" | "other";
+  kind: "transfer" | "airtime" | "data" | "bill" | "balance" | "cash_out" | "cash_in" | "rule" | "other";
   amount: Pesewas | null;
   /** The person (name or masked number); null with kind airtime/data means "you". */
   who: string | null;
@@ -119,6 +121,19 @@ export type BillHandoff = {
   /** Phone number (airtime/data) or meter/customer number, as known. */
   reference: string | null;
   amount: Pesewas | null;
+};
+
+/**
+ * What the rule editor is filled in with. Parts the user didn't say stay null:
+ * the editor asks for them. Never saved or active until the user does it.
+ */
+export type RuleHandoff = {
+  sourceAccountId: string | null;
+  sourceName: string | null;
+  destinationAccountId: string | null;
+  destinationName: string | null;
+  keep: Pesewas | null;
+  dailyLimit: Pesewas | null;
 };
 
 export type Message = { from: "user"; text: string } | { from: "assistant"; message: AssistantMessage };
@@ -174,6 +189,8 @@ export type VoiceState = {
   handoff: BillHandoff | null;
   /** Set when the current request continues on the Cash screen. */
   cashHandoff: { kind: "cash_out" | "cash_in"; amount: Pesewas | null } | null;
+  /** Set when the current request is a rule to review on the Rules screen. */
+  ruleHandoff: RuleHandoff | null;
   /** After a successful payment to someone not saved yet: offer to save them (REC-09). */
   saveOffer: { name: string; masked: string; saved: boolean } | null;
 };
@@ -203,6 +220,8 @@ export type SessionOptions = {
 export const DEFAULT_SOURCE_ACCOUNT = "telecel-cash-main";
 
 const ACCOUNT_IDS = DEMO_PROVIDERS.flatMap((p) => p.accounts.map((a) => a.id));
+const accountNameOf = (id: string | null): string | null =>
+  id === null ? null : (DEMO_PROVIDERS.flatMap((p) => p.accounts).find((a) => a.id === id)?.displayName ?? null);
 
 
 /**
@@ -246,6 +265,7 @@ export function summarise(intent: ValidatedIntent): RequestSummary {
     balance_enquiry: "balance",
     cash_out: "cash_out",
     cash_in: "cash_in",
+    create_automation: "rule",
   };
   return { kind: kinds[intent.intent] ?? "other", amount: intent.amountMinor, who, biller: r?.type === "biller" ? r.biller_name : null };
 }
@@ -274,6 +294,7 @@ const initialState = (nextOutcome: MockOutcome = "successful"): VoiceState => ({
   queue: [],
   handoff: null,
   cashHandoff: null,
+  ruleHandoff: null,
   saveOffer: null,
 });
 
@@ -474,7 +495,20 @@ export class VoiceSession {
   /** One request: answer it, start the transfer, or hand over to the Bills screen. */
   private async handle(run: number, intent: ValidatedIntent): Promise<void> {
     // A handoff belongs to one request only.
-    this.set({ handoff: null, cashHandoff: null });
+    this.set({ handoff: null, cashHandoff: null, ruleHandoff: null });
+    if (intent.intent === "create_automation" && intent.rule) {
+      // The assistant only drafts the rule; nothing is saved or switched on here.
+      const r = intent.rule;
+      const rule: RuleHandoff = {
+        sourceAccountId: r.sourceAccountId,
+        sourceName: accountNameOf(r.sourceAccountId),
+        destinationAccountId: r.destinationAccountId,
+        destinationName: accountNameOf(r.destinationAccountId),
+        keep: r.keepMinor,
+        dailyLimit: r.dailyLimitMinor,
+      };
+      return this.speak(run, { kind: "rule_handoff", rule }, "ready", { ruleHandoff: rule });
+    }
     if (intent.intent === "balance_enquiry") return this.answerBalance(run, intent.sourceAccountId);
     if (intent.intent === "cash_out" || intent.intent === "cash_in") {
       return this.speak(run, { kind: "cash_handoff", item: summarise(intent) }, "ready", { cashHandoff: { kind: intent.intent, amount: intent.amountMinor } });

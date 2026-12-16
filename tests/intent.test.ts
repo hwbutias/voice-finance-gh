@@ -42,6 +42,7 @@ describe("the PRD §31 example", () => {
       sourceAccountId: "selected_account",
       recipient: { type: "phone_number", e164: "+233558800487", national: "0558800487" },
       reference: "food",
+      rule: null,
       missingFields: [],
       requiresRecipientVerification: true,
       requiresConfirmation: true,
@@ -236,5 +237,28 @@ describe("intent rules table", () => {
   it("read-only intents need no confirmation", () => {
     const intent = intentOf({ intent: "balance_enquiry", language: "en", currency: "GHS", status: "draft" });
     expect(intent).toMatchObject({ requiresConfirmation: false, requiresAuthentication: false, missingFields: [] });
+  });
+});
+
+describe("automation rule drafts (PRD §18)", () => {
+  const base = { intent: "create_automation", language: "en", currency: "GHS", status: "draft" };
+  const ruleOf = (rule: Record<string, unknown>) => ({ ...base, rule: { kind: "balance_cap", ...rule } });
+  it("accepts a draft rule on the user's own accounts", () => {
+    const intent = intentOf(ruleOf({ source_account_id: "mtn-momo", destination_account_id: "gcb-savings", keep_minor: 0, daily_limit_minor: 50_000 }), ACCOUNTS);
+    expect(intent.rule).toEqual({ kind: "balance_cap", sourceAccountId: "mtn-momo", destinationAccountId: "gcb-savings", keepMinor: 0, dailyLimitMinor: 50_000 });
+    expect(intent.missingFields).toEqual([]);
+    expect(intent.status).toBe("draft");
+  });
+  it("lists what's missing, even with no rule at all", () => {
+    expect(intentOf(base).missingFields).toEqual(["rule.source_account_id", "rule.destination_account_id", "rule.keep_minor"]);
+  });
+  it("rejects other people's accounts, the same account twice, and rules on other intents", () => {
+    expect(errorsOf(ruleOf({ source_account_id: "not-mine" }), ACCOUNTS)[0]).toMatchObject({ path: "rule.source_account_id", code: "unknown_source_account" });
+    expect(errorsOf(ruleOf({ source_account_id: "mtn-momo", destination_account_id: "mtn-momo" }))[0]).toMatchObject({ code: "invalid_rule" });
+    expect(errorsOf({ ...PRD_EXAMPLE, rule: { kind: "balance_cap" } })[0]).toMatchObject({ code: "rule_not_allowed" });
+  });
+  it("has no way to say a rule is active", () => {
+    expect(errorsOf(ruleOf({ status: "active" }))[0]?.code).toBe("invalid_shape");
+    expect(errorsOf({ ...ruleOf({}), status: "active" })[0]?.code).toBe("invalid_shape");
   });
 });

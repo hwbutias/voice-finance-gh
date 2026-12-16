@@ -478,6 +478,11 @@ const en = {
       invalidAmount: "Enter an amount like 1,000 or 1000.50",
       dailyLimit: "Daily limit (GH₵)",
       dailyLimitHint: "The most it can move in one day. Needed before you can turn the rule on.",
+      draftedTitle: "Drafted by the assistant",
+      chooseAccount: "Choose one",
+      drafted: "I filled this in from what you said. Check every detail. Nothing is saved or switched on until you tap a button below.",
+      draftedMissing: (parts: string[]) => `You didn't say ${parts.join(" and ")}, so please fill that in.`,
+      missingParts: { source: "which account to keep a limit on", destination: "where the extra should go", keep: "how much to keep" },
     },
   },
   receipt: {
@@ -592,6 +597,7 @@ const en = {
   queue: {
     openBills: "Open Bills",
     openCash: "Open Cash",
+    reviewRule: "Review the rule",
     next: (what: string) => `Next: ${what}`,
     skip: "Skip",
     waiting: (n: number) => (n === 1 ? "1 more request from your message" : `${n} more requests from your message`),
@@ -1156,6 +1162,11 @@ const tw: Strings = {
       invalidAmount: "Kyerɛw sika te sɛ 1,000 anaa 1000.50",
       dailyLimit: "Da biara anohyeto (GH₵)",
       dailyLimitHint: "Sika dodoɔ a ɛbɛtumi akɔ da koro. Ɛho hia ansa na woasɔ mmara no.",
+      draftedTitle: "Ɔboafo no na ɔkyerɛw yei",
+      chooseAccount: "Paw baako",
+      drafted: "Mede deɛ woka no ahyɛ mu. Hwɛ biribiara yie. Yɛremfa nsie anaa yɛrensɔ no kosi sɛ wobɛmia button a ɛwɔ aseɛ ha.",
+      draftedMissing: (parts: string[]) => `Wonkaa ${parts.join(" ne ")}, enti yɛsrɛ wo hyɛ mu.`,
+      missingParts: { source: "akawnt a wopɛ sɛ wode anohyeto to so", destination: "baabi a nea ɛboro so no bɛkɔ", keep: "sika dodoɔ a wopɛ sɛ wokora" },
     },
   },
   receipt: {
@@ -1270,6 +1281,7 @@ const tw: Strings = {
   queue: {
     openBills: "Bue Bills",
     openCash: "Bue Cash",
+    reviewRule: "Hwɛ mmara no",
     next: (what: string) => `Deɛ ɛdi hɔ: ${what}`,
     skip: "Twa mu",
     waiting: (n: number) => `Biribi ${n} aka wɔ wo nkra no mu`,
@@ -1441,8 +1453,8 @@ export function assistantText(message: AssistantMessage, language: Language): st
     }
     case "only_transfers":
       return en
-        ? "By typing, I can send money, buy airtime and data, pay bills, withdraw or deposit cash at an agent, and check balances for now. Other tasks are on the Home screen."
-        : "Seesei de, sɛ wokyerɛw a, metumi asoma sika, atɔ airtime ne data, atua ka, ayi anaa de sika agu mu wɔ agent hɔ, na mahwɛ wo sika dodoɔ. Nneɛma foforɔ wɔ Home so.";
+        ? "By typing, I can send money, buy airtime and data, pay bills, withdraw or deposit cash at an agent, draft an automatic rule, and check balances for now. Other tasks are on the Home screen."
+        : "Seesei de, sɛ wokyerɛw a, metumi asoma sika, atɔ airtime ne data, atua ka, ayi anaa de sika agu mu wɔ agent hɔ, yɛ mmara a ɛyɛ ne ho adwuma ho draft, na mahwɛ wo sika dodoɔ. Nneɛma foforɔ wɔ Home so.";
     case "plan":
       return en
         ? `I'll do these one at a time, and you'll approve each one on its own: ${message.items.map((item, i) => `${i + 1}. ${requestText(item, true)}`).join(" ")}`
@@ -1451,6 +1463,21 @@ export function assistantText(message: AssistantMessage, language: Language): st
       return en
         ? `Let's finish this on the Cash screen: ${requestText(message.item, true)}. Choose an authorised agent there; cash only changes hands after your provider confirms. Tap “Open Cash”.`
         : `Ma yɛnwie yei wɔ Cash screen no so: ${requestText(message.item, false)}. Paw agent a wɔama no tumi wɔ hɔ; sika nsesa nsa kɔsi sɛ wo provider bɛsi so dua. Mia “Bue Cash”.`;
+    case "rule_handoff": {
+      const r = message.rule;
+      const keep = r.keep === null ? null : formatCedis(r.keep);
+      const said = en
+        ? [keep && r.sourceName ? `keep at most ${keep} in ${r.sourceName}` : keep ? `keep at most ${keep}` : r.sourceName ? `a limit on ${r.sourceName}` : null,
+           r.destinationName ? `move the extra to ${r.destinationName}` : null,
+           r.dailyLimit !== null ? `up to ${formatCedis(r.dailyLimit)} a day` : null]
+        : [keep && r.sourceName ? `kora ${keep} pɛ wɔ ${r.sourceName} mu` : keep ? `kora ${keep} pɛ` : r.sourceName ? `anohyeto wɔ ${r.sourceName} so` : null,
+           r.destinationName ? `fa nea ɛboro so kɔ ${r.destinationName}` : null,
+           r.dailyLimit !== null ? `kɔsi ${formatCedis(r.dailyLimit)} da biara` : null];
+      const parts = said.filter((p): p is string => p !== null).join(", ");
+      return en
+        ? `I've drafted a rule${parts ? `: ${parts}` : ""}. It isn't saved or switched on. Review it, fill in anything missing, and turn it on yourself; your provider asks for its own approval. Tap “Review the rule”.`
+        : `Mayɛ mmara bi ho draft${parts ? `: ${parts}` : ""}. Yɛmfaa no nsiei na yɛnsɔɔ no. Hwɛ mu, fa deɛ aka ka ho, na wo ara sɔ; wo provider bɛbisa ne pene. Mia “Hwɛ mmara no”.`;
+    }
     case "bill_handoff":
       return en
         ? `Let's finish this on the Bills screen: ${requestText(message.item, true)}. I've filled in what you told me. Tap “Open Bills”.`
@@ -1531,6 +1558,8 @@ export function requestText(item: RequestSummary, en: boolean): string {
       return en ? `Withdraw ${amount}cash at an agent` : `Yi ${amount}sika wɔ agent hɔ`;
     case "cash_in":
       return en ? `Deposit ${amount}cash at an agent` : `De ${amount}sika gu mu wɔ agent hɔ`;
+    case "rule":
+      return en ? "Draft an automatic rule" : "Yɛ mmara a ɛyɛ ne ho adwuma ho draft";
     default:
       return en ? "Something I can't do here yet" : "Adeɛ bi a mentumi nyɛ ha";
   }

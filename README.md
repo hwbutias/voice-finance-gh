@@ -165,5 +165,11 @@ From here the work follows the PRD's own release roadmap, tracked in
      274650; 902117 is suspended), see the fee, approve on the provider's prompt; the screen
      says to take the cash only after the provider confirms. Deposits: the agent sends it
      ("Agent sends it" demo button). Report a problem gives a case number. `src/cash.ts`.
+   - [x] Draft an automation rule by typing or speaking ("Keep only 1000 cedis in my MTN and
+     move the rest to GCB", "When my MoMo goes above 500, send the extra to GCB, up to 2000
+     a day"). The assistant only **drafts** it: "Review the rule" opens the rule editor
+     filled in, with anything unsaid left empty to fill in. Nothing is saved or switched on
+     until you tap Save or Turn on, and turning on still needs the provider's approval
+     (mandate). Needs "Dev API server".
    - [ ] Twi speech (needs a specialised speech service; not chosen yet) Needs "Dev API server" with the assistant on; the
      in-browser demo shows the box switched off and says why.

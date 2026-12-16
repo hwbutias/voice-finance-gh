@@ -114,7 +114,11 @@ one is your decision.
 - ✅ Balance-limit rules, preview, limits, mandate approval, pause/resume/delete,
   emergency stop, history, automatic transfers sent once (AUTO-001/002)
 - ✅ Circular rules rejected; duplicate provider events handled once
-- ⬜ Create a rule by voice/typing (the AI may only draft it)
+- ✅ Create a rule by voice/typing: the assistant only drafts it (`create_automation` with a
+  `rule` draft, checked by `validateIntent`: the user's own accounts, two different
+  accounts, no way to say "active"). "Review the rule" opens the editor filled in; unsaid
+  parts stay empty and are pointed out. The user saves it and switches it on with the
+  provider mandate themselves (§18.3). Changing or pausing rules by voice: not yet.
 - ⬜ **Notifications** (§41: "working application notifications")
 
 ## Phase 2B: authorised automation integrations

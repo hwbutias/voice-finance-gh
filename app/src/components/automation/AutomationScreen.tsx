@@ -7,8 +7,16 @@ import { ICON } from "../icon";
 import { Money } from "../Money";
 import { formatCedis } from "../../../../src/money.js";
 import { RuleEditor } from "./RuleEditor";
+import type { RuleHandoff } from "../../voice/session";
 
-type Props = { store: AutomationBackend; t: Strings };
+type Props = {
+  store: AutomationBackend;
+  t: Strings;
+  /** A rule the assistant drafted: the editor opens with it, unsaved. */
+  drafted?: RuleHandoff | null;
+  /** Called once the drafted rule's editor closes (saved or not). */
+  onDraftDone?: () => void;
+};
 
 const STATUS_STYLE: Record<BalanceCapRule["status"], string> = {
   active: "bg-success/10 text-success",
@@ -17,10 +25,10 @@ const STATUS_STYLE: Record<BalanceCapRule["status"], string> = {
   suspended: "bg-error/10 text-error",
 };
 
-export function AutomationScreen({ store, t }: Props) {
+export function AutomationScreen({ store, t, drafted = null, onDraftDone }: Props) {
   const state = useSyncExternalStore(store.subscribe, store.getState);
   const a = t.automation;
-  const [editing, setEditing] = useState<BalanceCapRule | "new" | null>(null);
+  const [editing, setEditing] = useState<BalanceCapRule | "new" | null>(drafted ? "new" : null);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const anyActive = state.automation.rules.some((r) => r.status === "active");
   const ruleAccounts = new Set(state.automation.rules.flatMap((r) => [r.sourceAccountId, r.destinationAccountId]));
@@ -164,7 +172,11 @@ export function AutomationScreen({ store, t }: Props) {
           store={store}
           t={t}
           rule={editing === "new" ? null : editing}
-          onClose={() => setEditing(null)}
+          drafted={editing === "new" ? drafted : null}
+          onClose={() => {
+            setEditing(null);
+            if (drafted) onDraftDone?.();
+          }}
         />
       )}
     </div>

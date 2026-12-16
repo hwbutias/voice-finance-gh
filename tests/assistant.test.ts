@@ -136,6 +136,19 @@ describe("checkProposal", () => {
     const r = checkProposal(proposal({ intent: "bill_payment", recipient: { type: "biller", biller_name: "ECG", customer_reference: null } }), []);
     expect(r.ok && r.intent.recipient).toEqual({ type: "biller", biller_name: "ECG" });
   });
+  it("turns a rule's cedis into pesewas; keeping nothing is allowed, a zero daily limit is not", () => {
+    const rule = (keep: string | null, limit: string | null) =>
+      checkProposal(proposal({ intent: "create_automation", amount_cedis: null, recipient: null, rule: { source_account_id: "mtn-momo-main", destination_account_id: "gcb-savings", keep_cedis: keep, daily_limit_cedis: limit } }), ["mtn-momo-main", "gcb-savings"]);
+    const ok = rule("1000", "2000");
+    expect(ok.ok && ok.intent.rule).toEqual({ kind: "balance_cap", sourceAccountId: "mtn-momo-main", destinationAccountId: "gcb-savings", keepMinor: 100_000, dailyLimitMinor: 200_000 });
+    const zero = rule("0", null);
+    expect(zero.ok && zero.intent.rule?.keepMinor).toBe(0);
+    expect(rule("1000", "0").ok).toBe(false);
+    expect(rule("lots", null).ok).toBe(false);
+  });
+  it("asks the model for a rule field on every request (null unless creating a rule)", () => {
+    expect(MODEL_OUTPUT_SCHEMA.properties.requests.items.required).toContain("rule");
+  });
 });
 
 describe("Claude interpreter", () => {

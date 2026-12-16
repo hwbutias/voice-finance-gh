@@ -31,7 +31,8 @@ Rules:
 - Airtime and data: airtime_purchase / data_purchase; the phone number, contact or self they are for goes in recipient.
 - Cash at an agent: "withdraw"/"cash out" is cash_out (recipient null); "deposit"/"cash in" is cash_in with recipient self unless they name someone else. The app asks which agent.
 - Bank accounts: money_transfer with recipient type bank_account; bank_code is one of gcb, eco, cal, fid, stb (GCB Bank, Ecobank Ghana, CalBank, Fidelity Bank, Stanbic Bank), else null; account_number only the digits the user said, else null.
-- Bills: bill_payment with recipient type biller; biller_name is what the user called it ("ECG", "internet", "water"); customer_reference only if they said the number.`;
+- Bills: bill_payment with recipient type biller; biller_name is what the user called it ("ECG", "internet", "water"); customer_reference only if they said the number.
+- Automation rules ("keep only 1000 cedis in my MTN and move the rest to GCB", "when my MoMo goes above 500, send the extra to savings"): create_automation with rule filled in; amount_cedis and recipient null. source_account_id and destination_account_id only from the account list; keep_cedis is the most to keep; daily_limit_cedis only if they said a daily limit. You only describe the rule: the user reviews it and switches it on themselves. Every other intent has rule null.`;
 
 type MessagesClient = Pick<Anthropic, "beta">;
 

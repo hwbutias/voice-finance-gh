@@ -77,6 +77,7 @@ export function draftToRaw(draft: unknown): unknown {
     source_account_id: d.source_account_id,
     recipient,
     reference: d.reference,
+    rule: d.rule,
     status: d.status,
   };
 }

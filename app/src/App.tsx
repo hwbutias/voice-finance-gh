@@ -13,7 +13,7 @@ import { TransactionDetailScreen } from "./components/TransactionDetailScreen";
 import { DEMO_DELAYED, DEMO_DELAYED_ACTIVITY_ID } from "./demo";
 import { VoiceScreen } from "./components/voice/VoiceScreen";
 import type { MockOutcome } from "../../src/provider/mock.js";
-import { PHASES, sessionAt, VoiceSession, type Phase } from "./voice/session";
+import { PHASES, sessionAt, VoiceSession, type Phase, type RuleHandoff } from "./voice/session";
 import { ApiGateway, LocalGateway, type PaymentGateway } from "./voice/gateway";
 import { RecipientBook } from "./recipients/book";
 import { RecipientsScreen } from "./components/recipients/RecipientsScreen";
@@ -101,6 +101,8 @@ export function App() {
   const [showRecipients, setShowRecipients] = useState(() => fromQuery("screen", ["recipients"] as const) !== null);
   // The voice conversation stays open (with any requests still to do) while Bills finishes one.
   const [voiceAway, setVoiceAway] = useState(false);
+  /** A rule the assistant drafted, waiting for the user to review it on the Rules tab. */
+  const [draftedRule, setDraftedRule] = useState<RuleHandoff | null>(null);
   const newSession = () => {
     const contactsAllowed = loadProfile()?.contactsAllowed ?? true;
     const own = normalizeGhanaPhone(loadProfile()?.phone ?? "");
@@ -304,6 +306,11 @@ export function App() {
               setVoiceAway(true);
               setShowCash(true);
             }}
+            onOpenRule={(rule) => {
+              setDraftedRule(rule);
+              setVoiceAway(true);
+              setTab("automation");
+            }}
           />
         ) : showRecipients ? (
           <RecipientsScreen
@@ -411,7 +418,16 @@ export function App() {
         ) : tab === "automation" ? (
           <>
             <div className="min-h-0 flex-1">
-              <AutomationScreen store={automation} t={t} />
+              <AutomationScreen
+                key={draftedRule ? "drafted" : "rules"}
+                store={automation}
+                t={t}
+                drafted={draftedRule}
+                onDraftDone={() => {
+                  setDraftedRule(null);
+                  setVoiceAway(false); // back to the conversation that drafted it
+                }}
+              />
             </div>
             <BottomNav active="automation" t={t} onVoice={() => openVoice()} onTab={changeTab} />
           </>

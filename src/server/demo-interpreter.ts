@@ -11,6 +11,8 @@
  *   "Send 500 to my landlord"    "Send 30 cedis to the person I paid yesterday"
  *   "Send 200 cedis to GCB account 1021300040506"
  *   "Withdraw 100 cedis"         "Deposit 50 cedis into my MTN"
+ *   "Keep only 1000 cedis in my MTN and move the rest to GCB"
+ *   "When my MTN goes above GH₵1,000, send the extra to GCB, up to 2000 a day"
  *
  * Several requests in one message are split at "and", "then", commas and
  * semicolons when the next part starts with its own action ("Send Ama 100
@@ -104,8 +106,67 @@ function recipient(text: string): Record<string, string | null> | null {
   return name ? { type: "contact_name", name } : null;
 }
 
+// ---------------------------------------------------------------------------
+// Automation rules (PRD §18): drafted only; the user reviews and switches them on.
+// ---------------------------------------------------------------------------
+
+const RULE =
+  /\b(?:when(?:ever)?|every\s*time|once|if)\b.*\b(?:above|over|more\s+than|exceeds?|reaches?|passes?|hits?)\b|\bkeep\s+(?:only\s+|at\s+most\s+|just\s+|a\s+maximum\s+of\s+)?(?:gh₵|ghs|₵)?\s*\d|\b(?:the\s+)?(?:rest|extra|excess)\b.*\b(?:to|into)\b|\b(?:create|set\s*up|make|add)\s+(?:a|an|new)?\s*(?:automation|automatic|rule)/i;
+const RULE_AMOUNT = "(?:gh₵|ghs|₵)?\\s*(\\d{1,3}(?:,\\d{3})+(?:\\.\\d{1,2})?|\\d+(?:\\.\\d{1,2})?)";
+const DAILY = [
+  new RegExp(`${RULE_AMOUNT}\\s*(?:cedis?|ghs)?\\s*(?:a|per|each|every)\\s+day\\b`, "i"),
+  new RegExp(`\\bdaily\\s+(?:limit|max(?:imum)?)\\s+(?:of\\s+)?${RULE_AMOUNT}`, "i"),
+  new RegExp(`${RULE_AMOUNT}\\s*(?:cedis?|ghs)?\\s+daily\\b`, "i"),
+];
+
+/** Is this message describing a standing rule rather than a one-off payment? */
+export function looksLikeRule(text: string): boolean {
+  return RULE.test(text);
+}
+
+/** Every account the text names, by its first word ("MTN", "GCB") or "MoMo", in the order said. */
+function accountsNamed(text: string, accounts: readonly AccountHint[]): Array<{ id: string; at: number }> {
+  const found: Array<{ id: string; at: number }> = [];
+  for (const account of accounts) {
+    const words = [account.name.split(/\s+/)[0]!, ...(/momo/i.test(account.name) ? ["momo"] : [])];
+    for (const word of words) {
+      // Two-letter names ("AT") count only in capitals: "at" is an everyday word.
+      const re = new RegExp(`\\b${word.replace(/[^a-z0-9]/gi, "")}\\b`, word.length <= 2 ? "g" : "gi");
+      for (const m of text.matchAll(re)) found.push({ id: account.id, at: m.index });
+    }
+  }
+  return found.sort((a, b) => a.at - b.at);
+}
+
+function ruleCedis(raw: string | undefined): string | null {
+  return raw ? raw.replace(/,/g, "") : null;
+}
+
+/** "Keep only 1000 in my MTN, move the rest to GCB": the parts of the rule that were said. */
+function ruleDraft(text: string, accounts: readonly AccountHint[]): Record<string, string | null> {
+  let rest = text;
+  let daily: string | null = null;
+  for (const re of DAILY) {
+    const m = re.exec(rest);
+    if (m) {
+      daily = ruleCedis(m[1]);
+      rest = rest.slice(0, m.index) + " " + rest.slice(m.index + m[0].length);
+      break;
+    }
+  }
+  const named = accountsNamed(rest, accounts);
+  // The destination follows "to"/"into"; the source is the first other account named.
+  const destination =
+    named.find((n) => /\b(?:to|into)\s+(?:my\s+|the\s+)?$/i.test(rest.slice(Math.max(0, n.at - 12), n.at)))?.id ?? null;
+  const source = named.find((n) => n.id !== destination)?.id ?? null;
+  const keep = ruleCedis(new RegExp(RULE_AMOUNT, "i").exec(rest.replace(PHONE, " "))?.[1]);
+  return { source_account_id: source, destination_account_id: destination, keep_cedis: keep, daily_limit_cedis: daily };
+}
+
 /** One message → its separate requests (see the header). */
 export function splitRequests(text: string): string[] {
+  // A rule is one request even when it says "and send the rest".
+  if (looksLikeRule(text)) return [text];
   const parts = text.split(/\s*(?:[,;]|\band then\b|\bthen\b|\band\b)\s*/i).filter((p) => p.trim() !== "");
   const requests: string[] = [];
   for (const part of parts) {
@@ -129,6 +190,7 @@ export function interpretAllWithRules(input: InterpretInput): { requests: unknow
 export function interpretWithRules(input: InterpretInput): unknown {
   const text = input.text;
   const base = { language: language(text), amount_cedis: null, source_account_id: null, recipient: null, reference: null };
+  if (looksLikeRule(text)) return { ...base, intent: "create_automation", rule: ruleDraft(text, input.accounts) };
   if (BALANCE.test(text)) return { ...base, intent: "balance_enquiry", source_account_id: namedAccount(text, input.accounts) };
   const source = namedAccount(text, input.accounts);
   // Cash with an agent: the app asks which agent on its Cash screen.

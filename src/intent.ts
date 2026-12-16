@@ -174,6 +174,28 @@ const RecipientSchema = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("self") }),
 ]);
 
+/**
+ * The rule a create_automation request describes (PRD §18): "keep at most
+ * this much in one account, move the rest to another". Only a draft: the user
+ * reviews it, saves it and switches it on with a provider mandate themselves.
+ */
+const RuleDraftSchema = z.strictObject({
+  kind: z.literal("balance_cap"),
+  source_account_id: maybe(text(64)),
+  destination_account_id: maybe(text(64)),
+  /** Keep at most this much in the source account (0 = move everything). */
+  keep_minor: maybe(z.number().int("amount must be whole pesewas").min(0).max(Number.MAX_SAFE_INTEGER)),
+  daily_limit_minor: maybe(z.number().int("amount must be whole pesewas").positive().max(Number.MAX_SAFE_INTEGER)),
+});
+
+export type RuleDraft = {
+  kind: "balance_cap";
+  sourceAccountId: string | null;
+  destinationAccountId: string | null;
+  keepMinor: Pesewas | null;
+  dailyLimitMinor: Pesewas | null;
+};
+
 export const AiIntentSchema = z.strictObject({
   intent: z.enum(INTENTS),
   language: z.enum(["en", "tw", "mixed"]),
@@ -184,6 +206,8 @@ export const AiIntentSchema = z.strictObject({
   source_account_id: maybe(text(64)),
   recipient: maybe(RecipientSchema),
   reference: maybe(text(140)),
+  /** Only with create_automation. */
+  rule: maybe(RuleDraftSchema),
   missing_fields: z.array(z.string().max(64)).max(20).optional(),
   requires_recipient_verification: z.boolean().optional(),
   requires_confirmation: z.boolean().optional(),
@@ -212,6 +236,8 @@ export type ValidatedIntent = {
   sourceAccountId: string | null;
   recipient: ValidatedRecipient | null;
   reference: string | null;
+  /** create_automation only: the rule as described, never active. */
+  rule: RuleDraft | null;
   /** Computed by us, e.g. ["amount_minor", "recipient.customer_reference"]. */
   missingFields: string[];
   requiresRecipientVerification: boolean;
@@ -227,7 +253,9 @@ export type IntentErrorCode =
   | "invalid_shape"
   | "invalid_phone_number"
   | "recipient_type_not_allowed"
-  | "unknown_source_account";
+  | "unknown_source_account"
+  | "rule_not_allowed"
+  | "invalid_rule";
 
 export type IntentError = { path: string; code: IntentErrorCode; message: string };
 
@@ -315,6 +343,24 @@ export function validateIntent(raw: unknown, context: ValidationContext = {}): I
     }
   }
 
+  // A rule only belongs to create_automation; its accounts must be the user's and different.
+  const draft = ai.rule ?? null;
+  if (draft && ai.intent !== "create_automation") {
+    errors.push({ path: "rule", code: "rule_not_allowed", message: `A rule is not expected for ${ai.intent}.` });
+  }
+  if (draft && context.accountIds) {
+    const owned = new Set(context.accountIds);
+    for (const key of ["source_account_id", "destination_account_id"] as const) {
+      const id = draft[key];
+      if (id && !owned.has(id)) {
+        errors.push({ path: `rule.${key}`, code: "unknown_source_account", message: "Rule account is not one of the user's linked accounts." });
+      }
+    }
+  }
+  if (draft?.source_account_id && draft.source_account_id === draft.destination_account_id) {
+    errors.push({ path: "rule.destination_account_id", code: "invalid_rule", message: "A rule must move money to a different account." });
+  }
+
   if (errors.length > 0) return { ok: false, errors };
 
   // Missing fields: computed by us, not taken from the AI.
@@ -330,6 +376,12 @@ export function validateIntent(raw: unknown, context: ValidationContext = {}): I
   if (recipient?.type === "bank_account") {
     if (recipient.bank_code == null) missingFields.push("recipient.bank_code");
     if (recipient.account_number == null) missingFields.push("recipient.account_number");
+  }
+
+  if (ai.intent === "create_automation") {
+    if (draft?.source_account_id == null) missingFields.push("rule.source_account_id");
+    if (draft?.destination_account_id == null) missingFields.push("rule.destination_account_id");
+    if (draft?.keep_minor == null) missingFields.push("rule.keep_minor");
   }
 
   const requiresRecipientVerification = recipient !== null && THIRD_PARTY.includes(recipient.type);
@@ -358,6 +410,16 @@ export function validateIntent(raw: unknown, context: ValidationContext = {}): I
       sourceAccountId: ai.source_account_id ?? null,
       recipient,
       reference: ai.reference ?? null,
+      rule:
+        ai.intent === "create_automation"
+          ? {
+              kind: "balance_cap",
+              sourceAccountId: draft?.source_account_id ?? null,
+              destinationAccountId: draft?.destination_account_id ?? null,
+              keepMinor: draft?.keep_minor != null ? pesewas(draft.keep_minor) : null,
+              dailyLimitMinor: draft?.daily_limit_minor != null ? pesewas(draft.daily_limit_minor) : null,
+            }
+          : null,
       missingFields,
       requiresRecipientVerification,
       requiresConfirmation: rule.requiresConfirmation,

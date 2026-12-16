@@ -62,7 +62,7 @@ const nullableString = { type: ["string", "null"] } as const;
 export const PROPOSAL_SCHEMA = {
   type: "object",
   additionalProperties: false,
-  required: ["intent", "language", "amount_cedis", "source_account_id", "recipient", "reference"],
+  required: ["intent", "language", "amount_cedis", "source_account_id", "recipient", "reference", "rule"],
   properties: {
     intent: { type: "string", enum: [...INTENTS] },
     language: { type: "string", enum: ["en", "tw", "mixed"] },
@@ -81,6 +81,18 @@ export const PROPOSAL_SCHEMA = {
       ],
     },
     reference: { ...nullableString, description: "Payment note the user asked for; else null." },
+    rule: {
+      description: "Only for create_automation: the balance rule described (keep at most an amount in one account, move the rest to another). Else null.",
+      anyOf: [
+        { type: "null" },
+        obj({
+          source_account_id: { ...nullableString, description: "Account the money is moved out of; null if not clear." },
+          destination_account_id: { ...nullableString, description: "Account the extra goes to; null if not clear." },
+          keep_cedis: { ...nullableString, description: 'Most to keep in the source account, in cedis as digits ("1000"); null if not said.' },
+          daily_limit_cedis: { ...nullableString, description: "Most to move per day, in cedis as digits; null if not said." },
+        }),
+      ],
+    },
   },
 } as const;
 
@@ -111,7 +123,26 @@ const ModelProposal = z.strictObject({
   source_account_id: z.string().max(64).nullable(),
   recipient: z.record(z.string(), z.unknown()).nullable(),
   reference: z.string().max(140).nullable(),
+  /** Optional so that answers from before rules existed still check. */
+  rule: z
+    .strictObject({
+      source_account_id: z.string().max(64).nullable(),
+      destination_account_id: z.string().max(64).nullable(),
+      keep_cedis: z.string().max(20).nullable(),
+      daily_limit_cedis: z.string().max(20).nullable(),
+    })
+    .nullable()
+    .optional(),
 });
+
+/** "1000" → pesewas; null stays null. `zeroOk`: keeping nothing is a valid rule. */
+function cedisField(name: string, value: string | null, zeroOk: boolean): { ok: true; value: number | null } | { ok: false; detail: string } {
+  if (value === null) return { ok: true, value: null };
+  const amount = parseCedis(value);
+  if (!amount.ok) return { ok: false, detail: `${name}: ${amount.error}` };
+  if (amount.pesewas < 0 || (!zeroOk && amount.pesewas === 0)) return { ok: false, detail: `${name}: must be more than zero` };
+  return { ok: true, value: amount.pesewas };
+}
 
 const Body = z.strictObject({ text: z.string().trim().min(1).max(MAX_TEXT_LENGTH) });
 
@@ -138,6 +169,20 @@ export function checkProposal(proposal: unknown, accountIds: readonly string[]):
     if (!amount.ok || amount.pesewas <= 0) return { ok: false, detail: [`amount_cedis: ${amount.ok ? "must be more than zero" : amount.error}`] };
     amountMinor = amount.pesewas;
   }
+  let rule: Record<string, unknown> | null = null;
+  if (p.rule) {
+    const keep = cedisField("rule.keep_cedis", p.rule.keep_cedis, true);
+    if (!keep.ok) return { ok: false, detail: [keep.detail] };
+    const limit = cedisField("rule.daily_limit_cedis", p.rule.daily_limit_cedis, false);
+    if (!limit.ok) return { ok: false, detail: [limit.detail] };
+    rule = dropNulls({
+      kind: "balance_cap",
+      source_account_id: p.rule.source_account_id,
+      destination_account_id: p.rule.destination_account_id,
+      keep_minor: keep.value,
+      daily_limit_minor: limit.value,
+    });
+  }
   const result = validateIntent(
     {
       intent: p.intent,
@@ -147,6 +192,7 @@ export function checkProposal(proposal: unknown, accountIds: readonly string[]):
       source_account_id: p.source_account_id,
       recipient: p.recipient === null ? null : dropNulls(p.recipient),
       reference: p.reference,
+      rule,
       status: "draft",
     },
     { accountIds },
@@ -189,6 +235,13 @@ export function draftBody(intent: ValidatedIntent) {
     source_account_id: intent.sourceAccountId,
     recipient: intent.recipient,
     reference: intent.reference,
+    rule: intent.rule && {
+      kind: intent.rule.kind,
+      source_account_id: intent.rule.sourceAccountId,
+      destination_account_id: intent.rule.destinationAccountId,
+      keep_minor: intent.rule.keepMinor,
+      daily_limit_minor: intent.rule.dailyLimitMinor,
+    },
     missing_fields: intent.missingFields,
     requires_recipient_verification: intent.requiresRecipientVerification,
     requires_confirmation: intent.requiresConfirmation,

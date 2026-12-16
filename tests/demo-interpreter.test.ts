@@ -118,3 +118,33 @@ describe("cash with an agent (CASH-01)", () => {
     expect(splitRequests("Withdraw 100 cedis and buy me 5 cedis airtime")).toHaveLength(2);
   });
 });
+
+describe("drafting automation rules (PRD §18)", () => {
+  const rule = (text: string) => understand(text);
+  it("keep a limit, move the rest", () => {
+    expect(rule("Keep only 1000 cedis in my MTN and move the rest to GCB")).toMatchObject({
+      intent: "create_automation",
+      amountMinor: null,
+      recipient: null,
+      rule: { kind: "balance_cap", sourceAccountId: "mtn-momo-main", destinationAccountId: "gcb-savings", keepMinor: 100_000, dailyLimitMinor: null },
+      missingFields: [],
+      status: "draft",
+    });
+  });
+  it("'when it goes above', thousands separators and a daily limit", () => {
+    expect(rule("When my MTN MoMo goes above GH₵1,000, move the extra to GCB").rule).toMatchObject({ sourceAccountId: "mtn-momo-main", destinationAccountId: "gcb-savings", keepMinor: 100_000 });
+    expect(rule("When my MoMo goes above 500, send the extra to my GCB savings, up to 2000 a day").rule).toMatchObject({ keepMinor: 50_000, dailyLimitMinor: 200_000 });
+    expect(rule("Keep 300 in Telecel and send the rest to GCB, daily limit 1,500").rule).toMatchObject({ sourceAccountId: "telecel-cash-main", keepMinor: 30_000, dailyLimitMinor: 150_000 });
+  });
+  it("is one request even with 'and send the rest'", () => {
+    expect(splitRequests("Keep 300 in Telecel and send the rest to GCB")).toHaveLength(1);
+  });
+  it("leaves unsaid parts empty and lists them; an unlinked account is not guessed", () => {
+    expect(rule("Set up a rule for my MTN")).toMatchObject({ rule: { sourceAccountId: "mtn-momo-main", destinationAccountId: null, keepMinor: null }, missingFields: ["rule.destination_account_id", "rule.keep_minor"] });
+    expect(rule("Keep 300 in Telecel and send the rest to Ecobank").rule).toMatchObject({ sourceAccountId: "telecel-cash-main", destinationAccountId: null });
+  });
+  it("ordinary payments are not rules", () => {
+    expect(understand("Transfer 20 from my MTN to Kofi")).toMatchObject({ intent: "money_transfer", rule: null });
+    expect(understand("What's my balance?").intent).toBe("balance_enquiry");
+  });
+});

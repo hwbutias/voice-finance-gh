@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { ApiClient } from "../api/client";
 import { ApiTextAssistant, draftToRaw, type TextAnswer, type TextAssistant } from "./assistant";
 import { assistantText } from "../i18n";
+import { pesewas } from "../../../src/money";
 import { VoiceSession, type AssistantMessage } from "./session";
 
 /** A draft as the server returns it (POST /assistant/interpret). */
@@ -84,6 +85,33 @@ describe("VoiceSession.ask()", () => {
     await voice.ask("Withdraw 50 cedis");
     expect(last(voice)).toEqual({ kind: "cash_handoff", item: { kind: "cash_out", amount: 5000, who: null, biller: null } });
     expect(voice.getState()).toMatchObject({ phase: "ready", cashHandoff: { kind: "cash_out", amount: 5000 }, handoff: null });
+  });
+
+  it("drafts an automation rule for review and never saves or switches it on (PRD §18.3)", async () => {
+    const rule = { kind: "balance_cap", source_account_id: "mtn-momo-main", destination_account_id: "gcb-savings", keep_minor: 100_000, daily_limit_minor: null };
+    const { voice } = session({ ok: true, draft: draft({ intent: "create_automation", amount_minor: null, recipient: null, source_account_id: null, rule }) });
+    await voice.ask("Keep only 1000 cedis in my MTN and move the rest to GCB");
+    const handoff = { sourceAccountId: "mtn-momo-main", sourceName: "MTN MoMo", destinationAccountId: "gcb-savings", destinationName: "GCB Savings", keep: pesewas(100_000), dailyLimit: null };
+    expect(last(voice)).toEqual({ kind: "rule_handoff", rule: handoff });
+    expect(voice.getState()).toMatchObject({ phase: "ready", ruleHandoff: handoff, cashHandoff: null, handoff: null, transaction: null });
+    const text = assistantText({ kind: "rule_handoff", rule: handoff }, "en");
+    expect(text).toContain("keep at most GH₵1,000.00 in MTN MoMo, move the extra to GCB Savings");
+    expect(text).toContain("isn't saved or switched on");
+  });
+
+  it("a drafted rule can leave parts out; the editor asks for them", async () => {
+    const rule = { kind: "balance_cap", source_account_id: "mtn-momo-main" };
+    const { voice } = session({ ok: true, draft: draft({ intent: "create_automation", amount_minor: null, recipient: null, source_account_id: null, rule }) });
+    await voice.ask("Set up a rule for my MTN");
+    expect(voice.getState().ruleHandoff).toEqual({ sourceAccountId: "mtn-momo-main", sourceName: "MTN MoMo", destinationAccountId: null, destinationName: null, keep: null, dailyLimit: null });
+  });
+
+  it("refuses a rule on an account that isn't the user's", async () => {
+    const rule = { kind: "balance_cap", source_account_id: "someone-elses", destination_account_id: "gcb-savings", keep_minor: 100 };
+    const { voice } = session({ ok: true, draft: draft({ intent: "create_automation", amount_minor: null, recipient: null, source_account_id: null, rule }) });
+    await voice.ask("Keep 1 cedi in their account");
+    expect(last(voice)).toEqual({ kind: "assistant_error", error: "assistant_unclear" });
+    expect(voice.getState().ruleHandoff).toBeNull();
   });
 
   it("hands airtime over to the Bills screen, filled in (own number, amount)", async () => {
