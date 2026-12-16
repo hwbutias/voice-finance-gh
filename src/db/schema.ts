@@ -226,4 +226,28 @@ export const MIGRATIONS: readonly string[] = [
   CREATE TRIGGER automation_transfers_no_delete BEFORE DELETE ON automation_transfers
   BEGIN SELECT RAISE(ABORT, 'automatic transfer records are kept'); END;
   `,
+  // 6: managing connected accounts (PRD ACC-001): your own names, connection status, a default account
+  `
+  ALTER TABLE financial_accounts ADD COLUMN nickname TEXT CHECK (nickname IS NULL OR length(nickname) BETWEEN 1 AND 30);
+  -- When the provider's permission to read and pay from this account ends (null: no end date).
+  ALTER TABLE financial_accounts ADD COLUMN consent_expires_at TEXT;
+  -- Disconnected accounts are kept (with this time) so old payments still show where they came from.
+  ALTER TABLE financial_accounts ADD COLUMN revoked_at TEXT;
+  ALTER TABLE users ADD COLUMN default_account_id TEXT REFERENCES financial_accounts(id);
+  -- Adding or reconnecting an account waits for the user to approve it with their provider.
+  CREATE TABLE account_link_requests (
+    id                   TEXT PRIMARY KEY,
+    user_id              TEXT NOT NULL REFERENCES users(id),
+    provider_id          TEXT NOT NULL,
+    -- The provider's own approval request, and (once approved) the account it found.
+    provider_link_id     TEXT NOT NULL,
+    provider_account_ref TEXT,
+    identifier_masked    TEXT NOT NULL,
+    -- Set when this reconnects an account the user already has.
+    account_id           TEXT REFERENCES financial_accounts(id),
+    status               TEXT NOT NULL CHECK (status IN ('waiting', 'approved', 'declined', 'finished')),
+    created_at           TEXT NOT NULL,
+    expires_at           TEXT NOT NULL
+  ) STRICT;
+  `,
 ];

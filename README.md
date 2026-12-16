@@ -117,5 +117,13 @@ tests/   automated tests (Vitest)
      "Change amount" button opens the box). The amount is read on the device; the fee is
      re-quoted and the user must confirm again. Unclear text, the same amount, or a PIN
      leave the card as it was. Cancel while listening only stops listening.
+   - [x] Accounts (PRD ACC-001; "Manage" next to Connected accounts on Home, or
+     `?screen=accounts`): add a Mobile Money or bank account (the provider asks you to
+     approve on its own prompt; this app never asks for a PIN; demo: Ecobank, number
+     1441 0001 2345, with "Approve on provider prompt" above the phone), your own names,
+     a default account the assistant pays from instead of asking (it shows on the card),
+     reconnect after the provider's permission ends ("Expire now" above the phone), and
+     disconnect (kept in history; rules that use the account are paused). Server:
+     `src/server/accounts.ts`.
    - [ ] Twi speech (needs a specialised speech service; not chosen yet) Needs "Dev API server" with the assistant on; the
      in-browser demo shows the box switched off and says why.

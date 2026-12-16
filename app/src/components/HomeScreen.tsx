@@ -25,22 +25,27 @@ type Props = {
   /** "Hide balances", kept by the app so the assistant respects it too. */
   hidden?: boolean;
   onToggleHidden?: () => void;
+  /** Where balances come from (the accounts store); defaults to every demo account. */
+  loadAccounts?: () => Promise<DemoAccount[]>;
+  /** Changes when accounts change (added, renamed, disconnected), so Home reloads. */
+  accountsVersion?: unknown;
+  onManageAccounts?: () => void;
 };
 
-export function HomeScreen({ t, language, onLanguageChange, now, onOpenActivity, rules = DEMO_RULES, onOpenRules, onType, hidden: hiddenProp, onToggleHidden }: Props) {
+export function HomeScreen({ t, language, onLanguageChange, now, onOpenActivity, rules = DEMO_RULES, onOpenRules, onType, hidden: hiddenProp, onToggleHidden, loadAccounts = loadDemoAccounts, accountsVersion, onManageAccounts }: Props) {
   const [accounts, setAccounts] = useState<DemoAccount[] | null>(null);
   const [hiddenLocal, setHiddenLocal] = useState(false);
   const hidden = hiddenProp ?? hiddenLocal;
 
   useEffect(() => {
     let cancelled = false;
-    loadDemoAccounts().then((loaded) => {
+    loadAccounts().then((loaded) => {
       if (!cancelled) setAccounts(loaded);
     });
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [loadAccounts, accountsVersion]);
 
   const summary = useMemo(() => (accounts ? summarizeBalances(accounts) : null), [accounts]);
 
@@ -74,7 +79,7 @@ export function HomeScreen({ t, language, onLanguageChange, now, onOpenActivity,
             </div>
           )}
           <QuickActions t={t} />
-          <AccountsStrip accounts={accounts} hidden={hidden} t={t} />
+          <AccountsStrip accounts={accounts} hidden={hidden} t={t} {...(onManageAccounts ? { onManage: onManageAccounts } : {})} />
           <RulesPreview rules={rules} hidden={hidden} t={t} onSeeAll={onOpenRules} />
           <RecentActivity
             items={DEMO_ACTIVITY}

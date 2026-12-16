@@ -64,8 +64,16 @@ export type ProviderResult<T> =
   | { ok: true; value: T }
   | { ok: false; error: ProviderError; message: string };
 
-export type LinkAccountRequest = { accountId: string };
-export type LinkResult = { accountId: string; displayName: string; status: "linked" };
+/**
+ * Linking proves the account is the user's: the provider asks the user to
+ * approve on its own app or USSD prompt. This app never sees a PIN or OTP.
+ * Ask by the number the user typed, or by the provider's reference (reconnecting).
+ */
+export type LinkAccountRequest = { accountNumber: string } | { accountId: string };
+export type LinkStarted = { linkId: string; status: "awaiting_approval"; instructions: string };
+export type LinkStatus =
+  | { linkId: string; status: "awaiting_approval" | "declined" }
+  | { linkId: string; status: "approved"; accountId: string; displayName: string };
 
 export type RecipientRequest = { phoneE164: string };
 export type RecipientResult = {
@@ -128,7 +136,8 @@ export type MandateDebitRequest = {
 
 export interface FinancialProviderAdapter {
   getCapabilities(): Promise<ProviderCapabilities>;
-  linkAccount(request: LinkAccountRequest): Promise<ProviderResult<LinkResult>>;
+  linkAccount(request: LinkAccountRequest): Promise<ProviderResult<LinkStarted>>;
+  linkStatus(linkId: string): Promise<ProviderResult<LinkStatus>>;
   verifyRecipient(request: RecipientRequest): Promise<ProviderResult<RecipientResult>>;
   getBalance(accountId: string): Promise<ProviderResult<BalanceResult>>;
   quoteTransaction(request: TransactionRequest): Promise<ProviderResult<TransactionQuote>>;

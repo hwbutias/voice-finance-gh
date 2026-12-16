@@ -1,7 +1,7 @@
 /**
  * Payment endpoints (PRD §24 API sketch):
  *
- *   GET  /accounts
+ *   GET  /accounts                      accounts you can pay from now, and the default (management: accounts.ts)
  *   GET  /balances                      each account's balance from its provider, and the total
  *   POST /recipients/verify             the name and network registered to a number (before choosing)
  *   POST /transactions/prepare           verify recipient, get the fee, ask the user to confirm
@@ -74,7 +74,7 @@ export function createPaymentsApi(deps: PaymentsDeps): Handler {
     signed((request, params, userId) => handle(request, params, { userId }));
 
   const ownAccount = (userId: string, accountId: string): AccountRecord | undefined =>
-    accounts.accountsOf(userId).find((a) => a.id === accountId);
+    accounts.accountsOf(userId, now()).find((a) => a.id === accountId);
 
   /** The user's own transaction, or null (another user's reads as not found). */
   const ownTransaction = (userId: string, id: string): Stored | null => {
@@ -85,7 +85,8 @@ export function createPaymentsApi(deps: PaymentsDeps): Handler {
   const view = (stored: Stored, extra: Record<string, unknown> = {}) => {
     const tx = stored.transaction;
     const context = transactions.getContext(tx.id);
-    const account = ownAccount(stored.userId, tx.details.sourceAccountId);
+    // Disconnected accounts still name where an old payment came from.
+    const account = accounts.allAccountsOf(stored.userId, now()).find((a) => a.id === tx.details.sourceAccountId);
     const phone = normalizeGhanaPhone(tx.details.recipientId);
     return {
       id: tx.id,
@@ -184,7 +185,9 @@ export function createPaymentsApi(deps: PaymentsDeps): Handler {
     "/accounts",
     withUser(async (_r, _p, { userId }) =>
       json(200, {
-        accounts: accounts.accountsOf(userId).map((a) => ({ id: a.id, name: a.displayName, kind: a.kind, provider_id: a.providerId, masked: a.identifierMasked })),
+        accounts: accounts.accountsOf(userId, now()).map((a) => ({ id: a.id, name: a.displayName, kind: a.kind, provider_id: a.providerId, masked: a.identifierMasked })),
+        // Pay from this one when the user doesn't say (PRD ACC-04); null means "ask".
+        default_account_id: accounts.defaultAccountOf(userId),
       }),
     ),
   );
@@ -195,7 +198,7 @@ export function createPaymentsApi(deps: PaymentsDeps): Handler {
     "/balances",
     withUser(async (_r, _p, { userId }) => {
       const balances: AccountBalance[] = await Promise.all(
-        accounts.accountsOf(userId).map(async (a): Promise<AccountBalance> => {
+        accounts.accountsOf(userId, now()).map(async (a): Promise<AccountBalance> => {
           const result = await deps.providers[a.providerId]?.getBalance(a.providerAccountRef);
           return result?.ok
             ? { accountId: a.id, displayName: a.displayName, status: "available", balance: result.value.available, asOf: result.value.asOf }

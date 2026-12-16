@@ -4,12 +4,19 @@ import type { Strings } from "../i18n";
 import { ICON } from "./icon";
 import { Money } from "./Money";
 
-export function AccountsStrip({ accounts, hidden, t }: { accounts: DemoAccount[]; hidden: boolean; t: Strings }) {
+export function AccountsStrip({ accounts, hidden, t, onManage }: { accounts: DemoAccount[]; hidden: boolean; t: Strings; onManage?: () => void }) {
   return (
     <section className="mt-6" aria-labelledby="accounts-heading">
-      <h2 id="accounts-heading" className="px-5 text-lg font-semibold">
-        {t.connectedAccounts}
-      </h2>
+      <div className="flex items-center justify-between px-5">
+        <h2 id="accounts-heading" className="text-lg font-semibold">
+          {t.connectedAccounts}
+        </h2>
+        {onManage && (
+          <button type="button" onClick={onManage} className="min-h-11 px-2 text-sm font-medium text-ink underline-offset-4 hover:underline">
+            {t.accounts.manage}
+          </button>
+        )}
+      </div>
       <ul className="mt-3 flex snap-x gap-3 overflow-x-auto px-5 pb-1 [scrollbar-width:none]">
         {accounts.map((account) => {
           const Icon = account.kind === "bank" ? Landmark : Smartphone;

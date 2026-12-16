@@ -12,7 +12,7 @@ function makeProvider(overrides: Partial<MockProviderConfig> = {}) {
     providerId: "telecel-cash",
     providerName: "Telecel Cash",
     kind: "mobile_money",
-    accounts: [{ id: "telecel-main", displayName: "Telecel Cash", balance: cedis(600) }],
+    accounts: [{ id: "telecel-main", displayName: "Telecel Cash", balance: cedis(600), number: "020 555 0101" }],
     directory: DEMO_DIRECTORY,
     fee: { basisPoints: 100, min: pesewas(50), max: cedis(10) },
     now: () => clock,
@@ -85,10 +85,25 @@ describe("capabilities", () => {
 });
 
 describe("accounts and recipients", () => {
-  it("links a known account and rejects an unknown one", async () => {
+  it("links an account only after the user approves on the provider's prompt", async () => {
     const { provider } = makeProvider();
-    expect(value(await provider.linkAccount({ accountId: "telecel-main" })).status).toBe("linked");
+    const started = value(await provider.linkAccount({ accountNumber: "+233205550101" }));
+    expect(started.status).toBe("awaiting_approval");
+    expect(started.instructions).toMatch(/never asks for your PIN/);
+    expect(value(await provider.linkStatus(started.linkId)).status).toBe("awaiting_approval");
+    provider.approveLink(started.linkId);
+    expect(value(await provider.linkStatus(started.linkId))).toMatchObject({ status: "approved", accountId: "telecel-main", displayName: "Telecel Cash" });
+  });
+
+  it("can be declined, and refuses numbers it doesn't hold", async () => {
+    const { provider } = makeProvider();
+    const started = value(await provider.linkAccount({ accountNumber: "0205550101" }));
+    provider.declineLink(started.linkId);
+    expect(value(await provider.linkStatus(started.linkId)).status).toBe("declined");
+    expect(await provider.linkAccount({ accountNumber: "0209999999" })).toMatchObject({ ok: false, error: "account_not_found" });
     expect(await provider.linkAccount({ accountId: "nope" })).toMatchObject({ ok: false, error: "account_not_found" });
+    // Reconnecting asks by the provider's own reference.
+    expect(value(await provider.linkAccount({ accountId: "telecel-main" })).status).toBe("awaiting_approval");
   });
 
   it("returns the registered name and current network", async () => {

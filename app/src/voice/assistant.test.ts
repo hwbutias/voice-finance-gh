@@ -93,6 +93,21 @@ describe("VoiceSession.ask()", () => {
     expect(voice.getState().messages.filter((m) => m.from === "user").at(-1)).toEqual({ from: "user", text: "MTN MoMo" });
   });
 
+  it("uses the default account the user chose instead of asking (ACC-04)", async () => {
+    const assistant = new Fake({ ok: true, draft: draft({ source_account_id: null }) });
+    const voice = new VoiceSession({ delay: async () => {}, assistant, defaultAccountId: "gcb-savings" });
+    await voice.ask("Send 20 cedis to 055 880 0487");
+    expect(voice.getState().phase).toBe("prepared");
+    expect(voice.getState().prepared?.sourceName).toBe("GCB Savings"); // shown on the card, so it can be changed
+  });
+
+  it("asks anyway when the default account can't be used", async () => {
+    const assistant = new Fake({ ok: true, draft: draft({ source_account_id: null }) });
+    const voice = new VoiceSession({ delay: async () => {}, assistant, defaultAccountId: "disconnected-account" });
+    await voice.ask("Send 20 cedis to 055 880 0487");
+    expect(voice.getState().phase).toBe("clarification");
+  });
+
   it("checks the draft again: anything but a draft is refused", async () => {
     const { voice } = session({ ok: true, draft: draft({ status: "confirmed" }) });
     await voice.ask("x");

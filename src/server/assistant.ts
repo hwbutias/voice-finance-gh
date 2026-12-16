@@ -190,7 +190,7 @@ export function createAssistantApi(deps: AssistantDeps): Handler {
         if (!deps.interpreter) return problem(503, "assistant_unavailable", "The assistant is not available right now. Please use the buttons.");
         if (!allow(userId)) return problem(429, "too_many_requests", "Please wait a moment before asking again.");
 
-        const owned = accounts.accountsOf(userId);
+        const owned = accounts.accountsOf(userId, now());
         const hints = owned.map((a) => ({ id: a.id, name: a.displayName, kind: a.kind }));
         let outcome: InterpretOutcome;
         try {

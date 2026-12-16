@@ -88,7 +88,7 @@ export function createAutomationApi(deps: AutomationDeps): { handler: Handler; r
   const signed = signedIn(deps.authenticate);
 
   const providerOf = (userId: string, accountId: string) => {
-    const account = accounts.accountsOf(userId).find((a) => a.id === accountId);
+    const account = accounts.accountsOf(userId, now()).find((a) => a.id === accountId);
     return account ? { account, provider: deps.providers[account.providerId] } : null;
   };
   /** Fees for sweeps come from the source account's provider (accounts always exist: foreign keys). */
@@ -100,7 +100,7 @@ export function createAutomationApi(deps: AutomationDeps): { handler: Handler; r
   const accountProvider = (accountId: string): string | undefined =>
     (deps.db.prepare("SELECT provider_id FROM financial_accounts WHERE id = ?").get(accountId) as { provider_id: string } | undefined)?.provider_id;
 
-  const name = (userId: string, accountId: string) => accounts.accountsOf(userId).find((a) => a.id === accountId)?.displayName ?? null;
+  const name = (userId: string, accountId: string) => accounts.allAccountsOf(userId, now()).find((a) => a.id === accountId)?.displayName ?? null;
   const ruleView = (userId: string, r: AutomationRule) => ({
     id: r.id,
     name: r.name,

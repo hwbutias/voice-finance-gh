@@ -20,10 +20,12 @@ people, not code. We keep the open decisions listed at the end.
   text still to be written), microphone and contacts permissions. Declining
   contacts means names aren't looked up (numbers still work). Kept on the device
   for now; server accounts come with "working app sign-in".
-- ⬜ **Connecting accounts (ACC-001):** add an account, verify ownership (demo),
-  custom names, default account (ACC-04), connection status, reconnect, disconnect
-- ⬜ **Activity tab:** payment history and details from the server; the status
-  after the app was closed mid-payment (§36.1)
+- ✅ **Connecting accounts (ACC-001):** add a Mobile Money or bank account (the
+  provider asks you to approve on its own prompt; demo: Ecobank, number 1441 0001 2345),
+  your own names, default account to pay from (ACC-04: the assistant uses it instead
+  of asking, and the card shows it), connection status, reconnect an expired
+  connection, disconnect (kept in history; rules that use it are paused). Works in
+  the local demo and on the dev API server.
 - ⬜ **Profile tab:** language, privacy, voice consent, default account, sign out
 - ⬜ **Working app sign-in (prototype level):** real sessions instead of the
   developer token. The real identity provider is still undecided.
@@ -84,7 +86,7 @@ one is your decision.
 
 ## Cross-cutting (§25, §41)
 - ⬜ **Admin portal (ADMIN-001)**
-- ✅ Database with migrations; internal API; automated tests (519)
+- ✅ Database with migrations; internal API; automated tests (541)
 
 ## Open decisions (not settled in code)
 Product name, partners and sandbox, cloud provider, real sign-in provider,

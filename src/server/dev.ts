@@ -11,8 +11,9 @@ import type { IncomingEvent } from "../automation.js";
 import { AGENT_NETWORKS, createLedger, setFloatAlert } from "../agent.js";
 import { AccountRepository, AgentRepository, TransactionRepository, type Database } from "../db/index.js";
 import { cedis, pesewas } from "../money.js";
-import { DEMO_PROVIDERS } from "../provider/demo-data.js";
+import { ALL_DEMO_PROVIDERS, DEMO_PROVIDERS } from "../provider/demo-data.js";
 import { calculateFee, MockProvider } from "../provider/mock.js";
+import { maskAccountNumber } from "./accounts.js";
 import { createApi } from "./api.js";
 import type { Interpreter } from "./assistant.js";
 import { badRequest, json, problem, Router, type ApiRequest, type Authenticate, type Handler } from "./http.js";
@@ -24,7 +25,7 @@ export function seedDemoData(db: Database, now: Date): void {
   const accounts = new AccountRepository(db);
   if (!accounts.getUser(DEMO_USER)) {
     accounts.addUser({ id: DEMO_USER, displayName: "Akua", preferredLanguage: "en" }, now);
-    DEMO_PROVIDERS.forEach((config, i) => {
+    DEMO_PROVIDERS.forEach((config) => {
       for (const account of config.accounts) {
         accounts.linkAccount(
           {
@@ -33,7 +34,7 @@ export function seedDemoData(db: Database, now: Date): void {
             providerId: config.providerId,
             kind: config.kind,
             displayName: account.displayName,
-            identifierMasked: config.kind === "bank" ? `••• ${4050 + i}` : `02${i} ••• 43${i}1`,
+            identifierMasked: account.number ? maskAccountNumber(account.number) : "•••",
             providerAccountRef: account.id,
           },
           now,
@@ -59,7 +60,9 @@ export function seedDemoData(db: Database, now: Date): void {
 
 export function createDevServer(db: Database, authenticate: Authenticate, options: { now?: () => Date; interpreter?: Interpreter | undefined } = {}) {
   const accounts = new AccountRepository(db);
-  const providers = Object.fromEntries(DEMO_PROVIDERS.map((c) => [c.providerId, new MockProvider(c)]));
+  const now = options.now ?? (() => new Date());
+  // Includes a provider the demo user hasn't linked yet, so "Add an account" has something to find.
+  const providers = Object.fromEntries(ALL_DEMO_PROVIDERS.map((c) => [c.providerId, new MockProvider(c)]));
   // Automatic transfers move money between the user's own accounts at different (simulated) providers.
   for (const provider of Object.values(providers)) provider.connect(providers);
   /** Dev: what networks report at reconciliation ("matches", or a simulated problem). */
@@ -71,7 +74,7 @@ export function createDevServer(db: Database, authenticate: Authenticate, option
     ...(options.now ? { now: options.now } : {}),
     interpreter: options.interpreter,
     transferFee: (providerId, amount) => {
-      const config = DEMO_PROVIDERS.find((p) => p.providerId === providerId);
+      const config = ALL_DEMO_PROVIDERS.find((p) => p.providerId === providerId);
       if (!config) throw new Error(`Unknown provider ${providerId}`);
       return calculateFee(amount, config.fee);
     },
@@ -122,7 +125,7 @@ export function createDevServer(db: Database, authenticate: Authenticate, option
       if (!userId) return problem(401, "unauthenticated", "Sign in first.");
       const body = z.strictObject({ account_id: z.string(), amount_minor: z.number().int().positive() }).safeParse(r.body);
       if (!body.success) return badRequest(body.error.issues);
-      const account = accounts.accountsOf(userId).find((a) => a.id === body.data.account_id);
+      const account = accounts.accountsOf(userId, now()).find((a) => a.id === body.data.account_id);
       const provider = account ? providers[account.providerId] : undefined;
       if (!account || !provider) return problem(404, "account_not_found", "No such account.");
       const balanceAfter = provider.receive(account.providerAccountRef, pesewas(body.data.amount_minor));
@@ -153,6 +156,23 @@ export function createDevServer(db: Database, authenticate: Authenticate, option
       const result = api.settleAgentTransaction(id!, outcome, `DEV-AGT-REF-${id!.slice(-6)}`);
       if (!result) return problem(404, "not_found", "No such agent transaction.");
       return result.ok ? json(200, { settled: outcome }) : problem(409, result.error, result.message);
+    })
+    // Stand in for the user answering "link this account?" on the provider's own prompt.
+    .add("POST", "/dev/account-links/:id/:action", async (r, { id, action }) => {
+      const userId = authenticate(r);
+      const request = accounts.getLinkRequest(id!);
+      if (!userId || request?.userId !== userId || (action !== "approve" && action !== "decline")) return problem(404, "not_found", "No such request.");
+      const provider = providers[request.providerId];
+      if (!provider) return problem(404, "not_found", "No such request.");
+      if (action === "approve") provider.approveLink(request.providerLinkId);
+      else provider.declineLink(request.providerLinkId);
+      return json(200, { [action === "approve" ? "approved" : "declined"]: true });
+    })
+    // The provider's permission for an account ends now (to try "Reconnect").
+    .add("POST", "/dev/accounts/:id/expire", async (r, { id }) => {
+      const userId = authenticate(r);
+      if (!userId || !accounts.expireConnection(userId, id!, now())) return problem(404, "not_found", "No such account.");
+      return json(200, { expired: true });
     })
     .add("POST", "/dev/agent/float-report/:mode", async (r, { mode }) => {
       if (!authenticate(r)) return problem(401, "unauthenticated", "Sign in first.");

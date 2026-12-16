@@ -14,10 +14,11 @@ export const DEMO_DIRECTORY: readonly MockRegisteredNumber[] = [
   { phoneE164: "+233265554433", registeredName: "Akosua Owusu", network: "AT" },
 ];
 
-const account = (id: string, displayName: string, balanceCedis: number): MockAccount => ({
+const account = (id: string, displayName: string, balanceCedis: number, number: string): MockAccount => ({
   id,
   displayName,
   balance: cedis(balanceCedis),
+  number,
 });
 
 /** Default fee: 1% with a GH₵0.50 minimum and GH₵10 maximum (made up for the demo). */
@@ -28,7 +29,7 @@ export const DEMO_PROVIDERS: readonly MockProviderConfig[] = [
     providerId: "mtn-momo",
     providerName: "MTN MoMo",
     kind: "mobile_money",
-    accounts: [account("mtn-momo-main", "MTN MoMo", 1_250)],
+    accounts: [account("mtn-momo-main", "MTN MoMo", 1_250, "024 400 1250")],
     directory: DEMO_DIRECTORY,
     fee: DEMO_FEE,
     // Demo only: lets the balance-sweep rule run. Real mandate support is unconfirmed (PRD §17).
@@ -38,7 +39,7 @@ export const DEMO_PROVIDERS: readonly MockProviderConfig[] = [
     providerId: "telecel-cash",
     providerName: "Telecel Cash",
     kind: "mobile_money",
-    accounts: [account("telecel-cash-main", "Telecel Cash", 600)],
+    accounts: [account("telecel-cash-main", "Telecel Cash", 600, "020 600 0600")],
     directory: DEMO_DIRECTORY,
     fee: DEMO_FEE,
   },
@@ -46,7 +47,7 @@ export const DEMO_PROVIDERS: readonly MockProviderConfig[] = [
     providerId: "at-money",
     providerName: "AT Money",
     kind: "mobile_money",
-    accounts: [account("at-money-main", "AT Money", 0)],
+    accounts: [account("at-money-main", "AT Money", 0, "026 700 0007")],
     directory: DEMO_DIRECTORY,
     fee: DEMO_FEE,
   },
@@ -54,10 +55,28 @@ export const DEMO_PROVIDERS: readonly MockProviderConfig[] = [
     providerId: "gcb-bank",
     providerName: "GCB Bank",
     kind: "bank",
-    accounts: [account("gcb-savings", "GCB Savings", 3_000)],
+    accounts: [account("gcb-savings", "GCB Savings", 3_000, "1021 3000 4050")],
     directory: DEMO_DIRECTORY,
     fee: { basisPoints: 50, min: cedis(1), max: cedis(15) },
     // Mandates (automatic debits): demo bank and demo MTN wallet only.
     capabilities: ["link_account", "verify_recipient", "balance", "quote", "authorise", "submit", "status", "mandates"],
   },
 ];
+
+/**
+ * A provider the demo user has not linked yet, so "Add an account" has
+ * something to find. Use account number 1441 0001 2345 (fictional).
+ */
+export const DEMO_UNLINKED_PROVIDERS: readonly MockProviderConfig[] = [
+  {
+    providerId: "eco-bank",
+    providerName: "Ecobank",
+    kind: "bank",
+    accounts: [account("ecobank-current", "Ecobank Current", 800, "1441 0001 2345")],
+    directory: DEMO_DIRECTORY,
+    fee: { basisPoints: 50, min: cedis(1), max: cedis(15) },
+  },
+];
+
+/** Every simulated provider: the linked ones and the one left to add. */
+export const ALL_DEMO_PROVIDERS: readonly MockProviderConfig[] = [...DEMO_PROVIDERS, ...DEMO_UNLINKED_PROVIDERS];

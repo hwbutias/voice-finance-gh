@@ -147,6 +147,8 @@ export type SessionOptions = {
   speech?: SpeechInput;
   /** AUTH-09: false if the user declined contact access; names can't be looked up then. Default true. */
   contactsAllowed?: boolean;
+  /** ACC-04: pay from this account when the user doesn't name one (they chose it in Accounts). Absent: ask each time. */
+  defaultAccountId?: string | null;
 };
 
 /** The demo's usual source account (Telecel Cash, as in the spec's confirm card); used by "jump to state". */
@@ -207,6 +209,7 @@ export class VoiceSession {
   readonly assistant: TextAssistant | undefined;
   readonly speech: SpeechInput | undefined;
   readonly contactsAllowed: boolean;
+  readonly defaultAccountId: string | null;
   /** Increases on every new run; older async work sees the change and stops. */
   private run = 0;
   private draft: { amount: Pesewas; sourceAccountId: string; phone: GhanaPhone | null } | null = null;
@@ -224,6 +227,7 @@ export class VoiceSession {
     this.assistant = options.assistant;
     this.speech = options.speech;
     this.contactsAllowed = options.contactsAllowed ?? true;
+    this.defaultAccountId = options.defaultAccountId ?? null;
   }
 
   // ---- subscription (for React's useSyncExternalStore) ------------------------
@@ -392,10 +396,14 @@ export class VoiceSession {
     if (intent.recipient === null || intent.amountMinor === null) return this.fail(run, "not_understood", true);
     if (intent.sourceAccountId !== null) return this.findRecipient(run, intent, intent.sourceAccountId);
 
-    // No account named: ask which one (never pick one silently).
-    this.pending = intent;
+    // No account named: use the default the user chose (shown on the card, and changeable), or ask.
+    // Never pick one silently.
     const balances = await this.gateway.balances();
     this.check(run);
+    if (this.defaultAccountId && balances.some((b) => b.accountId === this.defaultAccountId)) {
+      return this.findRecipient(run, intent, this.defaultAccountId);
+    }
+    this.pending = intent;
     const accounts = balances.map((b) => ({ accountId: b.accountId, name: b.name, available: b.available }));
     await this.speak(run, { kind: "choose_account", amount: intent.amountMinor }, "clarification", { accounts });
   }

@@ -21,7 +21,8 @@ import type {
   Capability,
   FinancialProviderAdapter,
   LinkAccountRequest,
-  LinkResult,
+  LinkStarted,
+  LinkStatus,
   MandateDebitRequest,
   MandateRequest,
   MandateResult,
@@ -37,7 +38,8 @@ import type {
   TransactionStatusResult,
 } from "./types.js";
 
-export type MockAccount = { id: string; displayName: string; balance: Pesewas };
+/** number: the wallet or bank account number the user types to link it (fictional in the demo). */
+export type MockAccount = { id: string; displayName: string; balance: Pesewas; number?: string };
 export type MockRegisteredNumber = { phoneE164: string; registeredName: string; network: string };
 export type FeeSchedule = { basisPoints: number; min: Pesewas; max: Pesewas };
 
@@ -104,6 +106,7 @@ export class MockProvider implements FinancialProviderAdapter {
   private readonly submissions = new Map<string, StoredSubmission>();
   private readonly referenceToTransaction = new Map<string, string>();
   private readonly mandates = new Map<string, StoredMandate>();
+  private readonly links = new Map<string, { accountId: string; state: "awaiting" | "approved" | "declined" }>();
   private network: Readonly<Record<string, MockProvider>> = {};
   private readonly outcomes: MockOutcome[] = [];
   private available = true;
@@ -130,6 +133,21 @@ export class MockProvider implements FinancialProviderAdapter {
   /** Stands in for the user approving on the provider's own PIN prompt. */
   approveAuthorisation(authorisationId: string): void {
     this.authorisationFor(authorisationId).state = "approved";
+  }
+
+  /** Stands in for the user approving "link this account" on the provider's own app or USSD prompt. */
+  approveLink(linkId: string): void {
+    this.linkFor(linkId).state = "approved";
+  }
+
+  declineLink(linkId: string): void {
+    this.linkFor(linkId).state = "declined";
+  }
+
+  private linkFor(linkId: string) {
+    const link = this.links.get(linkId);
+    if (!link) throw new Error(`Unknown link request ${linkId}`);
+    return link;
   }
 
   /** Stands in for the user declining, or entering a wrong PIN, on the provider's prompt. */
@@ -178,12 +196,32 @@ export class MockProvider implements FinancialProviderAdapter {
     };
   }
 
-  async linkAccount(request: LinkAccountRequest): Promise<ProviderResult<LinkResult>> {
+  async linkAccount(request: LinkAccountRequest): Promise<ProviderResult<LinkStarted>> {
     const blocked = this.guard("link_account");
     if (blocked) return blocked;
-    const account = this.config.accounts.find((a) => a.id === request.accountId);
-    if (!account) return this.fail("account_not_found", "No such account at this provider.");
-    return this.ok({ accountId: account.id, displayName: account.displayName, status: "linked" });
+    const digits = (s: string) => s.replace(/\D/g, "").replace(/^233/, "0");
+    const account =
+      "accountId" in request
+        ? this.config.accounts.find((a) => a.id === request.accountId)
+        : this.config.accounts.find((a) => a.number !== undefined && digits(a.number) === digits(request.accountNumber));
+    if (!account) return this.fail("account_not_found", `No ${this.config.providerName} account with that number.`);
+    const linkId = `${this.config.providerId}-LINK-${++this.counter}`;
+    this.links.set(linkId, { accountId: account.id, state: "awaiting" });
+    return this.ok({
+      linkId,
+      status: "awaiting_approval",
+      instructions: `DEMO ONLY: approve "link this account" on the simulated ${this.config.providerName} prompt. This app never asks for your PIN.`,
+    });
+  }
+
+  async linkStatus(linkId: string): Promise<ProviderResult<LinkStatus>> {
+    const blocked = this.guard("link_account");
+    if (blocked) return blocked;
+    const link = this.links.get(linkId);
+    if (!link) return this.fail("account_not_found", "No such link request.");
+    if (link.state !== "approved") return this.ok({ linkId, status: link.state === "awaiting" ? "awaiting_approval" : "declined" });
+    const account = this.config.accounts.find((a) => a.id === link.accountId)!;
+    return this.ok({ linkId, status: "approved", accountId: account.id, displayName: account.displayName });
   }
 
   async verifyRecipient(request: RecipientRequest): Promise<ProviderResult<RecipientResult>> {

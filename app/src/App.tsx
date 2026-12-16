@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { Moon, Sun } from "lucide-react";
 import { BottomNav } from "./components/BottomNav";
 import { AutomationScreen } from "./components/automation/AutomationScreen";
@@ -21,6 +21,9 @@ import { BrowserVoice } from "./voice/voice-out";
 import { ICON } from "./components/icon";
 import { STRINGS, type Language } from "./i18n";
 import { Onboarding } from "./components/onboarding/Onboarding";
+import { AccountsScreen } from "./components/accounts/AccountsScreen";
+import { LocalAccountsStore, type AccountsBackend } from "./accounts/store";
+import { ApiAccountsStore } from "./accounts/api-store";
 import { clearProfile, loadProfile, type Profile } from "./onboarding/flow";
 
 type Theme = "light" | "dark";
@@ -56,10 +59,20 @@ export function App() {
   const [speech] = useState(() => new BrowserSpeech());
   const [voiceOut] = useState(() => new BrowserVoice());
   const [hidden, setHidden] = useState(false);
+  const [localAccounts] = useState(() => new LocalAccountsStore());
+  const [apiAccounts] = useState(() => new ApiAccountsStore());
+  const accountsStore: AccountsBackend = data === "api" ? apiAccounts : localAccounts;
+  const accountsState = useSyncExternalStore(accountsStore.subscribe, accountsStore.getState);
+  const loadHomeAccounts = useCallback(() => accountsStore.balances(), [accountsStore]);
+  const [showAccounts, setShowAccounts] = useState(() => fromQuery("screen", ["accounts"] as const) !== null);
   // Contacts: allowed unless the user said "Not now" during onboarding (AUTH-09).
+  // Default account (ACC-04): only one that is still connected.
   const newSession = () => {
     const contactsAllowed = loadProfile()?.contactsAllowed ?? true;
-    return new VoiceSession(data === "api" ? { gateway: apiGateway, assistant: apiAssistant, speech, contactsAllowed } : { contactsAllowed });
+    const defaultAccountId = accountsStore.getState().accounts.find((a) => a.isDefault && a.status === "connected")?.id ?? null;
+    return new VoiceSession(
+      data === "api" ? { gateway: apiGateway, assistant: apiAssistant, speech, contactsAllowed, defaultAccountId } : { contactsAllowed, defaultAccountId },
+    );
   };
   const [voice, setVoice] = useState<VoiceSession | null>(() => (fromQuery("screen", ["voice"] as const) ? newSession() : null));
   const [outcome, setOutcome] = useState<MockOutcome>("successful");
@@ -86,6 +99,7 @@ export function App() {
   const automation: AutomationBackend = data === "api" ? apiAutomation : localAutomation;
   const agent: AgentBackend = data === "api" ? apiAgent : localAgent;
   useEffect(() => void localAutomation.seedDemoRule(), [localAutomation]);
+  useEffect(() => void localAccounts.load(), [localAccounts]);
   const automationState = useSyncExternalStore(automation.subscribe, automation.getState);
   const homeRules = automationState.automation.rules.map((r) => ({
     id: r.id,
@@ -125,12 +139,12 @@ export function App() {
     void apiGateway.reachable().then((ok) => {
       if (!live) return;
       setApiStatus(ok ? "connected" : "unreachable");
-      if (ok) void Promise.all([apiAutomation.load(), apiAgent.load()]);
+      if (ok) void Promise.all([apiAutomation.load(), apiAgent.load(), apiAccounts.load()]);
     });
     return () => {
       live = false;
     };
-  }, [data, apiGateway, apiAutomation, apiAgent]);
+  }, [data, apiGateway, apiAutomation, apiAgent, apiAccounts]);
   const changeOutcome = (next: MockOutcome) => {
     setOutcome(next);
     voice?.setNextOutcome(next);
@@ -152,7 +166,7 @@ export function App() {
       <div className="flex w-full max-w-[390px] items-center justify-between px-4 py-2 text-xs text-muted sm:px-0">
         <span className="flex items-center gap-2">
           Prototype · simulated data only
-          {!onboarding && !voice && !detail && mode === "personal" && (
+          {!onboarding && !voice && !detail && !showAccounts && mode === "personal" && (
             <button type="button" onClick={() => setMode("agent")} className="min-h-8 rounded-full border border-line bg-surface px-2.5 font-medium text-ink">
               Agent mode
             </button>
@@ -183,7 +197,8 @@ export function App() {
       </div>
 
       <DataControls data={data} status={apiStatus} onChange={changeData} />
-      {!voice && !detail && mode === "personal" && tab === "automation" && <AutomationControls store={automation} />}
+      {!voice && !detail && !showAccounts && mode === "personal" && tab === "automation" && <AutomationControls store={automation} />}
+      {showAccounts && !voice && mode === "personal" && <AccountsControls store={accountsStore} />}
       {mode === "agent" && <AgentControls store={agent} />}
       {voice && <VoiceControls session={voice} outcome={outcome} onJump={jumpTo} onOutcome={changeOutcome} />}
 
@@ -194,6 +209,8 @@ export function App() {
           <AgentScreen store={agent} t={t} onSwitchToPersonal={() => setMode("personal")} />
         ) : voice ? (
           <VoiceScreen session={voice} t={t} language={language} onClose={() => setVoice(null)} startTyping={typing} voiceOut={voiceOut} hideBalances={hidden} />
+        ) : showAccounts ? (
+          <AccountsScreen store={accountsStore} t={t} onBack={() => setShowAccounts(false)} />
         ) : detail === DEMO_DELAYED_ACTIVITY_ID ? (
           <TransactionDetailScreen item={DEMO_DELAYED} t={t} onBack={() => setDetail(null)} />
         ) : tab === "automation" ? (
@@ -217,6 +234,9 @@ export function App() {
                 onType={() => openVoice(true)}
                 hidden={hidden}
                 onToggleHidden={() => setHidden(!hidden)}
+                loadAccounts={loadHomeAccounts}
+                accountsVersion={accountsState.accounts}
+                onManageAccounts={() => setShowAccounts(true)}
               />
             </main>
             <BottomNav active="home" t={t} onVoice={() => openVoice()} onTab={(next) => next === "automation" && setTab("automation")} />
@@ -334,6 +354,44 @@ function AutomationControls({ store }: { store: AutomationBackend }) {
       <button type="button" className={`${select} px-2`} disabled={!lastEvent} onClick={() => void store.resendLastEvent()}>
         Resend last notification
       </button>
+    </div>
+  );
+}
+
+/** Prototype controls for accounts: answer the provider's "link this account?" prompt, or end a connection. */
+function AccountsControls({ store }: { store: AccountsBackend }) {
+  const { pending, accounts } = useSyncExternalStore(store.subscribe, store.getState);
+  const connected = accounts.filter((a) => a.status === "connected");
+  const [accountId, setAccountId] = useState("");
+  const chosen = connected.find((a) => a.id === accountId)?.id ?? connected[0]?.id ?? "";
+  const select = "min-h-8 rounded-lg border border-line bg-surface px-1.5 text-ink";
+  return (
+    <div className="flex w-full max-w-[390px] flex-wrap items-center gap-x-2 gap-y-1 px-4 pb-2 text-xs text-muted sm:px-0">
+      {pending?.status === "waiting" ? (
+        <span className="flex items-center gap-1.5">
+          Provider prompt ({pending.providerName}):
+          <button type="button" className={`${select} px-2`} onClick={() => void store.answerLinkDemo("approve")}>
+            Approve on provider prompt
+          </button>
+          <button type="button" className={`${select} px-2`} onClick={() => void store.answerLinkDemo("decline")}>
+            Decline
+          </button>
+        </span>
+      ) : (
+        <span className="flex items-center gap-1.5">
+          Provider permission ends:
+          <select className={select} value={chosen} onChange={(e) => setAccountId(e.target.value)} aria-label="Account to expire">
+            {connected.map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.name}
+              </option>
+            ))}
+          </select>
+          <button type="button" className={`${select} px-2`} disabled={!chosen} onClick={() => void store.expireDemo(chosen)}>
+            Expire now
+          </button>
+        </span>
+      )}
     </div>
   );
 }

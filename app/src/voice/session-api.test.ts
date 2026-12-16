@@ -104,7 +104,7 @@ describe("voice assistant over the API", () => {
     await s.approve();
     const result = s.buildDossier();
     if (!result?.ok) throw new Error("expected a dossier");
-    expect(result.dossier.source.accountMasked).toBe("021 ••• 4311");
+    expect(result.dossier.source.accountMasked).toBe("020 ••• 0600");
     expect(result.dossier.destination.accountMasked).toBe("055 ••• 0487");
   });
 

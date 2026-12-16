@@ -80,7 +80,7 @@ export function createSweepRunner(deps: SweepDeps): { run: (userId: string) => P
       : !rule.mandateId ? "no_mandate"
       : rule.mandateExpiresAt !== null && Date.parse(rule.mandateExpiresAt) <= now().getTime() ? "mandate_expired"
       : null;
-    const owned = accounts.accountsOf(userId);
+    const owned = accounts.accountsOf(userId, now());
     const source = owned.find((a) => a.id === rule?.sourceAccountId);
     const destination = owned.find((a) => a.id === rule?.destinationAccountId);
     const reason = blocked ?? (!source || !destination ? "account_missing" : null);

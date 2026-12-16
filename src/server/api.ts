@@ -2,6 +2,7 @@
 
 import type { AgentLedger, AgentNetwork } from "../agent.js";
 import type { Pesewas } from "../money.js";
+import { createAccountsApi } from "./accounts.js";
 import { createAgentApi } from "./agent.js";
 import { createAssistantApi, type Interpreter } from "./assistant.js";
 import { createAutomationApi } from "./automation.js";
@@ -22,8 +23,12 @@ export function createApi(deps: ApiDeps) {
   const agent = createAgentApi(deps);
   const sweeps = createSweepRunner(deps);
   const assistant = createAssistantApi(deps);
+  const manage = createAccountsApi(deps);
+  // "/accounts" alone is the payments list; anything under it is account management.
   const handler: Handler = (request) =>
-    request.path.startsWith("/assistant/") ? assistant(request) : request.path.startsWith("/automation/") ? automation.handler(request) : request.path.startsWith("/agent/") ? agent.handler(request) : payments(request);
+    request.path.startsWith("/accounts/")
+      ? manage(request)
+      : request.path.startsWith("/assistant/") ? assistant(request) : request.path.startsWith("/automation/") ? automation.handler(request) : request.path.startsWith("/agent/") ? agent.handler(request) : payments(request);
   return {
     handler,
     /** Provider side: money arrived in a user's account (never called by the app). */
