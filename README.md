@@ -84,4 +84,9 @@ tests/   automated tests (Vitest)
      first one (`src/server/claude-interpreter.ts`: structured output, refusal fallbacks on).
      Set `ANTHROPIC_API_KEY` before `npm run api` to turn it on; without it the endpoint
      answers 503 and the app keeps its buttons. Limited to 20 requests per user per minute.
-   - [ ] 9b: typed input in the app fills the Voice screen's confirmation card
+   - [x] 9b: a typing box on the Voice screen ("Send Ama 20 cedis"). The server's draft is
+     checked again in the app, names are matched to contacts on the phone (never sent to
+     the AI), and the usual confirmation card fills in; the user still confirms and
+     approves on the provider. Missing details are asked for, not guessed. Only money
+     transfers work by typing for now. Needs "Dev API server" with the assistant on; the
+     in-browser demo shows the box switched off and says why.

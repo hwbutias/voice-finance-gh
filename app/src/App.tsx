@@ -15,6 +15,7 @@ import { VoiceScreen } from "./components/voice/VoiceScreen";
 import type { MockOutcome } from "../../src/provider/mock.js";
 import { PHASES, sessionAt, VoiceSession, type Phase } from "./voice/session";
 import { ApiGateway } from "./voice/gateway";
+import { ApiTextAssistant } from "./voice/assistant";
 import { ICON } from "./components/icon";
 import { STRINGS, type Language } from "./i18n";
 
@@ -47,7 +48,8 @@ export function App() {
   );
   const [apiGateway] = useState(() => new ApiGateway("/api"));
   const [apiStatus, setApiStatus] = useState<ApiStatus>("checking");
-  const newSession = () => new VoiceSession(data === "api" ? { gateway: apiGateway } : {});
+  const [apiAssistant] = useState(() => new ApiTextAssistant());
+  const newSession = () => new VoiceSession(data === "api" ? { gateway: apiGateway, assistant: apiAssistant } : {});
   const [voice, setVoice] = useState<VoiceSession | null>(() => (fromQuery("screen", ["voice"] as const) ? newSession() : null));
   const [outcome, setOutcome] = useState<MockOutcome>("successful");
   const [mode, setMode] = useState<"personal" | "agent">(() => fromQuery("mode", ["personal", "agent"] as const) ?? "personal");
@@ -74,7 +76,7 @@ export function App() {
   // ?screen=voice&state=prepared opens the assistant at a given state (for screenshots).
   useEffect(() => {
     const phase = fromQuery("state", PHASES);
-    if (phase) void sessionAt(phase, "successful", data === "api" ? apiGateway : undefined).then(setVoice);
+    if (phase) void sessionAt(phase, "successful", data === "api" ? apiGateway : undefined, data === "api" ? apiAssistant : undefined).then(setVoice);
   }, []);
 
   const openVoice = () => {
@@ -82,7 +84,7 @@ export function App() {
     session.setNextOutcome(outcome);
     setVoice(session);
   };
-  const jumpTo = (phase: Phase) => void sessionAt(phase, outcome, data === "api" ? apiGateway : undefined).then(setVoice);
+  const jumpTo = (phase: Phase) => void sessionAt(phase, outcome, data === "api" ? apiGateway : undefined, data === "api" ? apiAssistant : undefined).then(setVoice);
   const changeData = (next: DataSource) => {
     setData(next);
     setVoice(null); // a conversation belongs to one data source

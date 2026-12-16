@@ -1,0 +1,139 @@
+/** Typed requests: the assistant's draft fills the usual confirmation card, and nothing more. */
+import { describe, expect, it } from "vitest";
+import { ApiClient } from "../api/client";
+import { ApiTextAssistant, draftToRaw, type TextAnswer, type TextAssistant } from "./assistant";
+import { VoiceSession, type AssistantMessage } from "./session";
+
+/** A draft as the server returns it (POST /assistant/interpret). */
+const draft = (overrides: Record<string, unknown> = {}) => ({
+  intent: "money_transfer",
+  language: "en",
+  currency: "GHS",
+  amount_minor: 2000,
+  source_account_id: null,
+  recipient: { type: "phone_number", e164: "+233558800487", national: "0558800487" },
+  reference: null,
+  missing_fields: ["source_account_id"],
+  requires_recipient_verification: true,
+  requires_confirmation: true,
+  requires_authentication: true,
+  status: "draft",
+  ...overrides,
+});
+
+class Fake implements TextAssistant {
+  asked: string[] = [];
+  constructor(private answer: TextAnswer) {}
+  async interpret(text: string) {
+    this.asked.push(text);
+    return this.answer;
+  }
+}
+
+const session = (answer: TextAnswer) => {
+  const assistant = new Fake(answer);
+  return { assistant, voice: new VoiceSession({ delay: async () => {}, assistant }) };
+};
+
+const last = (s: VoiceSession): AssistantMessage | undefined => {
+  const m = s.getState().messages.filter((x) => x.from === "assistant").at(-1);
+  return m?.from === "assistant" ? m.message : undefined;
+};
+
+describe("VoiceSession.ask()", () => {
+  it("fills the confirmation card from a typed request, and stops there", async () => {
+    const { assistant, voice } = session({ ok: true, draft: draft() });
+    await voice.ask("  Send 20 cedis to 055 880 0487 ");
+    const state = voice.getState();
+    expect(assistant.asked).toEqual(["Send 20 cedis to 055 880 0487"]);
+    expect(state.messages[0]).toEqual({ from: "user", text: "Send 20 cedis to 055 880 0487" });
+    expect(state.phase).toBe("prepared");
+    expect(state.prepared).toMatchObject({ amount: 2000, recipientName: "Ama Mensah", network: "MTN" });
+    // Nothing is confirmed or authorised until the user taps.
+    expect(state.transaction?.status).not.toBe("authorised");
+    expect(state.authorisation).toBeNull();
+  });
+
+  it("uses on-device contacts for a name, and asks which Ama", async () => {
+    const { voice } = session({ ok: true, draft: draft({ recipient: { type: "contact_name", name: "Ama" } }) });
+    await voice.ask("Send Ama 20 cedis");
+    expect(voice.getState().phase).toBe("clarification");
+    expect(voice.getState().options).toHaveLength(2);
+  });
+
+  it("asks for what is missing instead of guessing", async () => {
+    const { voice } = session({ ok: true, draft: draft({ amount_minor: null }) });
+    await voice.ask("Send money to 0558800487");
+    expect(voice.getState().phase).toBe("ready");
+    expect(last(voice)).toEqual({ kind: "need_details", missing: ["amount"] });
+  });
+
+  it("says that only transfers work by typing for now", async () => {
+    const { voice } = session({ ok: true, draft: draft({ intent: "balance_enquiry", amount_minor: null, recipient: null }) });
+    await voice.ask("What's my balance?");
+    expect(last(voice)).toEqual({ kind: "only_transfers" });
+    expect(voice.getState().phase).toBe("ready");
+  });
+
+  it("checks the draft again: anything but a draft is refused", async () => {
+    const { voice } = session({ ok: true, draft: draft({ status: "confirmed" }) });
+    await voice.ask("x");
+    expect(last(voice)).toEqual({ kind: "assistant_error", error: "assistant_unclear" });
+    expect(voice.getState().transaction).toBeNull();
+  });
+
+  it("rejects an account that is not the user's", async () => {
+    const { voice } = session({ ok: true, draft: draft({ source_account_id: "someone-else" }) });
+    await voice.ask("x");
+    expect(last(voice)).toEqual({ kind: "assistant_error", error: "assistant_unclear" });
+  });
+
+  it("explains assistant errors and goes back to ready", async () => {
+    const { voice } = session({ ok: false, error: "assistant_busy" });
+    await voice.ask("Send Ama 20");
+    expect(last(voice)).toEqual({ kind: "assistant_error", error: "assistant_busy" });
+    expect(voice.getState().phase).toBe("ready");
+  });
+
+  it("is ignored without an assistant, for blank text, and mid-payment", async () => {
+    const plain = new VoiceSession({ delay: async () => {} });
+    await plain.ask("Send Ama 20");
+    expect(plain.getState().messages).toEqual([]);
+
+    const { assistant, voice } = session({ ok: true, draft: draft() });
+    await voice.ask("   ");
+    expect(assistant.asked).toEqual([]);
+    await voice.ask("Send 20 cedis to 055 880 0487");
+    await voice.ask("Send 99 cedis to someone else");
+    expect(assistant.asked).toHaveLength(1);
+    expect(voice.getState().phase).toBe("prepared");
+  });
+});
+
+describe("ApiTextAssistant", () => {
+  const client = (status: number, body: unknown) =>
+    new ApiClient("http://x", {}, async () => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } }));
+
+  it("returns the draft, and maps error codes", async () => {
+    expect(await new ApiTextAssistant(client(200, { draft: draft() })).interpret("hi")).toEqual({ ok: true, draft: draft() });
+    expect(await new ApiTextAssistant(client(422, { error: "assistant_declined", message: "" })).interpret("hi")).toEqual({ ok: false, error: "assistant_declined" });
+    expect(await new ApiTextAssistant(client(500, { error: "weird" })).interpret("hi")).toEqual({ ok: false, error: "assistant_unavailable" });
+    const offline = new ApiTextAssistant(new ApiClient("http://x", {}, () => Promise.reject(new Error("offline"))));
+    expect(await offline.interpret("hi")).toEqual({ ok: false, error: "assistant_unavailable" });
+  });
+});
+
+describe("draftToRaw", () => {
+  it("turns the server's phone recipient back into the raw shape, dropping extra fields", () => {
+    expect(draftToRaw(draft())).toEqual({
+      intent: "money_transfer",
+      language: "en",
+      currency: "GHS",
+      amount_minor: 2000,
+      source_account_id: null,
+      recipient: { type: "phone_number", phone_number: "+233558800487" },
+      reference: null,
+      status: "draft",
+    });
+  });
+});

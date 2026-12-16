@@ -221,6 +221,11 @@ const en = {
     title: "Assistant",
     close: "Close assistant",
     simulated: "Simulated voice: tap a phrase to try it",
+    typeLabel: "Type a request",
+    typePlaceholder: "e.g. Send Ama 20 cedis",
+    typeSend: "Send to assistant",
+    typeHint: "The assistant prepares it; you still check and confirm.",
+    typeNeedsApi: "Typing needs the Dev API server with the assistant switched on.",
     tryPhrase: "Try saying",
     tapToSpeak: "Tap to speak",
     listening: "Listening…",
@@ -495,6 +500,11 @@ const tw: Strings = {
     title: "Ɔboafoɔ",
     close: "To ɔboafoɔ no mu",
     simulated: "Nne a ɛnyɛ ankasa: mia kasasin bi so",
+    typeLabel: "Kyerɛw deɛ wopɛ",
+    typePlaceholder: "Sɛ nhwɛsoɔ: Fa sidi 20 kɔma Ama",
+    typeSend: "Fa kɔma ɔboafoɔ no",
+    typeHint: "Ɔboafoɔ no bɛsiesie; wo ara na wobɛhwɛ na woasi so dua.",
+    typeNeedsApi: "Kyerɛw hia Dev API server a ɔboafoɔ no wɔ so.",
     tryPhrase: "Ka sɛ",
     tapToSpeak: "Mia na kasa",
     listening: "Meretie…",
@@ -614,7 +624,31 @@ export function assistantText(message: AssistantMessage, language: Language): st
         : `Yɛde ntawantawa no akɔ. Wo case nɔma ne ${message.caseId}. Mɛka akyerɛ wo sɛ provider no bua a.`;
     case "failed":
       return failureText(message.reason, en);
+    case "need_details": {
+      const amount = message.missing.includes("amount");
+      const recipient = message.missing.includes("recipient");
+      if (amount && recipient) return en ? "How much, and to whom? For example: “Send Ama 20 cedis”." : "Sɛn, na hwan na wopɛ sɛ wode kɔma? Sɛ nhwɛsoɔ: “Fa sidi 20 kɔma Ama”.";
+      if (amount) return en ? "How much should I send? Please type the request again with the amount." : "Sɛn na memfa nkɔ? Kyerɛw bio na fa sika dodoɔ no ka ho.";
+      return en ? "Who should I send it to? Please type the request again with a name or number." : "Hwan na memfa nkɔma no? Kyerɛw bio na fa din anaa nɔma ka ho.";
+    }
+    case "only_transfers":
+      return en
+        ? "By typing, I can only send money for now. Balances and other tasks are on the Home screen."
+        : "Seesei de, sɛ wokyerɛw a, sika soma nko ara na metumi ayɛ. Wo sika ne nneɛma foforɔ wɔ Home so.";
+    case "assistant_error":
+      return assistantErrorText(message.error, en);
   }
+}
+
+function assistantErrorText(error: string, en: boolean): string {
+  const texts: Record<string, [string, string]> = {
+    assistant_unclear: ["I couldn't understand that safely. Please say it another way, or tap a phrase.", "Mante aseɛ yie. Kyerɛw no ɔkwan foforɔ so, anaa mia kasasin bi so."],
+    assistant_declined: ["I can't help with that request.", "Mentumi mmoa wo wɔ saa adeɛ yi ho."],
+    assistant_busy: ["The assistant is busy. Please try again in a moment.", "Ɔboafoɔ no anya adwuma. San hwɛ bio nkyɛ."],
+    too_many_requests: ["Please wait a moment before asking again.", "Twɛn kakra ansa na woabisa bio."],
+  };
+  const pair = texts[error] ?? ["The assistant isn't available right now. You can still tap a phrase.", "Ɔboafoɔ no nni hɔ seesei. Wobɛtumi de wo nsa amia kasasin bi so."];
+  return en ? pair[0] : pair[1];
 }
 
 function failureText(reason: string, en: boolean): string {

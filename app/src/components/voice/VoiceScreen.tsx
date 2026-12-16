@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { X } from "lucide-react";
+import { SendHorizontal, X } from "lucide-react";
 import { cedis } from "../../../../src/money.js";
 import { SAMPLES } from "../../voice/samples";
 import type { VoiceSession } from "../../voice/session";
@@ -18,6 +18,8 @@ export function VoiceScreen({ session, t, language, onClose }: Props) {
   const { phase } = state;
   const scroller = useRef<HTMLDivElement>(null);
   const [dossierOpen, setDossierOpen] = useState(false);
+  const [typed, setTyped] = useState("");
+  const canType = session.assistant !== undefined;
   const dossier = dossierOpen ? (state.dispute ? { ok: true as const, dossier: state.dispute.dossier } : session.buildDossier()) : null;
   const lastMessage = useRef<HTMLLIElement>(null);
 
@@ -137,6 +139,45 @@ export function VoiceScreen({ session, t, language, onClose }: Props) {
       </div>
 
       <div className="border-t border-line bg-surface px-5 pt-3 pb-[max(env(safe-area-inset-bottom),16px)]">
+        {showSamples && (
+          <form
+            className="mb-3"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!canType || typed.trim() === "") return;
+              void session.ask(typed);
+              setTyped("");
+            }}
+          >
+            <label htmlFor="assistant-text" className="text-xs text-muted">
+              {t.voice.typeLabel}
+            </label>
+            <div className="mt-1 flex gap-2">
+              <input
+                id="assistant-text"
+                value={typed}
+                onChange={(e) => setTyped(e.target.value)}
+                maxLength={500}
+                disabled={!canType}
+                autoComplete="off"
+                placeholder={t.voice.typePlaceholder}
+                aria-describedby="assistant-text-hint"
+                className="min-h-12 flex-1 rounded-2xl border border-line bg-canvas px-4 text-base disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-accent"
+              />
+              <button
+                type="submit"
+                disabled={!canType || typed.trim() === ""}
+                aria-label={t.voice.typeSend}
+                className="grid size-12 place-items-center rounded-full bg-brand text-hero-text disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-accent"
+              >
+                <SendHorizontal {...ICON} size={20} />
+              </button>
+            </div>
+            <p id="assistant-text-hint" className="mt-1 text-xs text-muted">
+              {canType ? t.voice.typeHint : t.voice.typeNeedsApi}
+            </p>
+          </form>
+        )}
         {showSamples && (
           <div className="mb-3">
             <p className="text-xs text-muted">{t.voice.simulated}</p>

@@ -1,0 +1,67 @@
+/**
+ * Typed requests to the assistant (step 9b).
+ *
+ * The server's AI service turns the words into a draft. The draft is then
+ * treated like any other AI output in the session: rebuilt into the raw shape
+ * and checked again by validateIntent before anything happens, and the user
+ * still confirms on the normal card.
+ *
+ * Only the dev API server has the AI service. In the in-browser demo there is
+ * no assistant, and the typing box says so instead of pretending.
+ */
+
+import { ApiClient } from "../api/client";
+
+/** Server error codes the UI explains (anything else is shown as "unavailable"). */
+export type AssistantErrorCode =
+  | "assistant_unavailable"
+  | "assistant_busy"
+  | "assistant_declined"
+  | "assistant_unclear"
+  | "too_many_requests";
+
+const KNOWN: readonly AssistantErrorCode[] = ["assistant_unavailable", "assistant_busy", "assistant_declined", "assistant_unclear", "too_many_requests"];
+
+export type TextAnswer = { ok: true; draft: unknown } | { ok: false; error: AssistantErrorCode };
+
+export interface TextAssistant {
+  interpret(text: string): Promise<TextAnswer>;
+}
+
+export class ApiTextAssistant implements TextAssistant {
+  constructor(private readonly client: ApiClient = new ApiClient()) {}
+
+  async interpret(text: string): Promise<TextAnswer> {
+    try {
+      const answer = await this.client.call<{ draft: unknown }>("POST", "/assistant/interpret", { text });
+      if (answer.ok) return { ok: true, draft: answer.body.draft };
+      return { ok: false, error: KNOWN.includes(answer.error as AssistantErrorCode) ? (answer.error as AssistantErrorCode) : "assistant_unavailable" };
+    } catch {
+      return { ok: false, error: "assistant_unavailable" };
+    }
+  }
+}
+
+/**
+ * The server's draft back into the raw AI shape, so the session checks it with
+ * the same validator as every other proposal. Fields we do not recognise are
+ * dropped; the validator rejects anything else that is wrong.
+ */
+export function draftToRaw(draft: unknown): unknown {
+  if (typeof draft !== "object" || draft === null) return draft;
+  const d = draft as Record<string, unknown>;
+  let recipient = d.recipient;
+  if (typeof recipient === "object" && recipient !== null && (recipient as Record<string, unknown>).type === "phone_number") {
+    recipient = { type: "phone_number", phone_number: (recipient as Record<string, unknown>).e164 };
+  }
+  return {
+    intent: d.intent,
+    language: d.language,
+    currency: d.currency,
+    amount_minor: d.amount_minor,
+    source_account_id: d.source_account_id,
+    recipient,
+    reference: d.reference,
+    status: d.status,
+  };
+}

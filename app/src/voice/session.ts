@@ -13,7 +13,7 @@
  */
 
 import { buildDisputeDossier, type DisputeDossier, type DossierResult, type ProviderCallback } from "../../../src/dispute.js";
-import { validateIntent } from "../../../src/intent.js";
+import { validateIntent, type ValidatedIntent } from "../../../src/intent.js";
 import { isSafeToRetry, transition, type Transaction } from "../../../src/lifecycle.js";
 import type { Pesewas } from "../../../src/money.js";
 import { maskPhone, normalizeGhanaPhone, type GhanaPhone } from "../../../src/phone.js";
@@ -21,6 +21,7 @@ import { DEMO_PROVIDERS } from "../../../src/provider/demo-data.js";
 import type { MockOutcome } from "../../../src/provider/mock.js";
 import type { ProviderError } from "../../../src/provider/types.js";
 import { matchContacts } from "./contacts";
+import { draftToRaw, type AssistantErrorCode, type TextAssistant } from "./assistant";
 import { LocalGateway, type GatewayResult, type PaymentGateway, type Quote } from "./gateway";
 import { SAMPLES, type Sample } from "./samples";
 
@@ -67,7 +68,12 @@ export type AssistantMessage =
   | { kind: "delayed" }
   | { kind: "still_pending" }
   | { kind: "dispute_submitted"; caseId: string }
-  | { kind: "cancelled" };
+  | { kind: "cancelled" }
+  /** Typed request: what is still needed before a payment can be prepared. */
+  | { kind: "need_details"; missing: Array<"amount" | "recipient"> }
+  /** Typed request for something other than sending money (not handled here yet). */
+  | { kind: "only_transfers" }
+  | { kind: "assistant_error"; error: AssistantErrorCode };
 
 export type Message = { from: "user"; text: string } | { from: "assistant"; message: AssistantMessage };
 
@@ -116,6 +122,8 @@ export type SessionOptions = {
   stopAt?: Phase;
   /** Where payments go. Default: in the browser (LocalGateway). */
   gateway?: PaymentGateway;
+  /** Understands typed requests. Absent in the in-browser demo (no AI service there). */
+  assistant?: TextAssistant;
 };
 
 /** Default source account (PRD ACC-04): Telecel Cash, as in the spec's confirm card. */
@@ -150,6 +158,7 @@ export class VoiceSession {
   /** Cleared once reached, so later actions run normally. */
   private stopAt: Phase | undefined;
   readonly gateway: PaymentGateway;
+  readonly assistant: TextAssistant | undefined;
   /** Increases on every new run; older async work sees the change and stops. */
   private run = 0;
   private draft: { amount: Pesewas; sourceAccountId: string; phone: GhanaPhone | null } | null = null;
@@ -160,6 +169,7 @@ export class VoiceSession {
     this.delay = options.delay ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
     this.stopAt = options.stopAt;
     this.gateway = options.gateway ?? new LocalGateway();
+    this.assistant = options.assistant;
   }
 
   // ---- subscription (for React's useSyncExternalStore) ------------------------
@@ -204,37 +214,73 @@ export class VoiceSession {
       const validated = validateIntent(sample.aiOutput, { accountIds: ACCOUNT_IDS });
       if (!validated.ok) return this.fail(run, "not_understood", true);
       const intent = validated.intent;
-      const recipient = intent.recipient;
-      if (recipient === null || intent.amountMinor === null) return this.fail(run, "not_understood", true);
-      this.draft = {
-        amount: intent.amountMinor,
-        sourceAccountId: intent.sourceAccountId ?? DEFAULT_SOURCE_ACCOUNT,
-        phone: null,
-      };
-
-      if (recipient.type === "phone_number") {
-        return this.prepare(run, { e164: recipient.e164, national: recipient.national });
-      }
-      if (recipient.type !== "contact_name") return this.fail(run, "not_understood", true);
-
-      const matches = matchContacts(recipient.name);
-      if (matches.length === 0) return this.fail(run, "no_contact", true);
-      if (matches.length === 1) {
-        const phone = normalizeGhanaPhone(matches[0]?.phone ?? "");
-        return phone.ok ? this.prepare(run, phone.phone) : this.fail(run, "not_understood", true);
-      }
-
-      // Several matches: ask which one, showing each person's current network.
-      const options: ClarifyOption[] = [];
-      for (const contact of matches) {
-        const phone = normalizeGhanaPhone(contact.phone);
-        if (!phone.ok) continue;
-        const network = await this.gateway.lookupNetwork(this.draft.sourceAccountId, phone.phone);
-        this.check(run);
-        options.push({ contactId: contact.id, name: contact.name, masked: maskPhone(phone.phone), network });
-      }
-      await this.speak(run, { kind: "clarify_recipient", name: recipient.name, count: options.length }, "clarification", { options });
+      if (intent.recipient === null || intent.amountMinor === null) return this.fail(run, "not_understood", true);
+      await this.proceed(run, intent);
     });
+  }
+
+  /**
+   * A typed request ("Send Ama 20 cedis"). The assistant service proposes a
+   * draft; it is checked again here and the user confirms on the usual card.
+   * Ignored while a payment is in progress, or when there is no assistant.
+   */
+  ask(text: string): Promise<void> {
+    const words = text.trim();
+    const assistant = this.assistant;
+    if (!assistant || words === "" || !["ready", "success", "failure"].includes(this.state.phase)) return Promise.resolve();
+    return this.guarded(async (run) => {
+      this.draft = null;
+      this.set({ ...initialState(this.state.nextOutcome), messages: [...this.state.messages, { from: "user", text: words }] });
+      await this.enter(run, "processing");
+      const answer = await assistant.interpret(words);
+      this.check(run);
+      if (!answer.ok) return this.speak(run, { kind: "assistant_error", error: answer.error }, "ready");
+
+      const validated = validateIntent(draftToRaw(answer.draft), { accountIds: ACCOUNT_IDS });
+      if (!validated.ok) return this.speak(run, { kind: "assistant_error", error: "assistant_unclear" }, "ready");
+      const intent = validated.intent;
+      this.set({ language: intent.language });
+      if (intent.intent !== "money_transfer") return this.speak(run, { kind: "only_transfers" }, "ready");
+      const missing: Array<"amount" | "recipient"> = [];
+      if (intent.amountMinor === null) missing.push("amount");
+      if (intent.recipient === null) missing.push("recipient");
+      if (missing.length > 0) return this.speak(run, { kind: "need_details", missing }, "ready");
+      await this.proceed(run, intent);
+    });
+  }
+
+  /** From a checked transfer intent (amount and recipient present): find the person, then prepare. */
+  private async proceed(run: number, intent: ValidatedIntent): Promise<void> {
+    const recipient = intent.recipient;
+    if (recipient === null || intent.amountMinor === null) return this.fail(run, "not_understood", true);
+    this.draft = {
+      amount: intent.amountMinor,
+      sourceAccountId: intent.sourceAccountId ?? DEFAULT_SOURCE_ACCOUNT,
+      phone: null,
+    };
+
+    if (recipient.type === "phone_number") {
+      return this.prepare(run, { e164: recipient.e164, national: recipient.national });
+    }
+    if (recipient.type !== "contact_name") return this.fail(run, "not_understood", true);
+
+    const matches = matchContacts(recipient.name);
+    if (matches.length === 0) return this.fail(run, "no_contact", true);
+    if (matches.length === 1) {
+      const phone = normalizeGhanaPhone(matches[0]?.phone ?? "");
+      return phone.ok ? this.prepare(run, phone.phone) : this.fail(run, "not_understood", true);
+    }
+
+    // Several matches: ask which one, showing each person's current network.
+    const options: ClarifyOption[] = [];
+    for (const contact of matches) {
+      const phone = normalizeGhanaPhone(contact.phone);
+      if (!phone.ok) continue;
+      const network = await this.gateway.lookupNetwork(this.draft.sourceAccountId, phone.phone);
+      this.check(run);
+      options.push({ contactId: contact.id, name: contact.name, masked: maskPhone(phone.phone), network });
+    }
+    await this.speak(run, { kind: "clarify_recipient", name: recipient.name, count: options.length }, "clarification", { options });
   }
 
   /** The user picks one of the clarification options. */
@@ -545,8 +591,8 @@ export class VoiceSession {
 }
 
 /** Build a session already at a given phase (prototype "jump to state"). */
-export async function sessionAt(phase: Phase, outcome: MockOutcome = "successful", gateway?: PaymentGateway): Promise<VoiceSession> {
-  const instant = { delay: async () => {}, ...(gateway ? { gateway } : {}) };
+export async function sessionAt(phase: Phase, outcome: MockOutcome = "successful", gateway?: PaymentGateway, assistant?: TextAssistant): Promise<VoiceSession> {
+  const instant = { delay: async () => {}, ...(gateway ? { gateway } : {}), ...(assistant ? { assistant } : {}) };
   if (phase === "listening" || phase === "processing" || phase === "speaking") {
     // Stop the scripted run the moment it reaches this phase. For "listening"
     // we stop at processing so the whole transcript is visible.
