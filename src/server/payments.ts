@@ -4,6 +4,7 @@
  *   GET  /accounts                      accounts you can pay from now, and the default (management: accounts.ts)
  *   GET  /balances                      each account's balance from its provider, and the total
  *   POST /recipients/verify             the name and network registered to a number (before choosing)
+ *   POST /recipients/verify-bank        the account holder's name for a bank account (REC-07)
  *   POST /transactions/prepare           verify recipient, get the fee, ask the user to confirm
  *   POST /transactions/:id/change        change amount or recipient (needs a fresh confirmation)
  *   POST /transactions/:id/confirm       the user confirms exactly what they saw
@@ -37,6 +38,7 @@ import {
 import { add, pesewas } from "../money.js";
 import { summarizeBalances, type AccountBalance } from "../balances.js";
 import { maskPhone, normalizeGhanaPhone } from "../phone.js";
+import { bankRecipientId, checkAccountNumber, findBank, maskAccount, parseBankRecipient } from "../banks.js";
 import { billAmount, billRecipientId, demoToken, findBiller, lookupBill, parseBillRecipient } from "../billers.js";
 import type { FinancialProviderAdapter, ProviderError } from "../provider/types.js";
 import { AccountRepository, TransactionRepository, type AccountRecord, type Database, type ProviderContext, type RepoResult, type Stored } from "../db/index.js";
@@ -56,7 +58,16 @@ const IN_FLIGHT: readonly TransactionStatus[] = ["submitted", "processing", "pen
 const SUBMITTED_OR_LATER: readonly TransactionStatus[] = [...IN_FLIGHT, "successful", "failed", "reversed", "disputed"];
 
 const amountMinor = z.number().int().positive().max(Number.MAX_SAFE_INTEGER);
-const PrepareBody = z.strictObject({ source_account_id: z.string().min(1).max(100), recipient_phone: z.string().min(1).max(30), amount_minor: amountMinor });
+const BankBody = z.strictObject({ bank_code: z.string().min(1).max(20), account_number: z.string().min(1).max(30) });
+const PrepareBody = z
+  .strictObject({
+    source_account_id: z.string().min(1).max(100),
+    recipient_phone: z.string().min(1).max(30).optional(),
+    recipient_bank: BankBody.optional(),
+    amount_minor: amountMinor,
+  })
+  .refine((b) => (b.recipient_phone === undefined) !== (b.recipient_bank === undefined), "Send recipient_phone or recipient_bank (one of them).");
+const VerifyBankBody = z.strictObject({ source_account_id: z.string().min(1).max(100), bank_code: z.string().min(1).max(20), account_number: z.string().min(1).max(30) });
 const ChangeBody = z
   .strictObject({ amount_minor: amountMinor.optional(), recipient_phone: z.string().min(1).max(30).optional() })
   .refine((b) => b.amount_minor !== undefined || b.recipient_phone !== undefined, "Send amount_minor or recipient_phone.");
@@ -102,8 +113,10 @@ export function createPaymentsApi(deps: PaymentsDeps): Handler {
     // Disconnected accounts still name where an old payment came from.
     const account = accounts.allAccountsOf(stored.userId, now()).find((a) => a.id === tx.details.sourceAccountId);
     const phone = normalizeGhanaPhone(tx.details.recipientId);
+    const bank = parseBankRecipient(tx.details.recipientId);
     return {
       ...(billView(stored, context) ?? {}),
+      ...(bank ? { bank: { bank_code: bank.bankCode, bank_name: findBank(bank.bankCode)?.name ?? null, account_masked: maskAccount(bank.accountNumber) } } : {}),
       id: tx.id,
       status: tx.status,
       currency: "GHS",
@@ -184,8 +197,14 @@ export function createPaymentsApi(deps: PaymentsDeps): Handler {
 
     // A bill is checked with the biller (BILL-03); a transfer with the provider's register of names.
     const bill = parseBillRecipient(tx.details.recipientId);
+    const bank = parseBankRecipient(tx.details.recipientId);
     let payee: { name: string | null; network: string };
-    if (bill) {
+    if (bank) {
+      // REC-07: the bank (through the provider) names the account holder before anything is sent.
+      const found = await provider.verifyBankAccount(bank);
+      if (!found.ok) return providerProblem(found.error, found.message, backToDraft(found.error));
+      payee = { name: found.value.accountName, network: found.value.bankName };
+    } else if (bill) {
       const looked = lookupBill(bill.billerId, bill.reference);
       if (!looked.ok) {
         backToDraft(looked.error);
@@ -205,8 +224,9 @@ export function createPaymentsApi(deps: PaymentsDeps): Handler {
       transactionId: tx.id,
       sourceAccountId: account.providerAccountRef,
       amount: tx.details.amount,
-      recipientPhoneE164: bill ? "" : tx.details.recipientId,
+      recipientPhoneE164: bill || bank ? "" : tx.details.recipientId,
       ...(bill ? { biller: bill } : {}),
+      ...(bank ? { bankAccount: bank } : {}),
     });
     const base: ProviderContext = {
       providerId: account.providerId,
@@ -293,6 +313,27 @@ export function createPaymentsApi(deps: PaymentsDeps): Handler {
     }),
   );
 
+  // Same rate-limiting note as above: this reveals account holders' names.
+  router.add(
+    "POST",
+    "/recipients/verify-bank",
+    withUser(async (request, _p, { userId }) => {
+      const body = VerifyBankBody.safeParse(request.body);
+      if (!body.success) return badRequest(body.error.issues);
+      const account = ownAccount(userId, body.data.source_account_id);
+      if (!account) return problem(404, "account_not_found", "No such account.");
+      const bank = findBank(body.data.bank_code);
+      if (!bank) return problem(400, "unknown_bank", "We don't know that bank.");
+      const number = checkAccountNumber(body.data.account_number);
+      if (!number.ok) return problem(400, "invalid_account_number", "A bank account number is 10 to 16 digits.");
+      const provider = deps.providers[account.providerId];
+      if (!provider) return problem(503, "provider_unavailable", "This account's provider is not available.");
+      const found = await provider.verifyBankAccount({ bankCode: bank.code, accountNumber: number.accountNumber });
+      if (!found.ok) return providerProblem(found.error, found.message);
+      return json(200, { name: found.value.accountName, bank_code: bank.code, bank_name: found.value.bankName, account_masked: maskAccount(number.accountNumber) });
+    }),
+  );
+
   router.add(
     "POST",
     "/transactions/prepare",
@@ -306,14 +347,24 @@ export function createPaymentsApi(deps: PaymentsDeps): Handler {
 
       const account = ownAccount(userId, body.data.source_account_id);
       if (!account) return problem(404, "account_not_found", "No such account.");
-      const phone = normalizeGhanaPhone(body.data.recipient_phone);
-      if (!phone.ok) return problem(400, "invalid_phone", "That doesn't look like a Ghana mobile number.", { reason: phone.error });
+      let recipientId: string;
+      if (body.data.recipient_bank) {
+        const bank = findBank(body.data.recipient_bank.bank_code);
+        if (!bank) return problem(400, "unknown_bank", "We don't know that bank.");
+        const number = checkAccountNumber(body.data.recipient_bank.account_number);
+        if (!number.ok) return problem(400, "invalid_account_number", "A bank account number is 10 to 16 digits.");
+        recipientId = bankRecipientId({ bankCode: bank.code, accountNumber: number.accountNumber });
+      } else {
+        const phone = normalizeGhanaPhone(body.data.recipient_phone!);
+        if (!phone.ok) return problem(400, "invalid_phone", "That doesn't look like a Ghana mobile number.", { reason: phone.error });
+        recipientId = phone.phone.e164;
+      }
 
       const draft = createTransaction(newId(), {
         amount: pesewas(body.data.amount_minor),
         fee: null,
         sourceAccountId: account.id,
-        recipientId: phone.phone.e164,
+        recipientId,
       });
       const created = transactions.create(userId, draft, { now: now(), idempotencyKey: key });
       if (!created.ok) return fromRepo(created);
@@ -386,6 +437,9 @@ export function createPaymentsApi(deps: PaymentsDeps): Handler {
       const bill = parseBillRecipient(stored.transaction.details.recipientId);
       if (bill && body.data.recipient_phone !== undefined) {
         return problem(409, "bill_recipient_fixed", "A bill payment's biller and reference can't be changed. Cancel it and start again.");
+      }
+      if (parseBankRecipient(stored.transaction.details.recipientId) && body.data.recipient_phone !== undefined) {
+        return problem(409, "bank_recipient_fixed", "A bank transfer's account can't be changed to a phone number. Cancel it and start again.");
       }
       if (bill && body.data.amount_minor !== undefined) {
         const biller = findBiller(bill.billerId);

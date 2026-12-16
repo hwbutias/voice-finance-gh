@@ -22,6 +22,8 @@ export type PaymentView = {
   total_minor: number | null;
   source: { account_id: string; name: string; masked: string } | null;
   recipient: { name: string | null; network: string | null; phone_masked: string | null };
+  /** Transfers to a bank account (REC-07): the bank and the last digits only. */
+  bank?: { bank_name: string | null; account_masked: string };
   provider_reference: string | null;
   retry_safe: boolean;
   next_step: string | null;
@@ -73,7 +75,7 @@ export function toItem(p: PaymentView): ActivityItem {
   return {
     id: p.id,
     kind: "sent",
-    title: p.bill?.biller_name ?? p.recipient.name ?? p.recipient.phone_masked ?? "—",
+    title: p.bill?.biller_name ?? p.recipient.name ?? p.recipient.phone_masked ?? p.bank?.account_masked ?? "—",
     subtitle: p.source?.name ?? "",
     at: p.created_at,
     amount: pesewas(-total) as Pesewas,

@@ -94,3 +94,18 @@ describe("nicknames and recent recipients (REC-001)", () => {
     expect(understand("send 20 to my last recipient")).toMatchObject({ recipient: { type: "contact_name", name: "my last recipient" } });
   });
 });
+
+describe("bank accounts (REC-07)", () => {
+  it("understands a bank and account number", () => {
+    const p = interpretWithRules({ text: "Send 200 cedis to GCB account 1021300040506", accounts }) as any;
+    expect(p).toMatchObject({ intent: "money_transfer", amount_cedis: "200", recipient: { type: "bank_account", bank_code: "gcb", account_number: "1021300040506" } });
+    const later = interpretWithRules({ text: "Transfer 150 cedis to my Ecobank account 1441 0001 23456", accounts }) as any;
+    expect(later).toMatchObject({ amount_cedis: "150", recipient: { bank_code: "eco", account_number: "1441000123456" } });
+  });
+
+  it("leaves missing parts for the app to ask about, and a bank after 'from' is the user's own account", () => {
+    expect((interpretWithRules({ text: "Send 50 cedis to a bank account", accounts }) as any).recipient).toEqual({ type: "bank_account", bank_code: null, account_number: null });
+    expect((interpretWithRules({ text: "Send 50 cedis to Stanbic Bank", accounts }) as any).recipient).toEqual({ type: "bank_account", bank_code: "stb", account_number: null });
+    expect((interpretWithRules({ text: "Send 50 from my GCB to Ama", accounts }) as any).recipient).toEqual({ type: "contact_name", name: "Ama" });
+  });
+});

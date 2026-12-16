@@ -75,7 +75,13 @@ people, not code. We keep the open decisions listed at the end.
   "Save this person?" after paying, a Recipients screen (Profile), and a warning when the
   provider's registered name differs from the name the user expected. Kept on the device
   (PRD: match on the device); checked with the provider on every payment.
-- ⬜ **Bank accounts as recipients (REC-07):** bank account verification and transfers
+- ✅ **Bank accounts as recipients (REC-07):** "Send 200 cedis to GCB account
+  1021300040506". The provider (through the bank) names the account holder before the
+  card is shown; then the same confirm and provider-approval steps as any transfer. Only
+  the last 4 digits are ever shown. A missing bank or account number is asked for, never
+  guessed. Demo banks are real names (GCB, Ecobank, CalBank, Fidelity, Stanbic); every
+  account number and holder is made up. Real bank lookups come from the payment partner
+  (⛔ not chosen). Bank accounts aren't yet kept in the saved recipients list.
 - ⬜ **Receipts** for successful payments (§41 simulation table)
 - ⬜ **Customer cash-in/cash-out with an agent (CASH-001)**, customer side
 - 🟡 **Twi:** screen text drafted and the mixed-language demo works. Native-speaker

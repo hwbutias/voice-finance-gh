@@ -29,6 +29,7 @@ Rules:
 - Never invent details the user did not give. Missing details stay null; the app will ask for them.
 - requests: one entry per separate thing asked for, in the order said ("send Ama 100 cedis and buy me 20 cedis airtime" is two). Most messages have one. Never split one payment into several, and never merge two into one.
 - Airtime and data: airtime_purchase / data_purchase; the phone number, contact or self they are for goes in recipient.
+- Bank accounts: money_transfer with recipient type bank_account; bank_code is one of gcb, eco, cal, fid, stb (GCB Bank, Ecobank Ghana, CalBank, Fidelity Bank, Stanbic Bank), else null; account_number only the digits the user said, else null.
 - Bills: bill_payment with recipient type biller; biller_name is what the user called it ("ECG", "internet", "water"); customer_reference only if they said the number.`;
 
 type MessagesClient = Pick<Anthropic, "beta">;

@@ -111,3 +111,28 @@ describe("recipients in the conversation", () => {
     expect(voice.getState().options.map((o) => o.name)).toEqual(["Sis (Ama Mensah)", "Ama Boateng"]);
   });
 });
+
+describe("bank accounts (REC-07)", () => {
+  it("checks the account holder's name with the bank, then the same confirm and approve steps", async () => {
+    const { voice, ask, pay, book } = setup();
+    await ask({ type: "bank_account", bank_code: "gcb", account_number: "1021300040506" });
+    expect(voice.getState()).toMatchObject({ phase: "prepared", prepared: { recipientName: "Kwame Boateng", recipientMasked: "••• 0506", network: "GCB Bank" } });
+    await voice.changeAmount(7500 as never, "Make it 75");
+    expect(voice.getState().prepared).toMatchObject({ amount: 7500, recipientMasked: "••• 0506" });
+    await pay();
+    expect(voice.getState().phase).toBe("success");
+    // Bank accounts are not offered for the (phone-number) recipient book.
+    expect(voice.getState().saveOffer).toBeNull();
+    expect(book.recent()).toEqual([]);
+  });
+
+  it("asks for a missing bank or account number instead of guessing; an unknown account fails safely", async () => {
+    const { voice, ask, last } = setup();
+    await ask({ type: "bank_account", bank_code: null, account_number: "1021300040506" });
+    expect(last()).toEqual({ kind: "need_details", missing: ["bank"] });
+    await ask({ type: "bank_account", bank_code: "stb", account_number: null });
+    expect(last()).toEqual({ kind: "need_details", missing: ["account_number"] });
+    await ask({ type: "bank_account", bank_code: "eco", account_number: "9999999999" });
+    expect(voice.getState()).toMatchObject({ phase: "failure", result: { reason: "recipient_not_found" } });
+  });
+});

@@ -9,6 +9,7 @@
  *   "Buy me 20 cedis airtime"    "Buy 10 cedis data for Kofi"
  *   "Pay my internet bill"       "Pay ECG 50 cedis for meter 0123 4567 890"
  *   "Send 500 to my landlord"    "Send 30 cedis to the person I paid yesterday"
+ *   "Send 200 cedis to GCB account 1021300040506"
  *
  * Several requests in one message are split at "and", "then", commas and
  * semicolons when the next part starts with its own action ("Send Ama 100
@@ -19,6 +20,7 @@
  * replacing it with one changes nothing else.
  */
 
+import { bankNamed } from "../banks.js";
 import type { AccountHint, InterpretInput, InterpretOutcome, Interpreter } from "./assistant.js";
 
 const PHONE = /(?:\+?233|0)[\s-]?\d{2}[\s-]?\d{3}[\s-]?\d{4}/;
@@ -56,7 +58,26 @@ function amount(text: string): string | null {
   return match?.[1]?.replace(",", ".") ?? null;
 }
 
-function recipient(text: string): Record<string, string> | null {
+/** Bank names a person might say ("GCB", "Ecobank", "Stanbic Bank"). */
+const BANK_WORD = /\b(gcb|ecobank|eco\s*bank|calbank|cal\s+bank|fidelity|stanbic)\b/i;
+const ACCOUNT_NUMBER = /\b\d(?:[\s-]?\d){9,15}\b/;
+
+/**
+ * "to GCB account 1021300040506", "to my Ecobank account", "to a bank account":
+ * a bank account recipient (REC-07). A bank after "from/in/on" is the user's own
+ * account to pay from, not a recipient. Missing parts stay null; the app asks.
+ */
+function bankAccount(text: string): Record<string, string | null> | null {
+  // Read on the raw text: a long account number can contain something phone-shaped.
+  const word = BANK_WORD.exec(text);
+  const ownAccount = word ? /\b(?:from|in|on)\s+(?:my\s+)?$/i.test(text.slice(0, word.index)) : false;
+  const bankWord = word && !ownAccount ? word[1]! : null;
+  if (!bankWord && !/\bbank\s+account\b/i.test(text)) return null;
+  const number = ACCOUNT_NUMBER.exec(text)?.[0]?.replace(/[\s-]/g, "") ?? null;
+  return { type: "bank_account", bank_code: bankWord ? (bankNamed(bankWord.replace(/\s+/g, ""))?.code ?? null) : null, account_number: number };
+}
+
+function recipient(text: string): Record<string, string | null> | null {
   const phone = PHONE.exec(text)?.[0];
   if (phone) return { type: "phone_number", phone_number: phone.trim() };
   if (/\b(myself|to me)\b/i.test(text)) return { type: "self" };
@@ -123,6 +144,12 @@ export function interpretWithRules(input: InterpretInput): unknown {
     };
   }
   if (TRANSFER.test(text)) {
+    const bank = bankAccount(text);
+    if (bank) {
+      const number = bank.account_number;
+      const rest = number ? text.replace(ACCOUNT_NUMBER, " ") : text;
+      return { ...base, intent: "money_transfer", amount_cedis: amount(rest), source_account_id: namedAccount(rest, input.accounts), recipient: bank };
+    }
     return {
       ...base,
       intent: "money_transfer",

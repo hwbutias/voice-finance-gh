@@ -27,9 +27,9 @@ export function ConfirmCard({ prepared, changed, t, onConfirm, onChangeAmount, o
         </span>
       </span>,
     ],
-    [t.voice.mobile, <span className="money">{prepared.recipientMasked}</span>],
+    [prepared.bank ? t.voice.account : t.voice.mobile, <span className="money">{prepared.recipientMasked}</span>],
     [t.voice.from, prepared.sourceName],
-    [t.voice.to, prepared.network],
+    [prepared.bank ? t.voice.bank : t.voice.to, prepared.network],
     [t.voice.fee, <Money amount={prepared.fee} />],
   ];
 

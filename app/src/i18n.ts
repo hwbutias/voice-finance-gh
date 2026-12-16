@@ -184,6 +184,8 @@ const en = {
     to: "To",
     network: "Network",
     number: "Mobile number",
+    bank: "Bank",
+    accountNumber: "Account number",
     from: "From",
     reference: "Provider reference",
     started: "Started",
@@ -526,6 +528,8 @@ const en = {
     recipient: "Recipient",
     verified: "Verified",
     mobile: "Mobile number",
+    account: "Account number",
+    bank: "Bank",
     from: "From",
     to: "To",
     fee: "Transaction fee",
@@ -746,6 +750,8 @@ const tw: Strings = {
     to: "Kɔ",
     network: "Network",
     number: "Fon nɔma",
+    bank: "Bank",
+    accountNumber: "Account nɔma",
     from: "Firi",
     reference: "Provider nɔma",
     started: "Ɛhyɛɛ aseɛ",
@@ -1090,6 +1096,8 @@ const tw: Strings = {
     recipient: "Nea ɔbɛnya",
     verified: "Yɛahwɛ so",
     mobile: "Fon nɔma",
+    account: "Account nɔma",
+    bank: "Bank",
     from: "Efi",
     to: "Kɔ",
     fee: "Ka a wobɛtua",
@@ -1195,6 +1203,16 @@ export function assistantText(message: AssistantMessage, language: Language): st
     case "failed":
       return failureText(message.reason, en);
     case "need_details": {
+      const bank = message.missing.includes("bank");
+      const number = message.missing.includes("account_number");
+      if (bank || number) {
+        const what = en
+          ? [message.missing.includes("amount") && "the amount", bank && "the bank (GCB, Ecobank, CalBank, Fidelity or Stanbic)", number && "the account number"].filter(Boolean).join(" and ")
+          : [message.missing.includes("amount") && "sika dodoɔ no", bank && "bank no (GCB, Ecobank, CalBank, Fidelity anaa Stanbic)", number && "account nɔma no"].filter(Boolean).join(" ne ");
+        return en
+          ? `For a bank transfer I need ${what}. For example: “Send 200 cedis to GCB account 1021300040506”.`
+          : `Sɛ wode sika rekɔ bank mu a, mehia ${what}. Sɛ nhwɛsoɔ: “Fa sidi 200 kɔ GCB account 1021300040506”.`;
+      }
       const amount = message.missing.includes("amount");
       const recipient = message.missing.includes("recipient");
       if (amount && recipient) return en ? "How much, and to whom? For example: “Send Ama 20 cedis”." : "Sɛn, na hwan na wopɛ sɛ wode kɔma? Sɛ nhwɛsoɔ: “Fa sidi 20 kɔma Ama”.";

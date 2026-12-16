@@ -12,6 +12,7 @@
  * the network. A real app never calls them.
  */
 
+import { bankRecipientId, maskAccount } from "../../../src/banks.js";
 import { createTransaction, transition, type ProviderStatus, type Transaction, type TransactionEvent, type TransactionStatus } from "../../../src/lifecycle.js";
 import { add, pesewas, type Pesewas } from "../../../src/money.js";
 import { maskPhone, type GhanaPhone } from "../../../src/phone.js";
@@ -28,7 +29,14 @@ export type Quote = {
   recipientName: string;
   recipientMasked: string;
   network: string;
+  /** Set for a bank account (recipientMasked is then the account's last digits, network the bank). */
+  bank?: true;
 };
+
+/** Who a transfer goes to: a mobile money number, or a bank account (REC-07). */
+export type Payee = { kind: "phone"; phone: GhanaPhone } | { kind: "bank"; bankCode: string; accountNumber: string };
+
+export const phonePayee = (phone: GhanaPhone): Payee => ({ kind: "phone", phone });
 
 export type GatewayFailure = { ok: false; reason: ProviderError | "failed"; transaction?: Transaction };
 export type GatewayResult<T> = ({ ok: true } & T) | GatewayFailure;
@@ -47,9 +55,9 @@ export interface PaymentGateway {
   /** The provider's registered name and network for a number (REC-04), or null if not found. Never invented. */
   lookupRecipient(sourceAccountId: string, phone: GhanaPhone): Promise<{ name: string; network: string } | null>;
   /** Verify the recipient, get the fee, ask to confirm. */
-  prepare(input: { sourceAccountId: string; phone: GhanaPhone; amount: Pesewas }): Promise<GatewayResult<Quote>>;
+  prepare(input: { sourceAccountId: string; payee: Payee; amount: Pesewas }): Promise<GatewayResult<Quote>>;
   /** Change the amount: voids the confirmation and re-quotes. */
-  changeAmount(tx: Transaction, amount: Pesewas, phone: GhanaPhone): Promise<GatewayResult<Quote>>;
+  changeAmount(tx: Transaction, amount: Pesewas, payee: Payee): Promise<GatewayResult<Quote>>;
   /** The user confirms what they saw; the provider's own approval prompt starts. */
   confirmAndAuthorise(tx: Transaction): Promise<GatewayResult<{ transaction: Transaction; instructions: string }>>;
   /** Submit after the provider says the user approved; "declined" fails it. */
@@ -117,14 +125,16 @@ export class LocalGateway implements PaymentGateway {
     return found.ok ? { name: found.value.registeredName, network: found.value.network } : null;
   }
 
-  async prepare(input: { sourceAccountId: string; phone: GhanaPhone; amount: Pesewas }) {
+  async prepare(input: { sourceAccountId: string; payee: Payee; amount: Pesewas }) {
     this.counter += 1;
-    const tx = createTransaction(`VOICE-TX-${this.counter}`, { amount: input.amount, fee: null, sourceAccountId: input.sourceAccountId, recipientId: input.phone.e164 });
-    return this.quote(tx, input.phone);
+    const p = input.payee;
+    const recipientId = p.kind === "phone" ? p.phone.e164 : bankRecipientId({ bankCode: p.bankCode, accountNumber: p.accountNumber });
+    const tx = createTransaction(`VOICE-TX-${this.counter}`, { amount: input.amount, fee: null, sourceAccountId: input.sourceAccountId, recipientId });
+    return this.quote(tx, p);
   }
 
-  async changeAmount(tx: Transaction, amount: Pesewas, phone: GhanaPhone) {
-    return this.quote(apply(tx, { type: "change_details", changes: { amount } }), phone);
+  async changeAmount(tx: Transaction, amount: Pesewas, payee: Payee) {
+    return this.quote(apply(tx, { type: "change_details", changes: { amount } }), payee);
   }
 
   async confirmAndAuthorise(tx: Transaction): Promise<GatewayResult<{ transaction: Transaction; instructions: string }>> {
@@ -189,13 +199,23 @@ export class LocalGateway implements PaymentGateway {
     }
   }
 
-  private async quote(tx: Transaction, phone: GhanaPhone): Promise<GatewayResult<Quote>> {
+  private async quote(tx: Transaction, payee: Payee): Promise<GatewayResult<Quote>> {
     const { provider } = this.account(tx.details.sourceAccountId);
     let current = apply(tx, { type: "start_validation" });
-    const recipient = await provider.verifyRecipient({ phoneE164: phone.e164 });
+    // A bank names the account holder; a mobile money provider names the number's owner.
+    const recipient =
+      payee.kind === "bank"
+        ? await provider.verifyBankAccount({ bankCode: payee.bankCode, accountNumber: payee.accountNumber }).then((r) => (r.ok ? { ok: true as const, name: r.value.accountName, network: r.value.bankName } : r))
+        : await provider.verifyRecipient({ phoneE164: payee.phone.e164 }).then((r) => (r.ok ? { ok: true as const, name: r.value.registeredName, network: r.value.network } : r));
     if (!recipient.ok) return { ok: false, reason: recipient.error, transaction: apply(current, { type: "validation_failed", reason: recipient.error }) };
     current = apply(current, { type: "recipient_verified" });
-    const quote = await provider.quoteTransaction({ transactionId: current.id, sourceAccountId: current.details.sourceAccountId, amount: current.details.amount, recipientPhoneE164: phone.e164 });
+    const quote = await provider.quoteTransaction({
+      transactionId: current.id,
+      sourceAccountId: current.details.sourceAccountId,
+      amount: current.details.amount,
+      recipientPhoneE164: payee.kind === "phone" ? payee.phone.e164 : "",
+      ...(payee.kind === "bank" ? { bankAccount: { bankCode: payee.bankCode, accountNumber: payee.accountNumber } } : {}),
+    });
     if (!quote.ok) return { ok: false, reason: quote.error, transaction: current };
     this.quotes.set(current.id, quote.value.quoteId);
     current = apply(current, { type: "fee_quoted", fee: quote.value.fee });
@@ -206,9 +226,10 @@ export class LocalGateway implements PaymentGateway {
       amount: quote.value.amount,
       fee: quote.value.fee,
       total: quote.value.total,
-      recipientName: recipient.value.registeredName,
-      recipientMasked: maskPhone(phone),
-      network: recipient.value.network,
+      recipientName: recipient.name,
+      recipientMasked: payee.kind === "phone" ? maskPhone(payee.phone) : maskAccount(payee.accountNumber),
+      network: recipient.network,
+      ...(payee.kind === "bank" ? { bank: true as const } : {}),
     };
   }
 
@@ -238,6 +259,7 @@ type TxView = {
   total_minor: number | null;
   source: { account_id: string; name: string } | null;
   recipient: { name: string | null; network: string | null; phone_masked: string | null };
+  bank?: { bank_code: string; bank_name: string | null; account_masked: string };
   confirmed: boolean;
   provider_reference: string | null;
   history: Transaction["history"];
@@ -284,11 +306,13 @@ export class ApiGateway implements PaymentGateway {
     return r.ok ? { name: r.body.name, network: r.body.network } : null;
   }
 
-  async prepare(input: { sourceAccountId: string; phone: GhanaPhone; amount: Pesewas }) {
+  async prepare(input: { sourceAccountId: string; payee: Payee; amount: Pesewas }) {
+    const p = input.payee;
+    const recipient = p.kind === "phone" ? { recipient_phone: p.phone.e164 } : { recipient_bank: { bank_code: p.bankCode, account_number: p.accountNumber } };
     const r = await this.call<TxView>(
       "POST",
       "/transactions/prepare",
-      { source_account_id: input.sourceAccountId, recipient_phone: input.phone.e164, amount_minor: input.amount },
+      { source_account_id: input.sourceAccountId, ...recipient, amount_minor: input.amount },
       { "Idempotency-Key": crypto.randomUUID() },
     );
     return this.toQuote(r);
@@ -367,8 +391,9 @@ export class ApiGateway implements PaymentGateway {
       fee: pesewas(v.fee_minor),
       total: add(pesewas(v.amount_minor), pesewas(v.fee_minor)),
       recipientName: v.recipient.name ?? "",
-      recipientMasked: v.recipient.phone_masked ?? "",
+      recipientMasked: v.bank?.account_masked ?? v.recipient.phone_masked ?? "",
       network: v.recipient.network ?? "",
+      ...(v.bank ? { bank: true as const } : {}),
     };
   }
 
@@ -396,7 +421,7 @@ function toTransaction(v: TxView): Transaction {
     amount: pesewas(v.amount_minor),
     fee: v.fee_minor === null ? null : pesewas(v.fee_minor),
     sourceAccountId: v.source?.account_id ?? "",
-    recipientId: v.recipient.phone_masked ?? "",
+    recipientId: v.bank?.account_masked ?? v.recipient.phone_masked ?? "",
   };
   return {
     id: v.id,

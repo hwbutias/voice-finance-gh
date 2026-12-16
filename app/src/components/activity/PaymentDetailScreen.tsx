@@ -91,7 +91,14 @@ export function PaymentDetailScreen({ store, id, t, hidden, onBack }: Props) {
               ) : (
                 <>
                   {row(a.to, p.recipient.name ?? "—")}
-                  {p.recipient.network && row(a.network, p.recipient.network)}
+                  {p.bank ? (
+                    <>
+                      {p.bank.bank_name && row(a.bank, p.bank.bank_name)}
+                      {row(a.accountNumber, p.bank.account_masked)}
+                    </>
+                  ) : (
+                    p.recipient.network && row(a.network, p.recipient.network)
+                  )}
                 </>
               )}
               {p.recipient.phone_masked && row(a.number, p.recipient.phone_masked)}

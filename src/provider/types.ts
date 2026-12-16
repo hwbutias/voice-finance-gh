@@ -76,6 +76,13 @@ export type LinkStatus =
   | { linkId: string; status: "approved"; accountId: string; displayName: string };
 
 export type RecipientRequest = { phoneE164: string };
+/** A bank account to pay (PRD REC-07). */
+export type BankAccountRequest = { bankCode: string; accountNumber: string };
+export type BankAccountResult = {
+  /** The account holder's name at the bank. Never guessed or invented. */
+  accountName: string;
+  bankName: string;
+};
 export type RecipientResult = {
   /** The name registered with the provider. Never guessed or invented. */
   registeredName: string;
@@ -91,6 +98,8 @@ export type TransactionRequest = {
   sourceAccountId: string;
   amount: Pesewas;
   recipientPhoneE164: string;
+  /** Set for a payment to a bank account. */
+  bankAccount?: BankAccountRequest;
   /** Set for a bill, airtime or data payment: who is paid is the biller, not a phone number. */
   biller?: { billerId: string; reference: string };
 };
@@ -141,6 +150,8 @@ export interface FinancialProviderAdapter {
   linkAccount(request: LinkAccountRequest): Promise<ProviderResult<LinkStarted>>;
   linkStatus(linkId: string): Promise<ProviderResult<LinkStatus>>;
   verifyRecipient(request: RecipientRequest): Promise<ProviderResult<RecipientResult>>;
+  /** The account holder's name for a bank account (a "verify_recipient" capability). */
+  verifyBankAccount(request: BankAccountRequest): Promise<ProviderResult<BankAccountResult>>;
   getBalance(accountId: string): Promise<ProviderResult<BalanceResult>>;
   quoteTransaction(request: TransactionRequest): Promise<ProviderResult<TransactionQuote>>;
   initiateAuthorisation(request: AuthorisationRequest): Promise<ProviderResult<AuthorisationResult>>;

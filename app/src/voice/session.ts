@@ -24,7 +24,8 @@ import { matchContacts } from "./contacts";
 import { matchSavedByName, namesAgree, RecipientBook, recencyOf, type SaveError } from "../recipients/book";
 import { draftToRaw, type AssistantErrorCode, type TextAssistant } from "./assistant";
 import { MIN_CONFIDENCE, type HeardError, type SpeechInput } from "./speech";
-import { LocalGateway, type GatewayResult, type PaymentGateway, type Quote } from "./gateway";
+import { LocalGateway, phonePayee, type GatewayResult, type Payee, type PaymentGateway, type Quote } from "./gateway";
+import { bankNamed, checkAccountNumber, maskAccount } from "../../../src/banks.js";
 import { SAMPLES, type Sample } from "./samples";
 
 export type Phase =
@@ -73,7 +74,7 @@ export type AssistantMessage =
   | { kind: "dispute_submitted"; caseId: string }
   | { kind: "cancelled" }
   /** Typed request: what is still needed before a payment can be prepared. */
-  | { kind: "need_details"; missing: Array<"amount" | "recipient"> }
+  | { kind: "need_details"; missing: Array<"amount" | "recipient" | "bank" | "account_number"> }
   /** Typed request for something other than sending money (not handled here yet). */
   | { kind: "only_transfers" }
   /** Several requests in one message (PRD §10.4): done one at a time, each approved on its own. */
@@ -135,6 +136,8 @@ export type Prepared = {
   sourceName: string;
   /** REC-08: set when the user expected a different name (from contacts or saved recipients). */
   expectedName: string | null;
+  /** A bank account (REC-07): recipientMasked is the account's last digits and network the bank. */
+  bank?: true;
 };
 
 export type Result = {
@@ -223,7 +226,14 @@ export function amountIn(text: string): Pesewas | null {
 /** A request in words (for the plan and the "Next" button). */
 export function summarise(intent: ValidatedIntent): RequestSummary {
   const r = intent.recipient;
-  const who = r?.type === "contact_name" ? r.name : r?.type === "phone_number" ? maskPhone({ e164: r.e164, national: r.national }) : null;
+  const who =
+    r?.type === "contact_name"
+      ? r.name
+      : r?.type === "phone_number"
+        ? maskPhone({ e164: r.e164, national: r.national })
+        : r?.type === "bank_account"
+          ? [r.bank_code ? (bankNamed(r.bank_code)?.name ?? r.bank_code) : "a bank account", r.account_number ? maskAccount(r.account_number) : ""].join(" ").trim()
+          : null;
   const kinds: Partial<Record<ValidatedIntent["intent"], RequestSummary["kind"]>> = {
     money_transfer: "transfer",
     airtime_purchase: "airtime",
@@ -279,7 +289,7 @@ export class VoiceSession {
   private queued: ValidatedIntent[] = [];
   /** Increases on every new run; older async work sees the change and stops. */
   private run = 0;
-  private draft: { amount: Pesewas; sourceAccountId: string; phone: GhanaPhone | null; expected: string | null } | null = null;
+  private draft: { amount: Pesewas; sourceAccountId: string; payee: Payee | null; expected: string | null } | null = null;
   /** True while listening for a new amount with the card on screen. */
   private correcting = false;
   /** A transfer waiting for the user to choose the source account. */
@@ -461,9 +471,15 @@ export class VoiceSession {
       return this.speak(run, { kind: "bill_handoff", item: summarise(intent) }, "ready", { handoff: this.handoffFor(intent) });
     }
     if (intent.intent !== "money_transfer") return this.speak(run, { kind: "only_transfers" }, "ready");
-    const missing: Array<"amount" | "recipient"> = [];
+    const missing: Array<"amount" | "recipient" | "bank" | "account_number"> = [];
     if (intent.amountMinor === null) missing.push("amount");
     if (intent.recipient === null) missing.push("recipient");
+    // REC-07: a bank transfer needs the bank and the account number; the app asks rather than guessing.
+    const r = intent.recipient;
+    if (r?.type === "bank_account") {
+      if (!r.bank_code || !bankNamed(r.bank_code)) missing.push("bank");
+      if (!r.account_number || !checkAccountNumber(r.account_number).ok) missing.push("account_number");
+    }
     if (missing.length > 0) return this.speak(run, { kind: "need_details", missing }, "ready");
     await this.proceed(run, intent);
   }
@@ -554,10 +570,16 @@ export class VoiceSession {
   private async findRecipient(run: number, intent: ValidatedIntent, sourceAccountId: string): Promise<void> {
     const recipient = intent.recipient;
     if (recipient === null || intent.amountMinor === null) return this.fail(run, "not_understood", true);
-    this.draft = { amount: intent.amountMinor, sourceAccountId, phone: null, expected: null };
+    this.draft = { amount: intent.amountMinor, sourceAccountId, payee: null, expected: null };
 
     if (recipient.type === "phone_number") {
       return this.prepare(run, { e164: recipient.e164, national: recipient.national });
+    }
+    if (recipient.type === "bank_account") {
+      const bank = recipient.bank_code ? bankNamed(recipient.bank_code) : null;
+      const number = recipient.account_number ? checkAccountNumber(recipient.account_number) : null;
+      if (!bank || !number?.ok) return this.fail(run, "not_understood", true);
+      return this.preparePayee(run, { kind: "bank", bankCode: bank.code, accountNumber: number.accountNumber });
     }
     if (recipient.type !== "contact_name") return this.fail(run, "not_understood", true);
     const words = recipient.name;
@@ -624,7 +646,8 @@ export class VoiceSession {
 
   /** After a successful payment: remember the person as recent; offer to save them if they aren't saved. */
   private paid(prepared: Prepared): VoiceState["saveOffer"] {
-    const phone = this.draft?.phone;
+    // Only mobile money numbers go in the recipient book for now.
+    const phone = this.draft?.payee?.kind === "phone" ? this.draft.payee.phone : null;
     if (!phone) return null;
     this.recipients.recordPayment({ phoneE164: phone.e164, national: phone.national, registeredName: prepared.recipientName, network: prepared.network });
     return this.recipients.isSaved(phone.e164) ? null : { name: prepared.recipientName, masked: maskPhone(phone), saved: false };
@@ -632,7 +655,7 @@ export class VoiceSession {
 
   /** "Save recipient" after a successful payment, with an optional nickname ("Mummy"). */
   saveRecipient(nickname?: string): SaveError | null {
-    const phone = this.draft?.phone;
+    const phone = this.draft?.payee?.kind === "phone" ? this.draft.payee.phone : null;
     const prepared = this.state.prepared;
     if (this.state.phase !== "success" || !phone || !prepared || !this.state.saveOffer || this.state.saveOffer.saved) return null;
     const saved = this.recipients.save({ phoneE164: phone.e164, national: phone.national, registeredName: prepared.recipientName, network: prepared.network, nickname: nickname ?? null });
@@ -643,7 +666,7 @@ export class VoiceSession {
 
   /** Change the amount after preparing: voids the confirmation and re-quotes. */
   changeAmount(amount: Pesewas, spoken: string): Promise<void> {
-    if (this.state.phase !== "prepared" || !this.state.transaction || !this.draft?.phone) return Promise.resolve();
+    if (this.state.phase !== "prepared" || !this.state.transaction || !this.draft?.payee) return Promise.resolve();
     return this.guarded(async (run) => {
       this.set({ messages: [...this.state.messages, { from: "user", text: spoken }] });
       await this.requote(run, amount);
@@ -657,7 +680,7 @@ export class VoiceSession {
    */
   correct(text: string): Promise<void> {
     const words = text.trim();
-    if (words === "" || this.state.phase !== "prepared" || !this.state.transaction || !this.draft?.phone) return Promise.resolve();
+    if (words === "" || this.state.phase !== "prepared" || !this.state.transaction || !this.draft?.payee) return Promise.resolve();
     return this.guarded(async (run) => {
       this.set({ messages: [...this.state.messages, { from: "user", text: words }] });
       await this.applyCorrection(run, words);
@@ -675,11 +698,11 @@ export class VoiceSession {
   /** New amount: voids the confirmation and gets a fresh fee quote. */
   private async requote(run: number, amount: Pesewas): Promise<void> {
     const tx = this.state.transaction;
-    const phone = this.draft?.phone;
-    if (!tx || !phone || !this.draft) return;
+    const payee = this.draft?.payee;
+    if (!tx || !payee || !this.draft) return;
     this.draft = { ...this.draft, amount };
     await this.enter(run, "processing");
-    const quote = await this.gateway.changeAmount(tx, amount, phone);
+    const quote = await this.gateway.changeAmount(tx, amount, payee);
     this.check(run);
     await this.quoted(run, quote, true);
   }
@@ -894,12 +917,16 @@ export class VoiceSession {
   // ---- steps --------------------------------------------------------------------
 
   /** expected: the name the user had for this person, checked against the provider's registered name. */
-  private async prepare(run: number, phone: GhanaPhone, expected: string | null = null): Promise<void> {
+  private prepare(run: number, phone: GhanaPhone, expected: string | null = null): Promise<void> {
+    return this.preparePayee(run, phonePayee(phone), expected);
+  }
+
+  private async preparePayee(run: number, payee: Payee, expected: string | null = null): Promise<void> {
     if (!this.draft) return;
-    this.draft = { ...this.draft, phone, expected };
+    this.draft = { ...this.draft, payee, expected };
     await this.enter(run, "processing");
     this.source = await this.gateway.accountInfo(this.draft.sourceAccountId);
-    const quote = await this.gateway.prepare({ sourceAccountId: this.draft.sourceAccountId, phone, amount: this.draft.amount });
+    const quote = await this.gateway.prepare({ sourceAccountId: this.draft.sourceAccountId, payee, amount: this.draft.amount });
     this.check(run);
     await this.quoted(run, quote, false);
   }
@@ -917,6 +944,7 @@ export class VoiceSession {
       network: quote.network,
       sourceName: this.source?.account ?? "",
       expectedName: this.draft?.expected && !namesAgree(this.draft.expected, quote.recipientName) ? this.draft.expected : null,
+      ...(quote.bank ? { bank: true as const } : {}),
     };
     const message: AssistantMessage = changed
       ? { kind: "details_changed" }

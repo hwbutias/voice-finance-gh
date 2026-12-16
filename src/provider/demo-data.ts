@@ -4,7 +4,7 @@
  */
 
 import { cedis, pesewas } from "../money.js";
-import type { MockAccount, MockProviderConfig, MockRegisteredNumber } from "./mock.js";
+import type { MockAccount, MockBankAccount, MockProviderConfig, MockRegisteredNumber } from "./mock.js";
 
 /** A shared "registered names" directory, standing in for provider name lookups. */
 export const DEMO_DIRECTORY: readonly MockRegisteredNumber[] = [
@@ -13,6 +13,14 @@ export const DEMO_DIRECTORY: readonly MockRegisteredNumber[] = [
   { phoneE164: "+233241112233", registeredName: "Kofi Asante", network: "MTN" },
   { phoneE164: "+233265554433", registeredName: "Akosua Owusu", network: "AT" },
   { phoneE164: "+233249998877", registeredName: "Kwabena Ofori", network: "MTN" },
+];
+
+/** Bank accounts to pay (fictional numbers and names at real Ghanaian banks). */
+export const DEMO_BANK_DIRECTORY: readonly MockBankAccount[] = [
+  { bankCode: "gcb", accountNumber: "1021300040506", accountName: "Kwame Boateng" },
+  { bankCode: "eco", accountNumber: "1441000123456", accountName: "Efua Sarpong" },
+  { bankCode: "cal", accountNumber: "1400002345678", accountName: "Abena Kyei" },
+  { bankCode: "stb", accountNumber: "9040001234567", accountName: "Kojo Mensah Enterprises" },
 ];
 
 const account = (id: string, displayName: string, balanceCedis: number, number: string): MockAccount => ({
@@ -32,6 +40,7 @@ export const DEMO_PROVIDERS: readonly MockProviderConfig[] = [
     kind: "mobile_money",
     accounts: [account("mtn-momo-main", "MTN MoMo", 1_250, "024 400 1250")],
     directory: DEMO_DIRECTORY,
+    bankDirectory: DEMO_BANK_DIRECTORY,
     fee: DEMO_FEE,
     // Demo only: lets the balance-sweep rule run. Real mandate support is unconfirmed (PRD §17).
     capabilities: ["link_account", "verify_recipient", "balance", "quote", "authorise", "submit", "status", "mandates"],
@@ -42,6 +51,7 @@ export const DEMO_PROVIDERS: readonly MockProviderConfig[] = [
     kind: "mobile_money",
     accounts: [account("telecel-cash-main", "Telecel Cash", 600, "020 600 0600")],
     directory: DEMO_DIRECTORY,
+    bankDirectory: DEMO_BANK_DIRECTORY,
     fee: DEMO_FEE,
   },
   {
@@ -50,6 +60,7 @@ export const DEMO_PROVIDERS: readonly MockProviderConfig[] = [
     kind: "mobile_money",
     accounts: [account("at-money-main", "AT Money", 0, "026 700 0007")],
     directory: DEMO_DIRECTORY,
+    bankDirectory: DEMO_BANK_DIRECTORY,
     fee: DEMO_FEE,
   },
   {
@@ -58,6 +69,7 @@ export const DEMO_PROVIDERS: readonly MockProviderConfig[] = [
     kind: "bank",
     accounts: [account("gcb-savings", "GCB Savings", 3_000, "1021 3000 4050")],
     directory: DEMO_DIRECTORY,
+    bankDirectory: DEMO_BANK_DIRECTORY,
     fee: { basisPoints: 50, min: cedis(1), max: cedis(15) },
     // Mandates (automatic debits): demo bank and demo MTN wallet only.
     capabilities: ["link_account", "verify_recipient", "balance", "quote", "authorise", "submit", "status", "mandates"],
@@ -75,6 +87,7 @@ export const DEMO_UNLINKED_PROVIDERS: readonly MockProviderConfig[] = [
     kind: "bank",
     accounts: [account("ecobank-current", "Ecobank Current", 800, "1441 0001 2345")],
     directory: DEMO_DIRECTORY,
+    bankDirectory: DEMO_BANK_DIRECTORY,
     fee: { basisPoints: 50, min: cedis(1), max: cedis(15) },
   },
 ];

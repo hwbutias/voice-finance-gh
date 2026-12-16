@@ -153,5 +153,9 @@ From here the work follows the PRD's own release roadmap, tracked in
      `?screen=recipients`): nicknames ("Send 50 cedis to my landlord"), favourites, "the
      person I paid yesterday", save after paying, name-mismatch warning on the card (demo:
      "Send 20 cedis to Yaw"). Kept on this device only.
+   - [x] Bank accounts as recipients (REC-07): with "Dev API server", type "Send 200 cedis
+     to GCB account 1021300040506" (demo accounts: Ecobank 1441000123456, CalBank
+     1400002345678, Stanbic 9040001234567). The bank names the account holder before you
+     confirm; only the last 4 digits are shown. `src/banks.ts`, `POST /recipients/verify-bank`.
    - [ ] Twi speech (needs a specialised speech service; not chosen yet) Needs "Dev API server" with the assistant on; the
      in-browser demo shows the box switched off and says why.

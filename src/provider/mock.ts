@@ -12,6 +12,7 @@
  * Everything it returns is labelled as demo. It never asks for or accepts a PIN.
  */
 
+import { findBank } from "../banks.js";
 import { add, pesewas, type Pesewas } from "../money.js";
 import type { ProviderStatus } from "../lifecycle.js";
 import type {
@@ -34,6 +35,8 @@ import type {
   RecipientResult,
   TransactionQuote,
   TransactionRequest,
+  BankAccountRequest,
+  BankAccountResult,
   TransactionResult,
   TransactionStatusResult,
 } from "./types.js";
@@ -43,12 +46,16 @@ export type MockAccount = { id: string; displayName: string; balance: Pesewas; n
 export type MockRegisteredNumber = { phoneE164: string; registeredName: string; network: string };
 export type FeeSchedule = { basisPoints: number; min: Pesewas; max: Pesewas };
 
+export type MockBankAccount = { bankCode: string; accountNumber: string; accountName: string };
+
 export type MockProviderConfig = {
   providerId: string;
   providerName: string;
   kind: ProviderKind;
   accounts: readonly MockAccount[];
   directory: readonly MockRegisteredNumber[];
+  /** Bank accounts the provider can name (stands in for an account-name lookup). */
+  bankDirectory?: readonly MockBankAccount[];
   fee: FeeSchedule;
   /** Defaults to everything except mandates. */
   capabilities?: readonly Capability[];
@@ -232,6 +239,16 @@ export class MockProvider implements FinancialProviderAdapter {
     return this.ok({ registeredName: entry.registeredName, network: entry.network, phoneE164: entry.phoneE164 });
   }
 
+  async verifyBankAccount(request: BankAccountRequest): Promise<ProviderResult<BankAccountResult>> {
+    const blocked = this.guard("verify_recipient");
+    if (blocked) return blocked;
+    const bank = findBank(request.bankCode);
+    if (!bank) return this.fail("invalid_request", "That bank isn't supported.");
+    const entry = (this.config.bankDirectory ?? []).find((d) => d.bankCode === request.bankCode && d.accountNumber === request.accountNumber);
+    if (!entry) return this.fail("recipient_not_found", "The bank has no account with that number.");
+    return this.ok({ accountName: entry.accountName, bankName: bank.name });
+  }
+
   async getBalance(accountId: string): Promise<ProviderResult<BalanceResult>> {
     const blocked = this.guard("balance");
     if (blocked) return blocked;
@@ -248,7 +265,12 @@ export class MockProvider implements FinancialProviderAdapter {
     }
     const balance = this.balances.get(request.sourceAccountId);
     if (balance === undefined) return this.fail("account_not_found", "No such account at this provider.");
-    if (!request.biller && !this.config.directory.some((d) => d.phoneE164 === request.recipientPhoneE164)) {
+    if (request.bankAccount) {
+      const bank = request.bankAccount;
+      if (!(this.config.bankDirectory ?? []).some((d) => d.bankCode === bank.bankCode && d.accountNumber === bank.accountNumber)) {
+        return this.fail("recipient_not_found", "The bank has no account with that number.");
+      }
+    } else if (!request.biller && !this.config.directory.some((d) => d.phoneE164 === request.recipientPhoneE164)) {
       return this.fail("recipient_not_found", "No registered name found for this number.");
     }
 
