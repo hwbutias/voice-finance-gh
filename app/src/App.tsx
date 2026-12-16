@@ -14,7 +14,9 @@ import { DEMO_DELAYED, DEMO_DELAYED_ACTIVITY_ID } from "./demo";
 import { VoiceScreen } from "./components/voice/VoiceScreen";
 import type { MockOutcome } from "../../src/provider/mock.js";
 import { PHASES, sessionAt, VoiceSession, type Phase } from "./voice/session";
-import { ApiGateway } from "./voice/gateway";
+import { ApiGateway, LocalGateway, type PaymentGateway } from "./voice/gateway";
+import { RecipientBook } from "./recipients/book";
+import { RecipientsScreen } from "./components/recipients/RecipientsScreen";
 import { ApiTextAssistant } from "./voice/assistant";
 import { BrowserSpeech } from "./voice/speech";
 import { BrowserVoice } from "./voice/voice-out";
@@ -87,6 +89,10 @@ export function App() {
   const [showBills, setShowBills] = useState(() => fromQuery("screen", ["bills"] as const) !== null);
   // Contacts: allowed unless the user said "Not now" during onboarding (AUTH-09).
   // Default account (ACC-04): only one that is still connected.
+  // Saved and recent recipients (REC-001): on this device, shared by every conversation.
+  const [recipientBook] = useState(() => new RecipientBook());
+  const [localGateway] = useState(() => new LocalGateway());
+  const [showRecipients, setShowRecipients] = useState(() => fromQuery("screen", ["recipients"] as const) !== null);
   // The voice conversation stays open (with any requests still to do) while Bills finishes one.
   const [voiceAway, setVoiceAway] = useState(false);
   const newSession = () => {
@@ -95,7 +101,7 @@ export function App() {
     const ownPhone = own.ok ? own.phone.national : null;
     const defaultAccountId = accountsStore.getState().accounts.find((a) => a.isDefault && a.status === "connected")?.id ?? null;
     return new VoiceSession(
-      data === "api" ? { gateway: apiGateway, assistant: apiAssistant, speech, contactsAllowed, defaultAccountId, ownPhone } : { contactsAllowed, defaultAccountId, ownPhone },
+      data === "api" ? { gateway: apiGateway, assistant: apiAssistant, speech, contactsAllowed, defaultAccountId, ownPhone, recipients: recipientBook } : { contactsAllowed, defaultAccountId, ownPhone, recipients: recipientBook },
     );
   };
   const [voice, setVoice] = useState<VoiceSession | null>(() => (fromQuery("screen", ["voice"] as const) ? newSession() : null));
@@ -222,7 +228,7 @@ export function App() {
       <div className="flex w-full max-w-[390px] items-center justify-between px-4 py-2 text-xs text-muted sm:px-0">
         <span className="flex items-center gap-2">
           Prototype · simulated data only
-          {!onboarding && !voice && !detail && !showAccounts && !showBills && mode === "personal" && (
+          {!onboarding && !voice && !detail && !showAccounts && !showBills && !showRecipients && mode === "personal" && (
             <button type="button" onClick={() => setMode("agent")} className="min-h-8 rounded-full border border-line bg-surface px-2.5 font-medium text-ink">
               Agent mode
             </button>
@@ -288,6 +294,18 @@ export function App() {
               setShowBills(true);
             }}
           />
+        ) : showRecipients ? (
+          <RecipientsScreen
+            book={recipientBook}
+            t={t}
+            onBack={() => setShowRecipients(false)}
+            verify={async (phone) => {
+              // Ask the provider of one of the user's accounts for the registered name.
+              const gateway: PaymentGateway = data === "api" ? apiGateway : localGateway;
+              const from = (await gateway.balances())[0]?.accountId;
+              return from ? gateway.lookupRecipient(from, phone) : null;
+            }}
+          />
         ) : showAccounts ? (
           <AccountsScreen store={accountsStore} t={t} onBack={() => setShowAccounts(false)} />
         ) : showBills ? (
@@ -338,6 +356,7 @@ export function App() {
                 }}
                 onContacts={(on) => setProfile(updateProfile({ contactsAllowed: on }) ?? profile)}
                 onManageAccounts={() => setShowAccounts(true)}
+                onRecipients={() => setShowRecipients(true)}
                 devices={devices}
                 onSignOutDevice={(id) => void new ApiClient().call("DELETE", `/auth/sessions/${id}`).then(loadDevices)}
                 onAgentMode={() => setMode("agent")}
@@ -354,6 +373,7 @@ export function App() {
                 onDeleteData={() => {
                   if (sessionToken()) void new ApiClient().call("POST", "/auth/sign-out");
                   deleteLocalData();
+                  recipientBook.reload();
                   setProfile(null);
                   setVoiceConsent(false);
                   setSpokenReplies(true);

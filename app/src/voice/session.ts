@@ -21,6 +21,7 @@ import { DEMO_PROVIDERS } from "../../../src/provider/demo-data.js";
 import type { MockOutcome } from "../../../src/provider/mock.js";
 import type { ProviderError } from "../../../src/provider/types.js";
 import { matchContacts } from "./contacts";
+import { matchSavedByName, namesAgree, RecipientBook, recencyOf, type SaveError } from "../recipients/book";
 import { draftToRaw, type AssistantErrorCode, type TextAssistant } from "./assistant";
 import { MIN_CONFIDENCE, type HeardError, type SpeechInput } from "./speech";
 import { LocalGateway, type GatewayResult, type PaymentGateway, type Quote } from "./gateway";
@@ -89,6 +90,10 @@ export type AssistantMessage =
   | { kind: "same_amount" }
   /** A name was given but the user didn't allow contact access. */
   | { kind: "contacts_off"; name: string }
+  /** REC-08: the provider's registered name isn't the name the user expected. */
+  | { kind: "name_mismatch"; expected: string; registered: string; amount: Pesewas; fee: Pesewas }
+  /** "The person I paid yesterday", but nobody was paid then (or ever, on this device). */
+  | { kind: "no_recent"; yesterday: boolean }
   /** Speech recognition was unsure: please repeat. */
   | { kind: "say_again" }
   | { kind: "mic_problem"; problem: Exclude<HeardError, "aborted"> };
@@ -128,6 +133,8 @@ export type Prepared = {
   recipientMasked: string;
   network: string;
   sourceName: string;
+  /** REC-08: set when the user expected a different name (from contacts or saved recipients). */
+  expectedName: string | null;
 };
 
 export type Result = {
@@ -160,6 +167,8 @@ export type VoiceState = {
   queue: RequestSummary[];
   /** Set when the current request continues on the Bills screen. */
   handoff: BillHandoff | null;
+  /** After a successful payment to someone not saved yet: offer to save them (REC-09). */
+  saveOffer: { name: string; masked: string; saved: boolean } | null;
 };
 
 export type SessionOptions = {
@@ -179,6 +188,8 @@ export type SessionOptions = {
   defaultAccountId?: string | null;
   /** The user's own number, for "buy me airtime". */
   ownPhone?: string | null;
+  /** Saved and recent recipients on this device. Default: this browser's storage. */
+  recipients?: RecipientBook;
 };
 
 /** The demo's usual source account (Telecel Cash, as in the spec's confirm card); used by "jump to state". */
@@ -223,6 +234,9 @@ export function summarise(intent: ValidatedIntent): RequestSummary {
   return { kind: kinds[intent.intent] ?? "other", amount: intent.amountMinor, who, biller: r?.type === "biller" ? r.biller_name : null };
 }
 
+/** Someone the user might mean: from saved recipients, recent payees or phone contacts. */
+type Person = { id: string; phone: GhanaPhone; name: string; expected: string };
+
 class Halt extends Error {}
 class Aborted extends Error {}
 
@@ -243,6 +257,7 @@ const initialState = (nextOutcome: MockOutcome = "successful"): VoiceState => ({
   dispute: null,
   queue: [],
   handoff: null,
+  saveOffer: null,
 });
 
 export class VoiceSession {
@@ -257,11 +272,14 @@ export class VoiceSession {
   readonly contactsAllowed: boolean;
   readonly defaultAccountId: string | null;
   readonly ownPhone: string | null;
+  readonly recipients: RecipientBook;
+  /** Clarification choices: option id → number and the name the user expected. */
+  private choices = new Map<string, { phone: GhanaPhone; expected: string | null }>();
   /** The rest of a several-request message, not started yet. */
   private queued: ValidatedIntent[] = [];
   /** Increases on every new run; older async work sees the change and stops. */
   private run = 0;
-  private draft: { amount: Pesewas; sourceAccountId: string; phone: GhanaPhone | null } | null = null;
+  private draft: { amount: Pesewas; sourceAccountId: string; phone: GhanaPhone | null; expected: string | null } | null = null;
   /** True while listening for a new amount with the card on screen. */
   private correcting = false;
   /** A transfer waiting for the user to choose the source account. */
@@ -278,6 +296,7 @@ export class VoiceSession {
     this.contactsAllowed = options.contactsAllowed ?? true;
     this.defaultAccountId = options.defaultAccountId ?? null;
     this.ownPhone = options.ownPhone ?? null;
+    this.recipients = options.recipients ?? new RecipientBook();
   }
 
   // ---- subscription (for React's useSyncExternalStore) ------------------------
@@ -535,44 +554,91 @@ export class VoiceSession {
   private async findRecipient(run: number, intent: ValidatedIntent, sourceAccountId: string): Promise<void> {
     const recipient = intent.recipient;
     if (recipient === null || intent.amountMinor === null) return this.fail(run, "not_understood", true);
-    this.draft = { amount: intent.amountMinor, sourceAccountId, phone: null };
+    this.draft = { amount: intent.amountMinor, sourceAccountId, phone: null, expected: null };
 
     if (recipient.type === "phone_number") {
       return this.prepare(run, { e164: recipient.e164, national: recipient.national });
     }
     if (recipient.type !== "contact_name") return this.fail(run, "not_understood", true);
+    const words = recipient.name;
 
-    if (!this.contactsAllowed) return this.speak(run, { kind: "contacts_off", name: recipient.name }, "ready");
-    const matches = matchContacts(recipient.name);
-    if (matches.length === 0) return this.fail(run, "no_contact", true);
-    if (matches.length === 1) {
-      const phone = normalizeGhanaPhone(matches[0]?.phone ?? "");
-      return phone.ok ? this.prepare(run, phone.phone) : this.fail(run, "not_understood", true);
+    // "The person I paid yesterday": recent recipients on this device.
+    const recency = recencyOf(words);
+    if (recency) {
+      const recent = recency.yesterday ? this.recipients.paidYesterday() : this.recipients.recent().slice(0, 1);
+      if (recent.length === 0) return this.speak(run, { kind: "no_recent", yesterday: recency.yesterday }, "ready");
+      const people = recent.map((r, i) => ({ id: `recent-${i}`, phone: { e164: r.phoneE164, national: r.national }, name: r.registeredName, expected: r.registeredName }));
+      return this.pick(run, words, people);
     }
 
-    // Several matches: ask which one, showing each person's current network.
+    // A nickname the user gave a saved recipient ("Mummy", "my landlord").
+    const nicknamed = this.recipients.byNickname(words);
+    if (nicknamed) {
+      return this.prepare(run, { e164: nicknamed.phoneE164, national: nicknamed.national }, nicknamed.registeredName);
+    }
+
+    // Saved recipients by name (always), and phone contacts (if allowed), matched on the device.
+    const people: Person[] = matchSavedByName(words, this.recipients.saved()).map((r) => ({
+      id: `saved-${r.id}`,
+      phone: { e164: r.phoneE164, national: r.national },
+      name: r.nickname ? `${r.nickname} (${r.registeredName})` : r.registeredName,
+      expected: r.registeredName,
+    }));
+    if (this.contactsAllowed) {
+      for (const contact of matchContacts(words)) {
+        const phone = normalizeGhanaPhone(contact.phone);
+        if (phone.ok && !people.some((p) => p.phone.e164 === phone.phone.e164)) people.push({ id: contact.id, phone: phone.phone, name: contact.name, expected: contact.name });
+      }
+    }
+    if (people.length === 0) {
+      return this.contactsAllowed ? this.fail(run, "no_contact", true) : this.speak(run, { kind: "contacts_off", name: words }, "ready");
+    }
+    await this.pick(run, words, people);
+  }
+
+  /** One person: prepare. Several: ask which one, showing each one's current network (REC-05). */
+  private async pick(run: number, words: string, people: Person[]): Promise<void> {
+    if (people.length === 1) return this.prepare(run, people[0]!.phone, people[0]!.expected);
+    this.choices.clear();
     const options: ClarifyOption[] = [];
-    for (const contact of matches) {
-      const phone = normalizeGhanaPhone(contact.phone);
-      if (!phone.ok) continue;
-      const network = await this.gateway.lookupNetwork(this.draft.sourceAccountId, phone.phone);
+    for (const person of people) {
+      const network = await this.gateway.lookupNetwork(this.draft!.sourceAccountId, person.phone);
       this.check(run);
-      options.push({ contactId: contact.id, name: contact.name, masked: maskPhone(phone.phone), network });
+      this.choices.set(person.id, { phone: person.phone, expected: person.expected });
+      options.push({ contactId: person.id, name: person.name, masked: maskPhone(person.phone), network });
     }
-    await this.speak(run, { kind: "clarify_recipient", name: recipient.name, count: options.length }, "clarification", { options });
+    await this.speak(run, { kind: "clarify_recipient", name: words, count: options.length }, "clarification", { options });
   }
 
   /** The user picks one of the clarification options. */
   chooseRecipient(contactId: string): Promise<void> {
     if (this.state.phase !== "clarification" || this.state.accounts.length > 0) return Promise.resolve();
     const option = this.state.options.find((o) => o.contactId === contactId);
-    const contact = matchContacts(option?.name ?? "")[0];
-    const phone = normalizeGhanaPhone(contact?.phone ?? "");
-    if (!option || !phone.ok) return Promise.resolve();
+    const choice = this.choices.get(contactId);
+    if (!option || !choice) return Promise.resolve();
     return this.guarded(async (run) => {
       this.set({ messages: [...this.state.messages, { from: "user", text: option.name }], options: [] });
-      await this.prepare(run, phone.phone);
+      await this.prepare(run, choice.phone, choice.expected);
     });
+  }
+
+  /** After a successful payment: remember the person as recent; offer to save them if they aren't saved. */
+  private paid(prepared: Prepared): VoiceState["saveOffer"] {
+    const phone = this.draft?.phone;
+    if (!phone) return null;
+    this.recipients.recordPayment({ phoneE164: phone.e164, national: phone.national, registeredName: prepared.recipientName, network: prepared.network });
+    return this.recipients.isSaved(phone.e164) ? null : { name: prepared.recipientName, masked: maskPhone(phone), saved: false };
+  }
+
+  /** "Save recipient" after a successful payment, with an optional nickname ("Mummy"). */
+  saveRecipient(nickname?: string): SaveError | null {
+    const phone = this.draft?.phone;
+    const prepared = this.state.prepared;
+    if (this.state.phase !== "success" || !phone || !prepared || !this.state.saveOffer || this.state.saveOffer.saved) return null;
+    const saved = this.recipients.save({ phoneE164: phone.e164, national: phone.national, registeredName: prepared.recipientName, network: prepared.network, nickname: nickname ?? null });
+    if (!saved.ok) return saved.error;
+    this.set({ saveOffer: { ...this.state.saveOffer, saved: true } });
+    return null;
   }
 
   /** Change the amount after preparing: voids the confirmation and re-quotes. */
@@ -669,6 +735,7 @@ export class VoiceSession {
         return this.speak(run, { kind: "success", total: prepared.total, recipientName: prepared.recipientName }, "success", {
           transaction: current,
           result,
+          saveOffer: this.paid(prepared),
         });
       }
       const message: AssistantMessage = status === "failed" ? { kind: "failed", reason: "failed" } : { kind: "delayed" };
@@ -726,6 +793,7 @@ export class VoiceSession {
         return this.speak(run, { kind: "success", total: prepared.total, recipientName: prepared.recipientName }, "success", {
           transaction: current,
           result,
+          saveOffer: this.paid(prepared),
         });
       }
       const message: AssistantMessage = current.status === "failed" ? { kind: "failed", reason: "refunded" } : { kind: "still_pending" };
@@ -825,9 +893,10 @@ export class VoiceSession {
 
   // ---- steps --------------------------------------------------------------------
 
-  private async prepare(run: number, phone: GhanaPhone): Promise<void> {
+  /** expected: the name the user had for this person, checked against the provider's registered name. */
+  private async prepare(run: number, phone: GhanaPhone, expected: string | null = null): Promise<void> {
     if (!this.draft) return;
-    this.draft = { ...this.draft, phone };
+    this.draft = { ...this.draft, phone, expected };
     await this.enter(run, "processing");
     this.source = await this.gateway.accountInfo(this.draft.sourceAccountId);
     const quote = await this.gateway.prepare({ sourceAccountId: this.draft.sourceAccountId, phone, amount: this.draft.amount });
@@ -847,10 +916,13 @@ export class VoiceSession {
       recipientMasked: quote.recipientMasked,
       network: quote.network,
       sourceName: this.source?.account ?? "",
+      expectedName: this.draft?.expected && !namesAgree(this.draft.expected, quote.recipientName) ? this.draft.expected : null,
     };
     const message: AssistantMessage = changed
       ? { kind: "details_changed" }
-      : { kind: "confirm_summary", amount: prepared.amount, fee: prepared.fee, recipientName: prepared.recipientName, network: prepared.network };
+      : prepared.expectedName
+        ? { kind: "name_mismatch", expected: prepared.expectedName, registered: prepared.recipientName, amount: prepared.amount, fee: prepared.fee }
+        : { kind: "confirm_summary", amount: prepared.amount, fee: prepared.fee, recipientName: prepared.recipientName, network: prepared.network };
     await this.speak(run, message, "prepared", { transaction: quote.transaction, prepared, changed });
   }
 

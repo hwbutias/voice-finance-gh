@@ -70,7 +70,12 @@ people, not code. We keep the open decisions listed at the end.
   then does one at a time ("Next" / "Skip"); each is confirmed and approved on its own,
   never as a batch. Airtime, data and bills by typing/voice open the Bills screen filled in
   (number, amount, matching or saved biller). If any request fails our checks, none is used.
-- ⬜ **More recipients (REC-001):** bank accounts, saved, recent and favourite recipients
+- ✅ **Saved, favourite and recent recipients (REC-06, REC-08, REC-09):** nicknames
+  ("Send GH₵50 to Mummy", "my landlord"), favourites, "the person I paid yesterday",
+  "Save this person?" after paying, a Recipients screen (Profile), and a warning when the
+  provider's registered name differs from the name the user expected. Kept on the device
+  (PRD: match on the device); checked with the provider on every payment.
+- ⬜ **Bank accounts as recipients (REC-07):** bank account verification and transfers
 - ⬜ **Receipts** for successful payments (§41 simulation table)
 - ⬜ **Customer cash-in/cash-out with an agent (CASH-001)**, customer side
 - 🟡 **Twi:** screen text drafted and the mixed-language demo works. Native-speaker
@@ -114,7 +119,7 @@ one is your decision.
 
 ## Cross-cutting (§25, §41)
 - ⬜ **Admin portal (ADMIN-001)**
-- ✅ Database with migrations; internal API; automated tests (601)
+- ✅ Database with migrations; internal API; automated tests (613)
 
 ## Open decisions (not settled in code)
 Product name, partners and sandbox, cloud provider, real sign-in provider,

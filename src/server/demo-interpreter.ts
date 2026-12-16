@@ -8,6 +8,7 @@
  *   "What's my balance?"         "How much is in my GCB?"
  *   "Buy me 20 cedis airtime"    "Buy 10 cedis data for Kofi"
  *   "Pay my internet bill"       "Pay ECG 50 cedis for meter 0123 4567 890"
+ *   "Send 500 to my landlord"    "Send 30 cedis to the person I paid yesterday"
  *
  * Several requests in one message are split at "and", "then", commas and
  * semicolons when the next part starts with its own action ("Send Ama 100
@@ -65,6 +66,12 @@ function recipient(text: string): Record<string, string> | null {
     const forName = /\bfor\s+([A-Za-z][A-Za-z'-]+)/i.exec(text)?.[1];
     return forName && !NOT_NAMES.has(forName.toLowerCase()) ? { type: "contact_name", name: forName } : null;
   }
+  // "the person I paid yesterday", "my last recipient": the app finds them in its recent list.
+  const recent = /\b(?:the\s+)?(?:person|people|someone|one)\s+(?:that\s+|who\s+)?i\s+(?:paid|sent)(?:\s+(?:yesterday|last))?|\b(?:my\s+)?(?:last|latest|previous)\s+(?:person|recipient|payee)\b/i.exec(text)?.[0];
+  if (recent) return { type: "contact_name", name: recent.trim() };
+  // "to my landlord": a nickname.
+  const mine = /\bto\s+my\s+([A-Za-z][A-Za-z'-]+)/i.exec(text)?.[1];
+  if (mine && !NOT_NAMES.has(mine.toLowerCase())) return { type: "contact_name", name: mine };
   const candidates = [
     /\bto\s+([A-Za-z][A-Za-z'-]+)/i.exec(text)?.[1],
     /\b(?:send|sendi|pay|kɔma|koma)\s+([A-Za-z][A-Za-z'-]+)/i.exec(text)?.[1],

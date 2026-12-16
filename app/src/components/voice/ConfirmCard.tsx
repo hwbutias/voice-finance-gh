@@ -46,6 +46,13 @@ export function ConfirmCard({ prepared, changed, t, onConfirm, onChangeAmount, o
         </p>
       )}
 
+      {prepared.expectedName && (
+        <p role="alert" className="mt-3 flex items-start gap-2 rounded-xl border border-warning/50 bg-warning/[0.06] p-3 text-sm text-warning">
+          <TriangleAlert {...ICON} size={16} className="mt-0.5 shrink-0" />
+          {t.recipients.mismatch(prepared.expectedName, prepared.recipientName)}
+        </p>
+      )}
+
       <dl className="mt-3 divide-y divide-line text-sm">
         {rows.map(([label, value]) => (
           <div key={label} className="flex items-center justify-between gap-3 py-2.5">

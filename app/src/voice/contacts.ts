@@ -12,6 +12,8 @@ export const DEMO_CONTACTS: readonly Contact[] = [
   { id: "c2", name: "Ama Boateng", phone: "020 123 4567" },
   { id: "c3", name: "Kofi Asante", phone: "024 111 2233" },
   { id: "c4", name: "Akosua Owusu", phone: "026 555 4433" },
+  // Saved under one name, registered to another: shows the name-mismatch warning (REC-08).
+  { id: "c5", name: "Yaw Darko", phone: "024 999 8877" },
 ];
 
 /** Contacts whose first or last name starts with the spoken name (case-insensitive). */

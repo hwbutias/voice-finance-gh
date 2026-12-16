@@ -26,6 +26,7 @@ type Props = {
   onSpokenReplies: (on: boolean) => void;
   onContacts: (on: boolean) => void;
   onManageAccounts: () => void;
+  onRecipients: () => void;
   onAgentMode: () => void;
   onSignOut: () => void;
   onDeleteData: () => void;
@@ -147,6 +148,13 @@ export function ProfileScreen(props: Props) {
         </Section>
 
         <Section title={p.sections.privacy}>
+          <button type="button" onClick={props.onRecipients} className="flex min-h-14 w-full items-center justify-between gap-3 py-3 text-left">
+            <span>
+              <span className="block font-medium">{p.recipients}</span>
+              <span className="block text-xs text-muted">{p.recipientsHelp}</span>
+            </span>
+            <ChevronRight {...ICON} size={18} className="text-muted" />
+          </button>
           <Toggle label={p.contacts} help={p.contactsHelp} on={profile?.contactsAllowed ?? true} onChange={props.onContacts} t={t} />
           <p className="flex items-start gap-2 py-3 text-sm">
             <ShieldCheck {...ICON} size={18} className="mt-0.5 shrink-0 text-success" />

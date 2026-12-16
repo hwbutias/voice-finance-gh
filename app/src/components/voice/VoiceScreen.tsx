@@ -248,6 +248,8 @@ export function VoiceScreen({ session, t, language, onClose, startTyping = false
           </section>
         )}
 
+        {phase === "success" && state.saveOffer && <SaveOffer offer={state.saveOffer} t={t} onSave={(nickname) => session.saveRecipient(nickname)} />}
+
         {(phase === "success" || phase === "failure") && state.result && (
           <ResultCard
             result={state.result}
@@ -391,5 +393,53 @@ export function VoiceScreen({ session, t, language, onClose, startTyping = false
         />
       )}
     </div>
+  );
+}
+
+/** After paying someone new: save them, with an optional nickname (REC-09). Kept on this phone. */
+function SaveOffer({ offer, t, onSave }: { offer: { name: string; masked: string; saved: boolean }; t: Strings; onSave: (nickname?: string) => string | null }) {
+  const r = t.recipients;
+  const [nickname, setNickname] = useState("");
+  const [problem, setProblem] = useState<string | null>(null);
+  if (offer.saved) {
+    return (
+      <p role="status" className="rounded-2xl border border-success/40 bg-success/10 p-3 text-sm text-success">
+        {r.offerSaved(offer.name)}
+      </p>
+    );
+  }
+  return (
+    <form
+      className="rounded-2xl border border-line bg-surface p-4"
+      onSubmit={(e) => {
+        e.preventDefault();
+        const error = onSave(nickname.trim() || undefined);
+        setProblem(error ? r.errors[error as keyof typeof r.errors] : null);
+      }}
+    >
+      <p className="text-sm font-medium">{r.offer(offer.name)}</p>
+      <p className="money text-xs text-muted">{offer.masked}</p>
+      <div className="mt-2 flex gap-2">
+        <label htmlFor="save-nickname" className="sr-only">
+          {r.nickname}
+        </label>
+        <input
+          id="save-nickname"
+          value={nickname}
+          maxLength={30}
+          onChange={(e) => setNickname(e.target.value)}
+          placeholder={r.nicknameHint}
+          className="min-h-11 flex-1 rounded-xl border border-line bg-canvas px-3 text-sm"
+        />
+        <button type="submit" className="min-h-11 rounded-xl bg-brand px-4 text-sm font-medium text-white dark:bg-accent dark:text-[#171C46]">
+          {r.save}
+        </button>
+      </div>
+      {problem && (
+        <p role="alert" className="mt-1 text-xs text-error">
+          {problem}
+        </p>
+      )}
+    </form>
   );
 }

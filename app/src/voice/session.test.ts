@@ -53,6 +53,7 @@ describe("happy path: 'Send Ama 100 cedis'", () => {
       recipientMasked: "055 ••• 0487",
       network: "MTN",
       sourceName: "Telecel Cash",
+      expectedName: null,
     });
     expect(state.transaction?.status).toBe("awaiting_confirmation");
 

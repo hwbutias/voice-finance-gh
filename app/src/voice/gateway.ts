@@ -44,6 +44,8 @@ export interface PaymentGateway {
   accountInfo(accountId: string): Promise<{ account: string; provider: string; identifier: string }>;
   /** The network a number is on now (for "which Ama?"), or null if unknown. */
   lookupNetwork(sourceAccountId: string, phone: GhanaPhone): Promise<string | null>;
+  /** The provider's registered name and network for a number (REC-04), or null if not found. Never invented. */
+  lookupRecipient(sourceAccountId: string, phone: GhanaPhone): Promise<{ name: string; network: string } | null>;
   /** Verify the recipient, get the fee, ask to confirm. */
   prepare(input: { sourceAccountId: string; phone: GhanaPhone; amount: Pesewas }): Promise<GatewayResult<Quote>>;
   /** Change the amount: voids the confirmation and re-quotes. */
@@ -107,8 +109,12 @@ export class LocalGateway implements PaymentGateway {
   }
 
   async lookupNetwork(sourceAccountId: string, phone: GhanaPhone) {
+    return (await this.lookupRecipient(sourceAccountId, phone))?.network ?? null;
+  }
+
+  async lookupRecipient(sourceAccountId: string, phone: GhanaPhone) {
     const found = await this.account(sourceAccountId).provider.verifyRecipient({ phoneE164: phone.e164 });
-    return found.ok ? found.value.network : null;
+    return found.ok ? { name: found.value.registeredName, network: found.value.network } : null;
   }
 
   async prepare(input: { sourceAccountId: string; phone: GhanaPhone; amount: Pesewas }) {
@@ -270,8 +276,12 @@ export class ApiGateway implements PaymentGateway {
   }
 
   async lookupNetwork(sourceAccountId: string, phone: GhanaPhone) {
-    const r = await this.call<{ network: string }>("POST", "/recipients/verify", { source_account_id: sourceAccountId, phone: phone.e164 });
-    return r.ok ? r.body.network : null;
+    return (await this.lookupRecipient(sourceAccountId, phone))?.network ?? null;
+  }
+
+  async lookupRecipient(sourceAccountId: string, phone: GhanaPhone) {
+    const r = await this.call<{ name: string; network: string }>("POST", "/recipients/verify", { source_account_id: sourceAccountId, phone: phone.e164 });
+    return r.ok ? { name: r.body.name, network: r.body.network } : null;
   }
 
   async prepare(input: { sourceAccountId: string; phone: GhanaPhone; amount: Pesewas }) {

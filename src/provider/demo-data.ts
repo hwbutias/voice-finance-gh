@@ -12,6 +12,7 @@ export const DEMO_DIRECTORY: readonly MockRegisteredNumber[] = [
   { phoneE164: "+233201234567", registeredName: "Ama Boateng", network: "Telecel" },
   { phoneE164: "+233241112233", registeredName: "Kofi Asante", network: "MTN" },
   { phoneE164: "+233265554433", registeredName: "Akosua Owusu", network: "AT" },
+  { phoneE164: "+233249998877", registeredName: "Kwabena Ofori", network: "MTN" },
 ];
 
 const account = (id: string, displayName: string, balanceCedis: number, number: string): MockAccount => ({

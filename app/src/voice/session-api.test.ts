@@ -45,7 +45,7 @@ describe("voice assistant over the API", () => {
 
     await s.chooseRecipient("c1");
     expect(s.getState().prepared).toEqual({
-      amount: cedis(100), fee: cedis(1), total: cedis(101), recipientName: "Ama Mensah", recipientMasked: "055 ••• 0487", network: "MTN", sourceName: "Telecel Cash",
+      amount: cedis(100), fee: cedis(1), total: cedis(101), recipientName: "Ama Mensah", recipientMasked: "055 ••• 0487", network: "MTN", sourceName: "Telecel Cash", expectedName: null,
     });
     const id = s.getState().transaction!.id;
     expect(saved(id)?.transaction.status).toBe("awaiting_confirmation");

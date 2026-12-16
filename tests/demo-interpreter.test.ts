@@ -85,3 +85,12 @@ describe("several requests and bills (PRD §10.4, BILL-001)", () => {
     expect(r).toMatchObject({ ok: false, reason: "too_many" });
   });
 });
+
+describe("nicknames and recent recipients (REC-001)", () => {
+  it("passes nicknames and 'the person I paid yesterday' to the app, which finds them on the device", () => {
+    expect(understand("Send GH₵500 to my landlord")).toMatchObject({ amountMinor: 50000, recipient: { type: "contact_name", name: "landlord" } });
+    expect(understand("Send 50 cedis to Mummy")).toMatchObject({ recipient: { type: "contact_name", name: "Mummy" } });
+    expect(understand("Send 30 cedis to the person I paid yesterday")).toMatchObject({ amountMinor: 3000, recipient: { type: "contact_name", name: "the person I paid yesterday" } });
+    expect(understand("send 20 to my last recipient")).toMatchObject({ recipient: { type: "contact_name", name: "my last recipient" } });
+  });
+});

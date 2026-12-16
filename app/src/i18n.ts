@@ -61,7 +61,9 @@ const en = {
     spokenReplies: "Read replies aloud",
     spokenRepliesHelp: "English only. Balances are never read aloud while hidden.",
     contacts: "Match names to my contacts",
-    contactsHelp: "Off: only phone numbers work. Contact names are never sent to the AI.",
+    contactsHelp: "Off: only phone numbers and your saved recipients work. Contact names are never sent to the AI.",
+    recipients: "Saved and recent recipients",
+    recipientsHelp: "Nicknames like “Mummy”, favourites, people you paid recently",
     hideBalances: "Hide balances",
     pinNote: "This app never asks for your PIN, password or one-time code. You approve payments on your provider's own prompt.",
     privacySummary: "What we keep: your settings and the payments you make here. Full numbers stay with your provider.",
@@ -124,6 +126,41 @@ const en = {
     savedNow: "Saved. It will show at the top next time.",
     payAnother: "Pay another bill",
     backHome: "Back to Home",
+  },
+  recipients: {
+    title: "Recipients",
+    intro: "People you pay. Kept on this phone only, and checked with the provider every time you pay.",
+    saved: "Saved and favourites",
+    noneSaved: "No saved recipients yet. Save someone after paying them, or add a number below.",
+    recent: "Recently paid",
+    clearRecent: "Clear recently paid",
+    save: "Save",
+    saveNamed: (name: string) => `Save ${name}`,
+    rename: "Rename",
+    remove: "Remove",
+    keep: "Keep",
+    removeConfirm: (name: string) => `Remove ${name}?`,
+    removed: (name: string) => `${name} removed.`,
+    renamed: "Saved.",
+    added: (name: string) => `${name} saved.`,
+    favourite: (name: string) => `Make ${name} a favourite`,
+    unfavourite: (name: string) => `Remove ${name} from favourites`,
+    add: "Add by number",
+    number: "Mobile number",
+    numberHelp: "We'll ask the provider for the registered name first.",
+    tryDemo: (n: string) => `Use demo number ${n}`,
+    check: "Check number",
+    badNumber: "That doesn't look like a Ghana mobile number.",
+    notFound: "The provider has no registered name for that number.",
+    registered: (name: string, masked: string, network: string) => `Registered to ${name} · ${masked} · ${network}`,
+    nickname: "Nickname (optional)",
+    nicknameHint: "e.g. Mummy, Landlord",
+    markFavourite: "Favourite",
+    saveRecipient: "Save recipient",
+    errors: { nickname_taken: "Another recipient already has that nickname.", already_saved: "That number is already saved.", nickname_too_long: "Use a shorter nickname (30 characters at most)." },
+    offer: (name: string) => `Save ${name} for next time?`,
+    offerSaved: (name: string) => `${name} saved. Next time just say their name or nickname.`,
+    mismatch: (expected: string, registered: string) => `The provider says this number is registered to ${registered}, not ${expected}. Only confirm if that's right.`,
   },
   activity: {
     title: "Activity",
@@ -586,7 +623,9 @@ const tw: Strings = {
     spokenReplies: "Kenkan mmuaeɛ no dennen",
     spokenRepliesHelp: "Borɔfo nko ara. Sɛ sika no ahinta a, yɛnkenkan.",
     contacts: "Hwehwɛ din wɔ me contacts mu",
-    contactsHelp: "Ɛdum: fon nɔma nko ara na ɛyɛ adwuma. Yɛmmfa contacts din mma AI no da.",
+    contactsHelp: "Ɛdum: fon nɔma ne wɔn a woakora wɔn nko ara na ɛyɛ adwuma. Yɛmmfa contacts din mma AI no da.",
+    recipients: "Wɔn a woakora wɔn ne wɔn a woatua wɔn nnansa yi",
+    recipientsHelp: "Din foforɔ te sɛ “Maame”, wɔn a wopɛ wɔn paa, wɔn a woatua wɔn nnansa yi",
     hideBalances: "Fa sika no sie",
     pinNote: "App yi mmisa wo PIN, password anaa code da. Wopene ka so wɔ wo provider ankasa prompt so.",
     privacySummary: "Deɛ yɛkora: wo nhyehyɛeɛ ne ka a wotua wɔ ha. Nɔma nyinaa tena wo provider nkyɛn.",
@@ -649,6 +688,41 @@ const tw: Strings = {
     savedNow: "Yɛakora so. Ɛbɛda soro berɛ a ɛdi hɔ.",
     payAnother: "Tua ka foforɔ",
     backHome: "San kɔ Fie",
+  },
+  recipients: {
+    title: "Nnipa a wotua wɔn",
+    intro: "Nnipa a wotua wɔn sika. Ɛwɔ fon yi so nko ara, na yɛhwɛ wɔn wɔ provider no nkyɛn berɛ biara a wobɛtua.",
+    saved: "Wɔn a woakora wɔn ne wɔn a wopɛ wɔn paa",
+    noneSaved: "Wonkoraa obiara ɛ. Kora obi berɛ a woatua no awie, anaa fa nɔma ka ho wɔ aseɛ ha.",
+    recent: "Wɔn a woatua wɔn nnansa yi",
+    clearRecent: "Pepa wɔn a woatua wɔn nnansa yi",
+    save: "Kora",
+    saveNamed: (name: string) => `Kora ${name}`,
+    rename: "Sesa din",
+    remove: "Yi firi mu",
+    keep: "Gyae no hɔ",
+    removeConfirm: (name: string) => `Yi ${name} firi mu?`,
+    removed: (name: string) => `Yɛayi ${name} afiri mu.`,
+    renamed: "Yɛakora so.",
+    added: (name: string) => `Yɛakora ${name}.`,
+    favourite: (name: string) => `Fa ${name} ka wɔn a wopɛ wɔn paa ho`,
+    unfavourite: (name: string) => `Yi ${name} firi wɔn a wopɛ wɔn paa mu`,
+    add: "Fa nɔma ka ho",
+    number: "Fon nɔma",
+    numberHelp: "Yɛbɛbisa provider no din a wɔde kyerɛw nɔma no kane.",
+    tryDemo: (n: string) => `Fa nhwɛsoɔ nɔma ${n}`,
+    check: "Hwɛ nɔma no",
+    badNumber: "Ɛnte sɛ Ghana fon nɔma.",
+    notFound: "Provider no nni din biara ma saa nɔma yi.",
+    registered: (name: string, masked: string, network: string) => `Ɛyɛ ${name} dea · ${masked} · ${network}`,
+    nickname: "Din foforɔ (sɛ wopɛ a)",
+    nicknameHint: "sɛ: Maame, Fiewura",
+    markFavourite: "Mepɛ no paa",
+    saveRecipient: "Kora no",
+    errors: { nickname_taken: "Obi foforɔ wɔ saa din no dada.", already_saved: "Woakora saa nɔma yi dada.", nickname_too_long: "Fa din tiawa (nkyerɛwdeɛ 30 anaa nea ɛnnɔɔso)." },
+    offer: (name: string) => `Kora ${name} ma berɛ a ɛdi hɔ?`,
+    offerSaved: (name: string) => `Yɛakora ${name}. Berɛ a ɛdi hɔ ka ne din anaa ne din foforɔ no ara.`,
+    mismatch: (expected: string, registered: string) => `Provider no se nɔma yi yɛ ${registered} dea, ɛnyɛ ${expected}. Si so dua sɛ ɛyɛ nokware nko ara a.`,
   },
   activity: {
     title: "Nea woayɛ",
@@ -1159,6 +1233,18 @@ export function assistantText(message: AssistantMessage, language: Language): st
       return en
         ? "Never share your PIN, password or codes, not even with me. I didn't send that anywhere. You'll approve payments on your provider's own screen."
         : "Mma obiara wo PIN, password anaa code, mpo me. Mamfa no ankɔ baabiara. Wobɛpene so wɔ wo provider no ankasa screen so.";
+    case "name_mismatch":
+      return en
+        ? `Check this: the provider says this number belongs to ${message.registered}, not ${message.expected}. Send ${formatCedis(message.amount)} (fee ${formatCedis(message.fee)}) only if that's right.`
+        : `Hwɛ yie: provider no se nɔma yi yɛ ${message.registered} dea, ɛnyɛ ${message.expected}. Fa ${formatCedis(message.amount)} (ka ${formatCedis(message.fee)}) kɔ sɛ ɛyɛ nokware nko ara a.`;
+    case "no_recent":
+      return en
+        ? message.yesterday
+          ? "I can't find anyone you paid yesterday on this phone. Please say their name or number."
+          : "You haven't paid anyone from this phone yet. Please say their name or number."
+        : message.yesterday
+          ? "Menhu obiara a wotuaa no sika ɛnnɛra wɔ fon yi so. Ka ne din anaa ne nɔma."
+          : "Wontuaa obiara sika wɔ fon yi so ɛ. Ka ne din anaa ne nɔma.";
     case "say_again":
       return en ? "Sorry, I wasn't sure I heard that right. Please say it again." : "Kafra, mante no yie. San ka bio.";
     case "mic_problem": {

@@ -25,7 +25,7 @@ Rules:
 - language: "en", "tw" or "mixed" for the language the user wrote in.
 - amount_cedis: the amount in Ghana cedis as digits ("50", "12.50"), converting spoken numbers. Null if no amount was said. Never guess an amount.
 - source_account_id and own_account account_id: only an id from the account list, and only when the user clearly names that account. Otherwise null.
-- recipient: a phone number exactly as given; a person's name as contact_name; "me"/"myself" as self. Null if not said.
+- recipient: a phone number exactly as given; a person's name or nickname as contact_name ("my landlord" → "landlord"); "me"/"myself" as self. A previous recipient ("the person I paid yesterday", "my last recipient") goes in contact_name in the user's words; the app looks it up. Null if not said.
 - Never invent details the user did not give. Missing details stay null; the app will ask for them.
 - requests: one entry per separate thing asked for, in the order said ("send Ama 100 cedis and buy me 20 cedis airtime" is two). Most messages have one. Never split one payment into several, and never merge two into one.
 - Airtime and data: airtime_purchase / data_purchase; the phone number, contact or self they are for goes in recipient.

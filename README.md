@@ -149,5 +149,9 @@ From here the work follows the PRD's own release roadmap, tracked in
      "Send 100 cedis to 055 880 0487, buy me 20 cedis airtime and pay my internet bill".
      The assistant lists the plan and does one at a time; airtime, data and bills continue
      on the Bills screen, filled in. The free demo rules understand this (no AI, no cost).
+   - [x] Saved, favourite and recent recipients (Profile → Saved and recent recipients, or
+     `?screen=recipients`): nicknames ("Send 50 cedis to my landlord"), favourites, "the
+     person I paid yesterday", save after paying, name-mismatch warning on the card (demo:
+     "Send 20 cedis to Yaw"). Kept on this device only.
    - [ ] Twi speech (needs a specialised speech service; not chosen yet) Needs "Dev API server" with the assistant on; the
      in-browser demo shows the box switched off and says why.
