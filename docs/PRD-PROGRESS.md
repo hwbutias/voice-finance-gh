@@ -119,7 +119,16 @@ one is your decision.
   accounts, no way to say "active"). "Review the rule" opens the editor filled in; unsaid
   parts stay empty and are pointed out. The user saves it and switches it on with the
   provider mandate themselves (§18.3). Changing or pausing rules by voice: not yet.
-- ⬜ **Notifications** (§41: "working application notifications")
+- ✅ **Notifications** (§41, TXN-08, AUTO "history and notifications"): the server stores one
+  per event (migration 11, dedupe key) when a payment succeeds, fails, is delayed (with
+  its reference: "don't pay again") or is reversed, money arrives (incoming notice or a
+  cash deposit), or a rule moves money, fails, is skipped (daily limit, fee) or is
+  stopped (approval expired). Only names, masked numbers and amounts are kept. Bell with
+  unread count, Notifications screen (open one → the payment or Rules), mark read/all
+  read. Optional alerts on this device (the browser's notifications, off until turned
+  on); with "Hide balances" on they never show amounts. The in-browser demo has labelled
+  demo notices plus its own automation. ⛔ Push (FCM in the PRD's stack) and SMS need a
+  provider; spoken alerts and bill-due reminders are not done yet.
 
 ## Phase 2B: authorised automation integrations
 ⛔ Needs real providers and mandates.

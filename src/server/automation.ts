@@ -41,7 +41,7 @@ import {
 } from "../automation.js";
 import { add, cedis, pesewas, type Pesewas } from "../money.js";
 import type { FinancialProviderAdapter } from "../provider/types.js";
-import { AccountRepository, AutomationRepository, TransactionRepository, type Database, type SweepTransfer } from "../db/index.js";
+import { AccountRepository, AutomationRepository, NotificationRepository, TransactionRepository, type Database, type SweepTransfer } from "../db/index.js";
 import { badRequest, json, problem, Router, signedIn, type ApiResponse, type Authenticate, type Handler } from "./http.js";
 
 export type AutomationDeps = {
@@ -96,6 +96,18 @@ export function createAutomationApi(deps: AutomationDeps): { handler: Handler; r
     const providerId = accountProvider(rule.sourceAccountId);
     if (!providerId) throw new Error(`No provider for account ${rule.sourceAccountId}`);
     return deps.transferFee(providerId, amount);
+  };
+  const notices = new NotificationRepository(deps.db);
+  /** Money arrived, and what the rules decided about it. Each notifies once (dedupe keys). */
+  const notifyIncoming = (userId: string, event: IncomingEvent, result: ProcessResult) => {
+    const at = now();
+    notices.add(userId, "money_received", { amount_minor: event.amount, account_name: notices.accountName(userId, event.accountId) }, `in:${event.eventId}`, at);
+    for (const e of result.executions) {
+      const rule = result.state.rules.find((r) => r.id === e.ruleId);
+      const facts = { rule_id: e.ruleId, rule_name: rule?.name ?? "", reason: e.reason };
+      if (e.reason === "mandate_expired") notices.add(userId, "rule_suspended", facts, `exec:${e.id}`, at);
+      else if (e.reason === "daily_limit_reached" || e.reason === "fee_exceeds_excess") notices.add(userId, "rule_skipped", facts, `exec:${e.id}`, at);
+    }
   };
   const accountProvider = (accountId: string): string | undefined =>
     (deps.db.prepare("SELECT provider_id FROM financial_accounts WHERE id = ?").get(accountId) as { provider_id: string } | undefined)?.provider_id;
@@ -291,6 +303,10 @@ export function createAutomationApi(deps: AutomationDeps): { handler: Handler; r
 
   return {
     handler: router.handler(),
-    receiveIncoming: (userId, event) => repo.processIncoming(userId, event, (amount, rule) => feeFor(rule)(amount), now()),
+    receiveIncoming: (userId, event) => {
+      const result = repo.processIncoming(userId, event, (amount, rule) => feeFor(rule)(amount), now());
+      if (!result.duplicate) notifyIncoming(userId, event, result);
+      return result;
+    },
   };
 }

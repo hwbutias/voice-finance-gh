@@ -28,6 +28,7 @@ import {
 } from "../lifecycle.js";
 import type { ProviderCallback } from "../dispute.js";
 import { inTransaction, type Database } from "./database.js";
+import { NotificationRepository } from "./notifications.js";
 
 /** createdAt / updatedAt: when the payment was started and last changed (ISO times). */
 export type Stored = { transaction: Transaction; version: number; userId: string; createdAt: string; updatedAt: string };
@@ -244,6 +245,8 @@ export class TransactionRepository {
       );
     if (Number(result.changes) !== 1) return fail("stale_version", "This transaction changed since it was loaded.");
     this.insertEvents(transaction.id, transaction.history.slice(old.length), old.length);
+    // Same database transaction: the notification exists exactly when the new status does.
+    if (transaction.status !== stored.transaction.status) new NotificationRepository(this.db).paymentChanged(stored.userId, transaction, now);
     return { ok: true, value: { transaction, version, userId: stored.userId, createdAt: stored.createdAt, updatedAt: now.toISOString() } };
   }
 

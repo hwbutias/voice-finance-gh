@@ -34,6 +34,9 @@ type Props = {
   onPayBills?: () => void;
   /** Cash with an agent (CASH-001). */
   onWithdraw?: () => void;
+  /** Unread notifications (the bell's badge). */
+  unread?: number;
+  onOpenNotifications?: () => void;
   /** Recent payments (from the activity store); defaults to the demo list. */
   activity?: readonly ActivityItem[];
   openableActivity?: readonly string[];
@@ -42,7 +45,7 @@ type Props = {
   name?: string;
 };
 
-export function HomeScreen({ t, language, onLanguageChange, now, onOpenActivity, rules = DEMO_RULES, onOpenRules, onType, hidden: hiddenProp, onToggleHidden, loadAccounts = loadDemoAccounts, accountsVersion, onManageAccounts, activity = DEMO_ACTIVITY, openableActivity = [DEMO_DELAYED_ACTIVITY_ID], onSeeAllActivity, onPayBills, onWithdraw, name = "Akua" }: Props) {
+export function HomeScreen({ t, language, onLanguageChange, now, onOpenActivity, rules = DEMO_RULES, onOpenRules, onType, hidden: hiddenProp, onToggleHidden, loadAccounts = loadDemoAccounts, accountsVersion, onManageAccounts, activity = DEMO_ACTIVITY, openableActivity = [DEMO_DELAYED_ACTIVITY_ID], onSeeAllActivity, onPayBills, onWithdraw, unread = 0, onOpenNotifications, name = "Akua" }: Props) {
   const [accounts, setAccounts] = useState<DemoAccount[] | null>(null);
   const [hiddenLocal, setHiddenLocal] = useState(false);
   const hidden = hiddenProp ?? hiddenLocal;
@@ -68,7 +71,8 @@ export function HomeScreen({ t, language, onLanguageChange, now, onOpenActivity,
         onLanguageChange={onLanguageChange}
         hidden={hidden}
         onToggleHidden={onToggleHidden ?? (() => setHiddenLocal(!hiddenLocal))}
-        unread={2}
+        unread={unread}
+        {...(onOpenNotifications ? { onOpenNotifications } : {})}
         now={now}
       />
       {accounts && summary ? (

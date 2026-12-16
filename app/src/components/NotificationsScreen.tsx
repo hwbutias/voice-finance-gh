@@ -1,0 +1,114 @@
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { ArrowDownLeft, ArrowLeft, BellRing, CircleCheck, CircleX, Clock, Repeat, Undo2 } from "lucide-react";
+import type { NotificationKind } from "../../../src/notifications.js";
+import type { Strings } from "../i18n";
+import { deviceAlertsOn, deviceAlertsSupported, turnOffDeviceAlerts, turnOnDeviceAlerts } from "../notifications/device";
+import type { Notice, NotificationsBackend } from "../notifications/store";
+import { noticeText } from "../notifications/text";
+import { ICON } from "./icon";
+
+type Props = {
+  store: NotificationsBackend;
+  t: Strings;
+  en: boolean;
+  hidden: boolean;
+  onBack: () => void;
+  /** A payment's details, when there is one to open. */
+  onOpenPayment?: ((id: string) => void) | undefined;
+  onOpenRules: () => void;
+};
+
+const ICONS: Record<NotificationKind, { icon: typeof CircleCheck; tone: string }> = {
+  payment_succeeded: { icon: CircleCheck, tone: "text-success" },
+  payment_failed: { icon: CircleX, tone: "text-error" },
+  payment_delayed: { icon: Clock, tone: "text-warning" },
+  payment_reversed: { icon: Undo2, tone: "text-muted" },
+  money_received: { icon: ArrowDownLeft, tone: "text-success" },
+  rule_moved: { icon: Repeat, tone: "text-brand dark:text-accent" },
+  rule_failed: { icon: CircleX, tone: "text-error" },
+  rule_skipped: { icon: Repeat, tone: "text-muted" },
+  rule_suspended: { icon: Clock, tone: "text-error" },
+};
+
+const when = (iso: string) => new Date(iso).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+
+/** Everything the app told the user about, newest first. Opening one marks it read. */
+export function NotificationsScreen({ store, t, en, hidden, onBack, onOpenPayment, onOpenRules }: Props) {
+  const state = useSyncExternalStore(store.subscribe, store.getState);
+  const n = t.notices;
+  const [alerts, setAlerts] = useState(deviceAlertsOn());
+  const [denied, setDenied] = useState(false);
+  useEffect(() => void store.load(), [store]);
+
+  const open = (notice: Notice) => {
+    void store.markRead(notice.id);
+    if (notice.kind.startsWith("rule_")) return onOpenRules();
+    if (notice.data.transaction_id && onOpenPayment) onOpenPayment(notice.data.transaction_id);
+  };
+  const toggleAlerts = async () => {
+    if (alerts) {
+      turnOffDeviceAlerts();
+      return setAlerts(false);
+    }
+    const on = await turnOnDeviceAlerts();
+    setAlerts(on);
+    setDenied(!on);
+  };
+
+  return (
+    <div className="flex h-full flex-col bg-canvas">
+      <header className="flex items-center gap-2 px-3 pt-3 pb-2">
+        <button type="button" onClick={onBack} aria-label={t.accounts.back} className="grid size-12 place-items-center rounded-full hover:bg-line/60 focus-visible:outline-2 focus-visible:outline-accent">
+          <ArrowLeft {...ICON} size={22} />
+        </button>
+        <h1 className="flex-1 text-base font-semibold">{t.notifications}</h1>
+        <button type="button" onClick={() => void store.markAllRead()} disabled={state.unread === 0} className="min-h-11 rounded-xl px-3 text-sm font-medium text-brand disabled:opacity-40 dark:text-accent">
+          {n.markAll}
+        </button>
+      </header>
+      <main className="flex-1 overflow-y-auto px-5 pb-8">
+        {store.mode === "local" && <p className="rounded-xl border border-dashed border-line p-3 text-xs text-muted">{n.demo}</p>}
+        {state.error && <p role="alert" className="mt-3 rounded-xl border border-error/30 bg-error/5 p-3 text-sm text-error">{state.error}</p>}
+
+        {deviceAlertsSupported() && (
+          <section className="mt-3 flex items-start gap-3 rounded-2xl bg-surface p-4">
+            <BellRing {...ICON} size={20} className="mt-0.5 shrink-0 text-muted" />
+            <div className="flex-1">
+              <p className="text-sm font-medium">{n.deviceTitle}</p>
+              <p className="mt-0.5 text-xs text-muted">{denied ? n.deviceDenied : hidden ? n.deviceHidden : n.deviceBody}</p>
+            </div>
+            <button type="button" role="switch" aria-checked={alerts} aria-label={n.deviceTitle} onClick={() => void toggleAlerts()} className={`relative mt-0.5 h-7 w-12 shrink-0 rounded-full transition ${alerts ? "bg-brand dark:bg-accent" : "bg-line"}`}>
+              <span className={`absolute top-0.5 size-6 rounded-full bg-white shadow transition-all ${alerts ? "left-[22px]" : "left-0.5"}`} />
+            </button>
+          </section>
+        )}
+
+        {state.loaded && state.items.length === 0 && <p className="mt-8 text-center text-sm text-muted">{n.empty}</p>}
+        <ul className="mt-3 space-y-2" aria-label={t.notifications}>
+          {state.items.map((notice) => {
+            const text = noticeText(notice, en, hidden);
+            const { icon: Icon, tone } = ICONS[notice.kind];
+            return (
+              <li key={notice.id}>
+                <button type="button" onClick={() => open(notice)} className={`flex w-full items-start gap-3 rounded-2xl p-4 text-left ${notice.read ? "bg-surface" : "bg-surface ring-2 ring-accent/50"}`}>
+                  <Icon {...ICON} size={20} className={`mt-0.5 shrink-0 ${tone}`} />
+                  <span className="min-w-0 flex-1">
+                    <span className="flex items-center gap-2">
+                      <span className="flex-1 text-sm font-semibold">{text.title}</span>
+                      {!notice.read && <span className="size-2 shrink-0 rounded-full bg-error" aria-label={t.unread} />}
+                    </span>
+                    <span className="mt-0.5 block text-sm text-muted">{text.body}</span>
+                    <span className="mt-1 block text-xs text-muted">
+                      {when(notice.createdAt)}
+                      {notice.demo ? ` · ${t.demoMode}` : ""}
+                    </span>
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      </main>
+    </div>
+  );
+}

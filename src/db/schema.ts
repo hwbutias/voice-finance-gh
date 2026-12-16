@@ -312,4 +312,19 @@ export const MIGRATIONS: readonly string[] = [
     created_at      TEXT NOT NULL
   ) STRICT;
   `,
+  // 11: notifications (§41). The kind and a few facts; the app words them in the
+  // user's language. dedupe_key makes a repeated event notify once.
+  `
+  CREATE TABLE notifications (
+    id          TEXT PRIMARY KEY,
+    user_id     TEXT NOT NULL REFERENCES users(id),
+    kind        TEXT NOT NULL CHECK (kind IN ('payment_succeeded', 'payment_failed', 'payment_delayed', 'payment_reversed',
+                  'money_received', 'rule_moved', 'rule_failed', 'rule_skipped', 'rule_suspended')),
+    data        TEXT NOT NULL,
+    dedupe_key  TEXT NOT NULL UNIQUE,
+    created_at  TEXT NOT NULL,
+    read_at     TEXT
+  ) STRICT;
+  CREATE INDEX notifications_user ON notifications(user_id, created_at);
+  `,
 ];

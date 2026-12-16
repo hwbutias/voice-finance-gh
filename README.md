@@ -171,5 +171,11 @@ From here the work follows the PRD's own release roadmap, tracked in
      filled in, with anything unsaid left empty to fill in. Nothing is saved or switched on
      until you tap Save or Turn on, and turning on still needs the provider's approval
      (mandate). Needs "Dev API server".
+   - [x] Notifications: the bell on Home shows unread ones (or `?screen=notifications`).
+     Created by the server when a payment finishes or is delayed, money arrives, or a rule
+     acts (`src/notifications.ts`, `GET /notifications`, `POST /notifications/:id/read`,
+     `POST /notifications/read-all`). "Alerts on this device" uses the browser's own
+     notifications, off until you turn it on; amounts are left out while balances are
+     hidden. Phone push and SMS need a provider (not chosen).
    - [ ] Twi speech (needs a specialised speech service; not chosen yet) Needs "Dev API server" with the assistant on; the
      in-browser demo shows the box switched off and says why.

@@ -2,6 +2,10 @@ import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { Moon, Sun } from "lucide-react";
 import { BottomNav } from "./components/BottomNav";
 import { AutomationScreen } from "./components/automation/AutomationScreen";
+import { NotificationsScreen } from "./components/NotificationsScreen";
+import { deviceAlerter, deviceAlertsOn } from "./notifications/device";
+import { feedFromAutomation } from "./notifications/feed";
+import { ApiNotifications, LocalNotifications, type NotificationsBackend } from "./notifications/store";
 import { AutomationStore, type AutomationBackend } from "./automation/store";
 import { ApiAutomationStore } from "./automation/api-store";
 import { AgentScreen } from "./components/agent/AgentScreen";
@@ -160,6 +164,25 @@ export function App() {
     if (next === "home" || next === "activity" || next === "automation" || next === "profile") setTab(next);
   };
   const [localAutomation] = useState(() => new AutomationStore());
+  const [localNotices] = useState(() => new LocalNotifications());
+  const [apiNotices] = useState(() => new ApiNotifications());
+  const notices: NotificationsBackend = data === "api" ? apiNotices : localNotices;
+  const noticesState = useSyncExternalStore(notices.subscribe, notices.getState);
+  const [showNotifications, setShowNotifications] = useState(() => fromQuery("screen", ["notifications"] as const) !== null);
+  // The in-browser demo turns what its automation does into notifications, as the server does.
+  useEffect(() => feedFromAutomation(localAutomation, localNotices), [localAutomation, localNotices]);
+  // API mode: check for new notifications now and then while the app is open (a native app would get pushes).
+  useEffect(() => {
+    if (data !== "api") return;
+    const timer = setInterval(() => {
+      if (document.visibilityState === "visible") void apiNotices.load();
+    }, 10_000);
+    return () => clearInterval(timer);
+  }, [data, apiNotices]);
+  // Optional alerts on this device for notifications that are new since the app opened.
+  // One per data source, so switching source doesn't alert for everything already there.
+  const [alerters] = useState(() => ({ local: deviceAlerter(), api: deviceAlerter() }));
+  useEffect(() => void alerters[notices.mode](noticesState.items, language === "en", hidden, deviceAlertsOn()), [noticesState.items]);
   const [apiAutomation] = useState(() => new ApiAutomationStore());
   const automation: AutomationBackend = data === "api" ? apiAutomation : localAutomation;
   const agent: AgentBackend = data === "api" ? apiAgent : localAgent;
@@ -213,7 +236,7 @@ export function App() {
   }, [data, apiGateway, apiAutomation, apiAgent, apiAccounts, apiActivity]);
   /** Everything from the server again (after signing in or out, the user may be someone else). */
   function reloadApi() {
-    void Promise.all([apiAutomation.load(), apiAgent.load(), apiAccounts.load(), apiActivity.load()]);
+    void Promise.all([apiAutomation.load(), apiAgent.load(), apiAccounts.load(), apiActivity.load(), apiNotices.load()]);
   }
   const changeOutcome = (next: MockOutcome) => {
     setOutcome(next);
@@ -292,6 +315,7 @@ export function App() {
             onClose={() => {
               setVoice(null);
               void activity.load(); // a payment may have been made
+              void notices.load();
             }}
             startTyping={typing}
             voiceOut={voiceOut}
@@ -335,6 +359,7 @@ export function App() {
               setShowBills(false);
               void bills.restart();
               void activity.load(); // a bill may have been paid
+              void notices.load();
               setVoiceAway(false); // back to the conversation, if it sent us here
             }}
           />
@@ -347,6 +372,7 @@ export function App() {
               setShowCash(false);
               void cash.restart();
               void activity.load(); // a withdrawal or deposit may have happened
+              void notices.load();
               setVoiceAway(false);
             }}
           />
@@ -354,6 +380,19 @@ export function App() {
           <TransactionDetailScreen item={DEMO_DELAYED} t={t} onBack={() => setDetail(null)} />
         ) : detail ? (
           <PaymentDetailScreen store={activity} id={detail} t={t} hidden={hidden} onBack={() => setDetail(null)} />
+        ) : showNotifications ? (
+          <NotificationsScreen
+            store={notices}
+            t={t}
+            en={language === "en"}
+            hidden={hidden}
+            onBack={() => setShowNotifications(false)}
+            onOpenPayment={data === "api" ? (id) => setDetail(id) : undefined}
+            onOpenRules={() => {
+              setShowNotifications(false);
+              setTab("automation");
+            }}
+          />
         ) : tab === "activity" ? (
           <>
             <div className="min-h-0 flex-1">
@@ -443,6 +482,8 @@ export function App() {
                 {...(data === "api" || automationState.automation.rules.length > 0 ? { rules: homeRules } : {})}
                 name={data === "local" || !sessionToken() || profile?.phone === DEMO_PHONE ? "Akua" : ""}
                 onOpenRules={() => setTab("automation")}
+                unread={noticesState.unread}
+                onOpenNotifications={() => setShowNotifications(true)}
                 onType={() => openVoice(true)}
                 hidden={hidden}
                 onToggleHidden={() => setHidden(!hidden)}

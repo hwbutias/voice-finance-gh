@@ -5,3 +5,4 @@ export * from "./accounts.js";
 export * from "./transactions.js";
 export * from "./automation.js";
 export * from "./agent.js";
+export * from "./notifications.js";
