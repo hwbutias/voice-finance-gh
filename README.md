@@ -95,5 +95,7 @@ tests/   automated tests (Vitest)
      transfers and balance questions work by typing for now.
    - [x] Balance questions by typing ("What's my balance?", "How much is in my GCB?"):
      read-only, nothing to confirm. Lists each account and a total; an account whose
-     provider can't be reached is shown as such and left out of the total. Needs "Dev API server" with the assistant on; the
+     provider can't be reached is shown as such and left out of the total.
+   - [x] "Type a request instead" on the Home screen opens the assistant with the typing box
+     ready (the microphone button still opens it for speaking). Needs "Dev API server" with the assistant on; the
      in-browser demo shows the box switched off and says why.

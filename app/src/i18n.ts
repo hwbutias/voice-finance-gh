@@ -40,6 +40,7 @@ const en = {
   failed: "Failed",
   nav: { home: "Home", activity: "Activity", voice: "Voice", automation: "Automation", profile: "Profile" },
   voicePrompt: "What would you like to do today?",
+  typeEntry: "Type a request instead",
   language: "Language",
   loading: "Loading accounts…",
   dispute: {
@@ -318,6 +319,7 @@ const tw: Strings = {
   failed: "Ɛankɔ yie",
   nav: { home: "Fie", activity: "Nea woayɛ", voice: "Kasa", automation: "Mmara", profile: "Wo ho" },
   voicePrompt: "Dɛn na wopɛ sɛ woyɛ nnɛ?",
+  typeEntry: "Kyerɛw deɛ wopɛ mmom",
   language: "Kasa",
   loading: "Yɛrehwehwɛ akawnt…",
   dispute: {

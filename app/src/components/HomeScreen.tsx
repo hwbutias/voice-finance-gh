@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
+import { Keyboard } from "lucide-react";
 import { summarizeBalances } from "../../../src/balances.js";
 import { DEMO_ACTIVITY, DEMO_DELAYED_ACTIVITY_ID, DEMO_RULES, loadDemoAccounts, type DemoAccount, type DemoRule } from "../demo";
 import type { Language, Strings } from "../i18n";
 import { AccountsStrip } from "./AccountsStrip";
 import { BalanceCard } from "./BalanceCard";
 import { Header } from "./Header";
+import { ICON } from "./icon";
 import { QuickActions } from "./QuickActions";
 import { RecentActivity } from "./RecentActivity";
 import { RulesPreview } from "./RulesPreview";
@@ -18,9 +20,11 @@ type Props = {
   /** Live rules from the automation store; falls back to the static demo rule. */
   rules?: readonly DemoRule[];
   onOpenRules?: () => void;
+  /** Open the assistant ready for typing. */
+  onType?: () => void;
 };
 
-export function HomeScreen({ t, language, onLanguageChange, now, onOpenActivity, rules = DEMO_RULES, onOpenRules }: Props) {
+export function HomeScreen({ t, language, onLanguageChange, now, onOpenActivity, rules = DEMO_RULES, onOpenRules, onType }: Props) {
   const [accounts, setAccounts] = useState<DemoAccount[] | null>(null);
   const [hidden, setHidden] = useState(false);
 
@@ -53,6 +57,18 @@ export function HomeScreen({ t, language, onLanguageChange, now, onOpenActivity,
           <div className="mt-2">
             <BalanceCard summary={summary} accounts={accounts} hidden={hidden} t={t} />
           </div>
+          {onType && (
+            <div className="px-5 pt-4">
+              <button
+                type="button"
+                onClick={onType}
+                className="flex min-h-12 w-full items-center gap-3 rounded-2xl border border-line bg-surface px-4 text-left text-muted hover:border-accent focus-visible:outline-2 focus-visible:outline-accent"
+              >
+                <Keyboard {...ICON} size={20} />
+                <span>{t.typeEntry}</span>
+              </button>
+            </div>
+          )}
           <QuickActions t={t} />
           <AccountsStrip accounts={accounts} hidden={hidden} t={t} />
           <RulesPreview rules={rules} hidden={hidden} t={t} onSeeAll={onOpenRules} />

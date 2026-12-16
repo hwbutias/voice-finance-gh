@@ -12,9 +12,9 @@ import { ConfirmCard } from "./ConfirmCard";
 import { Orb } from "./Orb";
 import { ResultCard } from "./ResultCard";
 
-type Props = { session: VoiceSession; t: Strings; language: Language; onClose: () => void };
+type Props = { session: VoiceSession; t: Strings; language: Language; onClose: () => void; /** Opened from "Type a request": focus the box. */ startTyping?: boolean };
 
-export function VoiceScreen({ session, t, language, onClose }: Props) {
+export function VoiceScreen({ session, t, language, onClose, startTyping = false }: Props) {
   const state = useSyncExternalStore(session.subscribe, session.getState);
   const { phase } = state;
   const scroller = useRef<HTMLDivElement>(null);
@@ -29,6 +29,10 @@ export function VoiceScreen({ session, t, language, onClose }: Props) {
     };
   }, [session]);
   const canType = session.assistant !== undefined && kind !== null;
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (startTyping && canType) input.current?.focus();
+  }, [startTyping, canType]);
   const dossier = dossierOpen ? (state.dispute ? { ok: true as const, dossier: state.dispute.dossier } : session.buildDossier()) : null;
   const lastMessage = useRef<HTMLLIElement>(null);
 
@@ -164,6 +168,7 @@ export function VoiceScreen({ session, t, language, onClose }: Props) {
             <div className="mt-1 flex gap-2">
               <input
                 id="assistant-text"
+                ref={input}
                 value={typed}
                 onChange={(e) => setTyped(e.target.value)}
                 maxLength={500}

@@ -79,7 +79,9 @@ export function App() {
     if (phase) void sessionAt(phase, "successful", data === "api" ? apiGateway : undefined, data === "api" ? apiAssistant : undefined).then(setVoice);
   }, []);
 
-  const openVoice = () => {
+  const [typing, setTyping] = useState(false);
+  const openVoice = (forTyping = false) => {
+    setTyping(forTyping);
     const session = newSession();
     session.setNextOutcome(outcome);
     setVoice(session);
@@ -150,7 +152,7 @@ export function App() {
         {mode === "agent" ? (
           <AgentScreen store={agent} t={t} onSwitchToPersonal={() => setMode("personal")} />
         ) : voice ? (
-          <VoiceScreen session={voice} t={t} language={language} onClose={() => setVoice(null)} />
+          <VoiceScreen session={voice} t={t} language={language} onClose={() => setVoice(null)} startTyping={typing} />
         ) : detail === DEMO_DELAYED_ACTIVITY_ID ? (
           <TransactionDetailScreen item={DEMO_DELAYED} t={t} onBack={() => setDetail(null)} />
         ) : tab === "automation" ? (
@@ -158,7 +160,7 @@ export function App() {
             <div className="min-h-0 flex-1">
               <AutomationScreen store={automation} t={t} />
             </div>
-            <BottomNav active="automation" t={t} onVoice={openVoice} onTab={(next) => next === "home" && setTab("home")} />
+            <BottomNav active="automation" t={t} onVoice={() => openVoice()} onTab={(next) => next === "home" && setTab("home")} />
           </>
         ) : (
           <>
@@ -171,9 +173,10 @@ export function App() {
                 onOpenActivity={setDetail}
                 {...(automationState.automation.rules.length > 0 ? { rules: homeRules } : {})}
                 onOpenRules={() => setTab("automation")}
+                onType={() => openVoice(true)}
               />
             </main>
-            <BottomNav active="home" t={t} onVoice={openVoice} onTab={(next) => next === "automation" && setTab("automation")} />
+            <BottomNav active="home" t={t} onVoice={() => openVoice()} onTab={(next) => next === "automation" && setTab("automation")} />
           </>
         )}
       </div>
