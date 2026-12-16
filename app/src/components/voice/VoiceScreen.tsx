@@ -230,7 +230,8 @@ export function VoiceScreen({ session, t, language, onClose, startTyping = false
             prepared={state.prepared}
             changed={state.changed}
             t={t}
-            onConfirm={() => void session.confirm()}
+            onConfirm={(acknowledged) => void session.confirm(acknowledged)}
+            onReportScam={() => void session.reportScam()}
             onChangeAmount={() => input.current?.focus()}
             onUseCheaper={() => void session.useCheaperRoute()}
             onCancel={() => session.cancel()}

@@ -21,11 +21,12 @@ import { DEMO_PROVIDERS } from "../../../src/provider/demo-data.js";
 import type { MockOutcome } from "../../../src/provider/mock.js";
 import type { Arrival, ProviderError } from "../../../src/provider/types.js";
 import { cheaperRoute, type Route, type RouteStatus } from "../../../src/routing.js";
+import { scamPatternIn, type RiskSignal } from "../../../src/risk.js";
 import { matchContacts } from "./contacts";
 import { matchSavedByName, namesAgree, RecipientBook, recencyOf, type SaveError } from "../recipients/book";
 import { draftToRaw, type AssistantErrorCode, type TextAssistant } from "./assistant";
 import { MIN_CONFIDENCE, type HeardError, type SpeechInput } from "./speech";
-import { LocalGateway, phonePayee, type GatewayResult, type Payee, type PaymentGateway, type Quote } from "./gateway";
+import { LocalGateway, phonePayee, type GatewayResult, type Payee, type PaymentGateway, type PaymentRisk, type Quote, type ScamReportReason } from "./gateway";
 import { bankNamed, checkAccountNumber, maskAccount } from "../../../src/banks.js";
 import { SAMPLES, type Sample } from "./samples";
 
@@ -59,6 +60,8 @@ export type FailureReason =
   | "refunded"
   | "not_understood"
   | "no_contact"
+  /** A scam warning wasn't acknowledged (the card asks first, so this is a safety net). */
+  | "risk_acknowledgement_required"
   | ProviderError;
 
 /** What the assistant says. The UI turns these into English or Twi text. */
@@ -69,6 +72,10 @@ export type AssistantMessage =
   /** cheapestFrom: the account picked because the user asked for the lowest fee (ROUTE-001), said aloud. */
   | { kind: "confirm_summary"; amount: Pesewas; fee: Pesewas; recipientName: string; network: string; cheapestFrom?: string }
   | { kind: "details_changed" }
+  /** FRAUD-001: said before confirming a payment with a high scam warning. */
+  | { kind: "risk_warning"; signals: RiskSignal["code"][] }
+  /** After "Report a scam": whether the payment was stopped. */
+  | { kind: "scam_reported"; stopped: boolean }
   | { kind: "auth_started"; providerName: string }
   | { kind: "success"; total: Pesewas; recipientName: string }
   | { kind: "failed"; reason: FailureReason }
@@ -179,6 +186,8 @@ export type Prepared = {
   bank?: true;
   /** How the account was picked, whether it is the cheapest, and of how many accounts that could pay. */
   route: { how: RouteChoice; cheapest: boolean; usable: number; arrival: Arrival | null };
+  /** FRAUD-001: the scam check on this payment (null if none). */
+  risk: PaymentRisk | null;
   /** A cheaper account the user could switch to (never switched for them). */
   cheaper: { accountId: string; name: string; fee: Pesewas; saving: Pesewas; arrival: Arrival | null } | null;
 };
@@ -833,13 +842,16 @@ export class VoiceSession {
   }
 
   /** "Confirm and authorise": hand off to the provider. The microphone turns off. */
-  confirm(): Promise<void> {
+  /** riskAcknowledged: the user ticked "I've checked" on the scam warning (needed for a high one). */
+  confirm(riskAcknowledged = false): Promise<void> {
     const tx = this.state.transaction;
     if (this.state.phase !== "prepared" || !tx) return Promise.resolve();
+    const risk = this.state.prepared?.risk;
+    if (risk?.level === "high" && !risk.acknowledged && !riskAcknowledged) return Promise.resolve();
     // PRD SEC-AUTH-001: no recording during authentication.
     this.speech?.stop();
     return this.guarded(async (run) => {
-      const auth = await this.gateway.confirmAndAuthorise(tx);
+      const auth = await this.gateway.confirmAndAuthorise(tx, riskAcknowledged);
       this.check(run);
       if (!auth.ok) return this.fail(run, auth.reason, true, auth.transaction);
       const providerName = this.source?.provider ?? "";
@@ -1023,6 +1035,22 @@ export class VoiceSession {
     });
   }
 
+  /**
+   * FRAUD-001: "Report a scam" from the confirmation card. The payment is stopped
+   * (it hasn't been sent) and the report kept for review. Nothing is said to the other person.
+   */
+  reportScam(reason: ScamReportReason = "scam_warning"): Promise<void> {
+    const tx = this.state.transaction;
+    if (this.state.phase !== "prepared" || !tx) return Promise.resolve();
+    this.speech?.stop();
+    return this.guarded(async (run) => {
+      const r = await this.gateway.reportScam(tx, reason);
+      this.check(run);
+      this.routes = [];
+      await this.speak(run, { kind: "scam_reported", stopped: r.stopped }, "ready", { transaction: r.transaction, prepared: null, changed: false });
+    });
+  }
+
   /** Prototype only: show the listening state with a finished transcript. */
   previewListening(): void {
     // Drop the finished user message so the transcript is not shown twice.
@@ -1076,7 +1104,9 @@ export class VoiceSession {
       }
     }
     this.source = await this.gateway.accountInfo(source);
-    const quote = await this.gateway.prepare({ sourceAccountId: source, payee, amount });
+    // FRAUD-001: only a pattern code leaves the device, never the words.
+    const riskHints = { scam: scamPatternIn(this.lastWords), nameMismatch: false };
+    const quote = await this.gateway.prepare({ sourceAccountId: source, payee, amount, riskHints });
     this.check(run);
     await this.quoted(run, quote, false);
   }
@@ -1110,10 +1140,13 @@ export class VoiceSession {
       sourceName: this.source?.account ?? "",
       expectedName: this.draft?.expected && !namesAgree(this.draft.expected, quote.recipientName) ? this.draft.expected : null,
       ...(quote.bank ? { bank: true as const } : {}),
+      risk: quote.risk,
       ...this.routeNotes(quote.fee),
     };
     const message: AssistantMessage = changed
       ? { kind: "details_changed" }
+      : prepared.risk?.level === "high" && !prepared.risk.acknowledged
+        ? { kind: "risk_warning", signals: prepared.risk.signals.map((sig) => sig.code) }
       : prepared.expectedName
         ? { kind: "name_mismatch", expected: prepared.expectedName, registered: prepared.recipientName, amount: prepared.amount, fee: prepared.fee }
         : {

@@ -238,7 +238,25 @@ one is your decision.
     goes on. The confirmation shows "Pay from" with "cheapest of N accounts". `POST
     /bills/routes`. Cash with an agent isn't compared: the money comes from the wallet on the
     agent's network.
-- ⬜ Fraud and scam warnings (FRAUD-001)
+- 🟡 **Fraud and scam warnings (FRAUD-001)**, in parts:
+  - ✅ Part 1: rule-based checks before a transfer is confirmed (`src/risk.ts`, no AI). Signals:
+    a first payment to someone (caution), a registered name that differs (caution), a large
+    first payment (GH₵1,000 or more), an amount at least 3× the user's usual for that person
+    (with 3+ past payments, at least GH₵500), 3 or more payments within 10 minutes, and request
+    words that match a known scam pattern ("sent by mistake, send it back", prize, someone
+    posing as the network/bank/agent, doubling money, a fee to unlock money; English and draft
+    Twi). The words are checked on the device; only the pattern code goes to the server. A
+    caution is a short note. A high warning ("Stop and check: this could be a scam") lists the
+    plain reasons and safety tips, says it is not proof, and Confirm stays disabled until the
+    user ticks "I know and trust this person, and nobody is telling me what to pay". The
+    server (and the in-browser demo) refuse to confirm without it. "Report a scam" stops the
+    payment (nothing sent) and keeps a report (`fraud_reports`, status open). Every assessment
+    is kept (`risk_assessments`, append-only except the one-time acknowledgement); a changed
+    amount is re-checked and needs a fresh tick. Bills and cash aren't checked. Thresholds are
+    made up. `POST /transactions/:id/report-scam`, `GET /fraud/reports`.
+  - ⬜ Part 2: repeated failed or declined approvals, new-device and account-takeover signals,
+    temporary restrictions, a safety education page, "report a scam" by voice, and flagging
+    for authorised review.
 - ⬜ QR / invoice scanning (IMG-001)
 
 ## Phase 5: accessibility and expansion

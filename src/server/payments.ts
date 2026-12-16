@@ -44,13 +44,14 @@ import {
 import { add, pesewas, type Pesewas } from "../money.js";
 import { summarizeBalances, type AccountBalance } from "../balances.js";
 import { compareRoutes, type RouteInput } from "../routing.js";
+import { assessPayment, pastStatus, SCAM_PATTERNS, type PastPayment, type RiskHints, type ScamPattern } from "../risk.js";
 import { maskPhone, normalizeGhanaPhone } from "../phone.js";
 import { bankRecipientId, checkAccountNumber, findBank, maskAccount, parseBankRecipient } from "../banks.js";
 import { agentsFor, cashRecipientId, checkCash, customerReference, findAgent, NETWORK_NAMES, parseCashRecipient, verifyAgent, type CashNetwork } from "../cash.js";
 import { buildReceipt, receiptNumber, type Receipt } from "../receipts.js";
 import { billAmount, billRecipientId, demoToken, findBiller, lookupBill, parseBillRecipient } from "../billers.js";
 import type { FinancialProviderAdapter, ProviderError, TransactionRequest } from "../provider/types.js";
-import { AccountRepository, TransactionRepository, type AccountRecord, type Database, type ProviderContext, type RepoResult, type Stored } from "../db/index.js";
+import { AccountRepository, RiskRepository, TransactionRepository, type AccountRecord, type Database, type ProviderContext, type RepoResult, type Stored } from "../db/index.js";
 import { badRequest, json, problem, Router, signedIn, type ApiRequest, type ApiResponse, type Authenticate, type Handler } from "./http.js";
 
 export type PaymentsDeps = {
@@ -68,12 +69,15 @@ const SUBMITTED_OR_LATER: readonly TransactionStatus[] = [...IN_FLIGHT, "success
 
 const amountMinor = z.number().int().positive().max(Number.MAX_SAFE_INTEGER);
 const BankBody = z.strictObject({ bank_code: z.string().min(1).max(20), account_number: z.string().min(1).max(30) });
+/** FRAUD-001: what only the device knows (a scam pattern in the user's words, a name that differed). Codes only, never the words. */
+const RiskHintsBody = z.strictObject({ scam: z.enum(SCAM_PATTERNS).nullable(), name_mismatch: z.boolean() });
 const PrepareBody = z
   .strictObject({
     source_account_id: z.string().min(1).max(100),
     recipient_phone: z.string().min(1).max(30).optional(),
     recipient_bank: BankBody.optional(),
     amount_minor: amountMinor,
+    risk_hints: RiskHintsBody.optional(),
   })
   .refine((b) => (b.recipient_phone === undefined) !== (b.recipient_bank === undefined), "Send recipient_phone or recipient_bank (one of them).");
 const RoutesBody = z
@@ -83,7 +87,13 @@ const VerifyBankBody = z.strictObject({ source_account_id: z.string().min(1).max
 const ChangeBody = z
   .strictObject({ amount_minor: amountMinor.optional(), recipient_phone: z.string().min(1).max(30).optional() })
   .refine((b) => b.amount_minor !== undefined || b.recipient_phone !== undefined, "Send amount_minor or recipient_phone.");
-const ConfirmBody = z.strictObject({ amount_minor: amountMinor, fee_minor: z.number().int().min(0) });
+const ConfirmBody = z.strictObject({
+  amount_minor: amountMinor,
+  fee_minor: z.number().int().min(0),
+  /** FRAUD-001: the user ticked "I've checked" on a high-risk warning. */
+  risk_acknowledged: z.boolean().optional(),
+});
+const ReportScamBody = z.strictObject({ reason: z.enum(["scam_warning", "pressured", "unknown_person", "other"]) });
 const VerifyBody = z.strictObject({ source_account_id: z.string().min(1).max(100), phone: z.string().min(1).max(30) });
 const CashBody = z.strictObject({
   kind: z.enum(["cash_out", "cash_in"]),
@@ -118,6 +128,7 @@ export function createPaymentsApi(deps: PaymentsDeps): Handler {
   const newId = deps.newId ?? (() => `tx_${randomUUID()}`);
   const accounts = new AccountRepository(deps.db);
   const transactions = new TransactionRepository(deps.db);
+  const risks = new RiskRepository(deps.db);
 
   // ---- helpers ------------------------------------------------------------------
 
@@ -137,7 +148,31 @@ export function createPaymentsApi(deps: PaymentsDeps): Handler {
   const view = (stored: Stored, extra: Record<string, unknown> = {}) => {
     const base = paymentView(stored, extra);
     const receipt = receiptOf(stored);
-    return { ...base, receipt: receipt ? { number: receipt.number, issued_at: receipt.issued_at } : null };
+    const risk = risks.get(stored.transaction.id);
+    return {
+      ...base,
+      receipt: receipt ? { number: receipt.number, issued_at: receipt.issued_at } : null,
+      risk: risk ? { level: risk.level, signals: risk.signals, acknowledged: risk.acknowledgedAt !== null } : null,
+    };
+  };
+
+  /**
+   * FRAUD-001: check a person or bank transfer against the user's own history,
+   * and keep the check as a record. Hints carry over from the last check (a
+   * changed amount keeps a scam warning).
+   */
+  const assess = (userId: string, stored: Stored, hints: RiskHints | null) => {
+    const tx = stored.transaction;
+    const previous = risks.get(tx.id);
+    const carried: RiskHints = hints ?? {
+      scam: (previous?.signals.find((x) => x.code === "scam_words") as { pattern: ScamPattern } | undefined)?.pattern ?? null,
+      nameMismatch: previous?.signals.some((x) => x.code === "name_mismatch") ?? false,
+    };
+    const history: PastPayment[] = transactions
+      .listByUser(userId, 500)
+      .filter((p) => p.transaction.id !== tx.id && !parseBillRecipient(p.transaction.details.recipientId) && !parseCashRecipient(p.transaction.details.recipientId))
+      .map((p) => ({ recipientId: p.transaction.details.recipientId, amount: p.transaction.details.amount, at: p.createdAt, status: pastStatus(p.transaction.status) }));
+    risks.record(userId, tx.id, assessPayment({ recipientId: tx.details.recipientId, amount: tx.details.amount, now: now(), history, hints: carried }), now());
   };
 
   /**
@@ -582,7 +617,10 @@ export function createPaymentsApi(deps: PaymentsDeps): Handler {
       if (!created.value.created) return json(200, view(created.value, { replayed: true }));
 
       const prepared = await prepareWithProvider(created.value, account);
-      return prepared.status === 200 ? json(201, (prepared.body as object)) : prepared;
+      if (prepared.status !== 200) return prepared;
+      const hints = body.data.risk_hints;
+      assess(userId, transactions.get(created.value.transaction.id)!, { scam: hints?.scam ?? null, nameMismatch: hints?.name_mismatch ?? false });
+      return json(201, view(transactions.get(created.value.transaction.id)!));
     }),
   );
 
@@ -712,7 +750,11 @@ export function createPaymentsApi(deps: PaymentsDeps): Handler {
 
       const account = ownAccount(userId, changed.value.transaction.details.sourceAccountId);
       if (!account) return problem(404, "account_not_found", "No such account.");
-      return prepareWithProvider(changed.value, account);
+      const prepared = await prepareWithProvider(changed.value, account);
+      // A new amount or person: check again (only transfers were checked to begin with).
+      if (prepared.status !== 200 || !risks.get(id!)) return prepared;
+      assess(userId, transactions.get(id!)!, null);
+      return json(200, view(transactions.get(id!)!));
     }),
   );
 
@@ -731,6 +773,16 @@ export function createPaymentsApi(deps: PaymentsDeps): Handler {
         return problem(409, "details_changed", "The amount or fee changed since the user saw it. Show the new details and ask again.", {
           transaction: view(stored),
         });
+      }
+      // FRAUD-001: a high-risk warning must be acknowledged; the app can't skip it.
+      const risk = risks.get(id!);
+      if (risk?.level === "high" && risk.acknowledgedAt === null) {
+        if (body.data.risk_acknowledged !== true) {
+          return problem(409, "risk_acknowledgement_required", "This payment has a scam warning. Show it, and confirm only after the user says they have checked.", {
+            transaction: view(stored),
+          });
+        }
+        risks.acknowledge(id!, now());
       }
       const confirmed = apply(id!, { type: "user_confirmed" });
       return confirmed.ok ? json(200, view(confirmed.value)) : fromRepo(confirmed);
@@ -820,6 +872,37 @@ export function createPaymentsApi(deps: PaymentsDeps): Handler {
       }
       return json(200, view(cancelled.value));
     }),
+  );
+
+  // FRAUD-001: the user reports a payment as a possible scam. It is stopped if it hasn't been sent,
+  // and kept as a report for review. Money already sent isn't recalled here (that's a dispute).
+  router.add(
+    "POST",
+    "/transactions/:id/report-scam",
+    withUser(async (request, { id }, { userId }) => {
+      const body = ReportScamBody.safeParse(request.body);
+      if (!body.success) return badRequest(body.error.issues);
+      const stored = ownTransaction(userId, id!);
+      if (!stored) return problem(404, "not_found", "No such transaction.");
+      const cancelled = apply(id!, { type: "cancel" });
+      const report = risks.report(userId, { id: `FR-${randomUUID()}`, transactionId: id!, reason: body.data.reason }, now());
+      const latest = cancelled.ok ? cancelled.value : transactions.get(id!)!;
+      return json(201, {
+        report: { id: report.id, reason: report.reason, status: report.status, created_at: report.createdAt },
+        stopped: cancelled.ok,
+        transaction: view(latest),
+      });
+    }),
+  );
+
+  router.add(
+    "GET",
+    "/fraud/reports",
+    withUser(async (_r, _p, { userId }) =>
+      json(200, {
+        reports: risks.reports(userId).map((r) => ({ id: r.id, transaction_id: r.transactionId, reason: r.reason, status: r.status, created_at: r.createdAt })),
+      }),
+    ),
   );
 
   router.add(

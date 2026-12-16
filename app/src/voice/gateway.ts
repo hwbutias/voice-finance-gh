@@ -20,6 +20,7 @@ import { DEMO_PROVIDERS } from "../../../src/provider/demo-data.js";
 import { MockProvider, type MockOutcome } from "../../../src/provider/mock.js";
 import type { ProviderError } from "../../../src/provider/types.js";
 import { compareRoutes, type Route } from "../../../src/routing.js";
+import { assessPayment, pastStatus, type PastPayment, type RiskAssessment, type RiskHints } from "../../../src/risk.js";
 import { toRoute, type RouteRow } from "../api/routes";
 import type { Receipt } from "../../../src/receipts.js";
 import { ApiClient, type ApiAnswer as ClientAnswer, type Fetch } from "../api/client";
@@ -36,14 +37,19 @@ export type Quote = {
   network: string;
   /** Set for a bank account (recipientMasked is then the account's last digits, network the bank). */
   bank?: true;
+  /** FRAUD-001: the check on this payment; null if none was made. acknowledged: the user said they checked. */
+  risk: PaymentRisk | null;
 };
+
+export type PaymentRisk = RiskAssessment & { acknowledged: boolean };
+export type ScamReportReason = "scam_warning" | "pressured" | "unknown_person" | "other";
 
 /** Who a transfer goes to: a mobile money number, or a bank account (REC-07). */
 export type Payee = { kind: "phone"; phone: GhanaPhone } | { kind: "bank"; bankCode: string; accountNumber: string };
 
 export const phonePayee = (phone: GhanaPhone): Payee => ({ kind: "phone", phone });
 
-export type GatewayFailure = { ok: false; reason: ProviderError | "failed"; transaction?: Transaction };
+export type GatewayFailure = { ok: false; reason: ProviderError | "failed" | "risk_acknowledgement_required"; transaction?: Transaction };
 export type GatewayResult<T> = ({ ok: true } & T) | GatewayFailure;
 
 /** One account's balance, or null when its provider could not be reached. */
@@ -64,12 +70,17 @@ export interface PaymentGateway {
    * defaultAccountId: the user's default (wins a tie); the API server knows it already.
    */
   routes(payee: Payee, amount: Pesewas, defaultAccountId: string | null): Promise<Route[]>;
-  /** Verify the recipient, get the fee, ask to confirm. */
-  prepare(input: { sourceAccountId: string; payee: Payee; amount: Pesewas }): Promise<GatewayResult<Quote>>;
+  /** Verify the recipient, get the fee, check for scam signs (FRAUD-001), ask to confirm. */
+  prepare(input: { sourceAccountId: string; payee: Payee; amount: Pesewas; riskHints?: RiskHints }): Promise<GatewayResult<Quote>>;
   /** Change the amount: voids the confirmation and re-quotes. */
   changeAmount(tx: Transaction, amount: Pesewas, payee: Payee): Promise<GatewayResult<Quote>>;
-  /** The user confirms what they saw; the provider's own approval prompt starts. */
-  confirmAndAuthorise(tx: Transaction): Promise<GatewayResult<{ transaction: Transaction; instructions: string }>>;
+  /**
+   * The user confirms what they saw; the provider's own approval prompt starts.
+   * riskAcknowledged: the user ticked "I've checked" on a scam warning (required for a high one).
+   */
+  confirmAndAuthorise(tx: Transaction, riskAcknowledged?: boolean): Promise<GatewayResult<{ transaction: Transaction; instructions: string }>>;
+  /** FRAUD-001: report the payment as a possible scam. Stops it if it hasn't been sent. */
+  reportScam(tx: Transaction, reason: ScamReportReason): Promise<{ reported: boolean; stopped: boolean; transaction: Transaction }>;
   /** Submit after the provider says the user approved; "declined" fails it. */
   submit(tx: Transaction): Promise<GatewayResult<{ transaction: Transaction; status: ProviderStatus | "declined" }>>;
   /** Ask the provider for the latest status. */
@@ -107,6 +118,10 @@ export class LocalGateway implements PaymentGateway {
   /** Who each payment went to, as verified (for its receipt). */
   private readonly payees = new Map<string, { name: string; masked: string; via: string; bank: boolean }>();
   private counter = 0;
+  /** FRAUD-001: this device's payments (for the checks), each payment's latest check, and reports made. */
+  private readonly history = new Map<string, PastPayment>();
+  private readonly risks = new Map<string, PaymentRisk>();
+  readonly reports: { transactionId: string; reason: ScamReportReason }[] = [];
   /** Quotes asked for only to compare routes (never prepared or sent). */
   private routeChecks = 0;
 
@@ -163,22 +178,31 @@ export class LocalGateway implements PaymentGateway {
     return compareRoutes(inputs, amount);
   }
 
-  async prepare(input: { sourceAccountId: string; payee: Payee; amount: Pesewas }) {
+  async prepare(input: { sourceAccountId: string; payee: Payee; amount: Pesewas; riskHints?: RiskHints }) {
     this.counter += 1;
     const p = input.payee;
     const recipientId = p.kind === "phone" ? p.phone.e164 : bankRecipientId({ bankCode: p.bankCode, accountNumber: p.accountNumber });
     const tx = createTransaction(`VOICE-TX-${this.counter}`, { amount: input.amount, fee: null, sourceAccountId: input.sourceAccountId, recipientId });
-    return this.quote(tx, p);
+    return this.quote(tx, p, input.riskHints ?? { scam: null, nameMismatch: false });
   }
 
   async changeAmount(tx: Transaction, amount: Pesewas, payee: Payee) {
-    return this.quote(apply(tx, { type: "change_details", changes: { amount } }), payee);
+    // A new check; a scam warning carries over.
+    const before = this.risks.get(tx.id);
+    const scam = before?.signals.find((x) => x.code === "scam_words");
+    return this.quote(apply(tx, { type: "change_details", changes: { amount } }), payee, { scam: scam?.code === "scam_words" ? scam.pattern : null, nameMismatch: false });
   }
 
-  async confirmAndAuthorise(tx: Transaction): Promise<GatewayResult<{ transaction: Transaction; instructions: string }>> {
+  async confirmAndAuthorise(tx: Transaction, riskAcknowledged = false): Promise<GatewayResult<{ transaction: Transaction; instructions: string }>> {
     const quoteId = this.quotes.get(tx.id);
     if (!quoteId) return { ok: false, reason: "quote_not_found", transaction: tx };
-    const confirmed = apply(tx, { type: "user_confirmed" });
+    // FRAUD-001: the same rule as the server: a high warning must be acknowledged.
+    const risk = this.risks.get(tx.id);
+    if (risk?.level === "high" && !risk.acknowledged) {
+      if (!riskAcknowledged) return { ok: false, reason: "risk_acknowledgement_required", transaction: tx };
+      this.risks.set(tx.id, { ...risk, acknowledged: true });
+    }
+    const confirmed = this.seen(apply(tx, { type: "user_confirmed" }));
     const auth = await this.account(tx.details.sourceAccountId).provider.initiateAuthorisation({ transactionId: tx.id, quoteId });
     if (!auth.ok) return { ok: false, reason: auth.error, transaction: confirmed };
     this.authorisations.set(tx.id, auth.value.authorisationId);
@@ -196,7 +220,7 @@ export class LocalGateway implements PaymentGateway {
     const { providerReference, status } = result.value;
     let current = apply(tx, { type: "authorisation_approved", authorisationReference: authorisationId });
     current = apply(current, { type: "submitted", providerReference });
-    current = apply(current, { type: "provider_status", status, providerReference });
+    current = this.seen(apply(current, { type: "provider_status", status, providerReference }));
     return { ok: true, transaction: current, status };
   }
 
@@ -206,12 +230,19 @@ export class LocalGateway implements PaymentGateway {
     const result = await this.account(tx.details.sourceAccountId).provider.getTransactionStatus(reference);
     if (!result.ok) return { ok: false, reason: result.error, transaction: tx };
     const status = result.value.status;
-    const updated = status === tx.status || tx.status === "disputed" ? tx : apply(tx, { type: "provider_status", status, providerReference: reference });
+    const updated = this.seen(status === tx.status || tx.status === "disputed" ? tx : apply(tx, { type: "provider_status", status, providerReference: reference }));
     return { ok: true, transaction: updated, status };
   }
 
   async cancel(): Promise<void> {
     // Nothing was sent to the provider before submission; the session records the cancellation.
+  }
+
+  async reportScam(tx: Transaction, reason: ScamReportReason) {
+    // In the browser demo the report stays in this tab (no review team to send it to).
+    const cancelled = transition(tx, { type: "cancel" });
+    this.reports.push({ transactionId: tx.id, reason });
+    return { reported: true, stopped: cancelled.ok, transaction: cancelled.ok ? cancelled.transaction : tx };
   }
 
   async receipt(tx: Transaction): Promise<Receipt | null> {
@@ -254,7 +285,14 @@ export class LocalGateway implements PaymentGateway {
     }
   }
 
-  private async quote(tx: Transaction, payee: Payee): Promise<GatewayResult<Quote>> {
+  /** Keep the latest state of a payment for the scam checks' history. */
+  private seen(tx: Transaction): Transaction {
+    const first = this.history.get(tx.id)?.at ?? new Date().toISOString();
+    this.history.set(tx.id, { recipientId: tx.details.recipientId, amount: tx.details.amount, at: first, status: pastStatus(tx.status) });
+    return tx;
+  }
+
+  private async quote(tx: Transaction, payee: Payee, hints: RiskHints): Promise<GatewayResult<Quote>> {
     const { provider } = this.account(tx.details.sourceAccountId);
     let current = apply(tx, { type: "start_validation" });
     // A bank names the account holder; a mobile money provider names the number's owner.
@@ -277,9 +315,14 @@ export class LocalGateway implements PaymentGateway {
     this.payees.set(current.id, { name: recipient.name, masked, via: recipient.network, bank: payee.kind === "bank" });
     current = apply(current, { type: "fee_quoted", fee: quote.value.fee });
     current = apply(current, { type: "request_confirmation" });
+    const past = [...this.history.entries()].filter(([id]) => id !== current.id).map(([, p]) => p);
+    const risk = { ...assessPayment({ recipientId: current.details.recipientId, amount: current.details.amount, now: new Date(), history: past, hints }), acknowledged: false };
+    this.risks.set(current.id, risk);
+    this.seen(current);
     return {
       ok: true,
       transaction: current,
+      risk,
       amount: quote.value.amount,
       fee: quote.value.fee,
       total: quote.value.total,
@@ -320,6 +363,7 @@ type TxView = {
   confirmed: boolean;
   provider_reference: string | null;
   history: Transaction["history"];
+  risk?: PaymentRisk | null;
 };
 
 
@@ -369,13 +413,14 @@ export class ApiGateway implements PaymentGateway {
     return r.ok ? r.body.routes.map(toRoute) : [];
   }
 
-  async prepare(input: { sourceAccountId: string; payee: Payee; amount: Pesewas }) {
+  async prepare(input: { sourceAccountId: string; payee: Payee; amount: Pesewas; riskHints?: RiskHints }) {
     const p = input.payee;
     const recipient = p.kind === "phone" ? { recipient_phone: p.phone.e164 } : { recipient_bank: { bank_code: p.bankCode, account_number: p.accountNumber } };
+    const hints = input.riskHints ? { risk_hints: { scam: input.riskHints.scam, name_mismatch: input.riskHints.nameMismatch } } : {};
     const r = await this.call<TxView>(
       "POST",
       "/transactions/prepare",
-      { source_account_id: input.sourceAccountId, ...recipient, amount_minor: input.amount },
+      { source_account_id: input.sourceAccountId, ...recipient, amount_minor: input.amount, ...hints },
       { "Idempotency-Key": crypto.randomUUID() },
     );
     return this.toQuote(r);
@@ -385,8 +430,12 @@ export class ApiGateway implements PaymentGateway {
     return this.toQuote(await this.call<TxView>("POST", `/transactions/${tx.id}/change`, { amount_minor: amount }));
   }
 
-  async confirmAndAuthorise(tx: Transaction): Promise<GatewayResult<{ transaction: Transaction; instructions: string }>> {
-    const confirmed = await this.call<TxView>("POST", `/transactions/${tx.id}/confirm`, { amount_minor: tx.details.amount, fee_minor: tx.details.fee });
+  async confirmAndAuthorise(tx: Transaction, riskAcknowledged = false): Promise<GatewayResult<{ transaction: Transaction; instructions: string }>> {
+    const confirmed = await this.call<TxView>("POST", `/transactions/${tx.id}/confirm`, {
+      amount_minor: tx.details.amount,
+      fee_minor: tx.details.fee,
+      ...(riskAcknowledged ? { risk_acknowledged: true } : {}),
+    });
     if (!confirmed.ok) return this.failure(confirmed, tx);
     const auth = await this.call<TxView & { instructions: string | null }>("POST", `/transactions/${tx.id}/authorise`);
     if (!auth.ok) return this.failure(auth, toTransaction(confirmed.body));
@@ -411,6 +460,11 @@ export class ApiGateway implements PaymentGateway {
 
   async cancel(tx: Transaction) {
     await this.call("POST", `/transactions/${tx.id}/cancel`);
+  }
+
+  async reportScam(tx: Transaction, reason: ScamReportReason) {
+    const r = await this.call<{ stopped: boolean; transaction: TxView }>("POST", `/transactions/${tx.id}/report-scam`, { reason });
+    return r.ok ? { reported: true, stopped: r.body.stopped, transaction: toTransaction(r.body.transaction) } : { reported: false, stopped: false, transaction: tx };
   }
 
   async receipt(tx: Transaction): Promise<Receipt | null> {
@@ -462,12 +516,13 @@ export class ApiGateway implements PaymentGateway {
       recipientMasked: v.bank?.account_masked ?? v.recipient.phone_masked ?? "",
       network: v.recipient.network ?? "",
       ...(v.bank ? { bank: true as const } : {}),
+      risk: v.risk ?? null,
     };
   }
 
   private failure(r: Extract<ApiAnswer<unknown>, { ok: false }>, fallback?: Transaction): GatewayFailure {
     const known: ReadonlyArray<string> = [
-      "provider_unavailable", "recipient_not_found", "insufficient_funds", "over_limit", "quote_expired", "quote_not_found", "authorisation_not_found",
+      "provider_unavailable", "recipient_not_found", "insufficient_funds", "over_limit", "risk_acknowledgement_required", "quote_expired", "quote_not_found", "authorisation_not_found",
       "authorisation_not_approved", "authorisation_declined", "account_not_found", "invalid_request", "transaction_not_found", "unsupported_capability",
     ];
     const reason = (known.includes(r.error) ? r.error : "failed") as GatewayFailure["reason"];

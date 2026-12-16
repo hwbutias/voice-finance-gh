@@ -330,3 +330,43 @@ describe("POST /payments/routes (ROUTE-001)", () => {
     expect((await call("POST", "/payments/routes", { token: null, body: { recipient_phone: AMA, amount_minor: cedis(1) } })).status).toBe(401);
   });
 });
+
+describe("scam warnings (FRAUD-001)", () => {
+  const confirm = (p: any, extra: Record<string, unknown> = {}) =>
+    call("POST", `/transactions/${p.body.id}/confirm`, { body: { amount_minor: p.body.amount_minor, fee_minor: p.body.fee_minor, ...extra } });
+
+  it("a first payment to someone gets a caution, kept as a record, and confirms as usual", async () => {
+    const p = await prepare();
+    expect(p.body.risk).toEqual({ level: "caution", signals: [{ code: "new_recipient" }], acknowledged: false });
+    expect((await confirm(p)).status).toBe(200);
+  });
+  it("a high-risk payment can't be confirmed until the user says they checked; the words never reach the server", async () => {
+    const p = await prepare({ risk_hints: { scam: "refund_mistake", name_mismatch: false } }, "key-risk-0001");
+    expect(p.body.risk).toMatchObject({ level: "high", signals: [{ code: "scam_words", pattern: "refund_mistake" }, { code: "new_recipient" }] });
+    const refused = await confirm(p);
+    expect(refused.status).toBe(409);
+    expect(refused.body.error).toBe("risk_acknowledgement_required");
+    const ok = await confirm(p, { risk_acknowledged: true });
+    expect(ok.status).toBe(200);
+    expect(ok.body.risk.acknowledged).toBe(true);
+    expect((await prepare({ risk_hints: { scam: "made_up", name_mismatch: false } }, "key-risk-0002")).status).toBe(400);
+  });
+  it("changing the amount checks again and keeps the scam warning", async () => {
+    const p = await prepare({ amount_minor: cedis(50), risk_hints: { scam: "prize", name_mismatch: false } }, "key-risk-0003");
+    const confirmed = await confirm(p, { risk_acknowledged: true });
+    expect(confirmed.body.risk.acknowledged).toBe(true);
+    const changed = await call("POST", `/transactions/${p.body.id}/change`, { body: { amount_minor: cedis(60) } });
+    // A new check: the scam warning carries over, and the earlier "I've checked" doesn't.
+    expect(changed.body.risk).toEqual({ level: "high", signals: [{ code: "scam_words", pattern: "prize" }, { code: "new_recipient" }], acknowledged: false });
+    expect((await confirm(changed)).body.error).toBe("risk_acknowledgement_required");
+  });
+  it("reporting a scam stops an unsent payment and keeps the report", async () => {
+    const p = await prepare({}, "key-risk-0004");
+    const r = await call("POST", `/transactions/${p.body.id}/report-scam`, { body: { reason: "pressured" } });
+    expect(r.status).toBe(201);
+    expect(r.body).toMatchObject({ stopped: true, report: { reason: "pressured", status: "open" }, transaction: { status: "cancelled" } });
+    expect((await call("GET", "/fraud/reports")).body.reports).toEqual([expect.objectContaining({ transaction_id: p.body.id, reason: "pressured" })]);
+    expect((await call("GET", "/fraud/reports", { token: "token-u2" })).body.reports).toEqual([]);
+    expect((await call("POST", `/transactions/${p.body.id}/report-scam`, { token: "token-u2", body: { reason: "other" } })).status).toBe(404);
+  });
+});

@@ -1,5 +1,7 @@
-import { BadgeCheck, PiggyBank, TriangleAlert } from "lucide-react";
+import { useEffect, useState } from "react";
+import { BadgeCheck, Flag, PiggyBank, ShieldAlert, TriangleAlert } from "lucide-react";
 import { formatCedis } from "../../../../src/money.js";
+import type { RiskSignal } from "../../../../src/risk.js";
 import type { Prepared } from "../../voice/session";
 import type { Strings } from "../../i18n";
 import { ICON } from "../icon";
@@ -9,7 +11,10 @@ type Props = {
   prepared: Prepared;
   changed: boolean;
   t: Strings;
-  onConfirm: () => void;
+  /** acknowledged: the user ticked the scam-warning box (FRAUD-001). */
+  onConfirm: (acknowledged: boolean) => void;
+  /** FRAUD-001: stop this payment and keep a scam report. */
+  onReportScam: () => void;
   onChangeAmount: () => void;
   /** Pay from the cheaper account the card suggests (ROUTE-001). */
   onUseCheaper: () => void;
@@ -17,9 +22,14 @@ type Props = {
 };
 
 /** Spec §4.3: financial facts first, no decoration. */
-export function ConfirmCard({ prepared, changed, t, onConfirm, onChangeAmount, onUseCheaper, onCancel }: Props) {
+export function ConfirmCard({ prepared, changed, t, onConfirm, onReportScam, onChangeAmount, onUseCheaper, onCancel }: Props) {
   const r = t.voice.route;
-  const { route, cheaper } = prepared;
+  const { route, cheaper, risk } = prepared;
+  // FRAUD-001: a high warning needs a deliberate tick before Confirm works.
+  const mustAcknowledge = risk?.level === "high" && !risk.acknowledged;
+  const [acknowledged, setAcknowledged] = useState(false);
+  // A new quote (e.g. a changed amount) is a new decision.
+  useEffect(() => setAcknowledged(false), [prepared.amount, prepared.fee, risk?.level]);
   // ROUTE-001: say how the account was picked, and how soon the money arrives.
   const why = [r.how[route.how], route.cheapest ? r.cheapestOf(route.usable) : null].filter(Boolean).join(": ");
   const rows: [string, React.ReactNode][] = [
@@ -66,6 +76,8 @@ export function ConfirmCard({ prepared, changed, t, onConfirm, onChangeAmount, o
         </p>
       )}
 
+      {risk && risk.level !== "none" && <RiskNotice level={risk.level} signals={risk.signals} t={t} />}
+
       {cheaper && (
         <div className="mt-3 rounded-xl border border-accent/60 bg-accent/[0.06] p-3 text-sm">
           <p className="flex items-start gap-2">
@@ -93,13 +105,32 @@ export function ConfirmCard({ prepared, changed, t, onConfirm, onChangeAmount, o
         </div>
       </dl>
 
+      {mustAcknowledge && (
+        <label className="mt-4 flex items-start gap-3 rounded-xl border border-line p-3 text-sm">
+          <input
+            type="checkbox"
+            checked={acknowledged}
+            onChange={(e) => setAcknowledged(e.target.checked)}
+            className="mt-0.5 size-5 shrink-0 accent-[var(--color-brand)]"
+          />
+          <span>{t.voice.risk.acknowledge}</span>
+        </label>
+      )}
+
       <button
         type="button"
-        onClick={onConfirm}
-        className="mt-4 min-h-12 w-full rounded-2xl bg-brand dark:bg-accent text-base font-medium text-hero-text dark:text-[#171C46] hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+        onClick={() => onConfirm(acknowledged)}
+        disabled={mustAcknowledge && !acknowledged}
+        aria-describedby={mustAcknowledge && !acknowledged ? "risk-ack-hint" : undefined}
+        className="mt-4 min-h-12 w-full rounded-2xl bg-brand dark:bg-accent text-base font-medium text-hero-text dark:text-[#171C46] hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-40"
       >
         {t.voice.confirmAndAuthorise}
       </button>
+      {mustAcknowledge && !acknowledged && (
+        <p id="risk-ack-hint" className="mt-1 text-center text-xs text-muted">
+          {t.voice.risk.acknowledgeFirst}
+        </p>
+      )}
       <div className="mt-2 grid grid-cols-2 gap-2">
         <button type="button" onClick={onChangeAmount} className="min-h-12 rounded-2xl border border-line text-sm font-medium hover:border-ink">
           {t.voice.changeAmount}
@@ -108,6 +139,71 @@ export function ConfirmCard({ prepared, changed, t, onConfirm, onChangeAmount, o
           {t.voice.cancel}
         </button>
       </div>
+
+      {risk && risk.level !== "none" && (
+        <div className="mt-3">
+          <button
+            type="button"
+            onClick={onReportScam}
+            className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl border border-error/60 text-sm font-medium text-error hover:bg-error/[0.06]"
+          >
+            <Flag {...ICON} size={16} />
+            {t.voice.risk.report}
+          </button>
+          <p className="mt-1 text-center text-xs text-muted">{t.voice.risk.reportHint}</p>
+        </div>
+      )}
     </section>
+  );
+}
+
+/** FRAUD-001: plain reasons, a safety tip, and never a verdict. */
+function RiskNotice({ level, signals, t }: { level: "caution" | "high"; signals: RiskSignal[]; t: Strings }) {
+  const k = t.voice.risk;
+  const reasons = signals.map((sig) => {
+    switch (sig.code) {
+      case "new_recipient":
+        return k.signal.new_recipient;
+      case "name_mismatch":
+        return k.signal.name_mismatch;
+      case "large_new_recipient":
+        return k.signal.large_new_recipient(formatCedis(sig.amount));
+      case "unusual_amount":
+        return k.signal.unusual_amount(formatCedis(sig.amount), formatCedis(sig.typical));
+      case "rapid_payments":
+        return k.signal.rapid_payments(sig.count, sig.minutes);
+      case "scam_words":
+        return k.signal.scam_words[sig.pattern];
+    }
+  });
+  if (level === "caution") {
+    return (
+      <div role="note" className="mt-3 flex items-start gap-2 rounded-xl bg-warning/[0.06] p-3 text-sm text-warning">
+        <TriangleAlert {...ICON} size={16} className="mt-0.5 shrink-0" />
+        <span>
+          <span className="font-medium">{k.cautionTitle}. </span>
+          {reasons.join(" ")}
+        </span>
+      </div>
+    );
+  }
+  return (
+    <div role="alert" className="mt-3 rounded-xl border-2 border-error/70 bg-error/[0.05] p-4 text-sm">
+      <p className="flex items-center gap-2 font-semibold text-error">
+        <ShieldAlert {...ICON} size={18} className="shrink-0" />
+        {k.title}
+      </p>
+      <ul className="mt-2 list-disc space-y-1 pl-5">
+        {reasons.map((reason) => (
+          <li key={reason}>{reason}</li>
+        ))}
+      </ul>
+      <ul className="mt-3 space-y-1 border-t border-error/20 pt-2 text-xs text-muted">
+        {k.tips.map((tip) => (
+          <li key={tip}>{tip}</li>
+        ))}
+      </ul>
+      <p className="mt-2 text-xs italic text-muted">{k.notProof}</p>
+    </div>
   );
 }

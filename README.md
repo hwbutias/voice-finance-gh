@@ -225,5 +225,10 @@ From here the work follows the PRD's own release roadmap, tracked in
    - [x] Insights, part 2: ask "How much did I send to my mother last month?" in the box on
      the Insights screen, or to the assistant on Home (then tap "Open Insights"). "Read the
      summary aloud" (English) and "Download statement (CSV)" are under the box.
+   - [x] Scam warnings, part 1: type "Send back the 200 cedis Kofi sent to me by mistake to
+     055 880 0487 from MTN MoMo", or "Send 1000 cedis to 055 880 0487 from GCB Savings". The
+     card says "Stop and check: this could be a scam" with the reasons; Confirm works only
+     after ticking the box. "Report a scam" stops the payment. A first payment to someone shows
+     a small note. These are simple rules, not proof, and use no AI service.
    - [ ] Twi speech (needs a specialised speech service; not chosen yet) Needs "Dev API server" with the assistant on; the
      in-browser demo shows the box switched off and says why.

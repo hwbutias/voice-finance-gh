@@ -6,11 +6,12 @@
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { openDatabase, TransactionRepository, type Database } from "../../../src/db/index.js";
+import { openDatabase, RiskRepository, TransactionRepository, type Database } from "../../../src/db/index.js";
 import { cedis } from "../../../src/money.js";
 import { createDevServer, DEMO_USER, seedDemoData } from "../../../src/server/dev.js";
 import { serve } from "../../../src/server/http.js";
 import { ApiGateway } from "./gateway";
+import type { TextAssistant } from "./assistant";
 import { VoiceSession } from "./session";
 
 const TOKEN = "test-token-0123456789abcdef0123456789";
@@ -49,6 +50,7 @@ describe("voice assistant over the API", () => {
     await s.chooseAccount("telecel-cash-main");
     expect(s.getState().prepared).toEqual({
       amount: cedis(100), fee: cedis(1), total: cedis(101), recipientName: "Ama Mensah", recipientMasked: "055 ••• 0487", network: "MTN", sourceName: "Telecel Cash", expectedName: null,
+      risk: { level: "caution", signals: [{ code: "new_recipient" }], acknowledged: false },
       route: { how: "chosen", cheapest: false, usable: 3, arrival: "instant" }, cheaper: null,
     });
     const id = s.getState().transaction!.id;
@@ -133,5 +135,47 @@ describe("voice assistant over the API", () => {
       console.error = errors;
     }
     expect(s.getState()).toMatchObject({ phase: "failure", result: { reason: "provider_unavailable" } });
+  });
+
+  describe("scam warnings (FRAUD-001)", () => {
+    // A typed request whose words sound like the "sent by mistake" scam. Only the pattern code goes to the server.
+    const scamWords: TextAssistant = {
+      kind: async () => "demo_rules",
+      interpret: async () => ({
+        ok: true,
+        draft: {
+          intent: "money_transfer", language: "en", currency: "GHS", amount_minor: 20000, source_account_id: "mtn-momo-main",
+          recipient: { type: "phone_number", e164: "+233558800487", national: "0558800487" }, reference: null, missing_fields: [],
+          requires_recipient_verification: true, requires_confirmation: true, requires_authentication: true, status: "draft",
+        },
+      }),
+    };
+    const words = "Send back the 200 cedis Kofi sent to me by mistake to 055 880 0487";
+
+    it("the server's high warning blocks Confirm until it is acknowledged", async () => {
+      const s = new VoiceSession({ delay: async () => {}, gateway, assistant: scamWords });
+      await s.ask(words);
+      expect(s.getState().prepared?.risk).toMatchObject({ level: "high", acknowledged: false });
+      expect(s.getState().prepared?.risk?.signals.map((x) => x.code)).toContain("scam_words");
+      const message = s.getState().messages.filter((m) => m.from === "assistant").at(-1);
+      expect(message).toMatchObject({ message: { kind: "risk_warning" } });
+
+      await s.confirm(); // not ticked: nothing happens
+      expect(s.getState().phase).toBe("prepared");
+      await s.confirm(true);
+      expect(s.getState().phase).toBe("authentication");
+      expect(new RiskRepository(db).get(s.getState().transaction!.id)?.acknowledgedAt).toBeTruthy();
+    });
+
+    it("'Report a scam' stops the payment on the server and keeps the report", async () => {
+      const s = new VoiceSession({ delay: async () => {}, gateway, assistant: scamWords });
+      await s.ask(words);
+      const id = s.getState().transaction!.id;
+      await s.reportScam();
+      expect(s.getState().phase).toBe("ready");
+      expect(s.getState().messages.filter((m) => m.from === "assistant").at(-1)).toMatchObject({ message: { kind: "scam_reported", stopped: true } });
+      expect(saved(id)?.transaction.status).toBe("cancelled");
+      expect(new RiskRepository(db).reports(DEMO_USER).map((r) => [r.transactionId, r.reason])).toEqual([[id, "scam_warning"]]);
+    });
   });
 });

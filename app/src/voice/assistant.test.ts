@@ -353,3 +353,53 @@ describe("several requests in one message (PRD §10.4)", () => {
     expect(voice.getState().queue).toEqual([]);
   });
 });
+
+describe("scam warnings in the browser demo (FRAUD-001)", () => {
+  const words = "Send back the 200 cedis Kofi sent to me by mistake to 055 880 0487";
+  const scam = () => session({ ok: true, draft: draft({ amount_minor: 20000, source_account_id: "mtn-momo-main", missing_fields: [] }) });
+
+  it("a 'sent by mistake' request pauses with a warning, and Confirm needs the tick", async () => {
+    const { voice } = scam();
+    await voice.ask(words);
+    const state = voice.getState();
+    expect(state.phase).toBe("prepared");
+    expect(state.prepared?.risk).toEqual({
+      level: "high",
+      signals: [{ code: "scam_words", pattern: "refund_mistake" }, { code: "new_recipient" }],
+      acknowledged: false,
+    });
+    expect(last(voice)).toEqual({ kind: "risk_warning", signals: ["scam_words", "new_recipient"] });
+    expect(assistantText(last(voice)!, "en")).toMatch(/could be a scam.*not proof/);
+
+    await voice.confirm();
+    expect(voice.getState().phase).toBe("prepared"); // not acknowledged: nothing happens
+    await voice.confirm(true);
+    expect(voice.getState().phase).toBe("authentication");
+  });
+
+  it("the gateway itself refuses an unacknowledged high-risk payment", async () => {
+    const { voice } = scam();
+    await voice.ask(words);
+    const gateway = voice["gateway"];
+    const result = await gateway.confirmAndAuthorise(voice.getState().transaction!);
+    expect(result).toMatchObject({ ok: false, reason: "risk_acknowledgement_required" });
+  });
+
+  it("'Report a scam' stops the payment; nothing is sent", async () => {
+    const { voice } = scam();
+    await voice.ask(words);
+    await voice.reportScam();
+    expect(voice.getState().phase).toBe("ready");
+    expect(voice.getState().transaction?.status).toBe("cancelled");
+    expect(last(voice)).toEqual({ kind: "scam_reported", stopped: true });
+  });
+
+  it("an ordinary first payment is only a caution: no tick needed", async () => {
+    const { voice } = session({ ok: true, draft: draft({ source_account_id: "mtn-momo-main", missing_fields: [] }) });
+    await voice.ask("Send 20 cedis to 055 880 0487");
+    expect(voice.getState().prepared?.risk).toMatchObject({ level: "caution" });
+    expect(last(voice)?.kind).toBe("confirm_summary");
+    await voice.confirm();
+    expect(voice.getState().phase).toBe("authentication");
+  });
+});

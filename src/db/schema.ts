@@ -519,4 +519,37 @@ export const MIGRATIONS: readonly string[] = [
     PRIMARY KEY (user_id, movement_id)
   ) STRICT;
   `,
+  // 18: FRAUD-001. Risk checks on payments (incident records) and the user's scam reports.
+  `
+  CREATE TABLE risk_assessments (
+    id               INTEGER PRIMARY KEY,
+    transaction_id   TEXT NOT NULL REFERENCES transactions(id),
+    user_id          TEXT NOT NULL REFERENCES users(id),
+    level            TEXT NOT NULL CHECK (level IN ('none', 'caution', 'high')),
+    signals_json     TEXT NOT NULL,
+    assessed_at      TEXT NOT NULL,
+    acknowledged_at  TEXT
+  ) STRICT;
+  CREATE INDEX risk_assessments_user ON risk_assessments(user_id, assessed_at);
+  CREATE INDEX risk_assessments_tx ON risk_assessments(transaction_id, id);
+  -- Each check is a record (a changed amount gets a new one): only the acknowledgement may be added, once.
+  CREATE TRIGGER risk_assessments_locked BEFORE UPDATE ON risk_assessments
+  WHEN NEW.level IS NOT OLD.level OR NEW.signals_json IS NOT OLD.signals_json OR NEW.assessed_at IS NOT OLD.assessed_at
+    OR NEW.user_id IS NOT OLD.user_id OR NEW.transaction_id IS NOT OLD.transaction_id OR OLD.acknowledged_at IS NOT NULL
+  BEGIN SELECT RAISE(ABORT, 'risk assessments cannot be changed'); END;
+  CREATE TRIGGER risk_assessments_no_delete BEFORE DELETE ON risk_assessments
+  BEGIN SELECT RAISE(ABORT, 'risk assessments cannot be deleted'); END;
+
+  CREATE TABLE fraud_reports (
+    id              TEXT PRIMARY KEY,
+    user_id         TEXT NOT NULL REFERENCES users(id),
+    transaction_id  TEXT REFERENCES transactions(id),
+    reason          TEXT NOT NULL CHECK (reason IN ('scam_warning', 'pressured', 'unknown_person', 'other')),
+    created_at      TEXT NOT NULL,
+    status          TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'reviewed'))
+  ) STRICT;
+  CREATE INDEX fraud_reports_user ON fraud_reports(user_id, created_at);
+  CREATE TRIGGER fraud_reports_no_delete BEFORE DELETE ON fraud_reports
+  BEGIN SELECT RAISE(ABORT, 'fraud reports cannot be deleted'); END;
+  `,
 ];

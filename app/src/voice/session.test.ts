@@ -62,6 +62,7 @@ describe("happy path: 'Send Ama 100 cedis'", () => {
       network: "MTN",
       sourceName: "Telecel Cash",
       expectedName: null,
+      risk: { level: "caution", signals: [{ code: "new_recipient" }], acknowledged: false },
       route: { how: "chosen", cheapest: false, usable: 3, arrival: "instant" },
       cheaper: null,
     });

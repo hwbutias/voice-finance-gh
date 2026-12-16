@@ -1051,6 +1051,34 @@ const en = {
       cheaper: (name: string, saving: string, fee: string, arrival: string | null) => `${name} would cost ${saving} less (fee ${fee}${arrival ? `, ${arrival}` : ""}).`,
       useCheaper: (name: string) => `Pay from ${name} instead`,
     },
+    risk: {
+      title: "Stop and check: this could be a scam",
+      cautionTitle: "Please check before you confirm",
+      notProof: "This is a warning from simple checks, not proof. Only you can decide.",
+      signal: {
+        new_recipient: "You haven't paid this person from this app before.",
+        name_mismatch: "The registered name is different from the name you expected.",
+        large_new_recipient: (amount: string) => `${amount} is a large first payment to someone new.`,
+        unusual_amount: (amount: string, typical: string) => `${amount} is much more than you usually send (usually about ${typical}).`,
+        rapid_payments: (count: number, minutes: number) => `This is payment number ${count} in ${minutes} minutes.`,
+        scam_words: {
+          refund_mistake: "Your words sound like a \"money sent by mistake, send it back\" request. Scammers often use this.",
+          prize: "Your words mention a prize or winnings. Real prizes never ask you to pay first.",
+          impersonation: "Your words mention a network, bank or agent asking for money. They never ask you to send money to a person.",
+          investment: "Your words mention an investment or doubling money. Promises of quick profit are a common scam.",
+          unlock_fee: "Your words mention a fee to unlock or release money. That is a common scam.",
+        },
+      },
+      tips: [
+        "Check your own balance or statement before sending anything back.",
+        "Call the person on a number you already know, not one they gave you.",
+        "Your network, bank and agents will never ask for your PIN or ask you to send money to a person.",
+      ],
+      acknowledge: "I know and trust this person, and nobody is telling me what to pay.",
+      acknowledgeFirst: "Tick the box above to confirm, or report it.",
+      report: "Report a scam",
+      reportHint: "Stops this payment (nothing has been sent) and keeps a report for review. The other person isn't told.",
+    },
     muteReplies: "Mute spoken replies",
     unmuteReplies: "Read replies aloud",
     consentTitle: "Use your voice?",
@@ -2159,6 +2187,34 @@ const tw: Strings = {
       cheaper: (name: string, saving: string, fee: string, arrival: string | null) => `${name} ka bɛyɛ ${saving} sua (ka ${fee}${arrival ? `, ${arrival}` : ""}).`,
       useCheaper: (name: string) => `Fa ${name} tua mmom`,
     },
+    risk: {
+      title: "Gyina na hwɛ: ebia eyi yɛ nnaadaa",
+      cautionTitle: "Yɛsrɛ wo, hwɛ ansa na woasi so dua",
+      notProof: "Eyi yɛ kɔkɔbɔ fi nhwehwɛmu kakraa bi mu, ɛnyɛ adanseɛ. Wo nko ara na wobɛtumi asi gyinaeɛ.",
+      signal: {
+        new_recipient: "Wontuaa onipa yi sika wɔ app yi so da.",
+        name_mismatch: "Din a wɔakyerɛw no nyɛ din a na wohwɛ kwan no.",
+        large_new_recipient: (amount: string) => `${amount} yɛ sika kɛseɛ a wode rekɔma onipa foforɔ kane.`,
+        unusual_amount: (amount: string, typical: string) => `${amount} dɔɔso sen deɛ wotaa de kɔ (bɛyɛ ${typical}).`,
+        rapid_payments: (count: number, minutes: number) => `Eyi yɛ tua a ɛtɔ so ${count} wɔ simma ${minutes} mu.`,
+        scam_words: {
+          refund_mistake: "Wo nsɛm te sɛ \"wɔde sika kɔmaa wo mfomsoɔ so, san de ma\". Nnaadaafoɔ taa ka yei.",
+          prize: "Wo nsɛm ka nkonim ho asɛm. Nkonim ankasa mmisa wo sika kane da.",
+          impersonation: "Wo nsɛm ka network, bank anaa agent a ɔrebisa sika. Wɔmmisa wo da sɛ fa sika kɔma obi.",
+          investment: "Wo nsɛm ka sika a ɛbɛyɛ mmɔho ho asɛm. Mfasoɔ ntɛm ho bɔhyɛ yɛ nnaadaa a ɛtaa ba.",
+          unlock_fee: "Wo nsɛm ka ka a wotua na wɔabue sika ama wo. Eyi yɛ nnaadaa a ɛtaa ba.",
+        },
+      },
+      tips: [
+        "Hwɛ wo ankasa wo sika anaa wo statement ansa na wode biribi asan ama.",
+        "Frɛ onipa no wɔ nɔma a wonim dada so, ɛnyɛ deɛ ɔde maa wo.",
+        "Wo network, bank ne agents mmisa wo PIN da, na wɔnka nkyerɛ wo sɛ fa sika kɔma obi.",
+      ],
+      acknowledge: "Minim onipa yi na mewɔ ne mu ahotosoɔ, na obiara nka nkyerɛ me deɛ mentua.",
+      acknowledgeFirst: "Hyɛ adaka a ɛwɔ soro no agyiraeɛ na si so dua, anaa bɔ ho amanneɛ.",
+      report: "Bɔ nnaadaa ho amanneɛ",
+      reportHint: "Ɛsiw tua yi kwan (sika biara nkɔeɛ) na ɛkora amanneɛbɔ no ma nhwehwɛmu. Wɔnka nkyerɛ onipa foforɔ no.",
+    },
     muteReplies: "Dum nne a ɛka nsɛm no",
     unmuteReplies: "Kenkan mmuaeɛ no dendeenden",
     consentTitle: "Wopɛ sɛ wode wo nne di dwuma?",
@@ -2262,6 +2318,18 @@ export function assistantText(message: AssistantMessage, language: Language): st
       return en
         ? `Send ${formatCedis(message.amount)} to ${message.recipientName} on ${message.network}? The fee is ${formatCedis(message.fee)}.${message.cheapestFrom ? ` From ${message.cheapestFrom}, the cheapest account, as you asked.` : ""}`
         : `Memfa ${formatCedis(message.amount)} nkɔma ${message.recipientName} wɔ ${message.network} so? Ka no yɛ ${formatCedis(message.fee)}.${message.cheapestFrom ? ` Efi ${message.cheapestFrom}, akawnt a ne ka sua koraa, sɛdeɛ wobisaeɛ no.` : ""}`;
+    case "risk_warning":
+      return en
+        ? "Stop and check: this payment could be a scam. Read the warning on screen before you decide. It's not proof, and the choice is yours."
+        : "Gyina na hwɛ: ebia tua yi yɛ nnaadaa. Kenkan kɔkɔbɔ a ɛwɔ screen no so ansa na woasi gyinaeɛ. Ɛnyɛ adanseɛ, na gyinaeɛ no yɛ wo dea.";
+    case "scam_reported":
+      return en
+        ? message.stopped
+          ? "Thank you. I've stopped the payment, so nothing was sent, and kept a report for review."
+          : "Thank you. I've kept a report for review."
+        : message.stopped
+          ? "Meda wo ase. Mesiw tua no kwan, enti sika biara ankɔ, na makora amanneɛbɔ no ama nhwehwɛmu."
+          : "Meda wo ase. Makora amanneɛbɔ no ama nhwehwɛmu.";
     case "details_changed":
       return en
         ? "The amount changed, so I got a new quote. Please check it and confirm again."
@@ -2462,6 +2530,11 @@ function failureText(reason: string, en: boolean): string {
     recipient_not_found: ["I couldn't verify a registered name for that number, so I stopped.", "Mantumi anhu din a ɛwɔ saa nɔma no so, enti magyae."],
     insufficient_funds: ["Your balance isn't enough for the amount plus the fee.", "Wo sika nnɔɔso mma sika no ne ka no."],
     provider_unavailable: ["The provider is unavailable right now. Nothing was sent.", "Provider no nni hɔ seesei. Sika biara ankɔ."],
+    risk_acknowledgement_required: [
+      "Please read the scam warning and tick the box before confirming. Nothing was sent.",
+      "Yɛsrɛ wo, kenkan nnaadaa kɔkɔbɔ no na hyɛ adaka no agyiraeɛ ansa na woasi so dua. Sika biara ankɔ.",
+    ],
+    over_limit: ["That's more than this account allows in one payment. Nothing was sent.", "Ɛboro deɛ akawnt yi ma kwan prɛko. Sika biara ankɔ."],
   };
   const pair = texts[reason] ?? ["Something went wrong. Nothing was sent.", "Biribi ankɔ yie. Sika biara ankɔ."];
   return en ? pair[0] : pair[1];
