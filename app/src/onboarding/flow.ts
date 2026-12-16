@@ -105,7 +105,7 @@ export function updateProfile(change: Partial<Omit<Profile, "phone" | "agreedAt"
  * (profile, consents, account names and choices). Theme and language stay, as
  * they are not personal data. Server-side deletion comes with real sign-in.
  */
-export const PERSONAL_KEYS = ["onboarding", "voiceConsent", "voiceReplies", "accountsLocal", "session"] as const;
+export const PERSONAL_KEYS = ["onboarding", "voiceConsent", "voiceReplies", "accountsLocal", "billsSaved", "session"] as const;
 
 export function deleteLocalData(storage: Pick<Storage, "removeItem"> = localStorage): void {
   for (const key of PERSONAL_KEYS) storage.removeItem(key);

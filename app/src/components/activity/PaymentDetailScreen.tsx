@@ -44,7 +44,7 @@ export function PaymentDetailScreen({ store, id, t, hidden, onBack }: Props) {
         ) : (
           <>
             <section className="rounded-2xl border border-line bg-surface p-5 text-center">
-              <p className="text-sm text-muted">{p.recipient.name ?? p.recipient.phone_masked}</p>
+              <p className="text-sm text-muted">{p.bill?.biller_name ?? p.recipient.name ?? p.recipient.phone_masked}</p>
               <p className="mt-1 text-3xl font-semibold">
                 <Money amount={pesewas(p.amount_minor)} hidden={hidden} />
               </p>
@@ -80,8 +80,20 @@ export function PaymentDetailScreen({ store, id, t, hidden, onBack }: Props) {
               {row(a.amount, <Money amount={pesewas(p.amount_minor)} hidden={hidden} />)}
               {p.fee_minor !== null && row(a.fee, <Money amount={pesewas(p.fee_minor)} hidden={hidden} />)}
               {p.total_minor !== null && row(a.total, <Money amount={pesewas(p.total_minor)} hidden={hidden} />)}
-              {row(a.to, p.recipient.name ?? "—")}
-              {p.recipient.network && row(a.network, p.recipient.network)}
+              {p.bill ? (
+                <>
+                  {row(t.bills.biller, p.bill.biller_name)}
+                  {p.bill.reference_masked && row(t.bills.reference, p.bill.reference_masked)}
+                  {p.bill.customer_name && row(t.bills.customer, p.bill.customer_name)}
+                  {p.bill.bundle && row(t.bills.bundleRow, p.bill.bundle.label)}
+                  {p.bill.token && row(t.bills.token, <span className="money">{p.bill.token.value} (DEMO)</span>)}
+                </>
+              ) : (
+                <>
+                  {row(a.to, p.recipient.name ?? "—")}
+                  {p.recipient.network && row(a.network, p.recipient.network)}
+                </>
+              )}
               {p.recipient.phone_masked && row(a.number, p.recipient.phone_masked)}
               {p.source && row(a.from, `${p.source.name} · ${p.source.masked}`)}
               {p.provider_reference && row(a.reference, <span className="break-all">{p.provider_reference}</span>)}

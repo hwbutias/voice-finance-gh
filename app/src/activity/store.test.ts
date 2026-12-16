@@ -90,3 +90,26 @@ it("keeps the 'finished while closed' count when the Activity tab checks again",
   await store.load(); // Activity tab opens
   expect(store.getState().recovery).toMatchObject({ finished: 1, stillWaiting: 0 });
 });
+
+describe("bills in activity", () => {
+  it("names the biller, not the customer", async () => {
+    const { toItem } = await import("./store");
+    const item = toItem({
+      id: "tx_b",
+      status: "successful",
+      amount_minor: 5000,
+      fee_minor: 50,
+      total_minor: 5050,
+      source: { account_id: "mtn-momo-main", name: "MTN MoMo", masked: "024 ••• 1250" },
+      recipient: { name: "Akua Asantewaa", network: "ECG Prepaid", phone_masked: null },
+      provider_reference: "R1",
+      retry_safe: false,
+      next_step: null,
+      history: [],
+      created_at: "2026-12-16T10:00:00Z",
+      updated_at: "2026-12-16T10:00:00Z",
+      bill: { biller_name: "ECG Prepaid", customer_name: "Akua Asantewaa", reference_masked: "••• 7890", bundle: null, token: { value: "1234 5678 9012 3456 7890" } },
+    });
+    expect(item).toMatchObject({ title: "ECG Prepaid", amount: -5050 });
+  });
+});

@@ -5,7 +5,8 @@
  * needs (meter, customer or phone number), the amounts it accepts, data
  * bundles, and a stand-in for the biller's own account lookup. Real billers
  * come from the infrastructure partner (Kowri, Hubtel or Paystack: not decided),
- * so every biller here is marked demo and every name and number is fictional.
+ * so every biller here is marked demo: the biller names are real Ghanaian billers,
+ * but every meter, customer, amount and token is made up.
  *
  * A bill payment travels through the same lifecycle as a transfer. Its
  * recipient is written "bill:<billerId>:<reference>" so the payment record

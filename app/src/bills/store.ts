@@ -1,0 +1,460 @@
+/**
+ * Bills, airtime and data (PRD BILL-001), step by step:
+ *
+ *   choose → details (reference, checked with the biller; amount or bundle; account)
+ *          → confirm (name on the bill, amount, fee) → approve (on the provider's own prompt)
+ *          → done (receipt; a DEMO token for prepaid electricity)
+ *
+ * BillsFlow holds the steps; a BillsBackend does the work: LocalBills (this
+ * file, in the browser) or ApiBills (api-backend.ts, the dev server). The app
+ * never asks for a PIN, password or OTP: approval happens on the provider's prompt.
+ */
+
+import {
+  DEMO_BILLERS,
+  DEMO_REFERENCES,
+  REFERENCE_WORDS,
+  billAmount,
+  billRecipientId,
+  demoToken,
+  findBiller,
+  lookupBill,
+  maskReference,
+  type BillCategory,
+  type Biller,
+} from "../../../src/billers.js";
+import { createTransaction, transition, type Transaction, type TransactionEvent, type TransactionStatus } from "../../../src/lifecycle.js";
+import { add, pesewas, type Pesewas } from "../../../src/money.js";
+import { DEMO_PROVIDERS } from "../../../src/provider/demo-data.js";
+import { MockProvider } from "../../../src/provider/mock.js";
+import { maskNumber } from "../accounts/store";
+
+export type BillerInfo = {
+  id: string;
+  name: string;
+  category: BillCategory;
+  kind: Biller["kind"];
+  referenceLabel: string;
+  isPhone: boolean;
+  min: Pesewas;
+  max: Pesewas;
+  bundles: { id: string; label: string; price: Pesewas }[] | null;
+  demoReference: string | null;
+};
+
+export type SavedBiller = { id: string; billerId: string; billerName: string; nickname: string | null; referenceMasked: string; customerName: string | null };
+export type BillLookupInfo = { referenceMasked: string; customerName: string | null; outstanding: Pesewas | null };
+/** An account to pay from, with its balance (null if its provider didn't answer). */
+export type PayFrom = { id: string; name: string; masked: string; available: Pesewas | null };
+
+/** The default account first; without one, the account with the most money first. */
+export function orderPayFrom(list: PayFrom[], defaultId: string | null): PayFrom[] {
+  return [...list].sort((a, b) => Number(b.id === defaultId) - Number(a.id === defaultId) || (b.available ?? -1) - (a.available ?? -1));
+}
+
+export type BillPayment = {
+  id: string;
+  status: TransactionStatus;
+  amount: Pesewas;
+  fee: Pesewas;
+  total: Pesewas;
+  billerName: string;
+  customerName: string | null;
+  referenceMasked: string;
+  bundleLabel: string | null;
+  /** DEMO prepaid token, once paid. */
+  token: string | null;
+  /** What the provider says to do on its prompt. */
+  instructions: string | null;
+  /** True when the provider still waits for the user's approval. */
+  waiting: boolean;
+};
+
+export type BillAnswer<T> = { ok: true; value: T } | { ok: false; error: string; message: string };
+
+export type PrepareBill = { sourceAccountId: string; amount?: Pesewas; bundleId?: string } & ({ billerId: string; reference: string } | { savedId: string });
+
+export interface BillsBackend {
+  readonly mode: "local" | "api";
+  catalogue(): Promise<BillAnswer<{ billers: BillerInfo[]; saved: SavedBiller[] }>>;
+  accounts(): Promise<PayFrom[]>;
+  lookup(billerId: string, reference: string): Promise<BillAnswer<BillLookupInfo>>;
+  prepare(input: PrepareBill): Promise<BillAnswer<BillPayment>>;
+  /** The user confirms what they saw; the provider's own approval prompt starts. */
+  confirm(payment: BillPayment): Promise<BillAnswer<BillPayment>>;
+  submit(payment: BillPayment): Promise<BillAnswer<BillPayment>>;
+  cancel(payment: BillPayment): Promise<void>;
+  save(billerId: string, reference: string, nickname?: string): Promise<BillAnswer<SavedBiller>>;
+  remove(savedId: string): Promise<BillAnswer<null>>;
+  // ---- demo controls: stand in for the user on the provider's prompt ----
+  approveDemo(payment: BillPayment): Promise<void>;
+  declineDemo(payment: BillPayment): Promise<void>;
+}
+
+export const toBillerInfo = (b: Biller): BillerInfo => ({
+  id: b.id,
+  name: b.name,
+  category: b.category,
+  kind: b.kind,
+  referenceLabel: REFERENCE_WORDS[b.reference],
+  isPhone: b.reference === "phone_number",
+  min: b.min,
+  max: b.max,
+  bundles: b.bundles?.map((x) => ({ ...x })) ?? null,
+  demoReference: DEMO_REFERENCES[b.id] ?? null,
+});
+
+// ---------------------------------------------------------------------------
+// The steps
+// ---------------------------------------------------------------------------
+
+export type BillsStep = "choose" | "details" | "confirm" | "approve" | "done";
+
+export type BillsState = {
+  loaded: boolean;
+  step: BillsStep;
+  billers: BillerInfo[];
+  saved: SavedBiller[];
+  accounts: PayFrom[];
+  /** The chosen biller, and the saved one if it came from the saved list. */
+  billerId: string | null;
+  savedId: string | null;
+  reference: string;
+  lookup: BillLookupInfo | null;
+  payment: BillPayment | null;
+  /** Set once "Save this biller" was used for this payment. */
+  savedNow: boolean;
+  busy: boolean;
+  error: string | null;
+};
+
+const EMPTY: BillsState = {
+  loaded: false,
+  step: "choose",
+  billers: [],
+  saved: [],
+  accounts: [],
+  billerId: null,
+  savedId: null,
+  reference: "",
+  lookup: null,
+  payment: null,
+  savedNow: false,
+  busy: false,
+  error: null,
+};
+
+export const STILL_WAITING_BILL = "Still waiting for your approval on the provider's prompt.";
+
+export class BillsFlow {
+  private state: BillsState = EMPTY;
+  private readonly listeners = new Set<() => void>();
+
+  constructor(readonly backend: BillsBackend) {}
+
+  subscribe = (listener: () => void) => {
+    this.listeners.add(listener);
+    return () => void this.listeners.delete(listener);
+  };
+  getState = () => this.state;
+  private set(change: Partial<BillsState>) {
+    this.state = { ...this.state, ...change };
+    for (const l of this.listeners) l();
+  }
+
+  biller(): BillerInfo | null {
+    return this.state.billers.find((b) => b.id === this.state.billerId) ?? null;
+  }
+
+  async load(): Promise<boolean> {
+    const [catalogue, accounts] = await Promise.all([this.backend.catalogue(), this.backend.accounts().catch(() => [])]);
+    if (!catalogue.ok) {
+      this.set({ error: catalogue.message, loaded: true });
+      return false;
+    }
+    this.set({ ...EMPTY, loaded: true, billers: catalogue.value.billers, saved: catalogue.value.saved, accounts });
+    return true;
+  }
+
+  /** Back to the biller list (cancels a payment that was not sent). */
+  async restart() {
+    const p = this.state.payment;
+    if (p && (p.status === "awaiting_confirmation" || p.status === "awaiting_authentication")) await this.backend.cancel(p);
+    const catalogue = await this.backend.catalogue();
+    this.set({ ...EMPTY, loaded: true, billers: this.state.billers, accounts: this.state.accounts, saved: catalogue.ok ? catalogue.value.saved : this.state.saved });
+  }
+
+  choose(billerId: string, reference = "") {
+    this.set({ step: "details", billerId, savedId: null, reference, lookup: null, payment: null, error: null, savedNow: false });
+  }
+
+  /** A saved biller: its reference is already known, so check it with the biller straight away. */
+  async chooseSaved(savedId: string) {
+    const saved = this.state.saved.find((s) => s.id === savedId);
+    if (!saved) return;
+    this.set({
+      step: "details",
+      billerId: saved.billerId,
+      savedId,
+      reference: "",
+      lookup: { referenceMasked: saved.referenceMasked, customerName: saved.customerName, outstanding: null },
+      payment: null,
+      error: null,
+      savedNow: false,
+    });
+  }
+
+  setReference(reference: string) {
+    this.set({ reference, lookup: null, error: null });
+  }
+
+  async lookUp(): Promise<boolean> {
+    const billerId = this.state.billerId;
+    if (!billerId) return false;
+    this.set({ busy: true, error: null });
+    const r = await this.backend.lookup(billerId, this.state.reference);
+    this.set(r.ok ? { busy: false, lookup: r.value } : { busy: false, lookup: null, error: r.message });
+    return r.ok;
+  }
+
+  async prepare(input: { sourceAccountId: string; amount?: Pesewas; bundleId?: string }): Promise<boolean> {
+    const { billerId, savedId, reference } = this.state;
+    if (!billerId) return false;
+    this.set({ busy: true, error: null });
+    const target = savedId ? { savedId } : { billerId, reference };
+    const r = await this.backend.prepare({ ...input, ...target });
+    this.set(r.ok ? { busy: false, step: "confirm", payment: r.value } : { busy: false, error: r.message });
+    return r.ok;
+  }
+
+  /** "Go back and change": cancels the unsent payment, keeps the biller and reference. */
+  async edit() {
+    const p = this.state.payment;
+    if (p) await this.backend.cancel(p);
+    this.set({ step: "details", payment: null, error: null });
+  }
+
+  async confirm(): Promise<boolean> {
+    const p = this.state.payment;
+    if (!p) return false;
+    this.set({ busy: true, error: null });
+    const r = await this.backend.confirm(p);
+    this.set(r.ok ? { busy: false, step: "approve", payment: r.value } : { busy: false, error: r.message });
+    return r.ok;
+  }
+
+  /** After the user approved on the provider's prompt. */
+  async submit(): Promise<boolean> {
+    const p = this.state.payment;
+    if (!p) return false;
+    this.set({ busy: true, error: null });
+    const r = await this.backend.submit(p);
+    if (!r.ok) {
+      this.set({ busy: false, error: r.message });
+      return false;
+    }
+    if (r.value.waiting) {
+      this.set({ busy: false, payment: r.value, error: STILL_WAITING_BILL });
+      return false;
+    }
+    this.set({ busy: false, step: "done", payment: r.value });
+    return true;
+  }
+
+  async saveBiller(nickname?: string): Promise<boolean> {
+    const { billerId, reference, savedId } = this.state;
+    if (!billerId || savedId) return false;
+    const r = await this.backend.save(billerId, reference, nickname);
+    if (!r.ok) {
+      this.set({ error: r.message });
+      return false;
+    }
+    this.set({ savedNow: true, saved: [...this.state.saved.filter((s) => s.id !== r.value.id), r.value] });
+    return true;
+  }
+
+  async removeSaved(savedId: string) {
+    const r = await this.backend.remove(savedId);
+    this.set(r.ok ? { saved: this.state.saved.filter((s) => s.id !== savedId) } : { error: r.message });
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Local: in the browser, with the demo providers
+// ---------------------------------------------------------------------------
+
+const SAVED_KEY = "billsSaved";
+type LocalSaved = { id: string; billerId: string; reference: string; nickname: string | null };
+
+export class LocalBills implements BillsBackend {
+  readonly mode = "local" as const;
+  private readonly providers = new Map<string, { provider: MockProvider; name: string }>();
+  private readonly payments = new Map<string, { tx: Transaction; quoteId: string | null; authId: string | null; billerId: string; reference: string; customerName: string | null }>();
+  private counter = 0;
+
+  constructor(private readonly storage: Pick<Storage, "getItem" | "setItem"> | null = typeof localStorage === "undefined" ? null : localStorage) {
+    for (const config of DEMO_PROVIDERS) {
+      const provider = new MockProvider(config);
+      for (const account of config.accounts) this.providers.set(account.id, { provider, name: account.displayName });
+    }
+  }
+
+  private savedList(): LocalSaved[] {
+    try {
+      const parsed = JSON.parse(this.storage?.getItem(SAVED_KEY) ?? "[]") as unknown;
+      return Array.isArray(parsed) ? (parsed as LocalSaved[]) : [];
+    } catch {
+      return [];
+    }
+  }
+
+  private savedView(s: LocalSaved): SavedBiller | null {
+    const biller = findBiller(s.billerId);
+    if (!biller) return null;
+    const looked = lookupBill(s.billerId, s.reference);
+    return { id: s.id, billerId: s.billerId, billerName: biller.name, nickname: s.nickname, referenceMasked: maskReference(biller, s.reference), customerName: looked.ok ? looked.value.customerName : null };
+  }
+
+  async catalogue() {
+    const saved = this.savedList().flatMap((s) => this.savedView(s) ?? []);
+    return { ok: true as const, value: { billers: DEMO_BILLERS.map(toBillerInfo), saved } };
+  }
+
+  async accounts(): Promise<PayFrom[]> {
+    const list = await Promise.all(
+      DEMO_PROVIDERS.flatMap((p) =>
+        p.accounts.map(async (a) => {
+          const balance = await this.providers.get(a.id)!.provider.getBalance(a.id);
+          return { id: a.id, name: a.displayName, masked: a.number ? maskNumber(a.number) : "", available: balance.ok ? balance.value.available : null };
+        }),
+      ),
+    );
+    return orderPayFrom(list, null);
+  }
+
+  async lookup(billerId: string, reference: string): Promise<BillAnswer<BillLookupInfo>> {
+    const r = lookupBill(billerId, reference);
+    return r.ok ? { ok: true, value: { referenceMasked: r.value.referenceMasked, customerName: r.value.customerName, outstanding: r.value.outstanding } } : { ok: false, error: r.error, message: r.message };
+  }
+
+  async prepare(input: PrepareBill): Promise<BillAnswer<BillPayment>> {
+    let billerId: string;
+    let typed: string;
+    if ("savedId" in input) {
+      const saved = this.savedList().find((s) => s.id === input.savedId);
+      if (!saved) return { ok: false, error: "saved_biller_not_found", message: "No such saved biller." };
+      billerId = saved.billerId;
+      typed = saved.reference;
+    } else {
+      billerId = input.billerId;
+      typed = input.reference;
+    }
+    const biller = findBiller(billerId);
+    if (!biller) return { ok: false, error: "unknown_biller", message: "That biller isn't available." };
+    const looked = lookupBill(billerId, typed);
+    if (!looked.ok) return { ok: false, error: looked.error, message: looked.message };
+    const amountInput: { amount?: Pesewas; bundleId?: string } = {};
+    if (input.amount !== undefined) amountInput.amount = input.amount;
+    if (input.bundleId !== undefined) amountInput.bundleId = input.bundleId;
+    const amount = billAmount(biller, amountInput);
+    if (!amount.ok) return { ok: false, error: amount.error, message: amount.message };
+    const source = this.providers.get(input.sourceAccountId);
+    if (!source) return { ok: false, error: "account_not_found", message: "No such account." };
+
+    const reference = looked.value.reference;
+    this.counter += 1;
+    let tx = createTransaction(`BILL-TX-${this.counter}`, { amount: amount.amount, fee: null, sourceAccountId: input.sourceAccountId, recipientId: billRecipientId({ billerId, reference }) });
+    tx = apply(apply(tx, { type: "start_validation" }), { type: "recipient_verified" });
+    const quote = await source.provider.quoteTransaction({ transactionId: tx.id, sourceAccountId: input.sourceAccountId, amount: amount.amount, recipientPhoneE164: "", biller: { billerId, reference } });
+    if (!quote.ok) return { ok: false, error: quote.error, message: quote.error === "insufficient_funds" ? `${source.name} doesn't have enough for this and the fee.` : quote.message };
+    tx = apply(apply(tx, { type: "fee_quoted", fee: quote.value.fee }), { type: "request_confirmation" });
+    this.payments.set(tx.id, { tx, quoteId: quote.value.quoteId, authId: null, billerId, reference, customerName: looked.value.customerName });
+    return { ok: true, value: this.view(tx.id) };
+  }
+
+  async confirm(payment: BillPayment): Promise<BillAnswer<BillPayment>> {
+    const p = this.payments.get(payment.id);
+    if (!p?.quoteId) return { ok: false, error: "not_found", message: "This payment can't be confirmed any more. Start again." };
+    const auth = await this.providers.get(p.tx.details.sourceAccountId)!.provider.initiateAuthorisation({ transactionId: p.tx.id, quoteId: p.quoteId });
+    if (!auth.ok) return { ok: false, error: auth.error, message: auth.message };
+    p.tx = apply(p.tx, { type: "user_confirmed" });
+    p.authId = auth.value.authorisationId;
+    return { ok: true, value: { ...this.view(p.tx.id), instructions: auth.value.instructions } };
+  }
+
+  async submit(payment: BillPayment): Promise<BillAnswer<BillPayment>> {
+    const p = this.payments.get(payment.id);
+    if (!p?.authId) return { ok: false, error: "not_found", message: "Start the provider's approval first." };
+    const result = await this.providers.get(p.tx.details.sourceAccountId)!.provider.submitTransaction(p.tx.id, p.authId);
+    if (!result.ok) {
+      if (result.error === "authorisation_not_approved") return { ok: true, value: { ...this.view(p.tx.id), waiting: true, instructions: payment.instructions } };
+      if (result.error === "authorisation_declined") {
+        p.tx = apply(p.tx, { type: "authorisation_declined" });
+        return { ok: true, value: this.view(p.tx.id) };
+      }
+      return { ok: false, error: result.error, message: result.message };
+    }
+    p.tx = apply(p.tx, { type: "authorisation_approved", authorisationReference: p.authId });
+    p.tx = apply(p.tx, { type: "submitted", providerReference: result.value.providerReference });
+    p.tx = apply(p.tx, { type: "provider_status", status: result.value.status, providerReference: result.value.providerReference });
+    return { ok: true, value: this.view(p.tx.id) };
+  }
+
+  async cancel(payment: BillPayment) {
+    const p = this.payments.get(payment.id);
+    if (!p) return;
+    const r = transition(p.tx, { type: "cancel" });
+    if (r.ok) p.tx = r.transaction;
+  }
+
+  async save(billerId: string, reference: string, nickname?: string): Promise<BillAnswer<SavedBiller>> {
+    const looked = lookupBill(billerId, reference);
+    if (!looked.ok) return { ok: false, error: looked.error, message: looked.message };
+    const list = this.savedList();
+    const existing = list.find((s) => s.billerId === billerId && s.reference === looked.value.reference);
+    const entry = existing ?? { id: `saved-${Date.now().toString(36)}-${list.length}`, billerId, reference: looked.value.reference, nickname: nickname ?? null };
+    if (!existing) this.storage?.setItem(SAVED_KEY, JSON.stringify([...list, entry]));
+    return { ok: true, value: this.savedView(entry)! };
+  }
+
+  async remove(savedId: string): Promise<BillAnswer<null>> {
+    this.storage?.setItem(SAVED_KEY, JSON.stringify(this.savedList().filter((s) => s.id !== savedId)));
+    return { ok: true, value: null };
+  }
+
+  async approveDemo(payment: BillPayment) {
+    const p = this.payments.get(payment.id);
+    if (p?.authId) this.providers.get(p.tx.details.sourceAccountId)!.provider.approveAuthorisation(p.authId);
+  }
+
+  async declineDemo(payment: BillPayment) {
+    const p = this.payments.get(payment.id);
+    if (p?.authId) this.providers.get(p.tx.details.sourceAccountId)!.provider.declineAuthorisation(p.authId);
+  }
+
+  private view(id: string): BillPayment {
+    const p = this.payments.get(id)!;
+    const biller = findBiller(p.billerId)!;
+    const fee = p.tx.details.fee ?? pesewas(0);
+    return {
+      id,
+      status: p.tx.status,
+      amount: p.tx.details.amount,
+      fee,
+      total: add(p.tx.details.amount, fee),
+      billerName: biller.name,
+      customerName: p.customerName,
+      referenceMasked: maskReference(biller, p.reference),
+      bundleLabel: biller.bundles?.find((x) => x.price === p.tx.details.amount)?.label ?? null,
+      token: biller.kind === "prepaid" && p.tx.status === "successful" ? demoToken(id) : null,
+      instructions: null,
+      waiting: false,
+    };
+  }
+}
+
+function apply(tx: Transaction, event: TransactionEvent): Transaction {
+  const result = transition(tx, event);
+  if (!result.ok) throw new Error(`Lifecycle refused ${event.type}: ${result.message}`);
+  return result.transaction;
+}

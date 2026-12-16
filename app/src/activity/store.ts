@@ -28,6 +28,8 @@ export type PaymentView = {
   history: HistoryEntry[];
   created_at: string;
   updated_at: string;
+  /** Bills, airtime and data: which biller, and a DEMO token for prepaid electricity once paid. */
+  bill?: { biller_name: string; customer_name: string | null; reference_masked: string | null; bundle: { label: string } | null; token: { value: string } | null };
 };
 
 /** What happened when the app came back (status recovery). */
@@ -71,7 +73,7 @@ export function toItem(p: PaymentView): ActivityItem {
   return {
     id: p.id,
     kind: "sent",
-    title: p.recipient.name ?? p.recipient.phone_masked ?? "—",
+    title: p.bill?.biller_name ?? p.recipient.name ?? p.recipient.phone_masked ?? "—",
     subtitle: p.source?.name ?? "",
     at: p.created_at,
     amount: pesewas(-total) as Pesewas,

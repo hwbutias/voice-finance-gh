@@ -140,5 +140,10 @@ From here the work follows the PRD's own release roadmap, tracked in
    - [x] App sign-in (prototype): with "Dev API server", onboarding signs in on the server
      (phone + code shown on screen, `src/server/auth.ts`) and keeps a session; Profile lists
      devices. Demo number 024 412 3456 opens the demo data; other numbers start empty.
+   - [x] Bills, airtime and data (`?screen=bills`, or Home → Pay Bills): choose a demo
+     biller, check the meter/customer/phone number with the biller, pick an amount or
+     bundle and an account, confirm, approve on the provider's prompt, get a receipt (and
+     a DEMO token for prepaid electricity). Billers can be saved. `src/billers.ts`,
+     `src/server/bills.ts`.
    - [ ] Twi speech (needs a specialised speech service; not chosen yet) Needs "Dev API server" with the assistant on; the
      in-browser demo shows the box switched off and says why.

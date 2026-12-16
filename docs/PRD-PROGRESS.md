@@ -58,7 +58,13 @@ people, not code. We keep the open decisions listed at the end.
 - ✅ Contacts matched on the device; unsaved numbers verified by registered
   name (§12.1)
 - ✅ Transaction lifecycle, pending/unknown handling, status checks, disputes (§13)
-- ⬜ **Bills, airtime and data (BILL-001)**, by buttons and by voice/typing
+- ✅ **Bills, airtime and data (BILL-001)** by buttons (Home → Pay Bills, `?screen=bills`):
+  demo catalogue (electricity prepaid/postpaid, water, TV, internet, airtime, data
+  bundles), reference checked with the biller (name on record, amount due), source and
+  fee, confirm, approve on the provider's prompt, receipt with a DEMO prepaid token,
+  saved billers. Shown in Activity. Server: `src/server/bills.ts`, `POST /bills/prepare`.
+  Still to do: by voice/typing (arrives with "several requests at once"), bill reminders
+  and scheduled bills (with 2A notifications), school fees and other billers (partner).
 - ⬜ **Several requests at once (§10.4):** "Send Ama 100 and buy 20 cedis airtime"
 - ⬜ **More recipients (REC-001):** bank accounts, saved, recent and favourite recipients
 - ⬜ **Receipts** for successful payments (§41 simulation table)
@@ -104,7 +110,7 @@ one is your decision.
 
 ## Cross-cutting (§25, §41)
 - ⬜ **Admin portal (ADMIN-001)**
-- ✅ Database with migrations; internal API; automated tests (563)
+- ✅ Database with migrations; internal API; automated tests (588)
 
 ## Open decisions (not settled in code)
 Product name, partners and sandbox, cloud provider, real sign-in provider,

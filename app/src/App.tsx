@@ -22,6 +22,9 @@ import { ICON } from "./components/icon";
 import { STRINGS, type Language } from "./i18n";
 import { Onboarding } from "./components/onboarding/Onboarding";
 import { AccountsScreen } from "./components/accounts/AccountsScreen";
+import { BillsScreen } from "./components/bills/BillsScreen";
+import { ApiBills } from "./bills/api-backend";
+import { BillsFlow, LocalBills } from "./bills/store";
 import { LocalAccountsStore, type AccountsBackend } from "./accounts/store";
 import { ApiAccountsStore } from "./accounts/api-store";
 import { ApiActivityStore, LocalActivityStore, type ActivityBackend } from "./activity/store";
@@ -76,6 +79,11 @@ export function App() {
   const accountsState = useSyncExternalStore(accountsStore.subscribe, accountsStore.getState);
   const loadHomeAccounts = useCallback(() => accountsStore.balances(), [accountsStore]);
   const [showAccounts, setShowAccounts] = useState(() => fromQuery("screen", ["accounts"] as const) !== null);
+  // Bills (BILL-001): one flow per data source, so switching keeps each one's place.
+  const [localBills] = useState(() => new BillsFlow(new LocalBills()));
+  const [apiBills] = useState(() => new BillsFlow(new ApiBills()));
+  const bills = data === "api" ? apiBills : localBills;
+  const [showBills, setShowBills] = useState(() => fromQuery("screen", ["bills"] as const) !== null);
   // Contacts: allowed unless the user said "Not now" during onboarding (AUTH-09).
   // Default account (ACC-04): only one that is still connected.
   const newSession = () => {
@@ -209,7 +217,7 @@ export function App() {
       <div className="flex w-full max-w-[390px] items-center justify-between px-4 py-2 text-xs text-muted sm:px-0">
         <span className="flex items-center gap-2">
           Prototype · simulated data only
-          {!onboarding && !voice && !detail && !showAccounts && mode === "personal" && (
+          {!onboarding && !voice && !detail && !showAccounts && !showBills && mode === "personal" && (
             <button type="button" onClick={() => setMode("agent")} className="min-h-8 rounded-full border border-line bg-surface px-2.5 font-medium text-ink">
               Agent mode
             </button>
@@ -241,7 +249,7 @@ export function App() {
       </div>
 
       <DataControls data={data} status={apiStatus} onChange={changeData} />
-      {!voice && !detail && !showAccounts && mode === "personal" && tab === "automation" && <AutomationControls store={automation} />}
+      {!voice && !detail && !showAccounts && !showBills && mode === "personal" && tab === "automation" && <AutomationControls store={automation} />}
       {showAccounts && !voice && mode === "personal" && <AccountsControls store={accountsStore} />}
       {mode === "agent" && <AgentControls store={agent} />}
       {voice && <VoiceControls session={voice} outcome={outcome} onJump={jumpTo} onOutcome={changeOutcome} />}
@@ -268,6 +276,17 @@ export function App() {
             }} startTyping={typing} voiceOut={voiceOut} hideBalances={hidden} />
         ) : showAccounts ? (
           <AccountsScreen store={accountsStore} t={t} onBack={() => setShowAccounts(false)} />
+        ) : showBills ? (
+          <BillsScreen
+            flow={bills}
+            t={t}
+            hidden={hidden}
+            onBack={() => {
+              setShowBills(false);
+              void bills.restart();
+              void activity.load(); // a bill may have been paid
+            }}
+          />
         ) : detail === DEMO_DELAYED_ACTIVITY_ID ? (
           <TransactionDetailScreen item={DEMO_DELAYED} t={t} onBack={() => setDetail(null)} />
         ) : detail ? (
@@ -359,6 +378,7 @@ export function App() {
                 activity={activityState.items.slice(0, 5)}
                 openableActivity={activityState.items.filter((i) => canOpenActivity(i.id)).map((i) => i.id)}
                 onSeeAllActivity={() => setTab("activity")}
+                onPayBills={() => setShowBills(true)}
               />
             </main>
             <BottomNav active="home" t={t} onVoice={() => openVoice()} onTab={changeTab} />
