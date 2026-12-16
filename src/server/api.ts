@@ -7,6 +7,7 @@ import { createAuthApi } from "./auth.js";
 import { createAgentApi } from "./agent.js";
 import { createAssistantApi, type Interpreter } from "./assistant.js";
 import { createAutomationApi } from "./automation.js";
+import { createBillsApi } from "./bills.js";
 import type { Handler } from "./http.js";
 import { createPaymentsApi, type PaymentsDeps } from "./payments.js";
 import { createSweepRunner } from "./sweeps.js";
@@ -28,6 +29,7 @@ export function createApi(deps: ApiDeps) {
   const sweeps = createSweepRunner(deps);
   const assistant = createAssistantApi(deps);
   const manage = createAccountsApi(deps);
+  const bills = createBillsApi(deps);
   const auth = createAuthApi(
     { db: deps.db, ...(deps.now ? { now: deps.now } : {}), ...(deps.newCode ? { newCode: deps.newCode } : {}), revealCode: deps.revealCode ?? false },
     deps.authenticate,
@@ -36,6 +38,8 @@ export function createApi(deps: ApiDeps) {
   const handler: Handler = (request) =>
     request.path.startsWith("/auth/")
       ? auth(request)
+      : request.path.startsWith("/bills/") && request.path !== "/bills/prepare"
+        ? bills(request)
       : request.path.startsWith("/accounts/")
         ? manage(request)
       : request.path.startsWith("/assistant/") ? assistant(request) : request.path.startsWith("/automation/") ? automation.handler(request) : request.path.startsWith("/agent/") ? agent.handler(request) : payments(request);

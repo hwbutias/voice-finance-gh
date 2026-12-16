@@ -248,7 +248,7 @@ export class MockProvider implements FinancialProviderAdapter {
     }
     const balance = this.balances.get(request.sourceAccountId);
     if (balance === undefined) return this.fail("account_not_found", "No such account at this provider.");
-    if (!this.config.directory.some((d) => d.phoneE164 === request.recipientPhoneE164)) {
+    if (!request.biller && !this.config.directory.some((d) => d.phoneE164 === request.recipientPhoneE164)) {
       return this.fail("recipient_not_found", "No registered name found for this number.");
     }
 

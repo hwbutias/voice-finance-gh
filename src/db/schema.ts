@@ -275,4 +275,17 @@ export const MIGRATIONS: readonly string[] = [
   ) STRICT;
   CREATE INDEX sessions_user ON sessions(user_id);
   `,
+  // 8: saved billers (BILL-06). The full reference is kept so the user can pay
+  // again; responses only ever show it masked.
+  `
+  CREATE TABLE saved_billers (
+    id          TEXT PRIMARY KEY,
+    user_id     TEXT NOT NULL REFERENCES users(id),
+    biller_id   TEXT NOT NULL,
+    reference   TEXT NOT NULL,
+    nickname    TEXT CHECK (nickname IS NULL OR length(nickname) BETWEEN 1 AND 30),
+    created_at  TEXT NOT NULL,
+    UNIQUE (user_id, biller_id, reference)
+  ) STRICT;
+  `,
 ];

@@ -91,6 +91,8 @@ export type TransactionRequest = {
   sourceAccountId: string;
   amount: Pesewas;
   recipientPhoneE164: string;
+  /** Set for a bill, airtime or data payment: who is paid is the biller, not a phone number. */
+  biller?: { billerId: string; reference: string };
 };
 
 export type TransactionQuote = {
