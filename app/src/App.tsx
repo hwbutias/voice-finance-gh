@@ -24,6 +24,9 @@ import { Onboarding } from "./components/onboarding/Onboarding";
 import { AccountsScreen } from "./components/accounts/AccountsScreen";
 import { LocalAccountsStore, type AccountsBackend } from "./accounts/store";
 import { ApiAccountsStore } from "./accounts/api-store";
+import { ApiActivityStore, LocalActivityStore, type ActivityBackend } from "./activity/store";
+import { ActivityScreen } from "./components/activity/ActivityScreen";
+import { PaymentDetailScreen } from "./components/activity/PaymentDetailScreen";
 import { clearProfile, loadProfile, type Profile } from "./onboarding/flow";
 
 type Theme = "light" | "dark";
@@ -93,7 +96,16 @@ export function App() {
   };
   const [localAgent] = useState(() => new AgentStore());
   const [apiAgent] = useState(() => new ApiAgentStore());
-  const [tab, setTab] = useState<"home" | "automation">(() => (fromQuery("screen", ["automation"] as const) ? "automation" : "home"));
+  const [tab, setTab] = useState<"home" | "activity" | "automation">(() => fromQuery("screen", ["automation", "activity"] as const) ?? "home");
+  const [localActivity] = useState(() => new LocalActivityStore());
+  const [apiActivity] = useState(() => new ApiActivityStore());
+  const activity: ActivityBackend = data === "api" ? apiActivity : localActivity;
+  const activityState = useSyncExternalStore(activity.subscribe, activity.getState);
+  // Rows with a details screen: every real payment; in the demo list, only the delayed transfer.
+  const canOpenActivity = (id: string) => (activityState.source === "live" ? id in activityState.payments : id === DEMO_DELAYED_ACTIVITY_ID);
+  const changeTab = (next: string) => {
+    if (next === "home" || next === "activity" || next === "automation") setTab(next);
+  };
   const [localAutomation] = useState(() => new AutomationStore());
   const [apiAutomation] = useState(() => new ApiAutomationStore());
   const automation: AutomationBackend = data === "api" ? apiAutomation : localAutomation;
@@ -139,12 +151,13 @@ export function App() {
     void apiGateway.reachable().then((ok) => {
       if (!live) return;
       setApiStatus(ok ? "connected" : "unreachable");
-      if (ok) void Promise.all([apiAutomation.load(), apiAgent.load(), apiAccounts.load()]);
+      // Opening the app also checks payments that were still in progress (PRD §36.1).
+      if (ok) void Promise.all([apiAutomation.load(), apiAgent.load(), apiAccounts.load(), apiActivity.load()]);
     });
     return () => {
       live = false;
     };
-  }, [data, apiGateway, apiAutomation, apiAgent, apiAccounts]);
+  }, [data, apiGateway, apiAutomation, apiAgent, apiAccounts, apiActivity]);
   const changeOutcome = (next: MockOutcome) => {
     setOutcome(next);
     voice?.setNextOutcome(next);
@@ -208,17 +221,33 @@ export function App() {
         ) : mode === "agent" ? (
           <AgentScreen store={agent} t={t} onSwitchToPersonal={() => setMode("personal")} />
         ) : voice ? (
-          <VoiceScreen session={voice} t={t} language={language} onClose={() => setVoice(null)} startTyping={typing} voiceOut={voiceOut} hideBalances={hidden} />
+          <VoiceScreen
+            session={voice}
+            t={t}
+            language={language}
+            onClose={() => {
+              setVoice(null);
+              void activity.load(); // a payment may have been made
+            }} startTyping={typing} voiceOut={voiceOut} hideBalances={hidden} />
         ) : showAccounts ? (
           <AccountsScreen store={accountsStore} t={t} onBack={() => setShowAccounts(false)} />
         ) : detail === DEMO_DELAYED_ACTIVITY_ID ? (
           <TransactionDetailScreen item={DEMO_DELAYED} t={t} onBack={() => setDetail(null)} />
+        ) : detail ? (
+          <PaymentDetailScreen store={activity} id={detail} t={t} hidden={hidden} onBack={() => setDetail(null)} />
+        ) : tab === "activity" ? (
+          <>
+            <div className="min-h-0 flex-1">
+              <ActivityScreen store={activity} t={t} hidden={hidden} onOpen={setDetail} openable={canOpenActivity} />
+            </div>
+            <BottomNav active="activity" t={t} onVoice={() => openVoice()} onTab={changeTab} />
+          </>
         ) : tab === "automation" ? (
           <>
             <div className="min-h-0 flex-1">
               <AutomationScreen store={automation} t={t} />
             </div>
-            <BottomNav active="automation" t={t} onVoice={() => openVoice()} onTab={(next) => next === "home" && setTab("home")} />
+            <BottomNav active="automation" t={t} onVoice={() => openVoice()} onTab={changeTab} />
           </>
         ) : (
           <>
@@ -237,9 +266,12 @@ export function App() {
                 loadAccounts={loadHomeAccounts}
                 accountsVersion={accountsState.accounts}
                 onManageAccounts={() => setShowAccounts(true)}
+                activity={activityState.items.slice(0, 5)}
+                openableActivity={activityState.items.filter((i) => canOpenActivity(i.id)).map((i) => i.id)}
+                onSeeAllActivity={() => setTab("activity")}
               />
             </main>
-            <BottomNav active="home" t={t} onVoice={() => openVoice()} onTab={(next) => next === "automation" && setTab("automation")} />
+            <BottomNav active="home" t={t} onVoice={() => openVoice()} onTab={changeTab} />
           </>
         )}
       </div>

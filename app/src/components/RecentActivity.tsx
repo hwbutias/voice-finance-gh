@@ -24,19 +24,29 @@ type Props = {
   /** Rows with details to open (for now: the delayed transfer). */
   openable?: readonly string[];
   onOpen?: (id: string) => void;
+  onSeeAll?: () => void;
 };
 
-export function RecentActivity({ items, hidden, t, openable = [], onOpen }: Props) {
+export function RecentActivity({ items, hidden, t, openable = [], onOpen, onSeeAll }: Props) {
   return (
     <section className="mt-6 px-5 pb-6" aria-labelledby="activity-heading">
       <div className="flex items-center justify-between">
         <h2 id="activity-heading" className="text-lg font-semibold">
           {t.recentActivity}
         </h2>
-        <button type="button" className="min-h-9 px-1 text-sm font-medium text-muted hover:text-ink">
+        <button type="button" onClick={onSeeAll} className="min-h-11 px-1 text-sm font-medium text-muted hover:text-ink">
           {t.seeAll}
         </button>
       </div>
+      <ActivityRows items={items} hidden={hidden} t={t} openable={openable} {...(onOpen ? { onOpen } : {})} />
+    </section>
+  );
+}
+
+/** The rows themselves, shared by Home and the Activity tab. */
+export function ActivityRows({ items, hidden, t, openable = [], onOpen }: Omit<Props, "onSeeAll">) {
+  if (items.length === 0) return <p className="mt-3 rounded-2xl border border-line bg-surface p-4 text-sm text-muted">{t.activity.empty}</p>;
+  return (
       <ul className="mt-3 divide-y divide-line rounded-2xl border border-line bg-surface">
         {items.map((item) => {
           const Icon = KIND_ICON[item.kind];
@@ -73,6 +83,5 @@ export function RecentActivity({ items, hidden, t, openable = [], onOpen }: Prop
           );
         })}
       </ul>
-    </section>
   );
 }

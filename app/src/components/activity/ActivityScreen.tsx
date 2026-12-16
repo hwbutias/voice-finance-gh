@@ -1,0 +1,82 @@
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { CircleCheck, Clock } from "lucide-react";
+import type { ActivityBackend } from "../../activity/store";
+import type { Strings } from "../../i18n";
+import { ICON } from "../icon";
+import { ActivityRows } from "../RecentActivity";
+
+type Filter = "all" | "pending" | "failed";
+
+type Props = {
+  store: ActivityBackend;
+  t: Strings;
+  hidden: boolean;
+  onOpen: (id: string) => void;
+  /** Rows that have a details screen (demo: only the delayed transfer). */
+  openable: (id: string) => boolean;
+};
+
+/** The Activity tab: every payment, with filters, and a check on unfinished ones when it opens. */
+export function ActivityScreen({ store, t, hidden, onOpen, openable }: Props) {
+  const state = useSyncExternalStore(store.subscribe, store.getState);
+  const [filter, setFilter] = useState<Filter>("all");
+  const a = t.activity;
+
+  useEffect(() => void store.load(), [store]);
+
+  const items = state.items.filter((i) => filter === "all" || i.status === filter);
+
+  return (
+    <div className="flex h-full flex-col bg-canvas">
+      <header className="flex items-center gap-2 px-5 pt-5 pb-2">
+        <h1 className="flex-1 text-xl font-semibold">{a.title}</h1>
+        {state.source === "demo" && (
+          <span className="rounded-full border border-warning/40 px-2 py-0.5 text-[11px] font-semibold text-warning uppercase">{t.demoMode}</span>
+        )}
+      </header>
+      <main className="flex-1 overflow-y-auto px-5 pb-6">
+        <p className="text-xs text-muted">{state.source === "demo" ? a.demo : a.live}</p>
+
+        {state.checking && (
+          <p role="status" className="mt-3 flex items-center gap-2 text-sm text-muted">
+            <Clock {...ICON} size={16} />
+            {a.checking}
+          </p>
+        )}
+        {!state.checking && state.recovery && (
+          <p role="status" className="mt-3 flex items-start gap-2 rounded-xl border border-line bg-surface p-3 text-sm">
+            <CircleCheck {...ICON} size={18} className="mt-0.5 shrink-0 text-success" />
+            {a.recovery(state.recovery.finished, state.recovery.stillWaiting, state.recovery.unreachable)}
+          </p>
+        )}
+        {state.error && (
+          <p role="alert" className="mt-3 rounded-xl border border-error/30 bg-error/5 p-3 text-sm text-error">
+            {state.error}
+          </p>
+        )}
+
+        <div className="mt-4 flex gap-2" role="group" aria-label={a.title}>
+          {(["all", "pending", "failed"] as const).map((f) => (
+            <button
+              key={f}
+              type="button"
+              aria-pressed={filter === f}
+              onClick={() => setFilter(f)}
+              className={`min-h-10 rounded-full border px-3 text-sm font-medium ${
+                filter === f ? "border-brand bg-brand text-white dark:border-accent dark:bg-accent dark:text-[#171C46]" : "border-line bg-surface text-ink"
+              }`}
+            >
+              {a.filters[f]}
+            </button>
+          ))}
+        </div>
+
+        {state.loaded && state.items.length === 0 ? (
+          <p className="mt-6 text-center text-sm text-muted">{a.empty}</p>
+        ) : (
+          <ActivityRows items={items} hidden={hidden} t={t} openable={items.filter((i) => openable(i.id)).map((i) => i.id)} onOpen={onOpen} />
+        )}
+      </main>
+    </div>
+  );
+}

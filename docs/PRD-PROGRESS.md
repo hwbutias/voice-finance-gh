@@ -12,7 +12,7 @@ people, not code. We keep the open decisions listed at the end.
 
 ## Phase 1A: mobile interface, onboarding and simulated accounts
 - ✅ Mobile-first interface, light/dark themes, English and draft Twi text
-- ✅ Home: total balance, accounts, rules, recent activity (demo list)
+- ✅ Home: total balance, accounts, rules, recent activity (real payments on the dev API server; demo list in the local demo)
 - ✅ Simulated accounts (MTN MoMo, Telecel Cash, AT Money, GCB Savings)
 - ✅ **Onboarding (AUTH-001):** welcome, language, phone number with a demo
   sign-in code (shown on screen, no SMS; expires, limited tries), mode (personal
@@ -26,6 +26,13 @@ people, not code. We keep the open decisions listed at the end.
   of asking, and the card shows it), connection status, reconnect an expired
   connection, disconnect (kept in history; rules that use it are paused). Works in
   the local demo and on the dev API server.
+- ✅ **Activity tab:** every payment with filters (all, in progress, not completed),
+  payment details (amount, fee, total, recipient with masked number, account,
+  provider reference, timeline), "Check status with provider". **Status recovery
+  (§36.1):** when the app opens, payments still in progress are checked with their
+  providers (only asked, never re-sent) and the result is reported ("1 payment
+  finished while the app was closed"). Demo list in the local demo, real history on
+  the dev API server.
 - ⬜ **Profile tab:** language, privacy, voice consent, default account, sign out
 - ⬜ **Working app sign-in (prototype level):** real sessions instead of the
   developer token. The real identity provider is still undecided.
@@ -86,7 +93,7 @@ one is your decision.
 
 ## Cross-cutting (§25, §41)
 - ⬜ **Admin portal (ADMIN-001)**
-- ✅ Database with migrations; internal API; automated tests (541)
+- ✅ Database with migrations; internal API; automated tests (551)
 
 ## Open decisions (not settled in code)
 Product name, partners and sandbox, cloud provider, real sign-in provider,

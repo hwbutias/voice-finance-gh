@@ -29,7 +29,8 @@ import {
 import type { ProviderCallback } from "../dispute.js";
 import { inTransaction, type Database } from "./database.js";
 
-export type Stored = { transaction: Transaction; version: number; userId: string };
+/** createdAt / updatedAt: when the payment was started and last changed (ISO times). */
+export type Stored = { transaction: Transaction; version: number; userId: string; createdAt: string; updatedAt: string };
 
 /** What the provider told us while preparing the payment. Names come from the provider, never guessed. */
 export type ProviderContext = {
@@ -64,6 +65,8 @@ type TransactionRow = {
   provider_reference: string | null;
   idempotency_key: string | null;
   version: number;
+  created_at: string;
+  updated_at: string;
 };
 
 type EventRow = { from_status: TransactionStatus; to_status: TransactionStatus; event: HistoryEntry["event"]; at: string };
@@ -121,7 +124,7 @@ export class TransactionRepository {
           at,
         );
       this.insertEvents(transaction.id, transaction.history, 0);
-      return { ok: true, value: { transaction, version: 1, userId, created: true } };
+      return { ok: true, value: { transaction, version: 1, userId, createdAt: options.now.toISOString(), updatedAt: options.now.toISOString(), created: true } };
     });
   }
 
@@ -241,7 +244,7 @@ export class TransactionRepository {
       );
     if (Number(result.changes) !== 1) return fail("stale_version", "This transaction changed since it was loaded.");
     this.insertEvents(transaction.id, transaction.history.slice(old.length), old.length);
-    return { ok: true, value: { transaction, version, userId: stored.userId } };
+    return { ok: true, value: { transaction, version, userId: stored.userId, createdAt: stored.createdAt, updatedAt: now.toISOString() } };
   }
 
   private insertEvents(transactionId: string, entries: readonly HistoryEntry[], firstSeq: number): void {
@@ -270,7 +273,7 @@ export class TransactionRepository {
       providerReference: row.provider_reference,
       history: events.map((e) => ({ from: e.from_status, to: e.to_status, event: e.event, at: e.at })),
     };
-    return { transaction, version: row.version, userId: row.user_id };
+    return { transaction, version: row.version, userId: row.user_id, createdAt: row.created_at, updatedAt: row.updated_at };
   }
 }
 

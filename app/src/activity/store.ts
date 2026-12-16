@@ -1,0 +1,150 @@
+/**
+ * Activity (PRD §7 Activity tab, §36.1 status recovery).
+ *
+ * Two backends with the same shape:
+ *  - LocalActivityStore: the in-browser demo list (static samples, labelled DEMO).
+ *  - ApiActivityStore: real history from the dev API server. When it loads,
+ *    it first asks the providers about payments that were still in progress
+ *    (the app may have closed mid-payment). It only asks; it never re-sends.
+ */
+
+import type { HistoryEntry, TransactionStatus } from "../../../src/lifecycle.js";
+import { pesewas, type Pesewas } from "../../../src/money.js";
+import { ApiClient } from "../api/client";
+import { DEMO_ACTIVITY, type ActivityItem } from "../demo";
+
+/** A payment as the server returns it (GET /transactions). */
+export type PaymentView = {
+  id: string;
+  status: TransactionStatus;
+  amount_minor: number;
+  fee_minor: number | null;
+  total_minor: number | null;
+  source: { account_id: string; name: string; masked: string } | null;
+  recipient: { name: string | null; network: string | null; phone_masked: string | null };
+  provider_reference: string | null;
+  retry_safe: boolean;
+  next_step: string | null;
+  history: HistoryEntry[];
+  created_at: string;
+  updated_at: string;
+};
+
+/** What happened when the app came back (status recovery). */
+export type Recovery = { checked: number; finished: number; stillWaiting: number; unreachable: number };
+
+export type ActivityState = {
+  loaded: boolean;
+  /** "demo": static samples; "live": from the server. */
+  source: "demo" | "live";
+  items: ActivityItem[];
+  payments: Record<string, PaymentView>;
+  recovery: Recovery | null;
+  checking: boolean;
+  error: string | null;
+};
+
+export interface ActivityBackend {
+  subscribe: (listener: () => void) => () => void;
+  getState: () => ActivityState;
+  /** Check unfinished payments with their providers, then load the history. */
+  load(): Promise<void>;
+  /** Ask the provider about one payment again ("Check status"). */
+  checkStatus(id: string): Promise<void>;
+}
+
+/** Payments that reached the provider (or ended): drafts the user never sent are not history. */
+const SHOWN: readonly TransactionStatus[] = ["submitted", "processing", "pending", "unknown", "successful", "failed", "reversed", "disputed"];
+const IN_FLIGHT: readonly TransactionStatus[] = ["submitted", "processing", "pending", "unknown"];
+
+/** The three states a row shows (colour + icon + word); the detail screen shows the exact one. */
+export function rowStatus(status: TransactionStatus): ActivityItem["status"] {
+  if (status === "successful") return "successful";
+  if (status === "failed" || status === "reversed" || status === "cancelled") return "failed";
+  return "pending";
+}
+
+export const isInFlight = (status: TransactionStatus) => IN_FLIGHT.includes(status);
+
+export function toItem(p: PaymentView): ActivityItem {
+  const total = p.total_minor ?? p.amount_minor;
+  return {
+    id: p.id,
+    kind: "sent",
+    title: p.recipient.name ?? p.recipient.phone_masked ?? "—",
+    subtitle: p.source?.name ?? "",
+    at: p.created_at,
+    amount: pesewas(-total) as Pesewas,
+    status: rowStatus(p.status),
+  };
+}
+
+abstract class Observable {
+  protected state: ActivityState;
+  private readonly listeners = new Set<() => void>();
+  constructor(initial: ActivityState) {
+    this.state = initial;
+  }
+  subscribe = (listener: () => void) => {
+    this.listeners.add(listener);
+    return () => void this.listeners.delete(listener);
+  };
+  getState = () => this.state;
+  protected set(change: Partial<ActivityState>) {
+    this.state = { ...this.state, ...change };
+    for (const l of this.listeners) l();
+  }
+}
+
+export class LocalActivityStore extends Observable implements ActivityBackend {
+  constructor() {
+    super({ loaded: true, source: "demo", items: [...DEMO_ACTIVITY], payments: {}, recovery: null, checking: false, error: null });
+  }
+  async load() {}
+  async checkStatus() {}
+}
+
+export class ApiActivityStore extends Observable implements ActivityBackend {
+  constructor(private readonly client = new ApiClient()) {
+    super({ loaded: false, source: "live", items: [], payments: {}, recovery: null, checking: false, error: null });
+  }
+
+  private async list() {
+    const r = await this.client.call<{ transactions: PaymentView[] }>("GET", "/transactions");
+    if (!r.ok) return this.set({ loaded: true, error: r.message });
+    const shown = r.body.transactions.filter((p) => SHOWN.includes(p.status));
+    this.set({ loaded: true, error: null, items: shown.map(toItem), payments: Object.fromEntries(shown.map((p) => [p.id, p])) });
+  }
+
+  async load() {
+    this.set({ checking: true });
+    const r = await this.client.call<{ checked: number; results: Array<{ before: TransactionStatus; after: TransactionStatus; reachable: boolean }> }>(
+      "POST",
+      "/transactions/check-in-flight",
+    );
+    // "Finished while the app was closed" adds up over this session, so a later check doesn't hide it.
+    const earlier = this.state.recovery;
+    const recovery: Recovery | null =
+      r.ok && (r.body.checked > 0 || earlier)
+        ? {
+            checked: (earlier?.checked ?? 0) + r.body.checked,
+            finished: (earlier?.finished ?? 0) + r.body.results.filter((x) => x.reachable && !isInFlight(x.after)).length,
+            stillWaiting: r.body.results.filter((x) => x.reachable && isInFlight(x.after)).length,
+            unreachable: r.body.results.filter((x) => !x.reachable).length,
+          }
+        : earlier;
+    await this.list();
+    this.set({ checking: false, recovery });
+  }
+
+  async checkStatus(id: string) {
+    this.set({ checking: true });
+    const r = await this.client.call<PaymentView>("GET", `/transactions/${encodeURIComponent(id)}/status`);
+    if (!r.ok) {
+      this.set({ checking: false, error: r.message });
+      return;
+    }
+    const payments = { ...this.state.payments, [id]: r.body };
+    this.set({ checking: false, error: null, payments, items: this.state.items.map((i) => (i.id === id ? toItem(r.body) : i)) });
+  }
+}

@@ -11,6 +11,7 @@
  *   POST /transactions/:id/submit        submit once the provider says the user approved
  *   POST /transactions/:id/cancel
  *   GET  /transactions, /transactions/:id, /transactions/:id/status
+ *   POST /transactions/check-in-flight   after the app was closed: ask providers about unfinished payments
  *
  * Safety:
  *  - Every request needs a signed-in user; another user's data reads as "not found".
@@ -106,6 +107,8 @@ export function createPaymentsApi(deps: PaymentsDeps): Handler {
       retry_safe: isSafeToRetry(tx),
       next_step: nextStep(tx.status, context),
       history: tx.history,
+      created_at: stored.createdAt,
+      updated_at: stored.updatedAt,
       ...extra,
     };
   };
@@ -412,23 +415,48 @@ export function createPaymentsApi(deps: PaymentsDeps): Handler {
     }),
   );
 
+  /** Ask the provider about a payment that is still in flight; record what it says. */
+  const checkWithProvider = async (stored: Stored): Promise<ApiResponse> => {
+    const id = stored.transaction.id;
+    const reference = stored.transaction.providerReference;
+    if (!reference || !IN_FLIGHT.includes(stored.transaction.status)) return json(200, view(stored));
+    const context = transactions.getContext(id);
+    const provider = context ? deps.providers[context.providerId] : undefined;
+    if (!provider) return problem(503, "provider_unavailable", "This account's provider is not available.");
+
+    const status = await provider.getTransactionStatus(reference);
+    if (!status.ok) return providerProblem(status.error, status.message, stored);
+    transactions.recordCallback(id, { providerReference: reference, status: status.value.status, channel: "status_query", receivedAt: now().toISOString() });
+    const updated = apply(id, { type: "provider_status", status: status.value.status, providerReference: reference });
+    return updated.ok ? json(200, view(updated.value)) : fromRepo(updated);
+  };
+
   router.add(
     "GET",
     "/transactions/:id/status",
     withUser(async (_r, { id }, { userId }) => {
       const stored = ownTransaction(userId, id!);
       if (!stored) return problem(404, "not_found", "No such transaction.");
-      const reference = stored.transaction.providerReference;
-      if (!reference || !IN_FLIGHT.includes(stored.transaction.status)) return json(200, view(stored));
-      const context = transactions.getContext(id!);
-      const provider = context ? deps.providers[context.providerId] : undefined;
-      if (!provider) return problem(503, "provider_unavailable", "This account's provider is not available.");
+      return checkWithProvider(stored);
+    }),
+  );
 
-      const status = await provider.getTransactionStatus(reference);
-      if (!status.ok) return providerProblem(status.error, status.message, stored);
-      transactions.recordCallback(id!, { providerReference: reference, status: status.value.status, channel: "status_query", receivedAt: now().toISOString() });
-      const updated = apply(id!, { type: "provider_status", status: status.value.status, providerReference: reference });
-      return updated.ok ? json(200, view(updated.value)) : fromRepo(updated);
+  // Status recovery (PRD §36.1): when the app opens again, ask the providers about every
+  // payment that was still in flight. Never re-sends anything; it only asks.
+  router.add(
+    "POST",
+    "/transactions/check-in-flight",
+    withUser(async (request, _p, { userId }) => {
+      if (!EmptyBody.safeParse(request.body).success) return problem(400, "invalid_request", "This request takes no body.");
+      const inFlight = transactions.listByUser(userId).filter((s) => s.transaction.providerReference && IN_FLIGHT.includes(s.transaction.status));
+      const results = [];
+      for (const stored of inFlight) {
+        const response = await checkWithProvider(stored);
+        const body = response.body as { status?: TransactionStatus; transaction?: { status: TransactionStatus } };
+        const after = response.status === 200 ? body.status : undefined;
+        results.push({ id: stored.transaction.id, before: stored.transaction.status, after: after ?? stored.transaction.status, reachable: response.status === 200 });
+      }
+      return json(200, { checked: results.length, results });
     }),
   );
 

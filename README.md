@@ -125,5 +125,10 @@ tests/   automated tests (Vitest)
      reconnect after the provider's permission ends ("Expire now" above the phone), and
      disconnect (kept in history; rules that use the account are paused). Server:
      `src/server/accounts.ts`.
+   - [x] Activity tab (`?screen=activity`): payment history with filters and details
+     (timeline, provider reference, masked numbers), "Check status with provider", and
+     status recovery: opening the app asks providers about payments still in progress
+     (`POST /transactions/check-in-flight`; it never re-sends). Real history needs
+     "Dev API server"; the in-browser demo shows sample activity.
    - [ ] Twi speech (needs a specialised speech service; not chosen yet) Needs "Dev API server" with the assistant on; the
      in-browser demo shows the box switched off and says why.

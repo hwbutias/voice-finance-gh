@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Keyboard } from "lucide-react";
 import { summarizeBalances } from "../../../src/balances.js";
-import { DEMO_ACTIVITY, DEMO_DELAYED_ACTIVITY_ID, DEMO_RULES, loadDemoAccounts, type DemoAccount, type DemoRule } from "../demo";
+import { DEMO_ACTIVITY, DEMO_DELAYED_ACTIVITY_ID, DEMO_RULES, loadDemoAccounts, type ActivityItem, type DemoAccount, type DemoRule } from "../demo";
 import type { Language, Strings } from "../i18n";
 import { AccountsStrip } from "./AccountsStrip";
 import { BalanceCard } from "./BalanceCard";
@@ -30,9 +30,13 @@ type Props = {
   /** Changes when accounts change (added, renamed, disconnected), so Home reloads. */
   accountsVersion?: unknown;
   onManageAccounts?: () => void;
+  /** Recent payments (from the activity store); defaults to the demo list. */
+  activity?: readonly ActivityItem[];
+  openableActivity?: readonly string[];
+  onSeeAllActivity?: () => void;
 };
 
-export function HomeScreen({ t, language, onLanguageChange, now, onOpenActivity, rules = DEMO_RULES, onOpenRules, onType, hidden: hiddenProp, onToggleHidden, loadAccounts = loadDemoAccounts, accountsVersion, onManageAccounts }: Props) {
+export function HomeScreen({ t, language, onLanguageChange, now, onOpenActivity, rules = DEMO_RULES, onOpenRules, onType, hidden: hiddenProp, onToggleHidden, loadAccounts = loadDemoAccounts, accountsVersion, onManageAccounts, activity = DEMO_ACTIVITY, openableActivity = [DEMO_DELAYED_ACTIVITY_ID], onSeeAllActivity }: Props) {
   const [accounts, setAccounts] = useState<DemoAccount[] | null>(null);
   const [hiddenLocal, setHiddenLocal] = useState(false);
   const hidden = hiddenProp ?? hiddenLocal;
@@ -82,11 +86,12 @@ export function HomeScreen({ t, language, onLanguageChange, now, onOpenActivity,
           <AccountsStrip accounts={accounts} hidden={hidden} t={t} {...(onManageAccounts ? { onManage: onManageAccounts } : {})} />
           <RulesPreview rules={rules} hidden={hidden} t={t} onSeeAll={onOpenRules} />
           <RecentActivity
-            items={DEMO_ACTIVITY}
+            items={activity}
             hidden={hidden}
             t={t}
-            openable={[DEMO_DELAYED_ACTIVITY_ID]}
+            openable={openableActivity}
             onOpen={onOpenActivity}
+            {...(onSeeAllActivity ? { onSeeAll: onSeeAllActivity } : {})}
           />
         </>
       ) : (

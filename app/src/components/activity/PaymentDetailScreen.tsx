@@ -1,0 +1,106 @@
+import { useSyncExternalStore } from "react";
+import { ArrowLeft, RefreshCw } from "lucide-react";
+import { pesewas } from "../../../../src/money.js";
+import { isInFlight, rowStatus, type ActivityBackend } from "../../activity/store";
+import { formatTime, type Strings } from "../../i18n";
+import { ICON } from "../icon";
+import { Money } from "../Money";
+import { StatusPill } from "../StatusPill";
+
+type Props = { store: ActivityBackend; id: string; t: Strings; hidden: boolean; onBack: () => void };
+
+const when = (iso: string) =>
+  `${new Intl.DateTimeFormat("en-GH", { day: "numeric", month: "short", year: "numeric", timeZone: "Africa/Accra" }).format(new Date(iso))}, ${formatTime(iso)}`;
+
+/** One payment from the server: what was sent, to whom, and what happened (PRD §7 Activity, §36.1). */
+export function PaymentDetailScreen({ store, id, t, hidden, onBack }: Props) {
+  const state = useSyncExternalStore(store.subscribe, store.getState);
+  const p = state.payments[id];
+  const a = t.activity;
+
+  const row = (label: string, value: React.ReactNode) => (
+    <div className="flex items-start justify-between gap-4 py-2.5">
+      <dt className="text-sm text-muted">{label}</dt>
+      <dd className="text-right text-sm font-medium">{value}</dd>
+    </div>
+  );
+
+  return (
+    <div className="flex h-full flex-col bg-canvas">
+      <header className="flex items-center gap-2 px-3 pt-3 pb-2">
+        <button
+          type="button"
+          onClick={onBack}
+          aria-label={t.accounts.back}
+          className="grid size-12 place-items-center rounded-full hover:bg-line/60 focus-visible:outline-2 focus-visible:outline-accent"
+        >
+          <ArrowLeft {...ICON} size={22} />
+        </button>
+        <h1 className="flex-1 text-base font-semibold">{a.detailTitle}</h1>
+      </header>
+      <main className="flex-1 overflow-y-auto px-5 pb-8">
+        {!p ? (
+          <p className="mt-6 text-center text-sm text-muted">{a.notFound}</p>
+        ) : (
+          <>
+            <section className="rounded-2xl border border-line bg-surface p-5 text-center">
+              <p className="text-sm text-muted">{p.recipient.name ?? p.recipient.phone_masked}</p>
+              <p className="mt-1 text-3xl font-semibold">
+                <Money amount={pesewas(p.amount_minor)} hidden={hidden} />
+              </p>
+              <div className="mt-2 flex justify-center">
+                <StatusPill status={rowStatus(p.status)} t={t} />
+              </div>
+              <p className="mt-1 text-sm">{t.voice.states[p.status]}</p>
+            </section>
+
+            {p.status === "unknown" && <p className="mt-3 rounded-xl border border-warning/40 bg-warning/[0.06] p-3 text-sm">{a.unknownHelp}</p>}
+            {(p.status === "pending" || p.status === "submitted" || p.status === "processing") && (
+              <p className="mt-3 rounded-xl border border-line bg-surface p-3 text-sm">{a.stillWaiting}</p>
+            )}
+            {state.error && (
+              <p role="alert" className="mt-3 rounded-xl border border-error/30 bg-error/5 p-3 text-sm text-error">
+                {state.error}
+              </p>
+            )}
+
+            {isInFlight(p.status) && (
+              <button
+                type="button"
+                disabled={state.checking}
+                onClick={() => void store.checkStatus(p.id)}
+                className="mt-3 flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-brand px-4 font-medium text-white disabled:opacity-50 dark:bg-accent dark:text-[#171C46]"
+              >
+                <RefreshCw {...ICON} size={18} />
+                {a.checkStatus}
+              </button>
+            )}
+
+            <dl className="mt-4 divide-y divide-line rounded-2xl border border-line bg-surface px-4">
+              {row(a.amount, <Money amount={pesewas(p.amount_minor)} hidden={hidden} />)}
+              {p.fee_minor !== null && row(a.fee, <Money amount={pesewas(p.fee_minor)} hidden={hidden} />)}
+              {p.total_minor !== null && row(a.total, <Money amount={pesewas(p.total_minor)} hidden={hidden} />)}
+              {row(a.to, p.recipient.name ?? "—")}
+              {p.recipient.network && row(a.network, p.recipient.network)}
+              {p.recipient.phone_masked && row(a.number, p.recipient.phone_masked)}
+              {p.source && row(a.from, `${p.source.name} · ${p.source.masked}`)}
+              {p.provider_reference && row(a.reference, <span className="break-all">{p.provider_reference}</span>)}
+              {row(a.started, when(p.created_at))}
+            </dl>
+
+            <h2 className="mt-5 text-sm font-semibold">{a.timeline}</h2>
+            <ol className="mt-2 border-l-2 border-line pl-4">
+              {p.history.map((h, i) => (
+                <li key={i} className="relative pb-3">
+                  <span className="absolute top-1.5 -left-[21px] size-2 rounded-full bg-muted" aria-hidden="true" />
+                  <p className="text-sm">{t.voice.states[h.to]}</p>
+                  <p className="text-xs text-muted">{when(h.at)}</p>
+                </li>
+              ))}
+            </ol>
+          </>
+        )}
+      </main>
+    </div>
+  );
+}
