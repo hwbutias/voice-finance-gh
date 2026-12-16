@@ -231,6 +231,8 @@ const en = {
     micReal: "Real microphone · English only for now.",
     micScripted: "The microphone plays demo phrases here.",
     micTurnOff: "Turn off voice",
+    muteReplies: "Mute spoken replies",
+    unmuteReplies: "Read replies aloud",
     consentTitle: "Use your voice?",
     consentBody: [
       "Your browser turns your speech into text. In Chrome, the audio goes to Google to do this.",
@@ -524,6 +526,8 @@ const tw: Strings = {
     micReal: "Microphone ankasa · Borɔfo nko ara seesei.",
     micScripted: "Microphone no bɔ nhwɛsoɔ kasasin wɔ ha.",
     micTurnOff: "Dum kasa",
+    muteReplies: "Dum nne a ɛka nsɛm no",
+    unmuteReplies: "Kenkan mmuaeɛ no dendeenden",
     consentTitle: "Wopɛ sɛ wode wo nne di dwuma?",
     consentBody: [
       "Wo browser dane wo kasa yɛ no nkyerɛwee. Wɔ Chrome mu, nne no kɔ Google hɔ.",

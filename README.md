@@ -105,5 +105,10 @@ tests/   automated tests (Vitest)
      approval); unsure recognition asks you to repeat. Anything that looks like a PIN,
      password or code (spoken or typed) is not sent to the assistant. Needs "Dev API
      server"; in the in-browser demo the orb still plays the scripted phrases.
+   - [x] Spoken replies (`app/src/voice/voice-out.ts`): the browser's built-in voices (free),
+     behind a swappable `SpeechOutput`; amounts said as "20 cedis", "50 pesewas". Speaker
+     button to mute (remembered on the device). Discreet: with "Hide balances" on, balances
+     are never read aloud. English only; in Twi replies are shown, not spoken. Stops before
+     the microphone listens.
    - [ ] Twi speech (needs a specialised speech service; not chosen yet) Needs "Dev API server" with the assistant on; the
      in-browser demo shows the box switched off and says why.

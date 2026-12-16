@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { SendHorizontal, X } from "lucide-react";
+import { SendHorizontal, Volume2, VolumeX, X } from "lucide-react";
 import { cedis } from "../../../../src/money.js";
 import { SAMPLES } from "../../voice/samples";
 import type { AssistantKind } from "../../voice/assistant";
@@ -11,12 +11,24 @@ import { ApprovalSheet } from "./ApprovalSheet";
 import { ConfirmCard } from "./ConfirmCard";
 import { ConsentSheet } from "./ConsentSheet";
 import { giveVoiceConsent, hasVoiceConsent, withdrawVoiceConsent } from "../../voice/speech";
+import { repliesMuted, setRepliesMuted, spokenReply, type SpeechOutput } from "../../voice/voice-out";
 import { Orb } from "./Orb";
 import { ResultCard } from "./ResultCard";
 
-type Props = { session: VoiceSession; t: Strings; language: Language; onClose: () => void; /** Opened from "Type a request": focus the box. */ startTyping?: boolean };
+type Props = {
+  session: VoiceSession;
+  t: Strings;
+  language: Language;
+  onClose: () => void;
+  /** Opened from "Type a request": focus the box. */
+  startTyping?: boolean;
+  /** Reads replies aloud (English only). */
+  voiceOut?: SpeechOutput;
+  /** The user hid balances on Home: never read them aloud. */
+  hideBalances?: boolean;
+};
 
-export function VoiceScreen({ session, t, language, onClose, startTyping = false }: Props) {
+export function VoiceScreen({ session, t, language, onClose, startTyping = false, voiceOut, hideBalances = false }: Props) {
   const state = useSyncExternalStore(session.subscribe, session.getState);
   const { phase } = state;
   const scroller = useRef<HTMLDivElement>(null);
@@ -35,7 +47,28 @@ export function VoiceScreen({ session, t, language, onClose, startTyping = false
   const realMic = session.canListen && kind !== null;
   const [consented, setConsented] = useState(hasVoiceConsent);
   const [asking, setAsking] = useState(false);
+  const canSpeak = voiceOut?.available === true && language === "en";
+  const [muted, setMuted] = useState(repliesMuted);
+  const latest = state.messages.at(-1);
+  // Read each new reply aloud once (not when muted, and never while listening).
+  const spoken = useRef<unknown>(null);
+  useEffect(() => {
+    if (!canSpeak || muted || latest?.from !== "assistant" || spoken.current === latest) return;
+    spoken.current = latest;
+    const text = spokenReply(latest.message, { language, hideBalances });
+    if (text) voiceOut?.speak(text);
+  }, [latest, canSpeak, muted, language, hideBalances, voiceOut]);
+  useEffect(() => {
+    if (phase === "listening") voiceOut?.stop();
+  }, [phase, voiceOut]);
+  useEffect(() => () => voiceOut?.stop(), [voiceOut]);
+  const toggleMute = () => {
+    setRepliesMuted(!muted);
+    setMuted(!muted);
+    if (!muted) voiceOut?.stop();
+  };
   const tapMic = () => {
+    voiceOut?.stop();
     if (!realMic) return void session.start(SAMPLES[0]?.id ?? "");
     if (consented) return void session.listen();
     setAsking(true);
@@ -73,6 +106,18 @@ export function VoiceScreen({ session, t, language, onClose, startTyping = false
           <X {...ICON} size={22} />
         </button>
         <h1 className="flex-1 text-center text-base font-semibold">{t.voice.title}</h1>
+        {canSpeak && (
+          <button
+            type="button"
+            onClick={toggleMute}
+            aria-pressed={!muted}
+            aria-label={muted ? t.voice.unmuteReplies : t.voice.muteReplies}
+            title={muted ? t.voice.unmuteReplies : t.voice.muteReplies}
+            className="grid size-12 place-items-center rounded-full hover:bg-line/60 focus-visible:outline-2 focus-visible:outline-accent"
+          >
+            {muted ? <VolumeX {...ICON} size={22} /> : <Volume2 {...ICON} size={22} />}
+          </button>
+        )}
         <span className="mr-2 rounded-full border border-warning/40 px-2 py-0.5 text-[11px] font-semibold text-warning uppercase">
           {t.demoMode}
         </span>

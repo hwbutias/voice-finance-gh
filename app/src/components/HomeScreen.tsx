@@ -22,11 +22,15 @@ type Props = {
   onOpenRules?: () => void;
   /** Open the assistant ready for typing. */
   onType?: () => void;
+  /** "Hide balances", kept by the app so the assistant respects it too. */
+  hidden?: boolean;
+  onToggleHidden?: () => void;
 };
 
-export function HomeScreen({ t, language, onLanguageChange, now, onOpenActivity, rules = DEMO_RULES, onOpenRules, onType }: Props) {
+export function HomeScreen({ t, language, onLanguageChange, now, onOpenActivity, rules = DEMO_RULES, onOpenRules, onType, hidden: hiddenProp, onToggleHidden }: Props) {
   const [accounts, setAccounts] = useState<DemoAccount[] | null>(null);
-  const [hidden, setHidden] = useState(false);
+  const [hiddenLocal, setHiddenLocal] = useState(false);
+  const hidden = hiddenProp ?? hiddenLocal;
 
   useEffect(() => {
     let cancelled = false;
@@ -48,7 +52,7 @@ export function HomeScreen({ t, language, onLanguageChange, now, onOpenActivity,
         language={language}
         onLanguageChange={onLanguageChange}
         hidden={hidden}
-        onToggleHidden={() => setHidden(!hidden)}
+        onToggleHidden={onToggleHidden ?? (() => setHiddenLocal(!hiddenLocal))}
         unread={2}
         now={now}
       />

@@ -17,6 +17,7 @@ import { PHASES, sessionAt, VoiceSession, type Phase } from "./voice/session";
 import { ApiGateway } from "./voice/gateway";
 import { ApiTextAssistant } from "./voice/assistant";
 import { BrowserSpeech } from "./voice/speech";
+import { BrowserVoice } from "./voice/voice-out";
 import { ICON } from "./components/icon";
 import { STRINGS, type Language } from "./i18n";
 
@@ -51,6 +52,8 @@ export function App() {
   const [apiStatus, setApiStatus] = useState<ApiStatus>("checking");
   const [apiAssistant] = useState(() => new ApiTextAssistant());
   const [speech] = useState(() => new BrowserSpeech());
+  const [voiceOut] = useState(() => new BrowserVoice());
+  const [hidden, setHidden] = useState(false);
   const newSession = () => new VoiceSession(data === "api" ? { gateway: apiGateway, assistant: apiAssistant, speech } : {});
   const [voice, setVoice] = useState<VoiceSession | null>(() => (fromQuery("screen", ["voice"] as const) ? newSession() : null));
   const [outcome, setOutcome] = useState<MockOutcome>("successful");
@@ -154,7 +157,7 @@ export function App() {
         {mode === "agent" ? (
           <AgentScreen store={agent} t={t} onSwitchToPersonal={() => setMode("personal")} />
         ) : voice ? (
-          <VoiceScreen session={voice} t={t} language={language} onClose={() => setVoice(null)} startTyping={typing} />
+          <VoiceScreen session={voice} t={t} language={language} onClose={() => setVoice(null)} startTyping={typing} voiceOut={voiceOut} hideBalances={hidden} />
         ) : detail === DEMO_DELAYED_ACTIVITY_ID ? (
           <TransactionDetailScreen item={DEMO_DELAYED} t={t} onBack={() => setDetail(null)} />
         ) : tab === "automation" ? (
@@ -176,6 +179,8 @@ export function App() {
                 {...(automationState.automation.rules.length > 0 ? { rules: homeRules } : {})}
                 onOpenRules={() => setTab("automation")}
                 onType={() => openVoice(true)}
+                hidden={hidden}
+                onToggleHidden={() => setHidden(!hidden)}
               />
             </main>
             <BottomNav active="home" t={t} onVoice={() => openVoice()} onTab={(next) => next === "automation" && setTab("automation")} />
