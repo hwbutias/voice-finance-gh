@@ -429,6 +429,8 @@ export function App() {
             language={language}
             onLanguageChange={setLanguage}
             onDone={finishOnboarding}
+            voice={voiceOut}
+            onLook={setSimpleMode}
             signIn={data === "api" && apiStatus === "connected" ? serverSignIn : localSignIn}
           />
         ) : mode === "agent" ? (

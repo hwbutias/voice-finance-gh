@@ -57,6 +57,38 @@ export class BrowserVoice implements SpeechOutput {
   stop(): void {
     this.synth?.cancel();
   }
+
+  /** Whether this phone has a voice for the language (Twi needs an Akan voice, which most phones lack). */
+  canSpeak(language: Language): boolean {
+    return this.synth !== null && this.Utterance !== null && pickVoice(this.synth.getVoices(), language) !== null;
+  }
+
+  /**
+   * Say `text` in `language` with a matching voice; false (and silent) if there isn't one,
+   * so Twi is never read with an English voice. Slower than replies: it's for learning a screen.
+   */
+  speakIn(text: string, language: Language): boolean {
+    if (!this.synth || !this.Utterance) return false;
+    const voice = pickVoice(this.synth.getVoices(), language);
+    if (!voice) return false;
+    this.synth.cancel();
+    const utterance = new this.Utterance(text);
+    utterance.lang = voice.lang;
+    utterance.voice = voice;
+    utterance.rate = 0.9;
+    this.synth.speak(utterance);
+    return true;
+  }
+}
+
+/**
+ * The best built-in voice for a language, or null. English: Ghanaian, then British, then
+ * any English. Twi: an Akan or Twi voice ("ak", "tw"), never an English one.
+ */
+export function pickVoice<V extends { lang: string }>(voices: readonly V[], language: Language): V | null {
+  const lang = (v: V) => v.lang.toLowerCase().replace("_", "-");
+  if (language === "tw") return voices.find((v) => /^(ak|tw)(-|$)/.test(lang(v))) ?? null;
+  return voices.find((v) => lang(v) === "en-gh") ?? voices.find((v) => lang(v) === "en-gb") ?? voices.find((v) => lang(v).startsWith("en")) ?? null;
 }
 
 /**

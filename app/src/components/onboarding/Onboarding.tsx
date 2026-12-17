@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { ArrowLeft, Check, CircleCheck, Contact, Mic, ShieldCheck } from "lucide-react";
+import { useEffect, useState } from "react";
+import { ArrowLeft, Check, CircleCheck, Contact, HandHeart, Languages, LayoutGrid, MessageSquareText, Mic, ShieldCheck, Smartphone, Square, Users, Volume2, type LucideIcon } from "lucide-react";
 import { formatPhone, type GhanaPhone } from "../../../../src/phone.js";
 import type { Language, Strings } from "../../i18n";
 import { giveVoiceConsent, withdrawVoiceConsent } from "../../voice/speech";
@@ -14,6 +14,7 @@ import {
   type Step,
 } from "../../onboarding/flow";
 import { LocalSignIn, type SignInBackend } from "../../onboarding/sign-in";
+import { stepScript } from "../../onboarding/spoken";
 import { ICON } from "../icon";
 
 type Props = {
@@ -23,6 +24,29 @@ type Props = {
   onDone: (profile: Profile) => void;
   /** Where the code is made and checked: this device (demo) or the dev API server. */
   signIn?: SignInBackend;
+  /** Phase 5 low-literacy onboarding: the phone's own voice reads the steps aloud. */
+  voice?: OnboardingVoice;
+  /** The layout chosen at the end: simple (big buttons) or full. */
+  onLook?: (simple: boolean) => void;
+};
+
+export type OnboardingVoice = {
+  canSpeak(language: Language): boolean;
+  /** False if there's no voice for the language (then nothing is said). */
+  speakIn(text: string, language: Language): boolean;
+  stop(): void;
+};
+
+/** A picture for each step, so the screen can be recognised without reading. */
+const STEP_ICON: Record<Step, LucideIcon> = {
+  welcome: HandHeart,
+  language: Languages,
+  phone: Smartphone,
+  code: MessageSquareText,
+  mode: Users,
+  privacy: ShieldCheck,
+  permissions: Mic,
+  done: CircleCheck,
 };
 
 const COUNTED: readonly Step[] = ["language", "phone", "code", "mode", "privacy", "permissions"];
@@ -32,7 +56,7 @@ const primary =
 const field =
   "mt-1 min-h-12 w-full rounded-2xl border border-line bg-surface px-4 text-base focus-visible:outline-2 focus-visible:outline-accent";
 
-export function Onboarding({ t, language, onLanguageChange, onDone, signIn: given }: Props) {
+export function Onboarding({ t, language, onLanguageChange, onDone, signIn: given, voice, onLook }: Props) {
   const [fallback] = useState(() => new LocalSignIn());
   const signIn: SignInBackend = given ?? fallback;
   const o = t.onboarding;
@@ -51,8 +75,29 @@ export function Onboarding({ t, language, onLanguageChange, onDone, signIn: give
   const [contacts, setContacts] = useState<boolean | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
 
+  const [readAloud, setReadAloud] = useState(false);
+  const [look, setLook] = useState<"simple" | "full">("full");
+
   const go = (next: Step) => setStep(next);
   const position = COUNTED.indexOf(step);
+  const canSpeak = voice?.canSpeak(language) ?? false;
+  /** Read the step aloud; on the phone step, the number typed so far is read back. */
+  const say = (which: Step = step) => {
+    const typed = parsePhone(phoneInput);
+    voice?.speakIn(
+      stepScript(which, language, { typedPhone: which === "phone" ? (typed ? formatPhone(typed) : phoneInput.trim() || null) : null, sentTo: phone ? formatPhone(phone) : null, mode }),
+      language,
+    );
+  };
+  // "Read this to me": each new step is read as it opens. Leaving sign-up stops the voice.
+  useEffect(() => {
+    if (readAloud) say(step);
+  }, [step, readAloud, language]);
+  useEffect(() => () => voice?.stop(), [voice]);
+  const Icon = STEP_ICON[step];
+  const listen = voice && (
+    <ListenRow canSpeak={canSpeak} t={t} onListen={() => say()} onStop={() => voice.stop()} />
+  );
 
   const sendCode = async () => {
     const parsed = parsePhone(phoneInput);
@@ -109,15 +154,53 @@ export function Onboarding({ t, language, onLanguageChange, onDone, signIn: give
         ) : (
           <span className="size-12" />
         )}
-        <p className="flex-1 text-center text-xs text-muted">{position >= 0 ? o.step(position + 1, COUNTED.length) : ""}</p>
+        {/* Progress as dots (seen without reading); the words are for screen readers. */}
+        <div className="flex flex-1 items-center justify-center gap-1.5">
+          {position >= 0 && (
+            <>
+              <span className="sr-only">{o.step(position + 1, COUNTED.length)}</span>
+              {COUNTED.map((s, i) => (
+                <span key={s} aria-hidden="true" className={`h-2 rounded-full ${i === position ? "w-6 bg-brand dark:bg-accent" : i < position ? "w-2 bg-brand/60 dark:bg-accent/60" : "w-2 bg-line"}`} />
+              ))}
+            </>
+          )}
+        </div>
         <span className="mr-2 rounded-full border border-warning/40 px-2 py-0.5 text-[0.6875rem] font-semibold text-warning uppercase">{t.demoMode}</span>
       </header>
 
       <main className="flex flex-1 flex-col overflow-y-auto px-6 pt-4 pb-6">
+        {step !== "done" && (
+          <span aria-hidden="true" className="mb-4 grid size-16 shrink-0 place-items-center rounded-full bg-accent/15 text-brand dark:text-accent">
+            <Icon {...ICON} size={32} />
+          </span>
+        )}
         {step === "welcome" && (
           <>
-            <h1 className="mt-6 text-3xl font-semibold tracking-[-0.02em]">{o.welcomeTitle}</h1>
-            <p className="mt-3 text-base leading-[1.5] text-muted">{o.welcomeBody}</p>
+            <h1 className="mt-2 text-3xl font-semibold tracking-[-0.02em]">{o.welcomeTitle}</h1>
+            {voice &&
+              (canSpeak ? (
+                <button
+                  type="button"
+                  aria-pressed={readAloud}
+                  onClick={() => {
+                    if (readAloud) voice.stop();
+                    setReadAloud(!readAloud);
+                  }}
+                  className={`mt-4 flex min-h-16 w-full items-center gap-3 rounded-2xl border-2 px-4 py-3 text-left ${readAloud ? "border-accent bg-accent/15" : "border-line bg-surface"}`}
+                >
+                  <span aria-hidden="true" className="grid size-11 shrink-0 place-items-center rounded-full bg-brand text-hero-text dark:bg-accent dark:text-[#171C46]">
+                    <Volume2 {...ICON} size={24} />
+                  </span>
+                  <span className="flex-1">
+                    <span className="block text-lg font-semibold">{o.readToMe}</span>
+                    <span className="block text-sm text-muted">{o.readToMeHelp}</span>
+                  </span>
+                  {readAloud && <Check {...ICON} size={22} />}
+                </button>
+              ) : (
+                <p className="mt-4 rounded-2xl border border-line bg-surface p-3 text-sm text-muted">{o.cantSpeak}</p>
+              ))}
+            <p className="mt-4 text-base leading-[1.5] text-muted">{o.welcomeBody}</p>
             <ul className="mt-6 space-y-3">
               {o.welcomePoints.map((point) => (
                 <li key={point} className="flex gap-3">
@@ -138,6 +221,7 @@ export function Onboarding({ t, language, onLanguageChange, onDone, signIn: give
         {step === "language" && (
           <>
             <h1 className="text-2xl font-semibold">{o.languageTitle}</h1>
+            {listen}
             <p className="mt-2 text-muted">{o.languageBody}</p>
             <div className="mt-6 grid gap-3" role="radiogroup" aria-label={o.languageTitle}>
               {(["en", "tw"] as const).map((lang) => (
@@ -173,6 +257,7 @@ export function Onboarding({ t, language, onLanguageChange, onDone, signIn: give
             }}
           >
             <h1 className="text-2xl font-semibold">{o.phoneTitle}</h1>
+            {listen}
             <p className="mt-2 text-muted">{o.phoneBody}</p>
             <label htmlFor="onboarding-phone" className="mt-6 block text-sm font-medium">
               {o.phoneLabel}
@@ -216,6 +301,7 @@ export function Onboarding({ t, language, onLanguageChange, onDone, signIn: give
             }}
           >
             <h1 className="text-2xl font-semibold">{o.codeTitle}</h1>
+            {listen}
             <p className="mt-2 text-muted">{o.codeBody(formatPhone(phone))}</p>
             <p className="mt-4 rounded-2xl border border-dashed border-warning/50 bg-warning/5 p-3 text-sm" role="status">
               {o.codeDemo(pending.code)}
@@ -257,6 +343,7 @@ export function Onboarding({ t, language, onLanguageChange, onDone, signIn: give
         {step === "mode" && (
           <>
             <h1 className="text-2xl font-semibold">{o.modeTitle}</h1>
+            {listen}
             <div className="mt-6 grid gap-3" role="radiogroup" aria-label={o.modeTitle}>
               {(["individual", "agent", "business"] as const).map((m) => {
                 const available = AVAILABLE_MODES.includes(m);
@@ -293,6 +380,7 @@ export function Onboarding({ t, language, onLanguageChange, onDone, signIn: give
         {step === "privacy" && (
           <>
             <h1 className="text-2xl font-semibold">{o.privacyTitle}</h1>
+            {listen}
             <ul className="mt-4 space-y-3">
               {o.privacyPoints.map((point) => (
                 <li key={point} className="flex gap-3">
@@ -317,6 +405,7 @@ export function Onboarding({ t, language, onLanguageChange, onDone, signIn: give
         {step === "permissions" && (
           <>
             <h1 className="text-2xl font-semibold">{o.permissionsTitle}</h1>
+            {listen}
             <p className="mt-2 text-muted">{o.permissionsBody}</p>
             <Permission
               icon={<Mic {...ICON} size={20} />}
@@ -343,9 +432,46 @@ export function Onboarding({ t, language, onLanguageChange, onDone, signIn: give
           <>
             <CircleCheck {...ICON} size={48} className="mt-10 text-success" />
             <h1 className="mt-4 text-2xl font-semibold">{o.doneTitle}</h1>
+            {listen}
             <p className="mt-2 text-muted">{o.doneBody}</p>
+            {onLook && (
+              <>
+                <h2 className="mt-6 font-semibold" id="look-title">
+                  {o.lookTitle}
+                </h2>
+                <div className="mt-3 grid grid-cols-2 gap-3" role="radiogroup" aria-labelledby="look-title">
+                  {(["simple", "full"] as const).map((l) => {
+                    const [title, body] = o.looks[l];
+                    const Picture = l === "simple" ? Square : LayoutGrid;
+                    return (
+                      <button
+                        key={l}
+                        type="button"
+                        role="radio"
+                        aria-checked={look === l}
+                        onClick={() => setLook(l)}
+                        className={`flex flex-col items-center rounded-2xl border-2 p-3 text-center ${look === l ? "border-accent bg-accent/10" : "border-line bg-surface"}`}
+                      >
+                        <Picture {...ICON} size={40} className="text-brand dark:text-accent" />
+                        <span className="mt-2 text-lg font-semibold">{title}</span>
+                        <span className="mt-1 text-xs text-muted">{body}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+                <p className="mt-2 text-xs text-muted">{o.lookLater}</p>
+              </>
+            )}
             <div className="mt-auto pt-6">
-              <button type="button" className={primary} onClick={() => onDone(profile)}>
+              <button
+                type="button"
+                className={primary}
+                onClick={() => {
+                  voice?.stop();
+                  onLook?.(look === "simple");
+                  onDone(profile);
+                }}
+              >
                 {o.open}
               </button>
             </div>
@@ -384,5 +510,26 @@ function Permission(props: { icon: React.ReactNode; title: string; body: string;
         </button>
       </div>
     </section>
+  );
+}
+
+/** Listen to this step, or stop. Nothing when the phone has no voice (the welcome step says so once). */
+function ListenRow({ canSpeak, t, onListen, onStop }: { canSpeak: boolean; t: Strings; onListen: () => void; onStop: () => void }) {
+  const o = t.onboarding;
+  if (!canSpeak) return null;
+  return (
+    <div className="mt-3 flex gap-2">
+      <button
+        type="button"
+        onClick={onListen}
+        className="flex min-h-12 items-center gap-2 rounded-full border-2 border-accent bg-accent/10 px-4 font-semibold focus-visible:outline-2 focus-visible:outline-accent"
+      >
+        <Volume2 {...ICON} size={22} />
+        {o.listen}
+      </button>
+      <button type="button" onClick={onStop} className="min-h-12 rounded-full border border-line px-4 text-sm font-medium focus-visible:outline-2 focus-visible:outline-accent">
+        {o.stopListening}
+      </button>
+    </div>
   );
 }

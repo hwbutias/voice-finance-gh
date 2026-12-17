@@ -338,6 +338,17 @@ one is your decision.
   25 seconds 2 → 0, balance fetches on two returns to Home 2 → 0, history fetches on two
   visits to Activity 4 → 0. Not done: USSD handoff (addendum §3) waits for telco
   agreements; compressing images isn't needed yet, as nothing is uploaded.
+- ✅ Low-literacy onboarding (`app/src/onboarding/spoken.ts`; §22.1). Sign-up can be
+  followed by ear and by picture: "Read this to me" on the welcome screen reads each step
+  aloud as it opens, and every step has a large Listen button. Scripts are short, one action
+  per sentence, and name the buttons exactly as they appear (a test keeps them in step).
+  The typed phone number is read back digit by digit; the sign-in code is never read aloud
+  (it could be overheard). Each step has a picture and progress dots, and at the end a
+  choice of Simple (big buttons) or Full, with pictures. It uses the phone's built-in voice
+  (free, no service): English always where a voice exists; Twi only with an Akan or Twi
+  voice, never an English voice reading Twi. Most phones have no Twi voice, so the screen
+  says so and suggests help from family or an agent; real Twi speech waits for the speech
+  service decision. The Twi scripts are drafts for native-speaker review.
 - ⛔ Feature-phone (IVR): needs telecom partners.
 
 ## Cross-cutting (§25, §41)
@@ -417,7 +428,7 @@ one is your decision.
     auditor); compliance (compliance, auditor, super admin). Every change is audited.
   - ADMIN-001 is complete in prototype form. For production it still needs single sign-on
     with a second factor, the chosen cloud's monitoring and alerting, and SMS/push for notices.
-- ✅ Database with migrations; internal API; automated tests (974)
+- ✅ Database with migrations; internal API; automated tests (979)
 
 ## Open decisions (not settled in code)
 Product name, partners and sandbox, cloud provider, real sign-in provider,
