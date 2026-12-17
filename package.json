@@ -16,7 +16,9 @@
     "build:app": "vite build app",
     "preview": "vite preview app",
     "api": "tsc -p tsconfig.json && node dist/src/server/main.js",
-    "dev:full": "node scripts/dev-full.mjs"
+    "dev:full": "node scripts/dev-full.mjs",
+    "twi:export": "node scripts/twi-review.mjs export",
+    "twi:check": "node scripts/twi-review.mjs check"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",

@@ -7,6 +7,8 @@
 
 import { formatCedis, type Pesewas } from "../../src/money.js";
 import type { AssistantMessage, RequestSummary } from "./voice/session";
+import { TW_REVIEW } from "./review/tw-review";
+import { applyReview } from "./review/twi";
 
 export type Language = "en" | "tw";
 
@@ -2686,7 +2688,10 @@ const tw: Strings = {
   },
 };
 
-export const STRINGS: Record<Language, Strings> = { en, tw };
+/** Twi with a native speaker's corrections applied (`npm run twi:check`; see docs/twi-review/). */
+export const STRINGS: Record<Language, Strings> = { en, tw: applyReview(tw, TW_REVIEW) };
+/** The Twi drafts as written, before review (for the review pack). */
+export const TWI_DRAFT: Strings = tw;
 
 /** Ghana is on UTC+0 all year (Africa/Accra). */
 export function partOfDay(now: Date): keyof Strings["greeting"] {

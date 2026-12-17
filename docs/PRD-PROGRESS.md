@@ -103,6 +103,17 @@ people, not code. We keep the open decisions listed at the end.
   the Agent mode ledger (that's the agent's own side).
 - 🟡 **Twi:** screen text drafted and the mixed-language demo works. Native-speaker
   review is still needed. Twi speech needs a speech service (⛔ not chosen).
+  - ✅ Review pack (`docs/twi-review/`, `app/src/review/`). `npm run twi:export` writes a
+    spreadsheet (CSV, opens in Excel or Google Sheets) of all 1,278 Twi texts beside the
+    English: 1,091 to change freely, 122 with gaps the app fills ({name}, {amount}), and 65
+    examples that change with the situation (one/many, notifications, the spoken sign-up),
+    which a developer updates by hand. The reviewer marks each row OK, Changed or Question.
+    `npm run twi:check -- sheet.csv [--write]` reads it back: it refuses a sheet damaged by
+    saving (ɛ and ɔ lost), an edited id or a correction missing a gap; warns when a word like
+    PIN or a number is dropped or the text is much longer; lists questions and rows for a
+    developer; and with --write saves accepted changes, which the app applies over the
+    drafts (checked in the production build). Reviewed so far: 0 of 1,278, waiting on a
+    native speaker. The Twi words the assistant listens for are a separate exercise.
 
 ## Phase 1C: provider sandbox integrations
 ⛔ No provider partnerships are confirmed (§28). The adapters are ready to swap
@@ -428,7 +439,7 @@ one is your decision.
     auditor); compliance (compliance, auditor, super admin). Every change is audited.
   - ADMIN-001 is complete in prototype form. For production it still needs single sign-on
     with a second factor, the chosen cloud's monitoring and alerting, and SMS/push for notices.
-- ✅ Database with migrations; internal API; automated tests (979)
+- ✅ Database with migrations; internal API; automated tests (988)
 
 ## Open decisions (not settled in code)
 Product name, partners and sandbox, cloud provider, real sign-in provider,
