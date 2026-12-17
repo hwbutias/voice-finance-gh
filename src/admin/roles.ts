@@ -21,6 +21,16 @@ export const PERMISSIONS = {
   "audit.view": ["auditor", "compliance", "super_admin"],
   /** Who has staff access, and in which role. */
   "staff.view": ["super_admin", "auditor"],
+  /** Payments (masked), their history and the provider's updates. */
+  "payments.view": ["operations", "finance", "support", "fraud_analyst", "compliance", "auditor"],
+  /** Daily totals per provider, and payments where our record and the provider's disagree. */
+  "reconciliation.view": ["finance", "operations", "auditor"],
+  /** Look up one customer by phone number or customer ID (no list of everyone). */
+  "customers.view": ["support", "operations", "fraud_analyst", "compliance", "auditor"],
+  /** Agents' cash, float levels and reconciliation results. */
+  "agents.view": ["operations", "finance", "compliance", "auditor"],
+  /** Automatic-transfer rules: what ran, what was skipped and what failed. */
+  "automation.view": ["operations", "technical", "support", "auditor"],
 } as const satisfies Record<string, readonly StaffRole[]>;
 export type Permission = keyof typeof PERMISSIONS;
 

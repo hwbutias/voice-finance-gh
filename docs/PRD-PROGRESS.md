@@ -325,11 +325,25 @@ one is your decision.
     PINs, passwords or provider credentials, or sign in as a customer; staff and customer
     tokens don't open each other's API. Everything staff open or decide, every refusal and
     every failed sign-in goes into an append-only audit trail (`admin_audit`).
-  - ⬜ Part 2: transaction monitoring and reconciliation, customers and agents, automation
-    monitoring (read-only, masked).
+  - ✅ Part 2: read-only monitoring, all masked (`src/db/admin-monitoring.ts`). Payments:
+    newest first with kind, masked recipient, provider and status; "needs a look" when not
+    final after 15 minutes (my choice) or disputed/reversed; each one's history and what the
+    provider said. Reconciliation per day: totals per provider (successful, amount, fees,
+    failed, not final), and payments to check (our record and the provider's last update
+    disagree, successful with no provider reference, or not final), plus agents' latest
+    reconciliation. Customers: looked up one at a time by phone number or customer ID (no
+    list of everyone; the searched number is masked in the audit log): linked accounts
+    (masked), signed-in devices, rules, a pause, open reviews and recent payments. Agents:
+    cash, floats per network (low ones highlighted) and reconciliation. Automation: rules by
+    status, transfers planned and skipped (with reasons), failed transfers and suspended
+    rules, last 7 days. Who sees what: payments (operations, finance, support, fraud
+    analyst, compliance, auditor); reconciliation (finance, operations, auditor); customers
+    (support, operations, fraud analyst, compliance, auditor); agents (operations, finance,
+    compliance, auditor); automation (operations, technical, support, auditor). Every
+    permission is "view" except recording a review decision; there are no write routes.
   - ⬜ Part 3: support tickets and disputes, compliance records, providers and system
     health, notifications and feature flags, language and AI analytics, adding/removing staff.
-- ✅ Database with migrations; internal API; automated tests (942)
+- ✅ Database with migrations; internal API; automated tests (948)
 
 ## Open decisions (not settled in code)
 Product name, partners and sandbox, cloud provider, real sign-in provider,

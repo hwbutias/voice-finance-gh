@@ -12,6 +12,15 @@
  *   GET  /admin/audit?before=           the staff audit trail, newest first
  *   GET  /admin/staff                   who has staff access
  *
+ * Part 2, read-only monitoring:
+ *   GET  /admin/payments?status=&kind=&attention=1   payments, newest first (masked)
+ *   GET  /admin/payments/:id            its history and the provider's updates
+ *   GET  /admin/reconciliation?day=YYYY-MM-DD        totals per provider, and disagreements
+ *   GET  /admin/customers?q=            find a customer by phone number or customer ID
+ *   GET  /admin/customers/:id           one customer (masked): accounts, devices, rules, payments
+ *   GET  /admin/agents                  agents' cash, floats and reconciliation
+ *   GET  /admin/automation              rules run, skipped and failed (last 7 days)
+ *
  * Safety (PRD §25, §28: least privilege, no arbitrary customer transfers or
  * credential access):
  *  - Staff sign in separately from customers. A customer token is never a
@@ -30,7 +39,7 @@
 import { createHash, randomBytes, randomInt, randomUUID, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { can, permissionsOf, REVIEW_OUTCOMES, type Permission } from "../admin/roles.js";
-import { AdminQueries, AuditRepository, ReviewRepository, StaffRepository, type Database, type Staff } from "../db/index.js";
+import { AdminQueries, AuditRepository, MonitoringQueries, ReviewRepository, StaffRepository, TRANSACTION_STATUSES_FOR_ADMIN, type Database, type PaymentKind, type Staff } from "../db/index.js";
 import { badRequest, json, problem, Router, type ApiRequest, type ApiResponse, type Handler } from "./http.js";
 
 export const STAFF_CODE_TTL_MS = 5 * 60_000;
@@ -47,6 +56,11 @@ const tokenOf = (request: ApiRequest) => (request.headers.authorization ?? "").r
 const StartBody = z.strictObject({ email: z.email().max(120) });
 const VerifyBody = z.strictObject({ email: z.email().max(120), code: z.string().regex(/^\d{6}$/, "Six digits.") });
 const DecisionBody = z.strictObject({ outcome: z.enum(REVIEW_OUTCOMES), note: z.string().trim().min(5, "Say why, in a few words.").max(500) });
+const PaymentQuery = z.strictObject({
+  status: z.enum(TRANSACTION_STATUSES_FOR_ADMIN).optional(),
+  kind: z.enum(["transfer", "bank", "bill", "cash", "automatic"]).optional(),
+  attention: z.enum(["0", "1"]).optional(),
+});
 const EmptyBody = z.union([z.undefined(), z.strictObject({})]);
 
 const staffView = (s: Staff) => ({ id: s.id, name: s.name, email: s.email, role: s.role, permissions: permissionsOf(s.role) });
@@ -59,6 +73,7 @@ export function createAdminApi(deps: AdminDeps): Handler {
   const audit = new AuditRepository(db);
   const queries = new AdminQueries(db);
   const reviews = new ReviewRepository(db);
+  const monitoring = new MonitoringQueries(db);
   const router = new Router();
 
   /** The staff member a request comes from, or null. Only staff sessions count. */
@@ -222,6 +237,86 @@ export function createAdminApi(deps: AdminDeps): Handler {
     allowed("staff.view", "staff.view", async (_r, _p, who) => {
       audit.record({ staffId: who.id, action: "staff.view", outcome: "ok" }, now());
       return json(200, { staff: staff.list().map((s) => ({ ...staffView(s), disabled_at: s.disabledAt })) });
+    }),
+  );
+
+  router.add(
+    "GET",
+    "/admin/payments",
+    allowed("payments.view", "payments.list", async (request, _p, who) => {
+      const q = PaymentQuery.safeParse(request.query);
+      if (!q.success) return badRequest(q.error.issues);
+      const items = monitoring.payments(
+        { ...(q.data.status ? { status: q.data.status } : {}), ...(q.data.kind ? { kind: q.data.kind as PaymentKind } : {}), attention: q.data.attention === "1" },
+        now(),
+      );
+      audit.record({ staffId: who.id, action: "payments.list", outcome: "ok", detail: { ...q.data, count: items.length } }, now());
+      return json(200, { items });
+    }),
+  );
+
+  router.add(
+    "GET",
+    "/admin/payments/:id",
+    allowed("payments.view", "payments.view", async (_r, params, who) => {
+      const payment = monitoring.payment(params.id!, now());
+      if (!payment) return problem(404, "not_found", "No such payment.");
+      audit.record({ staffId: who.id, action: "payments.view", outcome: "ok", subjectId: payment.id, userId: payment.customer.id }, now());
+      return json(200, { payment });
+    }),
+  );
+
+  router.add(
+    "GET",
+    "/admin/reconciliation",
+    allowed("reconciliation.view", "reconciliation.view", async (request, _p, who) => {
+      const day = request.query.day ?? now().toISOString().slice(0, 10);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || Number.isNaN(Date.parse(day))) return problem(400, "invalid_request", "The day is YYYY-MM-DD.");
+      audit.record({ staffId: who.id, action: "reconciliation.view", outcome: "ok", detail: { day } }, now());
+      return json(200, { reconciliation: monitoring.reconciliation(day, now()) });
+    }),
+  );
+
+  router.add(
+    "GET",
+    "/admin/customers",
+    allowed("customers.view", "customers.search", async (request, _p, who) => {
+      const q = (request.query.q ?? "").slice(0, 60);
+      if (q.trim().length < 3) return problem(400, "query_required", "Search by a phone number or customer ID.");
+      const items = monitoring.findCustomers(q);
+      // What was searched for is kept masked in the audit trail too.
+      audit.record({ staffId: who.id, action: "customers.search", outcome: "ok", detail: { query: q.length > 4 ? `••• ${q.slice(-4)}` : "•••", count: items.length } }, now());
+      return json(200, { items });
+    }),
+  );
+
+  router.add(
+    "GET",
+    "/admin/customers/:id",
+    allowed("customers.view", "customers.view", async (_r, params, who) => {
+      const customer = monitoring.customer(params.id!, now());
+      if (!customer) return problem(404, "not_found", "No such customer.");
+      audit.record({ staffId: who.id, action: "customers.view", outcome: "ok", subjectId: customer.id, userId: customer.id }, now());
+      return json(200, { customer });
+    }),
+  );
+
+  router.add(
+    "GET",
+    "/admin/agents",
+    allowed("agents.view", "agents.list", async (_r, _p, who) => {
+      const items = monitoring.agents();
+      audit.record({ staffId: who.id, action: "agents.list", outcome: "ok", detail: { count: items.length } }, now());
+      return json(200, { items });
+    }),
+  );
+
+  router.add(
+    "GET",
+    "/admin/automation",
+    allowed("automation.view", "automation.view", async (_r, _p, who) => {
+      audit.record({ staffId: who.id, action: "automation.view", outcome: "ok" }, now());
+      return json(200, { automation: monitoring.automation(now()) });
     }),
   );
 

@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
-import { ClipboardList, Gauge, LogOut, ScrollText, ShieldAlert, Users } from "lucide-react";
+import { Bot, ClipboardList, Gauge, Landmark, LogOut, ReceiptText, ScrollText, ShieldAlert, Store, UserSearch, Users } from "lucide-react";
 import type { Permission, StaffRole } from "../../../src/admin/roles.js";
 import { formatCedis, pesewas } from "../../../src/money.js";
 import { AdminApi } from "./api";
+import { Agents, AutomationMonitor, Customers, Payments, Reconciliation } from "./Monitoring";
+import { btn, card, primary, Problem, useLoad, when } from "./ui";
 
 type Me = { id: string; name: string; email: string; role: StaffRole; permissions: Permission[] };
-type Page = "overview" | "reviews" | "audit" | "staff";
+type Page = "overview" | "payments" | "reconciliation" | "customers" | "agents" | "automation" | "reviews" | "audit" | "staff";
 
 export const ROLE_LABEL: Record<StaffRole, string> = {
   super_admin: "Super administrator",
@@ -24,14 +26,12 @@ const DEMO_EMAILS: Array<[string, StaffRole]> = [
   ["compliance@staff.demo", "compliance"],
   ["super.admin@staff.demo", "super_admin"],
   ["support@staff.demo", "support"],
+  ["operations@staff.demo", "operations"],
+  ["finance@staff.demo", "finance"],
+  ["technical@staff.demo", "technical"],
 ];
 
-const when = (iso: string | null | undefined) =>
-  iso ? new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Africa/Accra" }) : "—";
 
-const card = "rounded-2xl border border-line bg-surface p-5";
-const btn = "min-h-11 rounded-xl border border-line bg-surface px-4 text-sm font-medium hover:border-accent focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50";
-const primary = "min-h-11 rounded-xl bg-brand px-4 text-sm font-semibold text-white hover:opacity-90 focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50";
 
 /** ADMIN-001: the staff portal (separate from the customer app). */
 export function AdminApp({ api: given }: { api?: AdminApi } = {}) {
@@ -57,6 +57,11 @@ export function AdminApp({ api: given }: { api?: AdminApi } = {}) {
 
   const nav: Array<{ page: Page; label: string; Icon: typeof Gauge; permission: Permission }> = [
     { page: "overview", label: "Overview", Icon: Gauge, permission: "overview.view" },
+    { page: "payments", label: "Payments", Icon: ReceiptText, permission: "payments.view" },
+    { page: "reconciliation", label: "Reconciliation", Icon: Landmark, permission: "reconciliation.view" },
+    { page: "customers", label: "Customers", Icon: UserSearch, permission: "customers.view" },
+    { page: "agents", label: "Agents", Icon: Store, permission: "agents.view" },
+    { page: "automation", label: "Automation", Icon: Bot, permission: "automation.view" },
     { page: "reviews", label: "Fraud reviews", Icon: ShieldAlert, permission: "reviews.view" },
     { page: "audit", label: "Audit log", Icon: ScrollText, permission: "audit.view" },
     { page: "staff", label: "Staff access", Icon: Users, permission: "staff.view" },
@@ -95,6 +100,11 @@ export function AdminApp({ api: given }: { api?: AdminApi } = {}) {
           </aside>
           <main className="min-w-0 flex-1">
             {page === "overview" && <Overview api={api} me={me} />}
+            {page === "payments" && me.permissions.includes("payments.view") && <Payments api={api} />}
+            {page === "reconciliation" && me.permissions.includes("reconciliation.view") && <Reconciliation api={api} />}
+            {page === "customers" && me.permissions.includes("customers.view") && <Customers api={api} />}
+            {page === "agents" && me.permissions.includes("agents.view") && <Agents api={api} />}
+            {page === "automation" && me.permissions.includes("automation.view") && <AutomationMonitor api={api} />}
             {page === "reviews" && me.permissions.includes("reviews.view") && <Reviews api={api} me={me} />}
             {page === "audit" && me.permissions.includes("audit.view") && <Audit api={api} />}
             {page === "staff" && me.permissions.includes("staff.view") && <StaffList api={api} />}
@@ -197,26 +207,7 @@ function SignIn({ api, onSignedIn }: { api: AdminApi; onSignedIn: (me: Me) => vo
   );
 }
 
-function useLoad<T>(load: () => Promise<{ ok: true; body: T } | { ok: false; message: string }>) {
-  const [data, setData] = useState<T | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const reload = useCallback(async () => {
-    const r = await load();
-    if (r.ok) {
-      setData(r.body);
-      setError(null);
-    } else setError(r.message);
-  }, [load]);
-  useEffect(() => void reload(), [reload]);
-  return { data, error, reload };
-}
 
-const Problem = ({ text }: { text: string | null }) =>
-  text ? (
-    <p role="alert" className="mt-3 rounded-xl border border-error/30 bg-error/5 p-3 text-sm text-error">
-      {text}
-    </p>
-  ) : null;
 
 type OverviewData = {
   customers: number;

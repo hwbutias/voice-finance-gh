@@ -178,7 +178,7 @@ export function createDevServer(
       const provider = account ? providers[account.providerId] : undefined;
       if (!account || !provider) return problem(404, "account_not_found", "No such account.");
       const balanceAfter = provider.receive(account.providerAccountRef, pesewas(body.data.amount_minor));
-      const event = { eventId: `DEV-EVENT-${Date.now()}-${++eventCounter}`, accountId: account.id, amount: pesewas(body.data.amount_minor), balanceAfter, at: new Date().toISOString() };
+      const event = { eventId: `DEV-EVENT-${Date.now()}-${++eventCounter}`, accountId: account.id, amount: pesewas(body.data.amount_minor), balanceAfter, at: now().toISOString() };
       lastEvents.set(userId, event);
       const result = api.receiveIncoming(userId, event);
       const transfers = await api.runSweeps(userId);

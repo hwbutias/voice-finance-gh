@@ -38,7 +38,9 @@ http://localhost:5173/admin.html and pick a demo staff role (fictional people; t
 sign-in code is shown on screen because no email/SMS service is chosen). A fraud
 analyst can review and decide flagged scam reports, automatic pauses and high-risk
 payments; an auditor can read everything and the audit log but decide nothing;
-other roles see only totals for now. Staff can't move money, see credentials or
+operations, finance and support see payments, reconciliation, customer lookup
+(by phone number or customer ID), agents and automation, each only as their role
+needs; all read-only and masked. Staff can't move money, see credentials or
 act as a customer. It works with the dev API only (not the in-browser demo).
 
 ## Project layout

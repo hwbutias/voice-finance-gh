@@ -48,7 +48,7 @@ describe("staff sign-in", () => {
   it("is separate from customers, with a one-time code and an 8-hour session", async () => {
     const token = await staffSignIn("Fraud.Analyst@staff.demo");
     const me = await call("GET", "/admin/me", undefined, token);
-    expect(me.body.staff).toMatchObject({ name: "Abena Darko", role: "fraud_analyst", permissions: ["overview.view", "reviews.view", "reviews.decide"] });
+    expect(me.body.staff).toMatchObject({ name: "Abena Darko", role: "fraud_analyst", permissions: expect.arrayContaining(["overview.view", "reviews.view", "reviews.decide"]) });
     // A staff token opens nothing in the customer API, and a customer token opens no admin page.
     expect((await call("GET", "/transactions", undefined, token)).status).toBe(401);
     const customer = await customerSignIn();
@@ -97,7 +97,9 @@ describe("least privilege", () => {
       for (const method of ["GET", "POST"]) expect((await call(method, path, {}, token)).status).toBe(404);
     }
     // Permissions are a closed list with nothing like it.
-    expect(Object.keys(PERMISSIONS).join(" ")).not.toMatch(/transfer|pay|pin|password|credential|impersonat|refund/i);
+    // Permissions are a closed list: everything is "view", except recording a review decision.
+    for (const p of Object.keys(PERMISSIONS)) expect(p === "reviews.decide" || p.endsWith(".view"), p).toBe(true);
+    expect(Object.keys(PERMISSIONS).join(" ")).not.toMatch(/transfer|send|pin|password|credential|impersonat|refund|reverse/i);
   });
 });
 
