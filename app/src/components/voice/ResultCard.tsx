@@ -35,7 +35,7 @@ export function ResultCard({ result, prepared, transaction, t, onNew, onCheckSta
         <h2 id="result-title" className="mt-3 text-lg font-semibold">
           {t.voice.successTitle}
         </h2>
-        <p className="mt-1 text-[28px] font-bold">
+        <p className="mt-1 text-[1.75rem] font-bold">
           <Money amount={prepared.total} />
         </p>
         <p className="text-sm text-muted">
@@ -75,7 +75,7 @@ export function ResultCard({ result, prepared, transaction, t, onNew, onCheckSta
 
       {total !== null && delayed && (
         <div className="mt-3">
-          <p className="text-[28px] leading-tight font-bold">
+          <p className="text-[1.75rem] leading-tight font-bold">
             <Money amount={total} />
           </p>
           {routeText && <p className="text-sm text-muted">{routeText}</p>}

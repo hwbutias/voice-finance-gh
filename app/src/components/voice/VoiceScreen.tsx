@@ -129,7 +129,7 @@ export function VoiceScreen({ session, t, language, onClose, startTyping = false
             {muted ? <VolumeX {...ICON} size={22} /> : <Volume2 {...ICON} size={22} />}
           </button>
         )}
-        <span className="mr-2 rounded-full border border-warning/40 px-2 py-0.5 text-[11px] font-semibold text-warning uppercase">
+        <span className="mr-2 rounded-full border border-warning/40 px-2 py-0.5 text-[0.6875rem] font-semibold text-warning uppercase">
           {t.demoMode}
         </span>
       </header>
@@ -354,7 +354,7 @@ export function VoiceScreen({ session, t, language, onClose, startTyping = false
                 autoComplete="off"
                 placeholder={correcting ? t.voice.correctPlaceholder : t.voice.typePlaceholder}
                 aria-describedby="assistant-text-hint"
-                className="min-h-12 flex-1 rounded-2xl border border-line bg-canvas px-4 text-base disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-accent"
+                className="min-h-12 w-0 min-w-0 flex-1 rounded-2xl border border-line bg-canvas px-4 text-base disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-accent"
               />
               <button
                 type="submit"

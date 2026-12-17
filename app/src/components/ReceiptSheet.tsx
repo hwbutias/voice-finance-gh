@@ -83,7 +83,7 @@ export function ReceiptSheet({ receipt, t, hidden = false, onClose }: Props) {
           <h2 id="receipt-title" className="flex-1 text-lg font-semibold">
             {x.title}
           </h2>
-          <span className="rounded-full border border-warning/40 px-2 py-0.5 text-[11px] font-semibold text-warning uppercase">{t.demoMode}</span>
+          <span className="rounded-full border border-warning/40 px-2 py-0.5 text-[0.6875rem] font-semibold text-warning uppercase">{t.demoMode}</span>
         </div>
 
         <div className="flex-1 overflow-y-auto px-5 pt-3 pb-4">
@@ -92,7 +92,7 @@ export function ReceiptSheet({ receipt, t, hidden = false, onClose }: Props) {
               <CircleCheck {...ICON} size={28} />
             </span>
             <p className="mt-2 text-sm font-medium text-success">{x.paid}</p>
-            <p className="mt-1 text-[28px] font-bold">
+            <p className="mt-1 text-[1.75rem] font-bold">
               <Money amount={pesewas(receipt.total_minor)} hidden={hidden} />
             </p>
             <p className="money text-xs text-muted">{receipt.number}</p>

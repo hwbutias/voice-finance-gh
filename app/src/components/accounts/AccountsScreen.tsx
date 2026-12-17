@@ -39,7 +39,7 @@ export function AccountsScreen({ store, t, onBack }: Props) {
           <ArrowLeft {...ICON} size={22} />
         </button>
         <h1 className="flex-1 text-base font-semibold">{a.title}</h1>
-        <span className="mr-2 rounded-full border border-warning/40 px-2 py-0.5 text-[11px] font-semibold text-warning uppercase">{t.demoMode}</span>
+        <span className="mr-2 rounded-full border border-warning/40 px-2 py-0.5 text-[0.6875rem] font-semibold text-warning uppercase">{t.demoMode}</span>
       </header>
 
       <main className="flex-1 overflow-y-auto px-5 pt-1 pb-8">
@@ -100,12 +100,12 @@ function AccountCard({ account, store, t }: { account: AccountItem; store: Accou
           <p className="flex items-center gap-2 font-semibold">
             <span className="truncate">{account.name}</span>
             {account.isDefault && (
-              <span className="flex shrink-0 items-center gap-1 rounded-full bg-accent/20 px-2 py-0.5 text-[11px] font-semibold text-ink">
+              <span className="flex shrink-0 items-center gap-1 rounded-full bg-accent/20 px-2 py-0.5 text-[0.6875rem] font-semibold text-ink">
                 <Star {...ICON} size={11} />
                 {a.defaultBadge}
               </span>
             )}
-            {account.purpose === "business" && <span className="shrink-0 rounded-full border border-line px-2 py-0.5 text-[11px] font-semibold text-muted">{t.business.accounts.tag}</span>}
+            {account.purpose === "business" && <span className="shrink-0 rounded-full border border-line px-2 py-0.5 text-[0.6875rem] font-semibold text-muted">{t.business.accounts.tag}</span>}
           </p>
           <p className="truncate text-sm text-muted">
             {account.providerName} · {account.masked}

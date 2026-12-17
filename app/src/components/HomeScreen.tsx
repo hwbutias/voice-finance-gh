@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { ChartBar, Keyboard, QrCode } from "lucide-react";
+import { Banknote, ChartBar, ChevronRight, Keyboard, Mic, QrCode, ReceiptText } from "lucide-react";
 import { summarizeBalances } from "../../../src/balances.js";
 import { DEMO_ACTIVITY, DEMO_DELAYED_ACTIVITY_ID, DEMO_RULES, loadDemoAccounts, type ActivityItem, type DemoAccount, type DemoRule } from "../demo";
 import type { Language, Strings } from "../i18n";
@@ -47,9 +47,33 @@ type Props = {
   onSeeAllActivity?: () => void;
   /** Who to greet: the demo user's name, or "" for someone new (we don't ask for a name yet). */
   name?: string;
+  /** Phase 5: simplified mode, with fewer things and bigger buttons. */
+  simple?: boolean;
+  /** Open the assistant (simplified mode's first button). */
+  onSpeak?: () => void;
 };
 
-export function HomeScreen({ t, language, onLanguageChange, now, onOpenActivity, rules = DEMO_RULES, onOpenRules, onType, hidden: hiddenProp, onToggleHidden, loadAccounts = loadDemoAccounts, accountsVersion, onManageAccounts, activity = DEMO_ACTIVITY, openableActivity = [DEMO_DELAYED_ACTIVITY_ID], onSeeAllActivity, onPayBills, onWithdraw, onScan, unread = 0, onOpenNotifications, onOpenInsights, name = "Akua" }: Props) {
+/** A large, full-width action with a one-line hint (simplified mode). */
+function BigAction({ Icon, label, hint, onClick }: { Icon: typeof Mic; label: string; hint: string; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="flex min-h-20 w-full items-center gap-4 rounded-2xl border border-line bg-surface p-4 text-left hover:border-accent focus-visible:outline-2 focus-visible:outline-accent"
+    >
+      <span className="grid size-12 shrink-0 place-items-center rounded-full bg-accent text-[#171C46]">
+        <Icon {...ICON} size={24} />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-lg font-semibold">{label}</span>
+        <span className="block text-sm text-muted">{hint}</span>
+      </span>
+      <ChevronRight {...ICON} size={20} className="shrink-0 text-muted" />
+    </button>
+  );
+}
+
+export function HomeScreen({ t, language, onLanguageChange, now, onOpenActivity, rules = DEMO_RULES, onOpenRules, onType, hidden: hiddenProp, onToggleHidden, loadAccounts = loadDemoAccounts, accountsVersion, onManageAccounts, activity = DEMO_ACTIVITY, openableActivity = [DEMO_DELAYED_ACTIVITY_ID], onSeeAllActivity, onPayBills, onWithdraw, onScan, unread = 0, onOpenNotifications, onOpenInsights, name = "Akua", simple = false, onSpeak }: Props) {
   const [accounts, setAccounts] = useState<DemoAccount[] | null>(null);
   const [hiddenLocal, setHiddenLocal] = useState(false);
   const hidden = hiddenProp ?? hiddenLocal;
@@ -84,58 +108,79 @@ export function HomeScreen({ t, language, onLanguageChange, now, onOpenActivity,
           <div className="mt-2">
             <BalanceCard summary={summary} accounts={accounts} hidden={hidden} t={t} />
           </div>
-          {onType && (
-            <div className="px-5 pt-4">
-              <button
-                type="button"
-                onClick={onType}
-                className="flex min-h-12 w-full items-center gap-3 rounded-2xl border border-line bg-surface px-4 text-left text-muted hover:border-accent focus-visible:outline-2 focus-visible:outline-accent"
-              >
-                <Keyboard {...ICON} size={20} />
-                <span>{t.typeEntry}</span>
-              </button>
-            </div>
+          {simple ? (
+            <>
+              <section className="mt-5 space-y-3 px-5" aria-label={t.quickActions}>
+                {onSpeak && <BigAction Icon={Mic} label={t.simple.speak} hint={t.simple.speakHint} onClick={onSpeak} />}
+                {onPayBills && <BigAction Icon={ReceiptText} label={t.simple.bills} hint={t.simple.billsHint} onClick={onPayBills} />}
+                {onWithdraw && <BigAction Icon={Banknote} label={t.simple.cash} hint={t.simple.cashHint} onClick={onWithdraw} />}
+              </section>
+              <RecentActivity
+                items={activity.slice(0, 3)}
+                hidden={hidden}
+                t={t}
+                openable={openableActivity}
+                onOpen={onOpenActivity}
+                {...(onSeeAllActivity ? { onSeeAll: onSeeAllActivity } : {})}
+              />
+              <p className="px-5 pt-2 pb-6 text-center text-xs text-muted">{t.simple.switchBack}</p>
+            </>
+          ) : (
+            <>
+              {onType && (
+                <div className="px-5 pt-4">
+                  <button
+                    type="button"
+                    onClick={onType}
+                    className="flex min-h-12 w-full items-center gap-3 rounded-2xl border border-line bg-surface px-4 text-left text-muted hover:border-accent focus-visible:outline-2 focus-visible:outline-accent"
+                  >
+                    <Keyboard {...ICON} size={20} />
+                    <span>{t.typeEntry}</span>
+                  </button>
+                </div>
+              )}
+              <QuickActions t={t} {...(onPayBills ? { onPayBills } : {})} {...(onWithdraw ? { onWithdraw } : {})} />
+              {onScan && (
+                <button
+                  type="button"
+                  onClick={onScan}
+                  className="mx-5 mt-3 flex min-h-12 w-[calc(100%-2.5rem)] items-center gap-3 rounded-2xl border border-line bg-surface px-4 text-left text-sm font-medium hover:border-accent focus-visible:outline-2 focus-visible:outline-accent"
+                >
+                  <QrCode {...ICON} size={20} /> {t.scan.open}
+                </button>
+              )}
+              <AccountsStrip accounts={accounts} hidden={hidden} t={t} {...(onManageAccounts ? { onManage: onManageAccounts } : {})} />
+              {accounts.length === 0 && onManageAccounts && (
+                <button type="button" onClick={onManageAccounts} className="mx-5 mt-1 min-h-12 w-[calc(100%-2.5rem)] rounded-2xl border border-dashed border-line px-4 text-left text-sm text-muted hover:border-accent">
+                  {t.accounts.noneYet}
+                </button>
+              )}
+              <RulesPreview rules={rules} hidden={hidden} t={t} onSeeAll={onOpenRules} />
+              {onOpenInsights && (
+                <button
+                  type="button"
+                  onClick={onOpenInsights}
+                  className="mx-5 mt-4 flex w-[calc(100%-2.5rem)] items-center gap-3 rounded-2xl border border-line bg-surface p-4 text-left hover:border-accent focus-visible:outline-2 focus-visible:outline-accent"
+                >
+                  <span className="grid size-10 shrink-0 place-items-center rounded-full bg-accent text-[#171C46]">
+                    <ChartBar {...ICON} size={20} />
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block font-semibold">{t.insights.homeTitle}</span>
+                    <span className="block text-sm text-muted">{t.insights.homeBody}</span>
+                  </span>
+                </button>
+              )}
+              <RecentActivity
+                items={activity}
+                hidden={hidden}
+                t={t}
+                openable={openableActivity}
+                onOpen={onOpenActivity}
+                {...(onSeeAllActivity ? { onSeeAll: onSeeAllActivity } : {})}
+              />
+            </>
           )}
-          <QuickActions t={t} {...(onPayBills ? { onPayBills } : {})} {...(onWithdraw ? { onWithdraw } : {})} />
-          {onScan && (
-            <button
-              type="button"
-              onClick={onScan}
-              className="mx-5 mt-3 flex min-h-12 w-[calc(100%-2.5rem)] items-center gap-3 rounded-2xl border border-line bg-surface px-4 text-left text-sm font-medium hover:border-accent focus-visible:outline-2 focus-visible:outline-accent"
-            >
-              <QrCode {...ICON} size={20} /> {t.scan.open}
-            </button>
-          )}
-          <AccountsStrip accounts={accounts} hidden={hidden} t={t} {...(onManageAccounts ? { onManage: onManageAccounts } : {})} />
-          {accounts.length === 0 && onManageAccounts && (
-            <button type="button" onClick={onManageAccounts} className="mx-5 mt-1 min-h-12 w-[calc(100%-2.5rem)] rounded-2xl border border-dashed border-line px-4 text-left text-sm text-muted hover:border-accent">
-              {t.accounts.noneYet}
-            </button>
-          )}
-          <RulesPreview rules={rules} hidden={hidden} t={t} onSeeAll={onOpenRules} />
-          {onOpenInsights && (
-            <button
-              type="button"
-              onClick={onOpenInsights}
-              className="mx-5 mt-4 flex w-[calc(100%-2.5rem)] items-center gap-3 rounded-2xl border border-line bg-surface p-4 text-left hover:border-accent focus-visible:outline-2 focus-visible:outline-accent"
-            >
-              <span className="grid size-10 shrink-0 place-items-center rounded-full bg-accent text-[#171C46]">
-                <ChartBar {...ICON} size={20} />
-              </span>
-              <span className="min-w-0">
-                <span className="block font-semibold">{t.insights.homeTitle}</span>
-                <span className="block text-sm text-muted">{t.insights.homeBody}</span>
-              </span>
-            </button>
-          )}
-          <RecentActivity
-            items={activity}
-            hidden={hidden}
-            t={t}
-            openable={openableActivity}
-            onOpen={onOpenActivity}
-            {...(onSeeAllActivity ? { onSeeAll: onSeeAllActivity } : {})}
-          />
         </>
       ) : (
         <p className="px-5 py-10 text-center text-muted" role="status">

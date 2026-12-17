@@ -304,8 +304,17 @@ one is your decision.
 
 ## Phase 5: accessibility and expansion
 - 🟡 Accessibility: large targets, contrast, screen-reader labels, text
-  alternative, discreet audio. Still to do: adjustable text size, simplified
-  mode, offline drafts with connectivity indicator.
+  alternative, discreet audio.
+  - ✅ Part 1 (`app/src/accessibility.ts`): adjustable text size and simplified mode, in
+    Profile under "Easier to use", remembered on the device. Text size (Standard, Large,
+    Larger = 100%, 118.75%, 137.5% of the browser's own size, so a larger phone or browser
+    setting is kept) scales everything sized in rem; the few fixed pixel sizes were changed
+    to rem, and the balance is capped to the card's width. Checked in the browser at Larger
+    on 13 screens in English and Twi with nothing running off the side. Simplified mode:
+    Home shows the balance, three large buttons (talk to the assistant; pay a bill or buy
+    airtime; cash with an agent) and the last three payments; the bottom bar leaves out
+    Automation. Nothing is removed from the app, and it's switched back in Profile.
+  - ⬜ Part 2: offline drafts with a connectivity indicator (never offline payment).
 - ⛔ Feature-phone (IVR): needs telecom partners.
 
 ## Cross-cutting (§25, §41)
@@ -385,7 +394,7 @@ one is your decision.
     auditor); compliance (compliance, auditor, super admin). Every change is audited.
   - ADMIN-001 is complete in prototype form. For production it still needs single sign-on
     with a second factor, the chosen cloud's monitoring and alerting, and SMS/push for notices.
-- ✅ Database with migrations; internal API; automated tests (961)
+- ✅ Database with migrations; internal API; automated tests (964)
 
 ## Open decisions (not settled in code)
 Product name, partners and sandbox, cloud provider, real sign-in provider,

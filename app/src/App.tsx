@@ -55,6 +55,7 @@ const DEMO_PHONE = "+233244123456";
 import { ApiClient } from "./api/client";
 import { giveVoiceConsent, hasVoiceConsent, withdrawVoiceConsent } from "./voice/speech";
 import { repliesMuted, setRepliesMuted } from "./voice/voice-out";
+import { applyTextSize, loadSimpleMode, loadTextSize, saveSimpleMode, saveTextSize, TEXT_SIZES, type TextSize } from "./accessibility";
 
 type Theme = "light" | "dark";
 /** Where voice payments and automation rules live: the in-browser mock, or the local dev API server (npm run dev:full). */
@@ -89,6 +90,9 @@ export function App() {
   const [speech] = useState(() => new BrowserSpeech());
   const [voiceOut] = useState(() => new BrowserVoice());
   const [hidden, setHidden] = useState(false);
+  // Phase 5: text size and simplified mode (?text=large&simple=1 for screenshots).
+  const [textSize, setTextSize] = useState<TextSize>(() => fromQuery("text", TEXT_SIZES) ?? loadTextSize());
+  const [simpleMode, setSimpleMode] = useState(() => (fromQuery("simple", ["1", "0"] as const) ?? (loadSimpleMode() ? "1" : "0")) === "1");
   const [localAccounts] = useState(() => new LocalAccountsStore());
   const [apiAccounts] = useState(() => new ApiAccountsStore());
   const accountsStore: AccountsBackend = data === "api" ? apiAccounts : localAccounts;
@@ -282,6 +286,12 @@ export function App() {
     document.documentElement.classList.toggle("dark", theme === "dark");
     localStorage.setItem("theme", theme);
   }, [theme]);
+
+  useEffect(() => {
+    applyTextSize(textSize);
+    saveTextSize(textSize);
+  }, [textSize]);
+  useEffect(() => saveSimpleMode(simpleMode), [simpleMode]);
 
   useEffect(() => {
     document.documentElement.lang = language === "tw" ? "tw" : "en";
@@ -507,7 +517,7 @@ export function App() {
             <div className="min-h-0 flex-1">
               <ActivityScreen store={activity} t={t} hidden={hidden} onOpen={setDetail} openable={canOpenActivity} />
             </div>
-            <BottomNav active="activity" t={t} onVoice={() => openVoice()} onTab={changeTab} />
+            <BottomNav active="activity" t={t} onVoice={() => openVoice()} onTab={changeTab} simple={simpleMode} />
           </>
         ) : tab === "profile" ? (
           <>
@@ -515,7 +525,7 @@ export function App() {
               <ProfileScreen
                 t={t}
                 profile={profile}
-                settings={{ language, theme, hidden, voiceConsent, spokenReplies }}
+                settings={{ language, theme, hidden, voiceConsent, spokenReplies, textSize, simpleMode }}
                 accounts={accountsStore}
                 onLanguage={(next) => {
                   setLanguage(next);
@@ -523,6 +533,8 @@ export function App() {
                 }}
                 onTheme={setTheme}
                 onHidden={setHidden}
+                onTextSize={setTextSize}
+                onSimpleMode={setSimpleMode}
                 onVoiceConsent={(on) => {
                   if (on) giveVoiceConsent();
                   else withdrawVoiceConsent();
@@ -563,7 +575,7 @@ export function App() {
                 }}
               />
             </div>
-            <BottomNav active="profile" t={t} onVoice={() => openVoice()} onTab={changeTab} />
+            <BottomNav active="profile" t={t} onVoice={() => openVoice()} onTab={changeTab} simple={simpleMode} />
           </>
         ) : tab === "automation" ? (
           <>
@@ -579,7 +591,7 @@ export function App() {
                 }}
               />
             </div>
-            <BottomNav active="automation" t={t} onVoice={() => openVoice()} onTab={changeTab} />
+            <BottomNav active="automation" t={t} onVoice={() => openVoice()} onTab={changeTab} simple={simpleMode} />
           </>
         ) : (
           <>
@@ -608,9 +620,11 @@ export function App() {
                 onPayBills={() => setShowBills(true)}
                 onWithdraw={() => setShowCash(true)}
                 onScan={() => setShowScan(true)}
+                simple={simpleMode}
+                onSpeak={() => openVoice()}
               />
             </main>
-            <BottomNav active="home" t={t} onVoice={() => openVoice()} onTab={changeTab} />
+            <BottomNav active="home" t={t} onVoice={() => openVoice()} onTab={changeTab} simple={simpleMode} />
           </>
         )}
       </div>

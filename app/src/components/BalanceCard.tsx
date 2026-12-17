@@ -12,16 +12,17 @@ export function BalanceCard({ summary, accounts, hidden, t }: Props) {
   const [open, setOpen] = useState(false);
 
   return (
-    <section aria-label={t.totalBalance} className="mx-5 rounded-[20px] bg-brand p-5 text-hero-text shadow-[0_8px_24px_-12px_rgba(23,28,70,0.6)]">
+    <section aria-label={t.totalBalance} className="@container mx-5 rounded-[20px] bg-brand p-5 text-hero-text shadow-[0_8px_24px_-12px_rgba(23,28,70,0.6)]">
       <div className="flex items-center justify-between gap-2">
         <p className="text-sm text-hero-muted">{t.totalBalance}</p>
         {/* Amber on Indigo: uses the bright amber (#FBBF24, 9.74:1), not #B45309 (3.24:1). */}
-        <span className="rounded-full border border-hero-warning/50 px-2 py-0.5 text-[11px] font-semibold tracking-wide text-hero-warning uppercase">
+        <span className="rounded-full border border-hero-warning/50 px-2 py-0.5 text-[0.6875rem] font-semibold tracking-wide text-hero-warning uppercase">
           {t.demoMode}
         </span>
       </div>
 
-      <p className="mt-2 text-[36px] leading-tight font-bold tracking-[-0.02em]">
+      {/* Never wider than the card: with large text the amount is capped by the card's width. */}
+      <p className="mt-2 text-[min(2.25rem,13cqi)] leading-tight font-bold tracking-[-0.02em] whitespace-nowrap">
         <Money amount={summary.total} hidden={hidden} />
       </p>
 

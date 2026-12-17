@@ -25,7 +25,7 @@ export function QuickActions({ t, onPayBills, onWithdraw }: { t: Strings; onPayB
               <span className="grid size-10 place-items-center rounded-full bg-accent text-[#171C46]">
                 <Icon {...ICON} size={20} />
               </span>
-              <span className="text-[13px] leading-tight">{label}</span>
+              <span className="text-[0.8125rem] leading-tight">{label}</span>
             </button>
           </li>
         ))}

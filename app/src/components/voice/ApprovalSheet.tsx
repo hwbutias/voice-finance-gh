@@ -26,7 +26,7 @@ export function ApprovalSheet({ providerName, prepared, t, onApprove, onDecline 
           <h2 id="approval-title" className="text-lg font-semibold">
             {t.voice.approvalTitle}
           </h2>
-          <span className="rounded-full border border-warning/40 px-2 py-0.5 text-[11px] font-semibold text-warning uppercase">
+          <span className="rounded-full border border-warning/40 px-2 py-0.5 text-[0.6875rem] font-semibold text-warning uppercase">
             {t.demoMode}
           </span>
         </div>

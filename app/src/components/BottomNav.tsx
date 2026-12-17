@@ -4,13 +4,14 @@ import { ICON } from "./icon";
 
 export type Tab = "home" | "activity" | "voice" | "automation" | "profile";
 
-export function BottomNav({ active, t, onVoice, onTab }: { active: Tab; t: Strings; onVoice: () => void; onTab?: (tab: Tab) => void }) {
+/** In simplified mode the Automation tab is left out (it's still in the app; switch modes in Profile). */
+export function BottomNav({ active, t, onVoice, onTab, simple = false }: { active: Tab; t: Strings; onVoice: () => void; onTab?: (tab: Tab) => void; simple?: boolean }) {
   const side = (tab: Exclude<Tab, "voice">, Icon: typeof House) => (
     <button
       type="button"
       onClick={() => onTab?.(tab)}
       aria-current={active === tab ? "page" : undefined}
-      className={`flex min-h-14 flex-1 flex-col items-center justify-center gap-1 text-[11px] font-medium ${
+      className={`flex min-h-14 flex-1 flex-col items-center justify-center gap-1 text-[0.6875rem] font-medium ${
         active === tab ? "text-ink" : "text-muted hover:text-ink"
       }`}
     >
@@ -35,7 +36,7 @@ export function BottomNav({ active, t, onVoice, onTab }: { active: Tab; t: Strin
             <Mic {...ICON} size={28} strokeWidth={2} />
           </button>
         </div>
-        {side("automation", Workflow)}
+        {!simple && side("automation", Workflow)}
         {side("profile", UserRound)}
       </div>
     </nav>

@@ -1,6 +1,7 @@
 import { useState, useSyncExternalStore } from "react";
 import { ChevronRight, LogOut, ShieldCheck, Trash2, UserRound } from "lucide-react";
 import { maskPhone, normalizeGhanaPhone } from "../../../../src/phone.js";
+import { TEXT_SIZES, type TextSize } from "../../accessibility";
 import type { AccountsBackend } from "../../accounts/store";
 import type { Language, Strings } from "../../i18n";
 import type { Profile } from "../../onboarding/flow";
@@ -12,6 +13,8 @@ export type ProfileSettings = {
   hidden: boolean;
   voiceConsent: boolean;
   spokenReplies: boolean;
+  textSize: TextSize;
+  simpleMode: boolean;
 };
 
 type Props = {
@@ -24,6 +27,8 @@ type Props = {
   onHidden: (hidden: boolean) => void;
   onVoiceConsent: (on: boolean) => void;
   onSpokenReplies: (on: boolean) => void;
+  onTextSize: (size: TextSize) => void;
+  onSimpleMode: (on: boolean) => void;
   onContacts: (on: boolean) => void;
   onManageAccounts: () => void;
   onRecipients: () => void;
@@ -109,7 +114,7 @@ export function ProfileScreen(props: Props) {
     <div className="flex h-full flex-col bg-canvas">
       <header className="flex items-center gap-2 px-5 pt-5 pb-2">
         <h1 className="flex-1 text-xl font-semibold">{p.title}</h1>
-        <span className="rounded-full border border-warning/40 px-2 py-0.5 text-[11px] font-semibold text-warning uppercase">{t.demoMode}</span>
+        <span className="rounded-full border border-warning/40 px-2 py-0.5 text-[0.6875rem] font-semibold text-warning uppercase">{t.demoMode}</span>
       </header>
       <main className="flex-1 overflow-y-auto px-5 pb-8">
         <div className="flex items-center gap-3 rounded-2xl border border-line bg-surface p-4">
@@ -131,6 +136,36 @@ export function ProfileScreen(props: Props) {
           {segmented(settings.language, [["en", "English"], ["tw", "Twi"]], props.onLanguage, p.language)}
           {segmented(settings.theme, [["light", p.light], ["dark", p.dark]], props.onTheme, p.theme)}
           <Toggle label={p.hideBalances} on={settings.hidden} onChange={props.onHidden} t={t} />
+        </Section>
+
+        <Section title={p.sections.accessibility}>
+          <div className="py-3">
+            <p className="font-medium" id="text-size-label">
+              {p.textSize}
+            </p>
+            <p className="mt-0.5 text-xs text-muted">{p.textSizeHelp}</p>
+            {/* The options show their own size, so the choice is visible before choosing. */}
+            <div className="mt-2 grid grid-cols-3 gap-2" role="radiogroup" aria-labelledby="text-size-label">
+              {TEXT_SIZES.map((size, i) => (
+                <button
+                  key={size}
+                  type="button"
+                  role="radio"
+                  aria-checked={settings.textSize === size}
+                  onClick={() => props.onTextSize(size)}
+                  className={`flex min-h-14 flex-col items-center justify-center rounded-xl border px-1 font-medium ${
+                    settings.textSize === size ? "border-brand bg-brand text-white dark:border-accent dark:bg-accent dark:text-[#171C46]" : "border-line"
+                  }`}
+                >
+                  <span aria-hidden="true" className={["text-base", "text-lg", "text-xl"][i]}>
+                    Aa
+                  </span>
+                  <span className="text-xs">{p.textSizes[size]}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+          <Toggle label={p.simpleMode} help={p.simpleModeHelp} on={settings.simpleMode} onChange={props.onSimpleMode} t={t} />
         </Section>
 
         <Section title={p.sections.accounts}>

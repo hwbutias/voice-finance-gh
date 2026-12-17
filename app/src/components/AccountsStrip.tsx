@@ -30,7 +30,7 @@ export function AccountsStrip({ accounts, hidden, t, onManage }: { accounts: Dem
                 <span className="grid size-9 place-items-center rounded-full bg-brand/10 text-ink dark:bg-white/10">
                   <Icon {...ICON} size={18} />
                 </span>
-                <span className={`flex items-center gap-1 text-[11px] ${ok ? "text-success" : "text-warning"}`}>
+                <span className={`flex items-center gap-1 text-[0.6875rem] ${ok ? "text-success" : "text-warning"}`}>
                   <span className={`size-1.5 rounded-full ${ok ? "bg-success" : "bg-warning"}`} aria-hidden="true" />
                   {ok ? t.connected : t.unavailable}
                 </span>

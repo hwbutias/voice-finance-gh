@@ -31,6 +31,8 @@ mode or Twi, `?screen=voice&state=prepared` to open the assistant at a state, an
 `?mode=agent` for Agent mode (prototype controls above the phone answer for
 pending transactions and change what networks report), `?screen=automation` to open Smart automation (use "Money arrives" above the phone to
 simulate incoming money; sweeps are applied to demo balances directly).
+Profile → "Easier to use" has text size and simplified mode (also `?text=large|larger`
+and `?simple=1` for screenshots).
 The Twi text is an unreviewed draft and needs native-speaker review.
 
 Admin portal (staff, ADMIN-001): with `npm run dev:full` running, open

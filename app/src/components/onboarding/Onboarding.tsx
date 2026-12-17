@@ -110,7 +110,7 @@ export function Onboarding({ t, language, onLanguageChange, onDone, signIn: give
           <span className="size-12" />
         )}
         <p className="flex-1 text-center text-xs text-muted">{position >= 0 ? o.step(position + 1, COUNTED.length) : ""}</p>
-        <span className="mr-2 rounded-full border border-warning/40 px-2 py-0.5 text-[11px] font-semibold text-warning uppercase">{t.demoMode}</span>
+        <span className="mr-2 rounded-full border border-warning/40 px-2 py-0.5 text-[0.6875rem] font-semibold text-warning uppercase">{t.demoMode}</span>
       </header>
 
       <main className="flex flex-1 flex-col overflow-y-auto px-6 pt-4 pb-6">

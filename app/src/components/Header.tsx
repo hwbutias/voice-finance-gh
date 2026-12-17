@@ -66,7 +66,7 @@ export function Header({ name, t, language, onLanguageChange, hidden, onToggleHi
         <button type="button" onClick={onOpenNotifications} className={`${iconButton} relative`} aria-label={`${t.notifications}, ${unread} ${t.unread}`}>
           <Bell {...ICON} size={22} />
           {unread > 0 && (
-            <span className="absolute top-2.5 right-2.5 grid min-w-4 place-items-center rounded-full bg-error px-1 text-[10px] font-semibold text-white">
+            <span className="absolute top-2.5 right-2.5 grid min-w-4 place-items-center rounded-full bg-error px-1 text-[0.625rem] font-semibold text-white">
               {unread}
             </span>
           )}

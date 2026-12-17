@@ -64,7 +64,7 @@ export function DossierSheet({ dossier, caseId, t, onSubmit, onClose }: Props) {
           <h2 id="dossier-title" className="flex-1 text-lg font-semibold">
             {t.dispute.title}
           </h2>
-          <span className="rounded-full border border-warning/40 px-2 py-0.5 text-[11px] font-semibold text-warning uppercase">
+          <span className="rounded-full border border-warning/40 px-2 py-0.5 text-[0.6875rem] font-semibold text-warning uppercase">
             {t.demoMode}
           </span>
         </div>
@@ -103,7 +103,7 @@ export function DossierSheet({ dossier, caseId, t, onSubmit, onClose }: Props) {
 
           <details className="mt-3 rounded-xl border border-line">
             <summary className="min-h-11 cursor-pointer px-3 py-2.5 text-sm font-medium">{t.dispute.technical}</summary>
-            <pre className="money max-h-56 overflow-auto px-3 pb-3 text-[11px] leading-snug" lang="en">
+            <pre className="money max-h-56 overflow-auto px-3 pb-3 text-[0.6875rem] leading-snug" lang="en">
               {JSON.stringify(dossier, null, 2)}
             </pre>
           </details>
