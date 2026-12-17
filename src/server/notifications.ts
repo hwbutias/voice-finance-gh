@@ -1,12 +1,12 @@
 /**
  * Notifications API (§41): the signed-in user's own notifications only.
  *
- *   GET  /notifications             newest first, with the unread count
+ *   GET  /notifications             newest first, with the unread count and live service notices
  *   POST /notifications/:id/read    mark one read
  *   POST /notifications/read-all    mark all read
  */
 
-import { NotificationRepository, type Database } from "../db/index.js";
+import { NotificationRepository, ServiceNotices, type Database } from "../db/index.js";
 import type { StoredNotification } from "../notifications.js";
 import { json, problem, Router, signedIn, type Authenticate, type Handler } from "./http.js";
 
@@ -17,6 +17,7 @@ export const notificationView = (n: StoredNotification) => ({ id: n.id, kind: n.
 export function createNotificationsApi(deps: NotificationsDeps): Handler {
   const now = deps.now ?? (() => new Date());
   const repo = new NotificationRepository(deps.db);
+  const notices = new ServiceNotices(deps.db);
   const signed = signedIn(deps.authenticate);
   const router = new Router();
 
@@ -25,7 +26,8 @@ export function createNotificationsApi(deps: NotificationsDeps): Handler {
     "/notifications",
     signed(async (_r, _p, userId) => {
       repo.remindBills(userId, now()); // bill reminders due today appear now
-      return json(200, { items: repo.list(userId).map(notificationView), unread: repo.unread(userId) });
+      // Live service notices from the team (ADMIN-001), in both languages when written.
+      return json(200, { items: repo.list(userId).map(notificationView), unread: repo.unread(userId), notices: notices.activeFor(userId, now()) });
     }),
   );
   router.add(

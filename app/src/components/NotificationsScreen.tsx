@@ -1,5 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { ArrowDownLeft, ArrowLeft, BellRing, CalendarClock, CircleCheck, CircleX, Clock, Repeat, ShieldAlert, Smartphone, Undo2 } from "lucide-react";
+import { ArrowDownLeft, ArrowLeft, BellRing, CalendarClock, CircleCheck, CircleX, Clock, Megaphone, Repeat, ShieldAlert, Smartphone, Undo2 } from "lucide-react";
 import type { NotificationKind } from "../../../src/notifications.js";
 import type { Strings } from "../i18n";
 import { deviceAlertsOn, deviceAlertsSupported, turnOffDeviceAlerts, turnOnDeviceAlerts } from "../notifications/device";
@@ -89,6 +89,24 @@ export function NotificationsScreen({ store, t, en, hidden, onBack, onOpenPaymen
             <button type="button" role="switch" aria-checked={alerts} aria-label={n.deviceTitle} onClick={() => void toggleAlerts()} className={`relative mt-0.5 h-7 w-12 shrink-0 rounded-full transition ${alerts ? "bg-brand dark:bg-accent" : "bg-line"}`}>
               <span className={`absolute top-0.5 size-6 rounded-full bg-white shadow transition-all ${alerts ? "left-[22px]" : "left-0.5"}`} />
             </button>
+          </section>
+        )}
+
+        {(state.service ?? []).length > 0 && (
+          <section className="mt-3 space-y-2" aria-label={n.serviceTitle}>
+            {(state.service ?? []).map((s) => (
+              <article key={s.id} className="flex items-start gap-3 rounded-2xl border border-brand/20 bg-surface p-4 dark:border-accent/30">
+                <Megaphone {...ICON} size={20} className="mt-0.5 shrink-0 text-brand dark:text-accent" />
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs font-semibold tracking-wide text-muted uppercase">{n.serviceTitle}</p>
+                  <h2 className="mt-0.5 text-sm font-semibold">{!en && s.title.tw ? s.title.tw : s.title.en}</h2>
+                  <p className="mt-0.5 text-sm text-muted">{!en && s.body.tw ? s.body.tw : s.body.en}</p>
+                  <p className="mt-1 text-xs text-muted">
+                    {when(s.publishedAt)} · {n.serviceSafe}
+                  </p>
+                </div>
+              </article>
+            ))}
           </section>
         )}
 

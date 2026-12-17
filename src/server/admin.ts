@@ -31,6 +31,21 @@
  *   GET  /admin/analytics?days=         what the assistant understood (counts only)
  *   GET  /admin/health                  database, server and providers
  *
+ * Part 3b:
+ *   GET  /admin/flags                   feature switches and their history
+ *   POST /admin/flags/:key              { on, reason }                 switch one (locked ones can't be)
+ *   GET  /admin/notices                 service notices
+ *   POST /admin/notices                 { title_en, body_en, title_tw?, body_tw?, provider_id?, days }   a draft
+ *   POST /admin/notices/:id/publish     someone other than the author publishes it
+ *   POST /admin/notices/:id/withdraw    { reason }
+ *   GET  /admin/compliance              the register, and consents and mandates (counts)
+ *   POST /admin/compliance/:key         { status, note }               record progress on an item
+ *   GET  /admin/compliance/report?from=&to=   counts for a period (no names or numbers)
+ *   POST /admin/staff                   { email, name, role, reason }  add a staff member
+ *   POST /admin/staff/:id/role          { role, reason }
+ *   POST /admin/staff/:id/disable       { reason }                     ends their sessions at once
+ *   POST /admin/staff/:id/enable        { reason }
+ *
  * Safety (PRD §25, §28: least privilege, no arbitrary customer transfers or
  * credential access):
  *  - Staff sign in separately from customers. A customer token is never a
@@ -48,8 +63,9 @@
 
 import { createHash, randomBytes, randomInt, randomUUID, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
-import { can, permissionsOf, REVIEW_OUTCOMES, type Permission } from "../admin/roles.js";
-import { AdminQueries, assistantAnalytics, AuditRepository, CASE_RESOLUTIONS, CASE_STATUSES, MonitoringQueries, SupportCases, systemHealth, ReviewRepository, StaffRepository, TRANSACTION_STATUSES_FOR_ADMIN, type Database, type PaymentKind, type Staff } from "../db/index.js";
+import { COMPLIANCE_ITEM_KEYS, COMPLIANCE_STATUSES, FEATURE_FLAG_KEYS, noticeProblem } from "../admin/controls.js";
+import { can, permissionsOf, REVIEW_OUTCOMES, STAFF_ROLES, type Permission } from "../admin/roles.js";
+import { AdminQueries, ComplianceRecords, FeatureFlags, ServiceNotices, StaffAdmin, assistantAnalytics, AuditRepository, CASE_RESOLUTIONS, CASE_STATUSES, MonitoringQueries, SupportCases, systemHealth, ReviewRepository, StaffRepository, TRANSACTION_STATUSES_FOR_ADMIN, type Database, type PaymentKind, type Staff } from "../db/index.js";
 import { badRequest, json, problem, Router, type ApiRequest, type ApiResponse, type Handler } from "./http.js";
 
 export const STAFF_CODE_TTL_MS = 5 * 60_000;
@@ -78,6 +94,25 @@ const ResolveBody = z.strictObject({ resolution: z.enum(CASE_RESOLUTIONS), reaso
 /** Staff never need a customer's PIN, password or code: refuse notes that look like one. */
 const looksLikeSecret = (text: string) => /\b\d{4,6}\b/.test(text) && /\b(pin|otp|password|passcode|code)\b/i.test(text);
 const EmptyBody = z.union([z.undefined(), z.strictObject({})]);
+const Reason = z.string().trim().min(5, "Say why, in a few words.").max(500);
+const FlagBody = z.strictObject({ on: z.boolean(), reason: Reason });
+const NoticeBody = z
+  .strictObject({
+    title_en: z.string().trim().min(3).max(80),
+    body_en: z.string().trim().min(10).max(400),
+    title_tw: z.string().trim().min(3).max(80).optional(),
+    body_tw: z.string().trim().min(10).max(400).optional(),
+    provider_id: z.string().regex(/^[a-z0-9-]{2,40}$/).optional(),
+    days: z.number().int().min(1).max(14),
+  })
+  .refine((b) => (b.title_tw === undefined) === (b.body_tw === undefined), { message: "Give both the Twi title and the Twi text, or neither.", path: ["title_tw"] });
+const WithdrawBody = z.strictObject({ reason: Reason });
+const ComplianceBody = z.strictObject({ status: z.enum(COMPLIANCE_STATUSES), note: z.string().trim().min(5, "Say what was done and where the evidence is.").max(1000) });
+const Day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const ReportQuery = z.strictObject({ from: Day, to: Day });
+const AddStaffBody = z.strictObject({ email: z.email().max(120), name: z.string().trim().min(1).max(80), role: z.enum(STAFF_ROLES), reason: Reason });
+const RoleBody = z.strictObject({ role: z.enum(STAFF_ROLES), reason: Reason });
+const ReasonBody = z.strictObject({ reason: Reason });
 
 const staffView = (s: Staff) => ({ id: s.id, name: s.name, email: s.email, role: s.role, permissions: permissionsOf(s.role) });
 
@@ -91,6 +126,10 @@ export function createAdminApi(deps: AdminDeps): Handler {
   const reviews = new ReviewRepository(db);
   const monitoring = new MonitoringQueries(db);
   const cases = new SupportCases(db);
+  const flags = new FeatureFlags(db);
+  const notices = new ServiceNotices(db);
+  const compliance = new ComplianceRecords(db);
+  const staffAdmin = new StaffAdmin(db);
   const router = new Router();
 
   /** The staff member a request comes from, or null. Only staff sessions count. */
@@ -253,7 +292,7 @@ export function createAdminApi(deps: AdminDeps): Handler {
     "/admin/staff",
     allowed("staff.view", "staff.view", async (_r, _p, who) => {
       audit.record({ staffId: who.id, action: "staff.view", outcome: "ok" }, now());
-      return json(200, { staff: staff.list().map((s) => ({ ...staffView(s), disabled_at: s.disabledAt })) });
+      return json(200, staffList());
     }),
   );
 
@@ -436,6 +475,169 @@ export function createAdminApi(deps: AdminDeps): Handler {
     }),
   );
 
+  // --- Part 3b: feature switches -------------------------------------------------
+  router.add(
+    "GET",
+    "/admin/flags",
+    allowed("flags.view", "flags.view", async (_r, _p, who) => {
+      audit.record({ staffId: who.id, action: "flags.view", outcome: "ok" }, now());
+      return json(200, { flags: flags.list(), history: flags.history() });
+    }),
+  );
+  router.add(
+    "POST",
+    "/admin/flags/:id",
+    allowed("flags.manage", "flags.set", async (request, { id }, who) => {
+      const key = FEATURE_FLAG_KEYS.find((k) => k === id);
+      if (!key) return problem(404, "not_found", "No such feature switch.");
+      const body = FlagBody.safeParse(request.body);
+      if (!body.success) return badRequest(body.error.issues);
+      const result = flags.set(key, body.data.on, body.data.reason, who.id, now());
+      if (result === "locked") {
+        audit.record({ staffId: who.id, action: "flags.set", outcome: "denied", subjectId: key, detail: { on: body.data.on, reason: "locked" } }, now());
+        return problem(409, "locked", "This feature can't be switched on until its requirements are met.");
+      }
+      if (result === "unchanged") return problem(409, "unchanged", body.data.on ? "It's already on." : "It's already off.");
+      audit.record({ staffId: who.id, action: "flags.set", outcome: "ok", subjectId: key, detail: { on: body.data.on, reason: body.data.reason } }, now());
+      return json(200, { flags: flags.list(), history: flags.history() });
+    }),
+  );
+
+  // --- Part 3b: service notices --------------------------------------------------
+  const knownProviders = () => (db.prepare("SELECT DISTINCT provider_id FROM financial_accounts").all() as Array<{ provider_id: string }>).map((r) => r.provider_id);
+  router.add(
+    "GET",
+    "/admin/notices",
+    allowed("notices.view", "notices.view", async (_r, _p, who) => {
+      audit.record({ staffId: who.id, action: "notices.view", outcome: "ok" }, now());
+      return json(200, { notices: notices.list(now()), providers: knownProviders().sort() });
+    }),
+  );
+  router.add(
+    "POST",
+    "/admin/notices",
+    allowed("notices.manage", "notices.create", async (request, _p, who) => {
+      const body = NoticeBody.safeParse(request.body);
+      if (!body.success) return badRequest(body.error.issues);
+      const b = body.data;
+      const words = [b.title_en, b.body_en, b.title_tw ?? "", b.body_tw ?? ""].join(" \n ");
+      const issue = noticeProblem(words);
+      if (issue === "has_link") return problem(400, "has_link", "A notice can't contain a link: scammers copy official messages. Tell customers where to look in the app instead.");
+      if (issue === "has_phone_number") return problem(400, "has_phone_number", "A notice can't contain a phone number or short code: scammers copy official messages.");
+      if (looksLikeSecret(words)) return problem(400, "looks_like_secret", "A notice must never ask for a PIN, password or code.");
+      if (b.provider_id && !knownProviders().includes(b.provider_id)) return problem(400, "unknown_provider", "No customer has an account with that provider.");
+      const notice = notices.create({ titleEn: b.title_en, bodyEn: b.body_en, titleTw: b.title_tw ?? null, bodyTw: b.body_tw ?? null, providerId: b.provider_id ?? null, days: b.days }, who.id, now());
+      audit.record({ staffId: who.id, action: "notices.create", outcome: "ok", subjectId: notice.id, detail: { provider_id: b.provider_id ?? null, days: b.days } }, now());
+      return json(201, { notice });
+    }),
+  );
+  router.add(
+    "POST",
+    "/admin/notices/:id/publish",
+    allowed("notices.manage", "notices.publish", async (request, { id }, who) => {
+      if (!EmptyBody.safeParse(request.body).success) return problem(400, "invalid_request", "No body expected.");
+      const result = notices.publish(id!, who.id, now());
+      if (result === "not_found") return problem(404, "not_found", "No such notice.");
+      if (result === "not_draft") return problem(409, "not_draft", "Only a draft can be published.");
+      if (result === "same_person") {
+        audit.record({ staffId: who.id, action: "notices.publish", outcome: "denied", subjectId: id!, detail: { reason: "same_person" } }, now());
+        return problem(403, "same_person", "Someone other than the author has to check and publish a notice.");
+      }
+      audit.record({ staffId: who.id, action: "notices.publish", outcome: "ok", subjectId: id! }, now());
+      return json(200, { notice: notices.get(id!, now()) });
+    }),
+  );
+  router.add(
+    "POST",
+    "/admin/notices/:id/withdraw",
+    allowed("notices.manage", "notices.withdraw", async (request, { id }, who) => {
+      const body = WithdrawBody.safeParse(request.body);
+      if (!body.success) return badRequest(body.error.issues);
+      const result = notices.withdraw(id!, who.id, now());
+      if (result === "not_found") return problem(404, "not_found", "No such notice.");
+      if (result === "closed") return problem(409, "closed", "This notice has already ended or been withdrawn.");
+      audit.record({ staffId: who.id, action: "notices.withdraw", outcome: "ok", subjectId: id!, detail: { reason: body.data.reason } }, now());
+      return json(200, { notice: notices.get(id!, now()) });
+    }),
+  );
+
+  // --- Part 3b: compliance --------------------------------------------------------
+  router.add(
+    "GET",
+    "/admin/compliance",
+    allowed("compliance.view", "compliance.view", async (_r, _p, who) => {
+      audit.record({ staffId: who.id, action: "compliance.view", outcome: "ok" }, now());
+      return json(200, { register: compliance.register(), consents: compliance.consents(now()) });
+    }),
+  );
+  router.add(
+    "GET",
+    "/admin/compliance/report",
+    allowed("compliance.view", "compliance.report", async (request, _p, who) => {
+      const query = ReportQuery.safeParse(request.query);
+      if (!query.success) return badRequest(query.error.issues);
+      const { from, to } = query.data;
+      const days = (Date.parse(to) - Date.parse(from)) / 86_400_000;
+      if (!(days >= 1 && days <= 366)) return problem(400, "invalid_period", "Choose a period of 1 to 366 days.");
+      audit.record({ staffId: who.id, action: "compliance.report", outcome: "ok", detail: { from, to } }, now());
+      return json(200, { report: compliance.report(from, to) });
+    }),
+  );
+  router.add(
+    "POST",
+    "/admin/compliance/:id",
+    allowed("compliance.manage", "compliance.update", async (request, { id }, who) => {
+      const key = COMPLIANCE_ITEM_KEYS.find((k) => k === id);
+      if (!key) return problem(404, "not_found", "No such register item.");
+      const body = ComplianceBody.safeParse(request.body);
+      if (!body.success) return badRequest(body.error.issues);
+      if (looksLikeSecret(body.data.note)) return problem(400, "looks_like_secret", "Don't write a PIN, password or code here.");
+      compliance.update(key, body.data.status, body.data.note, who.id, now());
+      audit.record({ staffId: who.id, action: "compliance.update", outcome: "ok", subjectId: key, detail: { status: body.data.status } }, now());
+      return json(200, { register: compliance.register() });
+    }),
+  );
+
+  // --- Part 3b: staff management (super admin) ------------------------------------
+  const staffList = () => ({ staff: staff.list().map((s) => ({ ...staffView(s), disabled_at: s.disabledAt })), history: staffAdmin.history() });
+  const staffRefusal = (result: string) =>
+    result === "not_found"
+      ? problem(404, "not_found", "No such staff member.")
+      : result === "yourself"
+        ? problem(409, "yourself", "You can't change your own access; ask another super admin.")
+        : result === "last_super_admin"
+          ? problem(409, "last_super_admin", "There must always be at least one active super admin.")
+          : result === "disabled"
+            ? problem(409, "disabled", "Re-enable this person first.")
+            : problem(409, "unchanged", "Nothing to change.");
+  router.add(
+    "POST",
+    "/admin/staff",
+    allowed("staff.manage", "staff.add", async (request, _p, who) => {
+      const body = AddStaffBody.safeParse(request.body);
+      if (!body.success) return badRequest(body.error.issues);
+      const result = staffAdmin.add({ email: body.data.email, name: body.data.name, role: body.data.role }, body.data.reason, who.id, now());
+      if (!result.ok) return problem(409, "email_taken", "Someone already has staff access with that email (they may be disabled).");
+      audit.record({ staffId: who.id, action: "staff.add", outcome: "ok", subjectId: result.id, detail: { role: body.data.role, reason: body.data.reason } }, now());
+      return json(201, staffList());
+    }),
+  );
+  const staffChange = (action: string, run: (id: string, body: { reason: string; role?: (typeof STAFF_ROLES)[number] }, by: string) => string, schema: z.ZodType<{ reason: string; role?: (typeof STAFF_ROLES)[number] }>) =>
+    allowed("staff.manage", action, async (request, { id }, who) => {
+      const body = schema.safeParse(request.body);
+      if (!body.success) return badRequest(body.error.issues);
+      const result = run(id!, body.data, who.id);
+      if (result !== "ok") {
+        audit.record({ staffId: who.id, action, outcome: "denied", subjectId: id!, detail: { reason: result } }, now());
+        return staffRefusal(result);
+      }
+      audit.record({ staffId: who.id, action, outcome: "ok", subjectId: id!, detail: { ...(body.data.role ? { role: body.data.role } : {}), reason: body.data.reason } }, now());
+      return json(200, staffList());
+    });
+  router.add("POST", "/admin/staff/:id/role", staffChange("staff.role", (id, b, by) => staffAdmin.setRole(id, b.role!, b.reason, by, now()), RoleBody));
+  router.add("POST", "/admin/staff/:id/disable", staffChange("staff.disable", (id, b, by) => staffAdmin.disable(id, b.reason, by, now()), ReasonBody));
+  router.add("POST", "/admin/staff/:id/enable", staffChange("staff.enable", (id, b, by) => staffAdmin.enable(id, b.reason, by, now()), ReasonBody));
+
   return router.handler();
 }
 
@@ -453,5 +655,6 @@ export const DEMO_STAFF = [
 
 export function seedDemoStaff(db: Database, at: Date): void {
   const repo = new StaffRepository(db);
-  for (const s of DEMO_STAFF) if (!repo.byEmail(s.email)) repo.add(s, at);
+  // A demo member a super admin disabled stays disabled (and isn't added twice).
+  for (const s of DEMO_STAFF) if (!db.prepare("SELECT 1 FROM staff WHERE email = ?").get(s.email)) repo.add(s, at);
 }

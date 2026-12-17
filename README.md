@@ -44,7 +44,10 @@ needs; all read-only and masked. Staff can't move money, see credentials or
 act as a customer. Support officers work the cases customers report (notes,
 status, resolution; resolving records what the provider did and never moves
 money); technical staff see language and AI results (counts only, never the
-words) and system health. It works with the dev API only (not the in-browser demo).
+words), system health and feature switches (live connections stay locked);
+operations write service notices that a second person publishes to customers'
+notifications; compliance keeps the regulatory register and period reports; the
+super admin adds staff, changes roles and disables access. It works with the dev API only (not the in-browser demo).
 
 ## Project layout
 

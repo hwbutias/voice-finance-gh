@@ -96,9 +96,9 @@ describe("least privilege", () => {
     for (const path of ["/admin/transactions", "/admin/transfers", "/admin/users/u/pin", "/admin/users/u/impersonate", "/admin/accounts/a/credentials", "/admin/refunds"]) {
       for (const method of ["GET", "POST"]) expect((await call(method, path, {}, token)).status).toBe(404);
     }
-    // Permissions are a closed list with nothing like it.
-    // Permissions are a closed list: everything is "view", except recording a review decision and working on support cases.
-    for (const p of Object.keys(PERMISSIONS)) expect(["reviews.decide", "cases.manage"].includes(p) || p.endsWith(".view"), p).toBe(true);
+    // Permissions are a closed list: everything is "view" except recording a review decision, working on support
+    // cases, the compliance register, feature switches, service notices and staff access; none moves money.
+    for (const p of Object.keys(PERMISSIONS)) expect(["reviews.decide", "cases.manage", "compliance.manage", "flags.manage", "notices.manage", "staff.manage"].includes(p) || p.endsWith(".view"), p).toBe(true);
     expect(Object.keys(PERMISSIONS).join(" ")).not.toMatch(/transfer|send|pin|password|credential|impersonat|refund|reverse/i);
   });
 });

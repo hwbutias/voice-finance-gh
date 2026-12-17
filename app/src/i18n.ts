@@ -143,6 +143,8 @@ const en = {
   },
   notices: {
     markAll: "Mark all read",
+    serviceTitle: "Service notice",
+    serviceSafe: "From the app team. Notices never ask for your PIN and never contain links or numbers to call.",
     empty: "Nothing yet. Payments, money arriving and your rules will show here.",
     demo: "Demo notifications, made on this device. With “Dev API server”, the server creates them when payments finish, money arrives or a rule acts.",
     deviceTitle: "Alerts on this device",
@@ -1411,6 +1413,8 @@ const tw: Strings = {
   },
   notices: {
     markAll: "Kenkan ne nyinaa",
+    serviceTitle: "Dwumadie ho amanneɛbɔ",
+    serviceSafe: "Efi app kuo no hɔ. Amanneɛbɔ biara mmisa wo PIN, na enni link anaa nɔma a wobɛfrɛ.",
     empty: "Hwee nni ha nnya. Sika a wode kɔ, sika a ɛba ne wo mmara bɛda ha.",
     demo: "Demo nkra a wɔyɛɛ wɔ mfiri yi so. Sɛ wode “Dev API server” di dwuma a, server no na ɛyɛ bere a sika akɔ, sika aba anaa mmara bi ayɛ adwuma.",
     deviceTitle: "Nkra wɔ mfiri yi so",
@@ -2797,6 +2801,7 @@ function failureText(reason: string, en: boolean): string {
       "Yɛsrɛ wo, kenkan nnaadaa kɔkɔbɔ no na hyɛ adaka no agyiraeɛ ansa na woasi so dua. Sika biara ankɔ.",
     ],
     over_limit: ["That's more than this account allows in one payment. Nothing was sent.", "Ɛboro deɛ akawnt yi ma kwan prɛko. Sika biara ankɔ."],
+    feature_off: ["This service is switched off for a while. Nothing was sent.", "Yɛadum saa dwumadie yi kakra. Sika biara ankɔ."],
     sending_paused: [
       "Sending money is paused, so nothing was sent. Open Safety to see why and until when.",
       "Yɛasisi sika soma, enti sika biara ankɔ. Bue Ahobammɔ na hwɛ deɛ enti ne berɛ a ɛbɛba awieeɛ.",

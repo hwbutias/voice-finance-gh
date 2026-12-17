@@ -739,4 +739,92 @@ export const MIGRATIONS: readonly string[] = [
   ) STRICT;
   CREATE INDEX assistant_events_at ON assistant_events(at);
   `,
+  // 22: ADMIN-001 part 3b. Feature switches (with an append-only history), service
+  // notices (a second staff member publishes), the compliance register, and staff changes.
+  `
+  CREATE TABLE feature_flags (
+    key         TEXT PRIMARY KEY CHECK (length(key) BETWEEN 1 AND 40),
+    enabled     INTEGER NOT NULL CHECK (enabled IN (0, 1)),
+    updated_by  TEXT NOT NULL REFERENCES staff(id),
+    updated_at  TEXT NOT NULL
+  ) STRICT;
+  CREATE TABLE feature_flag_changes (
+    id        INTEGER PRIMARY KEY,
+    key       TEXT NOT NULL,
+    enabled   INTEGER NOT NULL CHECK (enabled IN (0, 1)),
+    reason    TEXT NOT NULL CHECK (length(reason) BETWEEN 5 AND 500),
+    staff_id  TEXT NOT NULL REFERENCES staff(id),
+    at        TEXT NOT NULL
+  ) STRICT;
+  CREATE TRIGGER feature_flag_changes_no_update BEFORE UPDATE ON feature_flag_changes
+  BEGIN SELECT RAISE(ABORT, 'switch history cannot be changed'); END;
+  CREATE TRIGGER feature_flag_changes_no_delete BEFORE DELETE ON feature_flag_changes
+  BEGIN SELECT RAISE(ABORT, 'switch history cannot be deleted'); END;
+
+  CREATE TABLE service_notices (
+    id            TEXT PRIMARY KEY,
+    title_en      TEXT NOT NULL CHECK (length(title_en) BETWEEN 3 AND 80),
+    body_en       TEXT NOT NULL CHECK (length(body_en) BETWEEN 10 AND 400),
+    title_tw      TEXT CHECK (title_tw IS NULL OR length(title_tw) BETWEEN 3 AND 80),
+    body_tw       TEXT CHECK (body_tw IS NULL OR length(body_tw) BETWEEN 10 AND 400),
+    provider_id   TEXT,
+    days          INTEGER NOT NULL CHECK (days BETWEEN 1 AND 14),
+    created_by    TEXT NOT NULL REFERENCES staff(id),
+    created_at    TEXT NOT NULL,
+    published_by  TEXT REFERENCES staff(id),
+    published_at  TEXT,
+    expires_at    TEXT,
+    withdrawn_by  TEXT REFERENCES staff(id),
+    withdrawn_at  TEXT,
+    CHECK ((title_tw IS NULL) = (body_tw IS NULL)),
+    -- Four eyes: whoever wrote a notice can't be the one who publishes it.
+    CHECK (published_by IS NULL OR published_by <> created_by),
+    CHECK ((published_by IS NULL) = (published_at IS NULL) AND (published_at IS NULL) = (expires_at IS NULL)),
+    CHECK ((withdrawn_by IS NULL) = (withdrawn_at IS NULL))
+  ) STRICT;
+  CREATE TRIGGER service_notices_locked BEFORE UPDATE ON service_notices
+  WHEN OLD.withdrawn_at IS NOT NULL
+    OR (OLD.published_at IS NOT NULL AND (NEW.published_at IS NOT OLD.published_at OR NEW.published_by IS NOT OLD.published_by OR NEW.expires_at IS NOT OLD.expires_at))
+    OR (OLD.published_at IS NOT NULL OR NEW.published_at IS NOT NULL) AND (NEW.title_en IS NOT OLD.title_en OR NEW.body_en IS NOT OLD.body_en
+      OR NEW.title_tw IS NOT OLD.title_tw OR NEW.body_tw IS NOT OLD.body_tw OR NEW.provider_id IS NOT OLD.provider_id OR NEW.days IS NOT OLD.days)
+    OR NEW.id IS NOT OLD.id OR NEW.created_by IS NOT OLD.created_by OR NEW.created_at IS NOT OLD.created_at
+  BEGIN SELECT RAISE(ABORT, 'a published notice keeps its words, and a withdrawn notice is closed'); END;
+  CREATE TRIGGER service_notices_no_delete BEFORE DELETE ON service_notices
+  BEGIN SELECT RAISE(ABORT, 'notices cannot be deleted'); END;
+
+  CREATE TABLE compliance_items (
+    key         TEXT PRIMARY KEY CHECK (length(key) BETWEEN 1 AND 40),
+    status      TEXT NOT NULL CHECK (status IN ('not_started', 'in_progress', 'waiting_on_advice', 'documented')),
+    note        TEXT NOT NULL CHECK (length(note) BETWEEN 5 AND 1000),
+    updated_by  TEXT NOT NULL REFERENCES staff(id),
+    updated_at  TEXT NOT NULL
+  ) STRICT;
+  CREATE TABLE compliance_item_history (
+    id        INTEGER PRIMARY KEY,
+    key       TEXT NOT NULL,
+    status    TEXT NOT NULL,
+    note      TEXT NOT NULL,
+    staff_id  TEXT NOT NULL REFERENCES staff(id),
+    at        TEXT NOT NULL
+  ) STRICT;
+  CREATE TRIGGER compliance_item_history_no_update BEFORE UPDATE ON compliance_item_history
+  BEGIN SELECT RAISE(ABORT, 'compliance history cannot be changed'); END;
+  CREATE TRIGGER compliance_item_history_no_delete BEFORE DELETE ON compliance_item_history
+  BEGIN SELECT RAISE(ABORT, 'compliance history cannot be deleted'); END;
+
+  -- Staff records are never deleted; who changed a role or access, and why.
+  CREATE TABLE staff_changes (
+    id         INTEGER PRIMARY KEY,
+    staff_id   TEXT NOT NULL REFERENCES staff(id),
+    change     TEXT NOT NULL CHECK (change IN ('added', 'role', 'disabled', 'enabled')),
+    detail     TEXT NOT NULL,
+    reason     TEXT NOT NULL CHECK (length(reason) BETWEEN 5 AND 500),
+    by_staff   TEXT NOT NULL REFERENCES staff(id),
+    at         TEXT NOT NULL
+  ) STRICT;
+  CREATE TRIGGER staff_changes_no_update BEFORE UPDATE ON staff_changes
+  BEGIN SELECT RAISE(ABORT, 'staff history cannot be changed'); END;
+  CREATE TRIGGER staff_changes_no_delete BEFORE DELETE ON staff_changes
+  BEGIN SELECT RAISE(ABORT, 'staff history cannot be deleted'); END;
+  `,
 ];

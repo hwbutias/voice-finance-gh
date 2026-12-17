@@ -39,6 +39,20 @@ export const PERMISSIONS = {
   "analytics.view": ["technical", "operations", "super_admin", "auditor"],
   /** Database, server and each provider's recent success rate. */
   "health.view": ["technical", "operations", "super_admin", "auditor"],
+  /** The compliance register, customers' consents and mandates (counts), and period reports. */
+  "compliance.view": ["compliance", "auditor", "super_admin"],
+  /** Record progress on a register item (status, and where the evidence is). */
+  "compliance.manage": ["compliance"],
+  /** Which features are switched on, and the history of changes. */
+  "flags.view": ["technical", "operations", "super_admin", "auditor"],
+  /** Switch a feature on or off, with a reason. Live capabilities stay locked until their requirements are met. */
+  "flags.manage": ["technical", "super_admin"],
+  /** Service notices shown in customers' notifications. */
+  "notices.view": ["operations", "support", "technical", "super_admin", "compliance", "auditor"],
+  /** Write, publish (someone else's draft only) and withdraw service notices. */
+  "notices.manage": ["operations", "super_admin"],
+  /** Add staff, change a role, and disable or re-enable access (never their own). */
+  "staff.manage": ["super_admin"],
 } as const satisfies Record<string, readonly StaffRole[]>;
 export type Permission = keyof typeof PERMISSIONS;
 

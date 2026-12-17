@@ -309,7 +309,7 @@ one is your decision.
 - ⛔ Feature-phone (IVR): needs telecom partners.
 
 ## Cross-cutting (§25, §41)
-- 🟡 **Admin portal (ADMIN-001)**, in parts. A separate page (`app/admin.html`) and API
+- ✅ **Admin portal (ADMIN-001)**, in parts. A separate page (`app/admin.html`) and API
   (`/admin/*`, `src/server/admin.ts`), migration 20.
   - ✅ Part 1: foundation and fraud review. Staff sign in separately from customers (email
     and a one-time code, hashed; 5 tries; 8-hour sessions; sign-out; the same answer for an
@@ -360,8 +360,32 @@ one is your decision.
     not final and last provider update, with "needs a look" under 80% success or more than 3
     not final (placeholder thresholds; providers are simulated). Real alerting comes with
     the chosen cloud.
-  - ⬜ Part 3b: compliance records, notifications and feature flags, adding/removing staff.
-- ✅ Database with migrations; internal API; automated tests (952)
+  - ✅ Part 3b (migration 22, `src/admin/controls.ts`, `src/db/admin-controls.ts`). Feature
+    switches: technical staff and the super admin switch the assistant, new automatic-transfer
+    rules, and bill/airtime/data payments off and on, with a reason kept in an append-only
+    history; switched off, the customer API refuses only new requests of that kind (payments
+    already sent are untouched) and the app falls back to buttons. Live provider connections
+    and SMS/push are listed but locked (no partner or provider chosen). Service notices:
+    operations (or the super admin) write a notice in English, optionally Twi, for all
+    customers or those with one provider, for 1 to 14 days; a different person must publish
+    it (four eyes, enforced by the database); customers see it at the top of Notifications;
+    it can be withdrawn; once published its words can't change. Notices can't contain links,
+    phone numbers or short codes, or ask for a PIN, since scammers copy official messages.
+    Compliance: a register of what has to be assessed (Acts 987 and 843, licensing, KYC,
+    AML/CFT, consumer protection, disputes, reporting, cybersecurity, agent authorisation,
+    debit mandates, data retention); the compliance officer records progress and where the
+    evidence is, with history; it decides nothing. Counts of account consents and mandates
+    (active, expiring, expired, withdrawn), and a period report with counts only (payments,
+    complaints and disputes, fraud reports, pauses and review decisions, refused staff
+    actions and failed sign-ins), downloadable as CSV. Staff access: the super admin adds
+    staff, changes a role and disables or re-enables access, each with a reason; no one
+    changes their own access; a role change or disabling ends the person's sessions at once;
+    staff records are never deleted. Who sees what: switches (technical, operations, super
+    admin, auditor); notices (operations, support, technical, super admin, compliance,
+    auditor); compliance (compliance, auditor, super admin). Every change is audited.
+  - ADMIN-001 is complete in prototype form. For production it still needs single sign-on
+    with a second factor, the chosen cloud's monitoring and alerting, and SMS/push for notices.
+- ✅ Database with migrations; internal API; automated tests (961)
 
 ## Open decisions (not settled in code)
 Product name, partners and sandbox, cloud provider, real sign-in provider,

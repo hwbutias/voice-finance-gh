@@ -1,4 +1,17 @@
 import { useCallback, useEffect, useState } from "react";
+import type { StaffRole } from "../../../src/admin/roles.js";
+
+export const ROLE_LABEL: Record<StaffRole, string> = {
+  super_admin: "Super administrator",
+  operations: "Operations administrator",
+  compliance: "Compliance officer",
+  fraud_analyst: "Fraud analyst",
+  support: "Support officer",
+  finance: "Finance officer",
+  technical: "Technical administrator",
+  auditor: "Auditor (read-only)",
+};
+
 
 export const when = (iso: string | null | undefined) =>
   iso ? new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Africa/Accra" }) : "—";

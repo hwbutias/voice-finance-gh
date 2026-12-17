@@ -48,7 +48,7 @@ describe("which payment statuses notify", () => {
 
 describe("GET /notifications", () => {
   it("a successful payment notifies once, with the name and amount but no full number", async () => {
-    expect(await list()).toEqual({ items: [], unread: 0 });
+    expect(await list()).toEqual({ items: [], unread: 0, notices: [] });
     const id = await pay("successful");
     await call("GET", `/transactions/${id}/status`); // checking again adds nothing
     const { items, unread } = await list();
@@ -94,7 +94,7 @@ describe("GET /notifications", () => {
     const [first] = (await list()).items;
     expect((await call("POST", `/notifications/${first.id}/read`)).body).toEqual({ unread: 1 });
     expect((await call("POST", `/notifications/${first.id}/read`, undefined, {}, "other")).status).toBe(404);
-    expect((await call("GET", "/notifications", undefined, {}, "other")).body).toEqual({ items: [], unread: 0 });
+    expect((await call("GET", "/notifications", undefined, {}, "other")).body).toEqual({ items: [], unread: 0, notices: [] });
     expect((await call("POST", "/notifications/read-all")).body).toEqual({ marked: 1, unread: 0 });
     expect((await list()).items.every((n) => n.read)).toBe(true);
     expect((await call("GET", "/notifications", undefined, {}, null)).status).toBe(401);

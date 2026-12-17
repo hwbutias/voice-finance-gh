@@ -1,25 +1,18 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
-import { Activity, Bot, ClipboardList, Headset, Languages, Gauge, Landmark, LogOut, ReceiptText, ScrollText, ShieldAlert, Store, UserSearch, Users } from "lucide-react";
+import { Activity, Bot, ClipboardList, FileCheck2, Megaphone, ToggleRight, Headset, Languages, Gauge, Landmark, LogOut, ReceiptText, ScrollText, ShieldAlert, Store, UserSearch, Users } from "lucide-react";
 import type { Permission, StaffRole } from "../../../src/admin/roles.js";
 import { formatCedis, pesewas } from "../../../src/money.js";
 import { AdminApi } from "./api";
 import { Analytics, Cases, HealthPage } from "./Support";
 import { Agents, AutomationMonitor, Customers, Payments, Reconciliation } from "./Monitoring";
-import { btn, card, primary, Problem, useLoad, when } from "./ui";
+import { Compliance, FeatureSwitches, Notices, StaffAccess } from "./Controls";
+import { btn, card, primary, Problem, ROLE_LABEL, useLoad, when } from "./ui";
+
+export { ROLE_LABEL };
 
 type Me = { id: string; name: string; email: string; role: StaffRole; permissions: Permission[] };
-type Page = "overview" | "cases" | "analytics" | "health" | "payments" | "reconciliation" | "customers" | "agents" | "automation" | "reviews" | "audit" | "staff";
+type Page = "overview" | "cases" | "analytics" | "health" | "payments" | "reconciliation" | "customers" | "agents" | "automation" | "reviews" | "audit" | "staff" | "flags" | "notices" | "compliance";
 
-export const ROLE_LABEL: Record<StaffRole, string> = {
-  super_admin: "Super administrator",
-  operations: "Operations administrator",
-  compliance: "Compliance officer",
-  fraud_analyst: "Fraud analyst",
-  support: "Support officer",
-  finance: "Finance officer",
-  technical: "Technical administrator",
-  auditor: "Auditor (read-only)",
-};
 
 const DEMO_EMAILS: Array<[string, StaffRole]> = [
   ["fraud.analyst@staff.demo", "fraud_analyst"],
@@ -67,6 +60,9 @@ export function AdminApp({ api: given }: { api?: AdminApi } = {}) {
     { page: "reviews", label: "Fraud reviews", Icon: ShieldAlert, permission: "reviews.view" },
     { page: "analytics", label: "Language and AI", Icon: Languages, permission: "analytics.view" },
     { page: "health", label: "System health", Icon: Activity, permission: "health.view" },
+    { page: "flags", label: "Feature switches", Icon: ToggleRight, permission: "flags.view" },
+    { page: "notices", label: "Service notices", Icon: Megaphone, permission: "notices.view" },
+    { page: "compliance", label: "Compliance", Icon: FileCheck2, permission: "compliance.view" },
     { page: "audit", label: "Audit log", Icon: ScrollText, permission: "audit.view" },
     { page: "staff", label: "Staff access", Icon: Users, permission: "staff.view" },
   ];
@@ -114,7 +110,10 @@ export function AdminApp({ api: given }: { api?: AdminApi } = {}) {
             {page === "automation" && me.permissions.includes("automation.view") && <AutomationMonitor api={api} />}
             {page === "reviews" && me.permissions.includes("reviews.view") && <Reviews api={api} me={me} />}
             {page === "audit" && me.permissions.includes("audit.view") && <Audit api={api} />}
-            {page === "staff" && me.permissions.includes("staff.view") && <StaffList api={api} />}
+            {page === "flags" && me.permissions.includes("flags.view") && <FeatureSwitches api={api} canManage={me.permissions.includes("flags.manage")} />}
+            {page === "notices" && me.permissions.includes("notices.view") && <Notices api={api} canManage={me.permissions.includes("notices.manage")} myId={me.id} />}
+            {page === "compliance" && me.permissions.includes("compliance.view") && <Compliance api={api} canManage={me.permissions.includes("compliance.manage")} />}
+            {page === "staff" && me.permissions.includes("staff.view") && <StaffAccess api={api} canManage={me.permissions.includes("staff.manage")} myId={me.id} />}
           </main>
         </div>
       )}
@@ -563,27 +562,3 @@ function Audit({ api }: { api: AdminApi }) {
   );
 }
 
-function StaffList({ api }: { api: AdminApi }) {
-  const load = useCallback(() => api.call<{ staff: Array<Me & { disabled_at: string | null }> }>("GET", "/admin/staff"), [api]);
-  const { data, error } = useLoad(load);
-  return (
-    <section aria-labelledby="staff-title">
-      <h1 id="staff-title" className="text-xl font-semibold">
-        Staff access
-      </h1>
-      <p className="mt-1 text-sm text-muted">Who can sign in to this portal, and what their role allows. Adding or removing staff comes later.</p>
-      <Problem text={error} />
-      <ul className="mt-4 space-y-2">
-        {data?.staff.map((s) => (
-          <li key={s.id} className={`${card} py-3`}>
-            <p className="text-sm font-semibold">
-              {s.name} <span className="font-normal text-muted">· {s.email}</span>
-            </p>
-            <p className="text-sm">{ROLE_LABEL[s.role]}</p>
-            <p className="text-xs text-muted">{s.permissions.join(", ")}</p>
-          </li>
-        ))}
-      </ul>
-    </section>
-  );
-}

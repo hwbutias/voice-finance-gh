@@ -14,7 +14,10 @@ import { ApiClient } from "../api/client";
 
 export type Notice = { id: string; kind: NotificationKind; data: NotificationData; createdAt: string; read: boolean; demo?: true };
 
-export type NotificationsState = { loaded: boolean; items: Notice[]; unread: number; error: string | null };
+/** A service notice from the team (ADMIN-001): written by staff, published by a second person. */
+export type ServiceNotice = { id: string; title: { en: string; tw: string | null }; body: { en: string; tw: string | null }; publishedAt: string };
+
+export type NotificationsState = { loaded: boolean; items: Notice[]; unread: number; error: string | null; service?: ServiceNotice[] };
 
 export interface NotificationsBackend {
   readonly mode: "local" | "api";
@@ -86,6 +89,7 @@ export class LocalNotifications extends Store implements NotificationsBackend {
 }
 
 type View = { id: string; kind: NotificationKind; data: NotificationData; created_at: string; read: boolean };
+type ServiceView = { id: string; title: { en: string; tw: string | null }; body: { en: string; tw: string | null }; published_at: string };
 
 export class ApiNotifications extends Store implements NotificationsBackend {
   readonly mode = "api" as const;
@@ -93,9 +97,15 @@ export class ApiNotifications extends Store implements NotificationsBackend {
     super({ loaded: false, items: [], unread: 0, error: null });
   }
   async load() {
-    const r = await this.client.call<{ items: View[]; unread: number }>("GET", "/notifications");
+    const r = await this.client.call<{ items: View[]; unread: number; notices?: ServiceView[] }>("GET", "/notifications");
     if (!r.ok) return this.set({ loaded: true, error: r.message });
-    this.set({ loaded: true, error: null, unread: r.body.unread, items: r.body.items.map((v) => ({ id: v.id, kind: v.kind, data: v.data, createdAt: v.created_at, read: v.read })) });
+    this.set({
+      loaded: true,
+      error: null,
+      unread: r.body.unread,
+      items: r.body.items.map((v) => ({ id: v.id, kind: v.kind, data: v.data, createdAt: v.created_at, read: v.read })),
+      service: (r.body.notices ?? []).map((v) => ({ id: v.id, title: v.title, body: v.body, publishedAt: v.published_at })),
+    });
   }
   async markRead(id: string) {
     // Shown as read at once; the server agrees or the next load corrects it.

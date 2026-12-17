@@ -11,7 +11,8 @@ import { createAutomationApi } from "./automation.js";
 import { createBillsApi } from "./bills.js";
 import { createBusinessApi } from "./business.js";
 import { createInsightsApi } from "./insights.js";
-import type { Handler } from "./http.js";
+import { FeatureFlags } from "../db/index.js";
+import { json, problem, type ApiRequest, type ApiResponse, type Handler } from "./http.js";
 import { createNotificationsApi } from "./notifications.js";
 import { createPaymentsApi, type PaymentsDeps } from "./payments.js";
 import { createSafetyApi } from "./safety.js";
@@ -46,7 +47,24 @@ export function createApi(deps: ApiDeps) {
   // "/accounts" alone is the payments list; anything under it is account management.
   // ADMIN-001: staff have their own sign-in; customer tokens don't open it.
   const admin = createAdminApi({ db: deps.db, ...(deps.now ? { now: deps.now } : {}), ...(deps.newCode ? { newCode: deps.newCode } : {}), revealCode: deps.revealCode ?? false });
-  const handler: Handler = (request) =>
+  // ADMIN-001 part 3b: features staff have switched off. Nothing already sent is affected.
+  const flags = new FeatureFlags(deps.db);
+  const switchedOff = (request: ApiRequest): ApiResponse | null => {
+    if (request.path.startsWith("/assistant/") && !flags.isOn("assistant"))
+      return request.method === "GET" && request.path === "/assistant/status"
+        ? json(200, { available: false, kind: null })
+        : problem(503, "assistant_unavailable", "The assistant is switched off for now. Please use the buttons.");
+    if (request.method === "POST" && request.path === "/automation/rules" && !flags.isOn("new_automation_rules"))
+      return problem(503, "feature_off", "New automatic-transfer rules are switched off for now. Your existing rules are unchanged.");
+    if (request.method === "POST" && request.path === "/bills/prepare" && !flags.isOn("bill_payments"))
+      return problem(503, "feature_off", "Bill, airtime and data payments are switched off for now. Nothing was sent.");
+    return null;
+  };
+  const handler: Handler = (request) => {
+    const off = request.path.startsWith("/admin/") ? null : switchedOff(request);
+    return off ? Promise.resolve(off) : route(request);
+  };
+  const route: Handler = (request) =>
     request.path.startsWith("/admin/")
       ? admin(request)
       : request.path.startsWith("/auth/")
