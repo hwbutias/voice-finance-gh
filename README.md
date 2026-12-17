@@ -41,7 +41,10 @@ payments; an auditor can read everything and the audit log but decide nothing;
 operations, finance and support see payments, reconciliation, customer lookup
 (by phone number or customer ID), agents and automation, each only as their role
 needs; all read-only and masked. Staff can't move money, see credentials or
-act as a customer. It works with the dev API only (not the in-browser demo).
+act as a customer. Support officers work the cases customers report (notes,
+status, resolution; resolving records what the provider did and never moves
+money); technical staff see language and AI results (counts only, never the
+words) and system health. It works with the dev API only (not the in-browser demo).
 
 ## Project layout
 

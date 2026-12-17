@@ -695,4 +695,48 @@ export const MIGRATIONS: readonly string[] = [
   CREATE TRIGGER admin_audit_no_delete BEFORE DELETE ON admin_audit
   BEGIN SELECT RAISE(ABORT, 'the audit trail cannot be deleted'); END;
   `,
+  // 21: ADMIN-001 part 3a. Support cases get a status, an owner and an outcome; staff
+  // notes are append-only. The assistant's results are counted (never the words said).
+  `
+  ALTER TABLE support_tickets ADD COLUMN status TEXT NOT NULL DEFAULT 'open'
+    CHECK (status IN ('open', 'in_progress', 'waiting_on_provider', 'resolved'));
+  ALTER TABLE support_tickets ADD COLUMN assigned_to TEXT REFERENCES staff(id);
+  ALTER TABLE support_tickets ADD COLUMN resolution TEXT
+    CHECK (resolution IS NULL OR resolution IN ('provider_confirmed_success', 'provider_reversed', 'agent_resolved', 'customer_error', 'no_fault_found', 'referred_to_provider'));
+  ALTER TABLE support_tickets ADD COLUMN resolved_at TEXT;
+  CREATE TRIGGER support_tickets_resolved BEFORE UPDATE ON support_tickets
+  WHEN OLD.status = 'resolved' OR NEW.id IS NOT OLD.id OR NEW.user_id IS NOT OLD.user_id OR NEW.transaction_id IS NOT OLD.transaction_id
+    OR NEW.reason IS NOT OLD.reason OR NEW.note IS NOT OLD.note OR NEW.created_at IS NOT OLD.created_at
+    OR (NEW.status = 'resolved') <> (NEW.resolution IS NOT NULL AND NEW.resolved_at IS NOT NULL)
+  BEGIN SELECT RAISE(ABORT, 'a case keeps its details, and a resolved case is closed'); END;
+  CREATE TRIGGER support_tickets_no_delete BEFORE DELETE ON support_tickets
+  BEGIN SELECT RAISE(ABORT, 'support cases cannot be deleted'); END;
+
+  CREATE TABLE ticket_notes (
+    id         INTEGER PRIMARY KEY,
+    ticket_id  TEXT NOT NULL REFERENCES support_tickets(id),
+    staff_id   TEXT NOT NULL REFERENCES staff(id),
+    kind       TEXT NOT NULL CHECK (kind IN ('note', 'status', 'assigned', 'resolved')),
+    body       TEXT NOT NULL CHECK (length(body) BETWEEN 1 AND 1000),
+    at         TEXT NOT NULL
+  ) STRICT;
+  CREATE INDEX ticket_notes_ticket ON ticket_notes(ticket_id, id);
+  CREATE TRIGGER ticket_notes_no_update BEFORE UPDATE ON ticket_notes
+  BEGIN SELECT RAISE(ABORT, 'case notes cannot be changed'); END;
+  CREATE TRIGGER ticket_notes_no_delete BEFORE DELETE ON ticket_notes
+  BEGIN SELECT RAISE(ABORT, 'case notes cannot be deleted'); END;
+
+  -- What the text assistant made of each request: the outcome and the kinds of request,
+  -- never the words. For language and AI monitoring.
+  CREATE TABLE assistant_events (
+    id           INTEGER PRIMARY KEY,
+    user_id      TEXT NOT NULL REFERENCES users(id),
+    language     TEXT NOT NULL CHECK (language IN ('en', 'tw')),
+    interpreter  TEXT NOT NULL CHECK (length(interpreter) BETWEEN 1 AND 30),
+    outcome      TEXT NOT NULL CHECK (outcome IN ('understood', 'unclear', 'declined', 'too_many', 'busy', 'unavailable', 'rate_limited')),
+    intents      TEXT NOT NULL DEFAULT '[]',
+    at           TEXT NOT NULL
+  ) STRICT;
+  CREATE INDEX assistant_events_at ON assistant_events(at);
+  `,
 ];

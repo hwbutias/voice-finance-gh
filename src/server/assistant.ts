@@ -266,6 +266,14 @@ export function createAssistantApi(deps: AssistantDeps): Handler {
   const now = deps.now ?? (() => new Date());
   const perMinute = deps.perMinute ?? 20;
   const recent = new Map<string, number[]>();
+  /** ADMIN-001: count what the assistant made of a request (never the words). */
+  const record = (userId: string, outcome: string, intents: Array<{ intent: string; language: string }> = []) => {
+    const preferred = (deps.db.prepare("SELECT preferred_language FROM users WHERE id = ?").get(userId) as { preferred_language: string } | undefined)?.preferred_language;
+    const language = intents[0]?.language === "tw" || (intents.length === 0 && preferred === "tw") ? "tw" : "en";
+    deps.db
+      .prepare("INSERT INTO assistant_events (user_id, language, interpreter, outcome, intents, at) VALUES (?, ?, ?, ?, ?, ?)")
+      .run(userId, language, deps.interpreter?.kind ?? "none", outcome, JSON.stringify(intents.map((i) => i.intent)), now().toISOString());
+  };
 
   const allow = (userId: string): boolean => {
     const t = now().getTime();
@@ -292,7 +300,10 @@ export function createAssistantApi(deps: AssistantDeps): Handler {
         const body = Body.safeParse(request.body);
         if (!body.success) return badRequest(body.error.issues);
         if (!deps.interpreter) return problem(503, "assistant_unavailable", "The assistant is not available right now. Please use the buttons.");
-        if (!allow(userId)) return problem(429, "too_many_requests", "Please wait a moment before asking again.");
+        if (!allow(userId)) {
+          record(userId, "rate_limited");
+          return problem(429, "too_many_requests", "Please wait a moment before asking again.");
+        }
 
         const owned = accounts.accountsOf(userId, now());
         const hints = owned.map((a) => ({ id: a.id, name: a.displayName, kind: a.kind }));
@@ -303,6 +314,7 @@ export function createAssistantApi(deps: AssistantDeps): Handler {
           outcome = { ok: false, reason: "unavailable" };
         }
         if (!outcome.ok) {
+          record(userId, { refused: "declined", incomplete: "unclear", busy: "busy", unavailable: "unavailable" }[outcome.reason]);
           switch (outcome.reason) {
             case "refused":
               return problem(422, "assistant_declined", "I can't help with that request. Please use the buttons.");
@@ -316,11 +328,13 @@ export function createAssistantApi(deps: AssistantDeps): Handler {
         }
         const checked = checkRequests(outcome.proposal, owned.map((a) => a.id));
         if (!checked.ok) {
+          record(userId, checked.reason === "too_many" ? "too_many" : "unclear");
           return checked.reason === "too_many"
             ? problem(422, "assistant_too_many", `Please ask for up to ${MAX_REQUESTS} things at a time.`)
             : problem(422, "assistant_unclear", UNCLEAR);
         }
         const drafts = checked.intents.map(draftBody);
+        record(userId, "understood", drafts);
         return json(200, {
           drafts,
           // The first one, for clients that handle one request at a time.

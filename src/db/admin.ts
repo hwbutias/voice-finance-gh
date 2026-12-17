@@ -133,6 +133,7 @@ export class AdminQueries {
       openReviews: { fraud_report: 0, automatic_pause: 0, high_risk_payment: 0, ...Object.fromEntries(openByKind.map((r) => [r.kind, r.n])) } as Record<ReviewKind, number>,
       pausedNow: count("SELECT COUNT(DISTINCT user_id) AS n FROM sending_pauses WHERE lifted_at IS NULL AND started_at <= ? AND (ends_at IS NULL OR ends_at > ?)", iso, iso),
       scamReportsLast7Days: count("SELECT COUNT(*) AS n FROM fraud_reports WHERE created_at >= ?", week),
+      openSupportCases: count("SELECT COUNT(*) AS n FROM support_tickets WHERE status <> 'resolved'"),
       highRiskWarningsLast7Days: count("SELECT COUNT(DISTINCT transaction_id) AS n FROM risk_assessments WHERE level = 'high' AND assessed_at >= ?", week),
     };
   }

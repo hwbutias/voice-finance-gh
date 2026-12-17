@@ -97,8 +97,8 @@ describe("least privilege", () => {
       for (const method of ["GET", "POST"]) expect((await call(method, path, {}, token)).status).toBe(404);
     }
     // Permissions are a closed list with nothing like it.
-    // Permissions are a closed list: everything is "view", except recording a review decision.
-    for (const p of Object.keys(PERMISSIONS)) expect(p === "reviews.decide" || p.endsWith(".view"), p).toBe(true);
+    // Permissions are a closed list: everything is "view", except recording a review decision and working on support cases.
+    for (const p of Object.keys(PERMISSIONS)) expect(["reviews.decide", "cases.manage"].includes(p) || p.endsWith(".view"), p).toBe(true);
     expect(Object.keys(PERMISSIONS).join(" ")).not.toMatch(/transfer|send|pin|password|credential|impersonat|refund|reverse/i);
   });
 });

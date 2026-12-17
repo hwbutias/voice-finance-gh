@@ -31,6 +31,14 @@ export const PERMISSIONS = {
   "agents.view": ["operations", "finance", "compliance", "auditor"],
   /** Automatic-transfer rules: what ran, what was skipped and what failed. */
   "automation.view": ["operations", "technical", "support", "auditor"],
+  /** Customers' problem reports and disputes, with staff notes. */
+  "cases.view": ["support", "operations", "finance", "compliance", "auditor"],
+  /** Take a case, add notes, move it along and resolve it (recording what the provider said; never moving money). */
+  "cases.manage": ["support", "operations"],
+  /** What the assistant understood, by language and kind of request (counts only, never the words). */
+  "analytics.view": ["technical", "operations", "super_admin", "auditor"],
+  /** Database, server and each provider's recent success rate. */
+  "health.view": ["technical", "operations", "super_admin", "auditor"],
 } as const satisfies Record<string, readonly StaffRole[]>;
 export type Permission = keyof typeof PERMISSIONS;
 

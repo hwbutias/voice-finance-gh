@@ -21,6 +21,16 @@
  *   GET  /admin/agents                  agents' cash, floats and reconciliation
  *   GET  /admin/automation              rules run, skipped and failed (last 7 days)
  *
+ * Part 3a:
+ *   GET  /admin/cases?status=&disputes=1   customers' problem reports and disputes
+ *   GET  /admin/cases/:id               one case, its notes and the payment (masked)
+ *   POST /admin/cases/:id/notes         { body }                       add a note
+ *   POST /admin/cases/:id/status        { status }                     open, in progress, waiting on provider
+ *   POST /admin/cases/:id/assign        { to: "me" | null }            take a case, or let it go
+ *   POST /admin/cases/:id/resolve       { resolution, reason }         close it (once)
+ *   GET  /admin/analytics?days=         what the assistant understood (counts only)
+ *   GET  /admin/health                  database, server and providers
+ *
  * Safety (PRD §25, §28: least privilege, no arbitrary customer transfers or
  * credential access):
  *  - Staff sign in separately from customers. A customer token is never a
@@ -39,7 +49,7 @@
 import { createHash, randomBytes, randomInt, randomUUID, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { can, permissionsOf, REVIEW_OUTCOMES, type Permission } from "../admin/roles.js";
-import { AdminQueries, AuditRepository, MonitoringQueries, ReviewRepository, StaffRepository, TRANSACTION_STATUSES_FOR_ADMIN, type Database, type PaymentKind, type Staff } from "../db/index.js";
+import { AdminQueries, assistantAnalytics, AuditRepository, CASE_RESOLUTIONS, CASE_STATUSES, MonitoringQueries, SupportCases, systemHealth, ReviewRepository, StaffRepository, TRANSACTION_STATUSES_FOR_ADMIN, type Database, type PaymentKind, type Staff } from "../db/index.js";
 import { badRequest, json, problem, Router, type ApiRequest, type ApiResponse, type Handler } from "./http.js";
 
 export const STAFF_CODE_TTL_MS = 5 * 60_000;
@@ -61,6 +71,12 @@ const PaymentQuery = z.strictObject({
   kind: z.enum(["transfer", "bank", "bill", "cash", "automatic"]).optional(),
   attention: z.enum(["0", "1"]).optional(),
 });
+const NoteBody = z.strictObject({ body: z.string().trim().min(2).max(1000) });
+const StatusBody = z.strictObject({ status: z.enum(CASE_STATUSES.filter((x) => x !== "resolved") as ["open", "in_progress", "waiting_on_provider"]) });
+const AssignBody = z.strictObject({ to: z.union([z.literal("me"), z.null()]) });
+const ResolveBody = z.strictObject({ resolution: z.enum(CASE_RESOLUTIONS), reason: z.string().trim().min(5, "Say what happened, in a few words.").max(500) });
+/** Staff never need a customer's PIN, password or code: refuse notes that look like one. */
+const looksLikeSecret = (text: string) => /\b\d{4,6}\b/.test(text) && /\b(pin|otp|password|passcode|code)\b/i.test(text);
 const EmptyBody = z.union([z.undefined(), z.strictObject({})]);
 
 const staffView = (s: Staff) => ({ id: s.id, name: s.name, email: s.email, role: s.role, permissions: permissionsOf(s.role) });
@@ -74,6 +90,7 @@ export function createAdminApi(deps: AdminDeps): Handler {
   const queries = new AdminQueries(db);
   const reviews = new ReviewRepository(db);
   const monitoring = new MonitoringQueries(db);
+  const cases = new SupportCases(db);
   const router = new Router();
 
   /** The staff member a request comes from, or null. Only staff sessions count. */
@@ -317,6 +334,105 @@ export function createAdminApi(deps: AdminDeps): Handler {
     allowed("automation.view", "automation.view", async (_r, _p, who) => {
       audit.record({ staffId: who.id, action: "automation.view", outcome: "ok" }, now());
       return json(200, { automation: monitoring.automation(now()) });
+    }),
+  );
+
+  const caseRoute = (action: string, handle: (request: ApiRequest, id: string, who: Staff) => Promise<ApiResponse>) =>
+    allowed("cases.manage", action, async (request, params, who) => {
+      const row = cases.row(params.id!);
+      if (!row) return problem(404, "not_found", "No such case.");
+      if (row.status === "resolved") return problem(409, "case_resolved", "This case is resolved and closed. It can't be changed.");
+      const response = await handle(request, row.id, who);
+      if (response.status < 300) audit.record({ staffId: who.id, action, outcome: "ok", subjectId: row.id, userId: row.user_id, detail: (request.body as Record<string, unknown>) ?? {} }, now());
+      return response;
+    });
+
+  router.add(
+    "GET",
+    "/admin/cases",
+    allowed("cases.view", "cases.list", async (request, _p, who) => {
+      const status = request.query.status;
+      if (status && status !== "unresolved" && !(CASE_STATUSES as readonly string[]).includes(status)) return problem(400, "invalid_request", "Unknown status.");
+      const items = cases.list({ ...(status ? { status: status as "unresolved" } : {}), disputesOnly: request.query.disputes === "1" });
+      audit.record({ staffId: who.id, action: "cases.list", outcome: "ok", detail: { status: status ?? "all", count: items.length } }, now());
+      return json(200, { items, counts: cases.counts() });
+    }),
+  );
+
+  router.add(
+    "GET",
+    "/admin/cases/:id",
+    allowed("cases.view", "cases.view", async (_r, params, who) => {
+      const c = cases.get(params.id!, now());
+      if (!c) return problem(404, "not_found", "No such case.");
+      audit.record({ staffId: who.id, action: "cases.view", outcome: "ok", subjectId: c.id, userId: c.customer.id }, now());
+      return json(200, { case: c });
+    }),
+  );
+
+  router.add(
+    "POST",
+    "/admin/cases/:id/notes",
+    caseRoute("cases.note", async (request, id, who) => {
+      const body = NoteBody.safeParse(request.body);
+      if (!body.success) return badRequest(body.error.issues);
+      if (looksLikeSecret(body.data.body)) return problem(400, "looks_like_secret", "Don't write a customer's PIN, password or code here. We never need it.");
+      cases.addNote(id, who.id, body.data.body, now());
+      return json(201, { case: cases.get(id, now()) });
+    }),
+  );
+
+  router.add(
+    "POST",
+    "/admin/cases/:id/status",
+    caseRoute("cases.status", async (request, id, who) => {
+      const body = StatusBody.safeParse(request.body);
+      if (!body.success) return badRequest(body.error.issues);
+      cases.setStatus(id, who.id, body.data.status, now());
+      return json(200, { case: cases.get(id, now()) });
+    }),
+  );
+
+  router.add(
+    "POST",
+    "/admin/cases/:id/assign",
+    caseRoute("cases.assign", async (request, id, who) => {
+      const body = AssignBody.safeParse(request.body);
+      if (!body.success) return badRequest(body.error.issues);
+      cases.assign(id, who.id, body.data.to === "me" ? { id: who.id, name: who.name } : null, now());
+      return json(200, { case: cases.get(id, now()) });
+    }),
+  );
+
+  router.add(
+    "POST",
+    "/admin/cases/:id/resolve",
+    caseRoute("cases.resolve", async (request, id, who) => {
+      const body = ResolveBody.safeParse(request.body);
+      if (!body.success) return badRequest(body.error.issues);
+      if (looksLikeSecret(body.data.reason)) return problem(400, "looks_like_secret", "Don't write a customer's PIN, password or code here. We never need it.");
+      cases.resolve(id, who.id, body.data.resolution, body.data.reason, now());
+      return json(200, { case: cases.get(id, now()) });
+    }),
+  );
+
+  router.add(
+    "GET",
+    "/admin/analytics",
+    allowed("analytics.view", "analytics.view", async (request, _p, who) => {
+      const days = Number(request.query.days ?? 30);
+      if (![7, 30, 90].includes(days)) return problem(400, "invalid_request", "Days is 7, 30 or 90.");
+      audit.record({ staffId: who.id, action: "analytics.view", outcome: "ok", detail: { days } }, now());
+      return json(200, { analytics: assistantAnalytics(db, now(), days) });
+    }),
+  );
+
+  router.add(
+    "GET",
+    "/admin/health",
+    allowed("health.view", "health.view", async (_r, _p, who) => {
+      audit.record({ staffId: who.id, action: "health.view", outcome: "ok" }, now());
+      return json(200, { health: systemHealth(db, now()) });
     }),
   );
 

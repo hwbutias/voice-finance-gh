@@ -341,9 +341,27 @@ one is your decision.
     (support, operations, fraud analyst, compliance, auditor); agents (operations, finance,
     compliance, auditor); automation (operations, technical, support, auditor). Every
     permission is "view" except recording a review decision; there are no write routes.
-  - ⬜ Part 3: support tickets and disputes, compliance records, providers and system
-    health, notifications and feature flags, language and AI analytics, adding/removing staff.
-- ✅ Database with migrations; internal API; automated tests (948)
+  - ✅ Part 3a (migration 21, `src/db/admin-support.ts`). Support cases and disputes: the
+    problems customers report about a payment become cases (Unresolved / Disputes / Resolved),
+    with the payment and what the provider said. Support and operations can take a case,
+    move it (open, in progress, waiting on the provider), add notes and resolve it with an
+    outcome (provider confirmed success, provider reversed it, agent resolved it, customer
+    error, no fault found, referred to the provider) and a reason. Resolving records what
+    happened; it never moves money (refunds and reversals happen at the provider). A resolved
+    case is locked by the database; notes are append-only; a note or reason that looks like
+    a PIN, password or code is refused. Finance, compliance and auditors read only. Language
+    and AI: the assistant now records each request's outcome (understood, unclear, declined,
+    too many, busy, unavailable, rate limited), language, assistant (rules or AI) and the
+    intents found, but never the words; the page shows results over 7/30/90 days by
+    language, assistant and day, plus spending categories customers corrected (technical,
+    operations, super admin, auditor). No speech service is chosen, so there are no speech
+    recognition figures yet. System health: database and schema version, server uptime and
+    memory, open cases, and per provider the payments in 24 hours, success rate, payments
+    not final and last provider update, with "needs a look" under 80% success or more than 3
+    not final (placeholder thresholds; providers are simulated). Real alerting comes with
+    the chosen cloud.
+  - ⬜ Part 3b: compliance records, notifications and feature flags, adding/removing staff.
+- ✅ Database with migrations; internal API; automated tests (952)
 
 ## Open decisions (not settled in code)
 Product name, partners and sandbox, cloud provider, real sign-in provider,

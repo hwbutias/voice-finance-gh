@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
-import { Bot, ClipboardList, Gauge, Landmark, LogOut, ReceiptText, ScrollText, ShieldAlert, Store, UserSearch, Users } from "lucide-react";
+import { Activity, Bot, ClipboardList, Headset, Languages, Gauge, Landmark, LogOut, ReceiptText, ScrollText, ShieldAlert, Store, UserSearch, Users } from "lucide-react";
 import type { Permission, StaffRole } from "../../../src/admin/roles.js";
 import { formatCedis, pesewas } from "../../../src/money.js";
 import { AdminApi } from "./api";
+import { Analytics, Cases, HealthPage } from "./Support";
 import { Agents, AutomationMonitor, Customers, Payments, Reconciliation } from "./Monitoring";
 import { btn, card, primary, Problem, useLoad, when } from "./ui";
 
 type Me = { id: string; name: string; email: string; role: StaffRole; permissions: Permission[] };
-type Page = "overview" | "payments" | "reconciliation" | "customers" | "agents" | "automation" | "reviews" | "audit" | "staff";
+type Page = "overview" | "cases" | "analytics" | "health" | "payments" | "reconciliation" | "customers" | "agents" | "automation" | "reviews" | "audit" | "staff";
 
 export const ROLE_LABEL: Record<StaffRole, string> = {
   super_admin: "Super administrator",
@@ -57,12 +58,15 @@ export function AdminApp({ api: given }: { api?: AdminApi } = {}) {
 
   const nav: Array<{ page: Page; label: string; Icon: typeof Gauge; permission: Permission }> = [
     { page: "overview", label: "Overview", Icon: Gauge, permission: "overview.view" },
+    { page: "cases", label: "Support and disputes", Icon: Headset, permission: "cases.view" },
     { page: "payments", label: "Payments", Icon: ReceiptText, permission: "payments.view" },
     { page: "reconciliation", label: "Reconciliation", Icon: Landmark, permission: "reconciliation.view" },
     { page: "customers", label: "Customers", Icon: UserSearch, permission: "customers.view" },
     { page: "agents", label: "Agents", Icon: Store, permission: "agents.view" },
     { page: "automation", label: "Automation", Icon: Bot, permission: "automation.view" },
     { page: "reviews", label: "Fraud reviews", Icon: ShieldAlert, permission: "reviews.view" },
+    { page: "analytics", label: "Language and AI", Icon: Languages, permission: "analytics.view" },
+    { page: "health", label: "System health", Icon: Activity, permission: "health.view" },
     { page: "audit", label: "Audit log", Icon: ScrollText, permission: "audit.view" },
     { page: "staff", label: "Staff access", Icon: Users, permission: "staff.view" },
   ];
@@ -100,6 +104,9 @@ export function AdminApp({ api: given }: { api?: AdminApi } = {}) {
           </aside>
           <main className="min-w-0 flex-1">
             {page === "overview" && <Overview api={api} me={me} />}
+            {page === "cases" && me.permissions.includes("cases.view") && <Cases api={api} canManage={me.permissions.includes("cases.manage")} myId={me.id} />}
+            {page === "analytics" && me.permissions.includes("analytics.view") && <Analytics api={api} />}
+            {page === "health" && me.permissions.includes("health.view") && <HealthPage api={api} />}
             {page === "payments" && me.permissions.includes("payments.view") && <Payments api={api} />}
             {page === "reconciliation" && me.permissions.includes("reconciliation.view") && <Reconciliation api={api} />}
             {page === "customers" && me.permissions.includes("customers.view") && <Customers api={api} />}
@@ -216,6 +223,7 @@ type OverviewData = {
   pausedNow: number;
   scamReportsLast7Days: number;
   highRiskWarningsLast7Days: number;
+  openSupportCases: number;
 };
 
 function Overview({ api, me }: { api: AdminApi; me: Me }) {
@@ -246,6 +254,7 @@ function Overview({ api, me }: { api: AdminApi; me: Me }) {
             <Tile label="Open fraud reviews" value={o.openReviews.fraud_report + o.openReviews.automatic_pause + o.openReviews.high_risk_payment} hint={`${o.openReviews.fraud_report} scam reports · ${o.openReviews.automatic_pause} automatic pauses · ${o.openReviews.high_risk_payment} high-risk payments`} />
             <Tile label="Scam reports, last 7 days" value={o.scamReportsLast7Days} />
             <Tile label="High-risk warnings, last 7 days" value={o.highRiskWarningsLast7Days} />
+            <Tile label="Open support cases" value={o.openSupportCases} hint="Problem reports and disputes not yet resolved" />
           </div>
         </>
       )}
