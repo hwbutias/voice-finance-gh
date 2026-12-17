@@ -17,6 +17,7 @@
     "preview": "vite preview app",
     "api": "tsc -p tsconfig.json && node dist/src/server/main.js",
     "dev:full": "node scripts/dev-full.mjs",
+    "provider:contract": "tsc -p tsconfig.json && node dist/src/provider/contract-cli.js",
     "twi:export": "node scripts/twi-review.mjs export",
     "twi:check": "node scripts/twi-review.mjs check"
   },

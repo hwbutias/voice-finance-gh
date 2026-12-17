@@ -116,9 +116,19 @@ people, not code. We keep the open decisions listed at the end.
     native speaker. The Twi words the assistant listens for are a separate exercise.
 
 ## Phase 1C: provider sandbox integrations
-⛔ No provider partnerships are confirmed (§28). The adapters are ready to swap
-mock for live (§41.2). The Addendum lists sandbox options (e.g. Kowri); choosing
-one is your decision.
+Chosen sandbox: **Kowri UAT** (PRD addendum). ⛔ Waiting on Kowri onboarding: the API
+documentation (their site is behind a browser check automated tools can't pass) and UAT
+credentials. The environment now allows kowri.app, posapi.kowri.app and
+kbposapi.mykowri.com.
+- ✅ Provider contract (`src/provider/contract.ts`, `docs/PROVIDER-CONTRACT.md`): 15 checks every
+  provider must pass before the app may use it (no invented names, amount + fee = total,
+  approval on the provider's prompt and never a PIN here, nothing sent before approval or
+  after a decline, one debit per payment even with three sends at once, delayed payments
+  keep their reference, failed payments debit nothing, standing approvals, and answers
+  within 30 seconds). All simulated providers pass; deliberately broken providers are
+  caught on the right check. `npm run provider:contract -- demo:<provider>` prints the
+  report; Kowri is added once its adapter exists. The doc lists what to ask Kowri for.
+- ⬜ Kowri adapter: after the documentation and credentials arrive.
 
 ## Phase 2A: connected dashboard and automation simulator
 - ✅ Unified balance with "couldn't reach" disclosure (UNI-001)
@@ -450,7 +460,7 @@ one is your decision.
     auditor); compliance (compliance, auditor, super admin). Every change is audited.
   - ADMIN-001 is complete in prototype form. For production it still needs single sign-on
     with a second factor, the chosen cloud's monitoring and alerting, and SMS/push for notices.
-- ✅ Database with migrations; internal API; automated tests (993)
+- ✅ Database with migrations; internal API; automated tests (1009)
 
 ## Open decisions (not settled in code)
 Product name, partners and sandbox, cloud provider, real sign-in provider,
