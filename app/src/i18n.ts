@@ -248,6 +248,8 @@ const en = {
     textSizeHelp: "Makes words and buttons bigger across the app.",
     simpleMode: "Simplified mode",
     simpleModeHelp: "Fewer things on Home and bigger buttons. Everything else still works, and you can switch back here.",
+    lowData: "Save data",
+    lowDataHelp: "Uses less mobile data: your phone's own font, notifications checked every 5 minutes, and balances and history reused for a few minutes. Payments are always checked fresh.",
     pinNote: "This app never asks for your PIN, password or one-time code. You approve payments on your provider's own prompt.",
     privacySummary: "What we keep: your settings and the payments you make here. Full numbers stay with your provider.",
     switchToAgent: "Switch to agent mode",
@@ -512,6 +514,11 @@ const en = {
   loading: "Loading accounts…",
   balancesOffline: "You're offline, so balances can't be checked. They'll load when you're back online.",
   balancesFailed: "Balances couldn't be loaded right now. Try again in a moment.",
+  lowData: {
+    reused: "Saving data: shown from a few minutes ago.",
+    refresh: "Check now",
+    refreshBalances: "Refresh balances",
+  },
   dispute: {
     detailsTitle: "Transaction details",
     back: "Back",
@@ -1569,6 +1576,8 @@ const tw: Strings = {
     textSizeHelp: "Ɛma nkyerɛwdeɛ ne nsɔweɛ yɛ akɛseɛ wɔ app no nyinaa mu.",
     simpleMode: "Ɔkwan a ɛyɛ mmerɛ",
     simpleModeHelp: "Nneɛma kakraa bi wɔ Fie, na nsɔweɛ yɛ akɛseɛ. Biribiara da so yɛ adwuma, na wobɛtumi asan aba ha.",
+    lowData: "Kora data",
+    lowDataHelp: "Ɛde data kakraa bi di dwuma: wo fon no ankasa nkyerɛwee, yɛhwɛ nkra nnɔnhwerew 5 biara mu, na yɛsan de sika ne abakɔsɛm a yɛnyaa no nnɔnhwerew kakraa bi mu di dwuma. Yɛhwɛ sika soma biara foforɔ bere biara.",
     pinNote: "App yi mmisa wo PIN, password anaa code da. Wopene ka so wɔ wo provider ankasa prompt so.",
     privacySummary: "Deɛ yɛkora: wo nhyehyɛeɛ ne ka a wotua wɔ ha. Nɔma nyinaa tena wo provider nkyɛn.",
     switchToAgent: "Kɔ agent kwan so",
@@ -1832,6 +1841,11 @@ const tw: Strings = {
   loading: "Yɛrehwehwɛ akawnt…",
   balancesOffline: "Intanɛt nni hɔ, enti yɛntumi nhwɛ wo sika. Ɛbɛba sɛ intanɛt san ba a.",
   balancesFailed: "Yɛntumi nnya wo sika seesei. San hwɛ nkyɛ.",
+  lowData: {
+    reused: "Yɛrekora data: eyi fi nnɔnhwerew kakraa bi a atwam.",
+    refresh: "Hwɛ seesei",
+    refreshBalances: "Hwɛ sika no foforɔ",
+  },
   dispute: {
     detailsTitle: "Sika soma no ho nsɛm",
     back: "San kɔ",

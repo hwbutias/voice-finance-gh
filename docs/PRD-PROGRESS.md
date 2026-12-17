@@ -325,6 +325,19 @@ one is your decision.
     draft stays. A draft is removed once its payment is sent, pending or unknown, so it can't
     be sent twice. Home shows "N payments to send later" and says when balances can't load
     offline. Drafting is a form, not voice: there's no speech or language model on the phone.
+- ✅ Low-data operation (`app/src/lowdata.ts`; §22.1, §44 "weak connectivity → low-data
+  mode"). "Save data" in Profile under "Easier to use", remembered on the device; on by
+  default when the browser sends its own Save-Data signal (Chrome Lite mode), until the
+  person chooses. It changes what is fetched, never what is checked: the phone's own font
+  is used, so the font files are never downloaded; notifications are checked every 5
+  minutes instead of every 10 seconds; balances and payment history are reused for 3
+  minutes, with "Refresh balances" on Home and "Check now" in Activity. After a payment,
+  bill or cash withdrawal, history is fetched at once and balances on the next visit to
+  Home. Payments still get the registered name, fee and provider prompt fresh. Measured in
+  the browser over the same steps (API mode): fonts 2 → 0 files, notification checks in
+  25 seconds 2 → 0, balance fetches on two returns to Home 2 → 0, history fetches on two
+  visits to Activity 4 → 0. Not done: USSD handoff (addendum §3) waits for telco
+  agreements; compressing images isn't needed yet, as nothing is uploaded.
 - ⛔ Feature-phone (IVR): needs telecom partners.
 
 ## Cross-cutting (§25, §41)
@@ -404,7 +417,7 @@ one is your decision.
     auditor); compliance (compliance, auditor, super admin). Every change is audited.
   - ADMIN-001 is complete in prototype form. For production it still needs single sign-on
     with a second factor, the chosen cloud's monitoring and alerting, and SMS/push for notices.
-- ✅ Database with migrations; internal API; automated tests (969)
+- ✅ Database with migrations; internal API; automated tests (974)
 
 ## Open decisions (not settled in code)
 Product name, partners and sandbox, cloud provider, real sign-in provider,

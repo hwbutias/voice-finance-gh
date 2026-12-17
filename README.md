@@ -33,7 +33,7 @@ pending transactions and change what networks report), `?screen=automation` to o
 simulate incoming money; sweeps are applied to demo balances directly).
 Profile → "Easier to use" has text size and simplified mode (also `?text=large|larger`
 and `?simple=1` for screenshots). `?offline=1` starts the app as if offline (or use the
-browser's offline switch), and `?screen=drafts` opens "Payments to send later".
+browser's offline switch), and `?screen=drafts` opens "Payments to send later". `?lowdata=1` turns on "Save data".
 The Twi text is an unreviewed draft and needs native-speaker review.
 
 Admin portal (staff, ADMIN-001): with `npm run dev:full` running, open

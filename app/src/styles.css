@@ -77,6 +77,12 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+/* Low-data mode: the phone's own font, so the Inter files are never downloaded. */
+html[data-low-data] body,
+html[data-low-data] .font-sans {
+  font-family: ui-sans-serif, system-ui, sans-serif;
+}
+
 /* Every GH₵ figure uses fixed-width digits so amounts line up and never shift. */
 .money {
   font-variant-numeric: tabular-nums;

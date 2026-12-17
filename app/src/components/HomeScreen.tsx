@@ -53,6 +53,11 @@ type Props = {
   onSpeak?: () => void;
   /** Phase 5: online or not (balances are fetched again when the connection returns). */
   online?: boolean;
+  /** Phase 5 low-data mode: balances are reused for a few minutes, with a button to fetch them now. */
+  lowData?: boolean;
+  onRefreshBalances?: () => void;
+  /** Changes when balances should be fetched again. */
+  balancesKey?: number;
   /** Phase 5: payments prepared to send later. */
   waitingDrafts?: number;
   onOpenDrafts?: () => void;
@@ -78,7 +83,7 @@ function BigAction({ Icon, label, hint, onClick }: { Icon: typeof Mic; label: st
   );
 }
 
-export function HomeScreen({ t, language, onLanguageChange, now, onOpenActivity, rules = DEMO_RULES, onOpenRules, onType, hidden: hiddenProp, onToggleHidden, loadAccounts = loadDemoAccounts, accountsVersion, onManageAccounts, activity = DEMO_ACTIVITY, openableActivity = [DEMO_DELAYED_ACTIVITY_ID], onSeeAllActivity, onPayBills, onWithdraw, onScan, unread = 0, onOpenNotifications, onOpenInsights, name = "Akua", simple = false, onSpeak, waitingDrafts = 0, onOpenDrafts, online = true }: Props) {
+export function HomeScreen({ t, language, onLanguageChange, now, onOpenActivity, rules = DEMO_RULES, onOpenRules, onType, hidden: hiddenProp, onToggleHidden, loadAccounts = loadDemoAccounts, accountsVersion, onManageAccounts, activity = DEMO_ACTIVITY, openableActivity = [DEMO_DELAYED_ACTIVITY_ID], onSeeAllActivity, onPayBills, onWithdraw, onScan, unread = 0, onOpenNotifications, onOpenInsights, name = "Akua", simple = false, onSpeak, waitingDrafts = 0, onOpenDrafts, online = true, lowData = false, onRefreshBalances, balancesKey = 0 }: Props) {
   const [accounts, setAccounts] = useState<DemoAccount[] | null>(null);
   const [hiddenLocal, setHiddenLocal] = useState(false);
   const hidden = hiddenProp ?? hiddenLocal;
@@ -99,7 +104,7 @@ export function HomeScreen({ t, language, onLanguageChange, now, onOpenActivity,
     return () => {
       cancelled = true;
     };
-  }, [loadAccounts, accountsVersion, online]);
+  }, [loadAccounts, accountsVersion, online, balancesKey]);
 
   const summary = useMemo(() => (accounts ? summarizeBalances(accounts) : null), [accounts]);
 
@@ -131,6 +136,14 @@ export function HomeScreen({ t, language, onLanguageChange, now, onOpenActivity,
         <>
           <div className="mt-2">
             <BalanceCard summary={summary} accounts={accounts} hidden={hidden} t={t} />
+            {lowData && onRefreshBalances && (
+              <p className="mx-5 mt-1 flex flex-wrap items-center justify-end gap-x-2 text-right text-xs text-muted">
+                {t.lowData.reused}
+                <button type="button" onClick={onRefreshBalances} className="min-h-11 font-medium text-brand underline underline-offset-2 dark:text-accent">
+                  {t.lowData.refreshBalances}
+                </button>
+              </p>
+            )}
           </div>
           {simple ? (
             <>

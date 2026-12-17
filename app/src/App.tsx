@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Moon, Sun } from "lucide-react";
 import { BottomNav } from "./components/BottomNav";
 import { AutomationScreen } from "./components/automation/AutomationScreen";
@@ -58,6 +58,7 @@ import { repliesMuted, setRepliesMuted } from "./voice/voice-out";
 import { Connectivity, OFFLINE_ANSWER, PAYMENT_STEPS, refuseOffline, withConnectivity } from "./offline/connectivity";
 import { DraftStore, draftIntent, type PaymentDraft } from "./offline/drafts";
 import { ConnectivityBanner, DraftsScreen, shownNumber } from "./components/offline/DraftsScreen";
+import { applyLowData, loadLowData, NOTICE_CHECK_MS, REUSE_MS, reuseFor, saveLowData } from "./lowdata";
 import { applyTextSize, loadSimpleMode, loadTextSize, saveSimpleMode, saveTextSize, TEXT_SIZES, type TextSize } from "./accessibility";
 
 type Theme = "light" | "dark";
@@ -106,11 +107,27 @@ export function App() {
   // Phase 5: text size and simplified mode (?text=large&simple=1 for screenshots).
   const [textSize, setTextSize] = useState<TextSize>(() => fromQuery("text", TEXT_SIZES) ?? loadTextSize());
   const [simpleMode, setSimpleMode] = useState(() => (fromQuery("simple", ["1", "0"] as const) ?? (loadSimpleMode() ? "1" : "0")) === "1");
+  // Phase 5: low-data mode (?lowdata=1 for screenshots). Read through a ref by the reuse wrappers below.
+  const [lowData, setLowData] = useState(() => (fromQuery("lowdata", ["1", "0"] as const) ?? (loadLowData() ? "1" : "0")) === "1");
+  const lowDataRef = useRef(lowData);
+  lowDataRef.current = lowData;
   const [localAccounts] = useState(() => new LocalAccountsStore());
   const [apiAccounts] = useState(() => new ApiAccountsStore());
   const accountsStore: AccountsBackend = data === "api" ? apiAccounts : localAccounts;
   const accountsState = useSyncExternalStore(accountsStore.subscribe, accountsStore.getState);
-  const loadHomeAccounts = useCallback(() => accountsStore.balances(), [accountsStore]);
+  const homeBalances = useMemo(() => reuseFor(() => accountsStore.balances(), REUSE_MS, () => lowDataRef.current), [accountsStore]);
+  const [balancesKey, setBalancesKey] = useState(0);
+  const loadHomeAccounts = useCallback(() => homeBalances.load(), [homeBalances]);
+  // An account connected or removed: the kept balances are out of date.
+  const seenAccounts = useRef(accountsState.accounts);
+  if (seenAccounts.current !== accountsState.accounts) {
+    seenAccounts.current = accountsState.accounts;
+    homeBalances.forget();
+  }
+  const refreshBalances = () => {
+    homeBalances.forget();
+    setBalancesKey((k) => k + 1);
+  };
   const [showAccounts, setShowAccounts] = useState(() => fromQuery("screen", ["accounts"] as const) !== null);
   // Bills (BILL-001): one flow per data source, so switching keeps each one's place.
   // FRAUD-001: one Safety store per data source. The demo's payments, bills and cash share
@@ -189,6 +206,13 @@ export function App() {
   const [localActivity] = useState(() => new LocalActivityStore());
   const [apiActivity] = useState(() => new ApiActivityStore());
   const activity: ActivityBackend = data === "api" ? apiActivity : localActivity;
+  // Low-data mode: the Activity tab reuses what it fetched a few minutes ago.
+  const activityReuse = useMemo(() => reuseFor(() => activity.load(), REUSE_MS, () => lowDataRef.current), [activity]);
+  /** Something may have been paid: fetch history now and balances on the next visit to Home. */
+  const afterMoneyMoved = () => {
+    void activityReuse.refresh();
+    homeBalances.forget();
+  };
   const activityState = useSyncExternalStore(activity.subscribe, activity.getState);
   // Rows with a details screen: every real payment; in the demo list, only the delayed transfer.
   const canOpenActivity = (id: string) => (activityState.source === "live" ? id in activityState.payments : id === DEMO_DELAYED_ACTIVITY_ID);
@@ -228,9 +252,9 @@ export function App() {
   useEffect(() => {
     const timer = setInterval(() => {
       if (document.visibilityState === "visible") void notices.load();
-    }, 10_000);
+    }, lowData ? NOTICE_CHECK_MS.low : NOTICE_CHECK_MS.normal);
     return () => clearInterval(timer);
-  }, [notices]);
+  }, [notices, lowData]);
   // Optional alerts on this device for notifications that are new since the app opened.
   // One per data source, so switching source doesn't alert for everything already there.
   const [alerters] = useState(() => ({ local: deviceAlerter(), api: deviceAlerter() }));
@@ -318,7 +342,7 @@ export function App() {
   }, [data, apiGateway, apiAutomation, apiAgent, apiAccounts, apiActivity]);
   /** Everything from the server again (after signing in or out, the user may be someone else). */
   function reloadApi() {
-    void Promise.all([apiAutomation.load(), apiAgent.load(), apiBusiness.load(), apiAccounts.load(), apiActivity.load(), apiNotices.load()]);
+    void Promise.all([apiAutomation.load(), apiAgent.load(), apiBusiness.load(), apiAccounts.load(), activity === apiActivity ? activityReuse.refresh() : apiActivity.load(), apiNotices.load()]);
   }
   const changeOutcome = (next: MockOutcome) => {
     setOutcome(next);
@@ -335,6 +359,10 @@ export function App() {
     saveTextSize(textSize);
   }, [textSize]);
   useEffect(() => saveSimpleMode(simpleMode), [simpleMode]);
+  useEffect(() => {
+    saveLowData(lowData);
+    applyLowData(lowData);
+  }, [lowData]);
 
   useEffect(() => {
     document.documentElement.lang = language === "tw" ? "tw" : "en";
@@ -425,7 +453,7 @@ export function App() {
             language={language}
             onClose={() => {
               setVoice(null);
-              void activity.load(); // a payment may have been made
+              afterMoneyMoved(); // a payment may have been made
               void notices.load();
             }}
             startTyping={typing}
@@ -493,7 +521,7 @@ export function App() {
             onBack={() => {
               setShowBills(false);
               void bills.restart();
-              void activity.load(); // a bill may have been paid
+              afterMoneyMoved(); // a bill may have been paid
               void notices.load();
               setVoiceAway(false); // back to the conversation, if it sent us here
             }}
@@ -506,7 +534,7 @@ export function App() {
             onBack={() => {
               setShowCash(false);
               void cash.restart();
-              void activity.load(); // a withdrawal or deposit may have happened
+              afterMoneyMoved(); // a withdrawal or deposit may have happened
               void notices.load();
               setVoiceAway(false);
             }}
@@ -574,7 +602,7 @@ export function App() {
         ) : tab === "activity" ? (
           <>
             <div className="min-h-0 flex-1">
-              <ActivityScreen store={activity} t={t} hidden={hidden} onOpen={setDetail} openable={canOpenActivity} />
+              <ActivityScreen store={activity} load={activityReuse.load} onRefresh={lowData ? () => void activityReuse.refresh() : undefined} t={t} hidden={hidden} onOpen={setDetail} openable={canOpenActivity} />
             </div>
             <BottomNav active="activity" t={t} onVoice={() => openVoice()} onTab={changeTab} simple={simpleMode} />
           </>
@@ -584,7 +612,7 @@ export function App() {
               <ProfileScreen
                 t={t}
                 profile={profile}
-                settings={{ language, theme, hidden, voiceConsent, spokenReplies, textSize, simpleMode }}
+                settings={{ language, theme, hidden, voiceConsent, spokenReplies, textSize, simpleMode, lowData }}
                 accounts={accountsStore}
                 onLanguage={(next) => {
                   setLanguage(next);
@@ -594,6 +622,7 @@ export function App() {
                 onHidden={setHidden}
                 onTextSize={setTextSize}
                 onSimpleMode={setSimpleMode}
+                onLowData={setLowData}
                 onVoiceConsent={(on) => {
                   if (on) giveVoiceConsent();
                   else withdrawVoiceConsent();
@@ -682,6 +711,9 @@ export function App() {
                 waitingDrafts={draftList.length}
                 onOpenDrafts={() => setShowDrafts("open")}
                 online={online}
+                balancesKey={balancesKey}
+                lowData={lowData}
+                onRefreshBalances={refreshBalances}
                 onScan={() => setShowScan(true)}
                 simple={simpleMode}
                 onSpeak={() => openVoice()}

@@ -15,6 +15,7 @@ export type ProfileSettings = {
   spokenReplies: boolean;
   textSize: TextSize;
   simpleMode: boolean;
+  lowData: boolean;
 };
 
 type Props = {
@@ -29,6 +30,7 @@ type Props = {
   onSpokenReplies: (on: boolean) => void;
   onTextSize: (size: TextSize) => void;
   onSimpleMode: (on: boolean) => void;
+  onLowData: (on: boolean) => void;
   onContacts: (on: boolean) => void;
   onManageAccounts: () => void;
   onRecipients: () => void;
@@ -166,6 +168,7 @@ export function ProfileScreen(props: Props) {
             </div>
           </div>
           <Toggle label={p.simpleMode} help={p.simpleModeHelp} on={settings.simpleMode} onChange={props.onSimpleMode} t={t} />
+          <Toggle label={p.lowData} help={p.lowDataHelp} on={settings.lowData} onChange={props.onLowData} t={t} />
         </Section>
 
         <Section title={p.sections.accounts}>

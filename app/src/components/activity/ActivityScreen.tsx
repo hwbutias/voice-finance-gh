@@ -14,15 +14,19 @@ type Props = {
   onOpen: (id: string) => void;
   /** Rows that have a details screen (demo: only the delayed transfer). */
   openable: (id: string) => boolean;
+  /** How to load when the tab opens (low-data mode reuses a recent answer). Defaults to the store's. */
+  load?: () => Promise<void>;
+  /** Low-data mode: a button to fetch the history now. */
+  onRefresh?: (() => void) | undefined;
 };
 
 /** The Activity tab: every payment, with filters, and a check on unfinished ones when it opens. */
-export function ActivityScreen({ store, t, hidden, onOpen, openable }: Props) {
+export function ActivityScreen({ store, t, hidden, onOpen, openable, load, onRefresh }: Props) {
   const state = useSyncExternalStore(store.subscribe, store.getState);
   const [filter, setFilter] = useState<Filter>("all");
   const a = t.activity;
 
-  useEffect(() => void store.load(), [store]);
+  useEffect(() => void (load ?? (() => store.load()))(), [store, load]);
 
   const items = state.items.filter((i) => filter === "all" || i.status === filter);
 
@@ -36,6 +40,14 @@ export function ActivityScreen({ store, t, hidden, onOpen, openable }: Props) {
       </header>
       <main className="flex-1 overflow-y-auto px-5 pb-6">
         <p className="text-xs text-muted">{state.source === "demo" ? a.demo : a.live}</p>
+        {onRefresh && (
+          <p className="mt-2 flex flex-wrap items-center gap-x-2 text-xs text-muted">
+            {t.lowData.reused}
+            <button type="button" onClick={onRefresh} disabled={state.checking} className="min-h-11 font-medium text-brand underline underline-offset-2 disabled:opacity-50 dark:text-accent">
+              {t.lowData.refresh}
+            </button>
+          </p>
+        )}
 
         {state.checking && (
           <p role="status" className="mt-3 flex items-center gap-2 text-sm text-muted">
