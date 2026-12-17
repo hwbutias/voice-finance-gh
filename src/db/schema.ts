@@ -827,4 +827,14 @@ export const MIGRATIONS: readonly string[] = [
   CREATE TRIGGER staff_changes_no_delete BEFORE DELETE ON staff_changes
   BEGIN SELECT RAISE(ABORT, 'staff history cannot be deleted'); END;
   `,
+  // 23. Security review: every sign-in code sent, so one number can't be sent codes
+  // without limit (once codes go by SMS, each one costs money and can be abused).
+  `
+  CREATE TABLE sign_in_code_sends (
+    id          INTEGER PRIMARY KEY,
+    phone_e164  TEXT NOT NULL,
+    at          TEXT NOT NULL
+  ) STRICT;
+  CREATE INDEX sign_in_code_sends_phone ON sign_in_code_sends(phone_e164, at);
+  `,
 ];

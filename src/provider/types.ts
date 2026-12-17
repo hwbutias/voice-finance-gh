@@ -164,6 +164,11 @@ export interface FinancialProviderAdapter {
   getBalance(accountId: string): Promise<ProviderResult<BalanceResult>>;
   quoteTransaction(request: TransactionRequest): Promise<ProviderResult<TransactionQuote>>;
   initiateAuthorisation(request: AuthorisationRequest): Promise<ProviderResult<AuthorisationResult>>;
+  /**
+   * Must be idempotent per transactionId: a repeat returns the first result and never
+   * debits twice (pass transactionId as the provider's idempotency key). A live adapter
+   * that can't guarantee this must not be used.
+   */
   submitTransaction(
     transactionId: string,
     authorisationReference: string,

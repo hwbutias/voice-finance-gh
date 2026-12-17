@@ -72,6 +72,8 @@ export const STAFF_CODE_TTL_MS = 5 * 60_000;
 export const STAFF_MAX_ATTEMPTS = 5;
 export const STAFF_RESEND_MS = 30_000;
 export const STAFF_SESSION_MS = 8 * 60 * 60_000;
+export const STAFF_LOCK_AFTER_WRONG = 10;
+export const STAFF_LOCK_WINDOW_MS = 60 * 60_000;
 
 export type AdminDeps = { db: Database; now?: () => Date; newCode?: () => string; revealCode?: boolean };
 
@@ -156,6 +158,14 @@ export function createAdminApi(deps: AdminDeps): Handler {
       return handle(request, params, who.staff, who.sessionId);
     };
 
+  /** Wrong staff codes in the last hour, across every code sent (a new code doesn't reset it). */
+  const staffLocked = (staffId: string, at: Date) =>
+    (
+      db
+        .prepare("SELECT COUNT(*) AS n FROM admin_audit WHERE staff_id = ? AND action = 'sign_in.verify' AND outcome = 'failed' AND json_extract(detail, '$.reason') = 'wrong_code' AND at > ?")
+        .get(staffId, new Date(at.getTime() - STAFF_LOCK_WINDOW_MS).toISOString()) as { n: number }
+    ).n >= STAFF_LOCK_AFTER_WRONG;
+
   router.add("POST", "/admin/auth/start", async (request) => {
     const body = StartBody.safeParse(request.body);
     if (!body.success) return badRequest(body.error.issues);
@@ -167,8 +177,13 @@ export function createAdminApi(deps: AdminDeps): Handler {
       audit.record({ staffId: null, action: "sign_in.start", outcome: "failed", detail: { reason: "unknown_email" } }, at);
       return json(200, { sent: true });
     }
+    if (staffLocked(member.id, at)) {
+      audit.record({ staffId: member.id, action: "sign_in.start", outcome: "failed", detail: { reason: "locked" } }, at);
+      return json(200, { sent: true });
+    }
     const last = db.prepare("SELECT sent_at FROM staff_codes WHERE email = ?").get(email) as { sent_at: string } | undefined;
-    if (last && at.getTime() - Date.parse(last.sent_at) < STAFF_RESEND_MS) return problem(429, "too_soon", "Wait a moment before asking for another code.");
+    // Too soon: the earlier code still works. Same answer as for anyone, so it can't reveal who is staff.
+    if (last && at.getTime() - Date.parse(last.sent_at) < STAFF_RESEND_MS) return json(200, { sent: true });
     const code = newCode();
     db.prepare(
       `INSERT INTO staff_codes (email, code_hash, sent_at, expires_at, attempts) VALUES (?, ?, ?, ?, 0)
@@ -192,6 +207,7 @@ export function createAdminApi(deps: AdminDeps): Handler {
       return problem(status, error, message);
     };
     if (!member || !row) return fail(401, "code_wrong", "That code isn't right.", "no_code");
+    if (staffLocked(member.id, at)) return fail(429, "too_many_attempts", "Too many wrong codes. Try again in an hour.", "locked");
     if (row.attempts >= STAFF_MAX_ATTEMPTS) return fail(429, "too_many_attempts", "Too many tries. Ask for a new code.", "too_many_attempts");
     if (row.expires_at <= at.toISOString()) return fail(410, "code_expired", "That code has expired. Ask for a new one.", "expired");
     if (!sameHash(row.code_hash, sha256(`${email}:${body.data.code}`))) {

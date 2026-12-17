@@ -1,5 +1,5 @@
 import { fileURLToPath } from "node:url";
-import { defineConfig, type ProxyOptions } from "vite";
+import { defineConfig, type Plugin, type ProxyOptions } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 
@@ -21,8 +21,33 @@ const api: Record<string, ProxyOptions> = {
   },
 };
 
+/**
+ * Security review: a Content-Security-Policy in the built pages. Only this site's own
+ * scripts run, and the page talks only to its own server, so injected text can't load
+ * code or send data elsewhere. Not in development (Vite's dev server injects inline scripts).
+ * Hosting must also send frame-ancestors 'none' and HSTS as headers (a <meta> can't).
+ */
+export const CSP = [
+  "default-src 'self'",
+  "script-src 'self'",
+  "style-src 'self'",
+  "img-src 'self' data: blob:",
+  "font-src 'self'",
+  "connect-src 'self'",
+  "media-src 'self' blob:",
+  "worker-src 'self' blob:",
+  "object-src 'none'",
+  "base-uri 'none'",
+  "form-action 'self'",
+].join("; ");
+const contentSecurityPolicy: Plugin = {
+  name: "content-security-policy",
+  apply: "build",
+  transformIndexHtml: () => [{ tag: "meta", attrs: { "http-equiv": "Content-Security-Policy", content: CSP }, injectTo: "head-prepend" }],
+};
+
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), contentSecurityPolicy],
   server: { port: 5173, proxy: api },
   // Two pages: the customer app, and the separate staff admin portal (ADMIN-001).
   build: { rolldownOptions: { input: { main: fileURLToPath(new URL("./index.html", import.meta.url)), admin: fileURLToPath(new URL("./admin.html", import.meta.url)) } } },

@@ -139,6 +139,18 @@ export function createPaymentsApi(deps: PaymentsDeps): Handler {
   // ---- helpers ------------------------------------------------------------------
 
   const signed = signedIn(deps.authenticate);
+  /**
+   * Security review: one provider call per payment at a time. Two taps (or a retry while the
+   * first is still waiting) must never send the payment twice or start two provider prompts.
+   * Providers are also asked to treat a repeated submit as the same payment (see provider/types.ts).
+   */
+  const busy = new Set<string>();
+  const oneAtATime = (id: string, run: () => Promise<ApiResponse>): Promise<ApiResponse> => {
+    if (busy.has(id)) return Promise.resolve(problem(409, "in_progress", "This payment is already being sent. Check its status in a moment; nothing was sent twice."));
+    busy.add(id);
+    return run().finally(() => busy.delete(id));
+  };
+
   const withUser = (handle: (request: ApiRequest, params: Record<string, string>, ctx: { userId: string }) => Promise<ApiResponse>) =>
     signed((request, params, userId) => handle(request, params, { userId }));
 
@@ -836,7 +848,7 @@ export function createPaymentsApi(deps: PaymentsDeps): Handler {
   router.add(
     "POST",
     "/transactions/:id/authorise",
-    withUser(async (request, { id }, { userId }) => {
+    withUser(async (request, { id }, { userId }) => oneAtATime(id!, async () => {
       if (!EmptyBody.safeParse(request.body).success) return problem(400, "invalid_request", "This request takes no body.");
       const stored = ownTransaction(userId, id!);
       if (!stored) return problem(404, "not_found", "No such transaction.");
@@ -858,13 +870,13 @@ export function createPaymentsApi(deps: PaymentsDeps): Handler {
       if (!started.ok) return providerProblem(started.error, started.message, stored);
       transactions.setContext(id!, { ...context, authorisationId: started.value.authorisationId }, now());
       return json(200, view(stored, { instructions: started.value.instructions }));
-    }),
+    })),
   );
 
   router.add(
     "POST",
     "/transactions/:id/submit",
-    withUser(async (request, { id }, { userId }) => {
+    withUser(async (request, { id }, { userId }) => oneAtATime(id!, async () => {
       if (!EmptyBody.safeParse(request.body).success) return problem(400, "invalid_request", "This request takes no body.");
       const stored = ownTransaction(userId, id!);
       if (!stored) return problem(404, "not_found", "No such transaction.");
@@ -904,7 +916,7 @@ export function createPaymentsApi(deps: PaymentsDeps): Handler {
         return current ? json(200, view(current)) : fromRepo(latest);
       }
       return json(200, view(latest.value));
-    }),
+    })),
   );
 
   router.add(

@@ -15,6 +15,9 @@
  *    provider's own prompt; no endpoint accepts a PIN or password.
  *  - Codes and session tokens are stored only as SHA-256 hashes; codes expire
  *    after 5 minutes and allow 5 tries; a new code can be sent every 30 seconds.
+ *  - Asking for a new code doesn't reset the guessing: after LOCK_AFTER_WRONG wrong
+ *    codes for a number within LOCK_WINDOW_MS, that number can't sign in for a while
+ *    (existing sessions keep working). A number gets at most MAX_CODES_PER_DAY codes.
  *  - Sessions expire after 30 days and can be signed out from any device.
  *  - FRAUD-001: wrong codes and sign-ins are kept as security records; a
  *    sign-in on a new phone notifies the user (their other phones see it),
@@ -31,6 +34,9 @@ export const CODE_TTL_MS = 5 * 60_000;
 export const MAX_CODE_ATTEMPTS = 5;
 export const RESEND_AFTER_MS = 30_000;
 export const SESSION_TTL_MS = 30 * 24 * 60 * 60_000;
+export const LOCK_AFTER_WRONG = 10;
+export const LOCK_WINDOW_MS = 60 * 60_000;
+export const MAX_CODES_PER_DAY = 10;
 
 export type AuthDeps = {
   db: Database;
@@ -84,6 +90,13 @@ export function createAuthApi(deps: AuthDeps, authenticate: Authenticate): Handl
   const currentSessionId = (request: ApiRequest) =>
     (db.prepare("SELECT id FROM sessions WHERE token_hash = ?").get(sha256(tokenOf(request))) as { id: string } | undefined)?.id ?? null;
 
+  const since = (at: Date, ms: number) => new Date(at.getTime() - ms).toISOString();
+  /** Wrong codes for this number lately, across every code sent to it. */
+  const locked = (e164: string, at: Date) =>
+    (db.prepare("SELECT COUNT(*) AS n FROM security_events WHERE phone_e164 = ? AND kind = 'code_wrong' AND at > ?").get(e164, since(at, LOCK_WINDOW_MS)) as { n: number }).n >=
+    LOCK_AFTER_WRONG;
+  const LOCKED = () => problem(429, "locked", "Too many wrong codes for this number. For your safety, try again in an hour.");
+
   const router = new Router();
 
   router.add("POST", "/auth/register", async (request) => {
@@ -94,6 +107,9 @@ export function createAuthApi(deps: AuthDeps, authenticate: Authenticate): Handl
     const e164 = phone.phone.e164;
     const at = now();
 
+    if (locked(e164, at)) return LOCKED();
+    const sentToday = (db.prepare("SELECT COUNT(*) AS n FROM sign_in_code_sends WHERE phone_e164 = ? AND at > ?").get(e164, since(at, 24 * 60 * 60_000)) as { n: number }).n;
+    if (sentToday >= MAX_CODES_PER_DAY) return problem(429, "too_many_codes", "Too many codes for this number today. Try again tomorrow.");
     const previous = db.prepare("SELECT sent_at FROM sign_in_codes WHERE phone_e164 = ?").get(e164) as { sent_at: string } | undefined;
     if (previous && at.getTime() - Date.parse(previous.sent_at) < RESEND_AFTER_MS) {
       return problem(429, "wait_before_resending", "A code was sent a moment ago. Wait 30 seconds before asking again.");
@@ -104,6 +120,7 @@ export function createAuthApi(deps: AuthDeps, authenticate: Authenticate): Handl
       `INSERT INTO sign_in_codes (phone_e164, code_hash, sent_at, expires_at, attempts) VALUES (?, ?, ?, ?, 0)
        ON CONFLICT(phone_e164) DO UPDATE SET code_hash = excluded.code_hash, sent_at = excluded.sent_at, expires_at = excluded.expires_at, attempts = 0`,
     ).run(e164, sha256(`${e164}:${code}`), at.toISOString(), expiresAt);
+    db.prepare("INSERT INTO sign_in_code_sends (phone_e164, at) VALUES (?, ?)").run(e164, at.toISOString());
     return json(202, { phone_masked: maskPhone(phone.phone), expires_at: expiresAt, ...(deps.revealCode ? { demo_code: code } : {}) });
   });
 
@@ -119,6 +136,7 @@ export function createAuthApi(deps: AuthDeps, authenticate: Authenticate): Handl
       | { code_hash: string; expires_at: string; attempts: number }
       | undefined;
     if (!row) return problem(404, "no_code", "Ask for a code first.");
+    if (locked(e164, at)) return LOCKED();
     if (row.attempts >= MAX_CODE_ATTEMPTS) return problem(429, "too_many_attempts", "Too many tries. Ask for a new code.");
     if (row.expires_at <= at.toISOString()) return problem(410, "code_expired", "That code has expired. Ask for a new one.");
     if (!sameHash(row.code_hash, sha256(`${e164}:${body.data.code}`))) {

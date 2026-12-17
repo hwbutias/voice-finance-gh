@@ -363,6 +363,17 @@ one is your decision.
 - ⛔ Feature-phone (IVR): needs telecom partners.
 
 ## Cross-cutting (§25, §41)
+- ✅ **Internal security review** (`docs/SECURITY-REVIEW.md`, December 2026). Not the
+  independent assessment the PRD requires before launch; it fixed what could be fixed now.
+  Fixed: sign-in codes could be guessed by asking for new ones (now 10 wrong per number per
+  hour pauses sign-in), unlimited codes per number (now 10 a day; migration 23), the same
+  gap for staff plus an answer that revealed staff emails, two simultaneous requests that
+  could send a payment twice (now one provider call per payment at a time; providers must
+  be idempotent), and no Content-Security-Policy in the built pages (now added, checked in
+  the browser). Open, needing decisions or hosting: identity provider and staff SSO,
+  rate limits by address, session token storage, HSTS and frame-ancestors headers,
+  encryption at rest, secrets, a separate production server, logging, and the professional
+  penetration test.
 - ✅ **Admin portal (ADMIN-001)**, in parts. A separate page (`app/admin.html`) and API
   (`/admin/*`, `src/server/admin.ts`), migration 20.
   - ✅ Part 1: foundation and fraud review. Staff sign in separately from customers (email
@@ -439,7 +450,7 @@ one is your decision.
     auditor); compliance (compliance, auditor, super admin). Every change is audited.
   - ADMIN-001 is complete in prototype form. For production it still needs single sign-on
     with a second factor, the chosen cloud's monitoring and alerting, and SMS/push for notices.
-- ✅ Database with migrations; internal API; automated tests (988)
+- ✅ Database with migrations; internal API; automated tests (993)
 
 ## Open decisions (not settled in code)
 Product name, partners and sandbox, cloud provider, real sign-in provider,
