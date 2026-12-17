@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Banknote, ChartBar, ChevronRight, Keyboard, Mic, QrCode, ReceiptText } from "lucide-react";
+import { Banknote, ChartBar, ChevronRight, Clock, Keyboard, Mic, QrCode, ReceiptText } from "lucide-react";
 import { summarizeBalances } from "../../../src/balances.js";
 import { DEMO_ACTIVITY, DEMO_DELAYED_ACTIVITY_ID, DEMO_RULES, loadDemoAccounts, type ActivityItem, type DemoAccount, type DemoRule } from "../demo";
 import type { Language, Strings } from "../i18n";
@@ -51,6 +51,11 @@ type Props = {
   simple?: boolean;
   /** Open the assistant (simplified mode's first button). */
   onSpeak?: () => void;
+  /** Phase 5: online or not (balances are fetched again when the connection returns). */
+  online?: boolean;
+  /** Phase 5: payments prepared to send later. */
+  waitingDrafts?: number;
+  onOpenDrafts?: () => void;
 };
 
 /** A large, full-width action with a one-line hint (simplified mode). */
@@ -73,20 +78,28 @@ function BigAction({ Icon, label, hint, onClick }: { Icon: typeof Mic; label: st
   );
 }
 
-export function HomeScreen({ t, language, onLanguageChange, now, onOpenActivity, rules = DEMO_RULES, onOpenRules, onType, hidden: hiddenProp, onToggleHidden, loadAccounts = loadDemoAccounts, accountsVersion, onManageAccounts, activity = DEMO_ACTIVITY, openableActivity = [DEMO_DELAYED_ACTIVITY_ID], onSeeAllActivity, onPayBills, onWithdraw, onScan, unread = 0, onOpenNotifications, onOpenInsights, name = "Akua", simple = false, onSpeak }: Props) {
+export function HomeScreen({ t, language, onLanguageChange, now, onOpenActivity, rules = DEMO_RULES, onOpenRules, onType, hidden: hiddenProp, onToggleHidden, loadAccounts = loadDemoAccounts, accountsVersion, onManageAccounts, activity = DEMO_ACTIVITY, openableActivity = [DEMO_DELAYED_ACTIVITY_ID], onSeeAllActivity, onPayBills, onWithdraw, onScan, unread = 0, onOpenNotifications, onOpenInsights, name = "Akua", simple = false, onSpeak, waitingDrafts = 0, onOpenDrafts, online = true }: Props) {
   const [accounts, setAccounts] = useState<DemoAccount[] | null>(null);
   const [hiddenLocal, setHiddenLocal] = useState(false);
   const hidden = hiddenProp ?? hiddenLocal;
 
+  const [failed, setFailed] = useState(false);
   useEffect(() => {
     let cancelled = false;
-    loadAccounts().then((loaded) => {
-      if (!cancelled) setAccounts(loaded);
-    });
+    loadAccounts().then(
+      (loaded) => {
+        if (cancelled) return;
+        setAccounts(loaded);
+        setFailed(false);
+      },
+      () => {
+        if (!cancelled) setFailed(true);
+      },
+    );
     return () => {
       cancelled = true;
     };
-  }, [loadAccounts, accountsVersion]);
+  }, [loadAccounts, accountsVersion, online]);
 
   const summary = useMemo(() => (accounts ? summarizeBalances(accounts) : null), [accounts]);
 
@@ -103,6 +116,17 @@ export function HomeScreen({ t, language, onLanguageChange, now, onOpenActivity,
         {...(onOpenNotifications ? { onOpenNotifications } : {})}
         now={now}
       />
+      {waitingDrafts > 0 && onOpenDrafts && (
+        <button
+          type="button"
+          onClick={onOpenDrafts}
+          className="mx-5 mt-4 flex min-h-12 w-[calc(100%-2.5rem)] items-center gap-3 rounded-2xl border border-brand/30 bg-surface px-4 text-left font-medium hover:border-accent focus-visible:outline-2 focus-visible:outline-accent dark:border-accent/40"
+        >
+          <Clock {...ICON} size={20} className="shrink-0 text-brand dark:text-accent" />
+          <span className="flex-1">{t.offline.homeRow(waitingDrafts)}</span>
+          <ChevronRight {...ICON} size={18} className="text-muted" />
+        </button>
+      )}
       {accounts && summary ? (
         <>
           <div className="mt-2">
@@ -184,7 +208,7 @@ export function HomeScreen({ t, language, onLanguageChange, now, onOpenActivity,
         </>
       ) : (
         <p className="px-5 py-10 text-center text-muted" role="status">
-          {t.loading}
+          {failed ? (online ? t.balancesFailed : t.balancesOffline) : t.loading}
         </p>
       )}
     </>

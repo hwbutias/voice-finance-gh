@@ -97,7 +97,13 @@ export class ApiNotifications extends Store implements NotificationsBackend {
     super({ loaded: false, items: [], unread: 0, error: null });
   }
   async load() {
-    const r = await this.client.call<{ items: View[]; unread: number; notices?: ServiceView[] }>("GET", "/notifications");
+    let r;
+    try {
+      r = await this.client.call<{ items: View[]; unread: number; notices?: ServiceView[] }>("GET", "/notifications");
+    } catch {
+      // No connection: say so rather than leave an uncaught error behind.
+      return this.set({ loaded: true, error: "Couldn't reach the server. Check your connection and try again." });
+    }
     if (!r.ok) return this.set({ loaded: true, error: r.message });
     this.set({
       loaded: true,

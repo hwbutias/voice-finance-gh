@@ -32,7 +32,8 @@ mode or Twi, `?screen=voice&state=prepared` to open the assistant at a state, an
 pending transactions and change what networks report), `?screen=automation` to open Smart automation (use "Money arrives" above the phone to
 simulate incoming money; sweeps are applied to demo balances directly).
 Profile → "Easier to use" has text size and simplified mode (also `?text=large|larger`
-and `?simple=1` for screenshots).
+and `?simple=1` for screenshots). `?offline=1` starts the app as if offline (or use the
+browser's offline switch), and `?screen=drafts` opens "Payments to send later".
 The Twi text is an unreviewed draft and needs native-speaker review.
 
 Admin portal (staff, ADMIN-001): with `npm run dev:full` running, open

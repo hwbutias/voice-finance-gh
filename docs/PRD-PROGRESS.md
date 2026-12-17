@@ -303,7 +303,7 @@ one is your decision.
     prompt). Reading words in photos waits for an image or OCR service (not decided).
 
 ## Phase 5: accessibility and expansion
-- 🟡 Accessibility: large targets, contrast, screen-reader labels, text
+- ✅ Accessibility: large targets, contrast, screen-reader labels, text
   alternative, discreet audio.
   - ✅ Part 1 (`app/src/accessibility.ts`): adjustable text size and simplified mode, in
     Profile under "Easier to use", remembered on the device. Text size (Standard, Large,
@@ -314,7 +314,17 @@ one is your decision.
     Home shows the balance, three large buttons (talk to the assistant; pay a bill or buy
     airtime; cash with an agent) and the last three payments; the bottom bar leaves out
     Automation. Nothing is removed from the app, and it's switched back in Profile.
-  - ⬜ Part 2: offline drafts with a connectivity indicator (never offline payment).
+  - ✅ Part 2 (`app/src/offline/`): offline drafts and a connectivity indicator. A coloured
+    bar at the top says when the phone is offline ("Nothing can be sent until you're back
+    online") and, once back online, how many payments are waiting. Offline, the assistant,
+    payments, Bills and Cash don't start; they open "Payments to send later", where a payment
+    can be written down (saved recipient or phone number, amount, account or "choose later",
+    note; up to 20, kept on this phone only). Nothing is sent offline: "Review and send" is
+    off until there's a connection, and then runs the normal steps (registered name, fee,
+    confirm, provider prompt). If the connection drops at confirm, nothing is sent and the
+    draft stays. A draft is removed once its payment is sent, pending or unknown, so it can't
+    be sent twice. Home shows "N payments to send later" and says when balances can't load
+    offline. Drafting is a form, not voice: there's no speech or language model on the phone.
 - ⛔ Feature-phone (IVR): needs telecom partners.
 
 ## Cross-cutting (§25, §41)
@@ -394,7 +404,7 @@ one is your decision.
     auditor); compliance (compliance, auditor, super admin). Every change is audited.
   - ADMIN-001 is complete in prototype form. For production it still needs single sign-on
     with a second factor, the chosen cloud's monitoring and alerting, and SMS/push for notices.
-- ✅ Database with migrations; internal API; automated tests (964)
+- ✅ Database with migrations; internal API; automated tests (969)
 
 ## Open decisions (not settled in code)
 Product name, partners and sandbox, cloud provider, real sign-in provider,

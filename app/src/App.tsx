@@ -55,6 +55,9 @@ const DEMO_PHONE = "+233244123456";
 import { ApiClient } from "./api/client";
 import { giveVoiceConsent, hasVoiceConsent, withdrawVoiceConsent } from "./voice/speech";
 import { repliesMuted, setRepliesMuted } from "./voice/voice-out";
+import { Connectivity, OFFLINE_ANSWER, PAYMENT_STEPS, refuseOffline, withConnectivity } from "./offline/connectivity";
+import { DraftStore, draftIntent, type PaymentDraft } from "./offline/drafts";
+import { ConnectivityBanner, DraftsScreen, shownNumber } from "./components/offline/DraftsScreen";
 import { applyTextSize, loadSimpleMode, loadTextSize, saveSimpleMode, saveTextSize, TEXT_SIZES, type TextSize } from "./accessibility";
 
 type Theme = "light" | "dark";
@@ -84,6 +87,16 @@ export function App() {
   const [data, setData] = useState<DataSource>(
     () => fromQuery("data", ["local", "api"] as const) ?? stored("data", ["local", "api"] as const, "local"),
   );
+  // Phase 5: online or not (?offline=1 starts offline, for screenshots). While offline nothing is
+  // quoted, confirmed or sent, in the in-browser demo too; payments can be kept as drafts.
+  const [connectivity] = useState(() => new Connectivity(fromQuery("offline", ["1"] as const) ? false : undefined));
+  const online = useSyncExternalStore(connectivity.subscribe, connectivity.getState);
+  const isOnline = () => connectivity.getState();
+  const [drafts] = useState(() => new DraftStore());
+  const draftList = useSyncExternalStore(drafts.subscribe, drafts.getState);
+  const [showDrafts, setShowDrafts] = useState<false | "open" | "blocked">(() => (fromQuery("screen", ["drafts"] as const) ? "open" : false));
+  /** The draft being sent in the open conversation; removed once it reaches the provider. */
+  const [sendingDraft, setSendingDraft] = useState<string | null>(null);
   const [apiGateway] = useState(() => new ApiGateway("/api"));
   const [apiStatus, setApiStatus] = useState<ApiStatus>("checking");
   const [apiAssistant] = useState(() => new ApiTextAssistant());
@@ -107,14 +120,15 @@ export function App() {
   const safety: SafetyBackend = data === "api" ? apiSafety : localSafety;
   const [showSafety, setShowSafety] = useState<false | "screen" | "report">(() => (fromQuery("screen", ["safety"] as const) ? "screen" : false));
   const [localBillsBackend] = useState(() => new LocalBills(undefined, undefined, localSafety));
-  const [localBills] = useState(() => new BillsFlow(localBillsBackend));
-  const [apiBills] = useState(() => new BillsFlow(new ApiBills()));
+  const offlineGuard = <T extends object>(backend: T) => refuseOffline(backend, PAYMENT_STEPS, isOnline, () => OFFLINE_ANSWER);
+  const [localBills] = useState(() => new BillsFlow(offlineGuard(localBillsBackend)));
+  const [apiBills] = useState(() => new BillsFlow(offlineGuard(new ApiBills())));
   const bills = data === "api" ? apiBills : localBills;
   const [showBills, setShowBills] = useState(() => fromQuery("screen", ["bills"] as const) !== null);
   // IMG-001: scan a merchant's code, then pay it through Bills.
   const [showScan, setShowScan] = useState(() => fromQuery("screen", ["scan"] as const) !== null);
-  const [localCash] = useState(() => new CashFlow(new LocalCash(localSafety)));
-  const [apiCash] = useState(() => new CashFlow(new ApiCash()));
+  const [localCash] = useState(() => new CashFlow(offlineGuard(new LocalCash(localSafety))));
+  const [apiCash] = useState(() => new CashFlow(offlineGuard(new ApiCash())));
   const cash = data === "api" ? apiCash : localCash;
   const [showCash, setShowCash] = useState(() => fromQuery("screen", ["cash"] as const) !== null);
   // Contacts: allowed unless the user said "Not now" during onboarding (AUTH-09).
@@ -134,8 +148,8 @@ export function App() {
     const defaultAccountId = accountsStore.getState().accounts.find((a) => a.isDefault && a.status === "connected")?.id ?? null;
     return new VoiceSession(
       data === "api"
-        ? { gateway: apiGateway, assistant: apiAssistant, speech, contactsAllowed, defaultAccountId, ownPhone, recipients: recipientBook }
-        : { gateway: localGateway, contactsAllowed, defaultAccountId, ownPhone, recipients: recipientBook },
+        ? { gateway: withConnectivity(apiGateway, isOnline), assistant: apiAssistant, speech, contactsAllowed, defaultAccountId, ownPhone, recipients: recipientBook }
+        : { gateway: withConnectivity(localGateway, isOnline), contactsAllowed, defaultAccountId, ownPhone, recipients: recipientBook },
     );
   };
   const [voice, setVoice] = useState<VoiceSession | null>(() => (fromQuery("screen", ["voice"] as const) ? newSession() : null));
@@ -246,7 +260,36 @@ export function App() {
   }, []);
 
   const [typing, setTyping] = useState(false);
+  /** Things that need the provider open "Payments to send later" while offline, saying why. */
+  const needsConnection = (open: () => void) => () => (isOnline() ? open() : setShowDrafts("blocked"));
+  const sendDraft = (draft: PaymentDraft) => {
+    const accountIds = accountsStore.getState().accounts.filter((a) => a.status === "connected").map((a) => a.id);
+    const intent = draftIntent(draft, accountIds);
+    if (!intent) return;
+    const session = newSession();
+    session.setNextOutcome(outcome);
+    setTyping(false);
+    setVoice(session);
+    setShowDrafts(false);
+    setSendingDraft(draft.id);
+    void session.fromDraft(intent, `${formatCedis(draft.amountMinor)} → ${draft.label ?? shownNumber(draft.national)}${draft.note ? ` (“${draft.note}”)` : ""}`);
+  };
+  // Once the draft's payment reached the provider (successful, pending or unknown), it isn't a draft any more.
+  // A payment that failed (nothing sent) keeps its draft, to try again later.
+  useEffect(() => {
+    if (!voice || !sendingDraft) return;
+    return voice.subscribe(() => {
+      const result = voice.getState().result;
+      if (result && result.status !== "failed") {
+        drafts.remove(sendingDraft);
+        setSendingDraft(null);
+      }
+    });
+  }, [voice, sendingDraft, drafts]);
+
   const openVoice = (forTyping = false) => {
+    if (!isOnline()) return setShowDrafts("blocked");
+    setSendingDraft(null);
     setTyping(forTyping);
     const session = newSession();
     session.setNextOutcome(outcome);
@@ -301,8 +344,8 @@ export function App() {
   return (
     <div className="flex h-full flex-col items-center sm:h-auto sm:min-h-full sm:py-6">
       {/* Prototype controls: outside the "phone", not part of the product. */}
-      <div className="flex w-full max-w-[390px] items-center justify-between px-4 py-2 text-xs text-muted sm:px-0">
-        <span className="flex items-center gap-2">
+      <div className="flex w-full max-w-[390px] flex-wrap items-center justify-between gap-y-1 px-4 py-2 text-xs text-muted sm:px-0">
+        <span className="flex flex-wrap items-center gap-2">
           Prototype · simulated data only
           {!onboarding && !voice && !detail && !showAccounts && !showBills && !showScan && !showCash && !showRecipients && mode === "personal" && (
             <>
@@ -347,6 +390,11 @@ export function App() {
       {voice && !voiceAway && <VoiceControls session={voice} outcome={outcome} onJump={jumpTo} onOutcome={changeOutcome} />}
 
       <div id="app-frame" className="relative flex min-h-0 w-full max-w-[390px] flex-1 flex-col overflow-hidden bg-canvas sm:h-[844px] sm:flex-none sm:rounded-[44px] sm:border sm:border-line sm:shadow-2xl">
+        {!onboarding && (
+          <div className="sm:px-6 sm:pt-3">
+            <ConnectivityBanner t={t} online={online} waiting={showDrafts || voice ? 0 : draftList.length} onOpen={() => setShowDrafts("open")} />
+          </div>
+        )}
         {onboarding ? (
           <Onboarding
             t={t}
@@ -490,6 +538,17 @@ export function App() {
               setVoiceAway(false); // back to the conversation, if it sent us here
             }}
           />
+        ) : showDrafts ? (
+          <DraftsScreen
+            t={t}
+            drafts={drafts}
+            recipients={recipientBook}
+            accounts={accountsState.accounts}
+            online={online}
+            blocked={showDrafts === "blocked"}
+            onBack={() => setShowDrafts(false)}
+            onSend={sendDraft}
+          />
         ) : showNotifications ? (
           <NotificationsScreen
             store={notices}
@@ -565,6 +624,7 @@ export function App() {
                 onDeleteData={() => {
                   if (sessionToken()) void new ApiClient().call("POST", "/auth/sign-out");
                   deleteLocalData();
+                  drafts.clear();
                   recipientBook.reload();
                   setProfile(null);
                   setVoiceConsent(false);
@@ -617,8 +677,11 @@ export function App() {
                 activity={activityState.items.slice(0, 5)}
                 openableActivity={activityState.items.filter((i) => canOpenActivity(i.id)).map((i) => i.id)}
                 onSeeAllActivity={() => setTab("activity")}
-                onPayBills={() => setShowBills(true)}
-                onWithdraw={() => setShowCash(true)}
+                onPayBills={needsConnection(() => setShowBills(true))}
+                onWithdraw={needsConnection(() => setShowCash(true))}
+                waitingDrafts={draftList.length}
+                onOpenDrafts={() => setShowDrafts("open")}
+                online={online}
                 onScan={() => setShowScan(true)}
                 simple={simpleMode}
                 onSpeak={() => openVoice()}

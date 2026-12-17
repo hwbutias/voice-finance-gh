@@ -15,6 +15,8 @@ import { ApiClient } from "../api/client";
 import { DEMO_ACTIVITY, type ActivityItem } from "../demo";
 
 /** A payment as the server returns it (GET /transactions). */
+const UNREACHABLE = "Couldn't reach the server. Check your connection and try again.";
+
 export type PaymentView = {
   id: string;
   status: TransactionStatus;
@@ -133,6 +135,15 @@ export class ApiActivityStore extends Observable implements ActivityBackend {
   }
 
   async load() {
+    try {
+      await this.loadOnce();
+    } catch {
+      // No connection: say so rather than leave an uncaught error behind.
+      this.set({ checking: false, loaded: true, error: UNREACHABLE });
+    }
+  }
+
+  private async loadOnce() {
     this.set({ checking: true });
     const r = await this.client.call<{ checked: number; results: Array<{ before: TransactionStatus; after: TransactionStatus; reachable: boolean }> }>(
       "POST",

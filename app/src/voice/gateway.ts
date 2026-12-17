@@ -50,7 +50,7 @@ export type Payee = { kind: "phone"; phone: GhanaPhone } | { kind: "bank"; bankC
 
 export const phonePayee = (phone: GhanaPhone): Payee => ({ kind: "phone", phone });
 
-export type GatewayFailure = { ok: false; reason: ProviderError | "failed" | "risk_acknowledgement_required" | "sending_paused"; transaction?: Transaction };
+export type GatewayFailure = { ok: false; reason: ProviderError | "failed" | "risk_acknowledgement_required" | "sending_paused" | "offline"; transaction?: Transaction };
 export type GatewayResult<T> = ({ ok: true } & T) | GatewayFailure;
 
 /** One account's balance, or null when its provider could not be reached. */

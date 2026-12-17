@@ -64,6 +64,8 @@ export type FailureReason =
   | "risk_acknowledgement_required"
   /** FRAUD-001: sending money is paused (by the user, or after declined approvals). */
   | "sending_paused"
+  /** Phase 5: the device is offline; nothing was sent (payments always need the provider). */
+  | "offline"
   | ProviderError;
 
 /** What the assistant says. The UI turns these into English or Twi text. */
@@ -448,6 +450,23 @@ export class VoiceSession {
       this.queued = [];
       this.set({ ...initialState(this.state.nextOutcome), messages: [...this.state.messages, { from: "user", text: words }] });
       await this.understand(run, words);
+    });
+  }
+
+  /**
+   * Phase 5: send a payment prepared offline. The draft goes through exactly the
+   * steps a spoken or typed request does (registered name, fee, scam check, the
+   * confirm card, the provider's prompt); nothing is skipped because it was
+   * drafted earlier. words: what the conversation shows the user asked.
+   */
+  fromDraft(intent: ValidatedIntent, words: string): Promise<void> {
+    if (!["ready", "success", "failure"].includes(this.state.phase)) return Promise.resolve();
+    return this.guarded(async (run) => {
+      this.draft = null;
+      this.queued = [];
+      this.set({ ...initialState(this.state.nextOutcome), messages: [...this.state.messages, { from: "user", text: words }] });
+      await this.enter(run, "processing");
+      await this.proceed(run, intent);
     });
   }
 
