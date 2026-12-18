@@ -443,6 +443,21 @@ describe("safety (FRAUD-001 part 2)", () => {
     expect(assistantText(last(voice)!, "en")).toMatch(/report it and pause sending/);
   });
 
+  it("'I sent money to the wrong number' explains who can recover it and opens Safety (decision 5)", async () => {
+    const { voice } = session({ ok: true, draft: draft({ intent: "transaction_dispute", amount_minor: null, source_account_id: null, recipient: null, missing_fields: [] }) });
+    await voice.ask("I sent money to the wrong number");
+    expect(voice.getState()).toMatchObject({ phase: "ready", safetyHandoff: { report: true }, transaction: null });
+    expect(last(voice)).toEqual({ kind: "dispute_handoff" });
+    expect(assistantText(last(voice)!, "en")).toMatch(/only your network or bank can try to recover it/);
+  });
+
+  it("'Cancel that' stops, and nothing is sent", async () => {
+    const { voice } = session({ ok: true, draft: draft({ intent: "cancel_action", amount_minor: null, source_account_id: null, recipient: null, missing_fields: [] }) });
+    await voice.ask("Cancel that");
+    expect(voice.getState().transaction).toBeNull();
+    expect(last(voice)).toEqual({ kind: "cancelled" });
+  });
+
   it("while sending is paused, nothing is prepared; the assistant points to Safety and offers no retry", async () => {
     const safety = new LocalSafety();
     await safety.pause("1h");

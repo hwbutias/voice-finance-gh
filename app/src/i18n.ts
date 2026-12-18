@@ -3011,6 +3011,10 @@ export function assistantText(message: AssistantMessage, language: Language): st
       return en
         ? "I'm sorry that happened. On the Safety screen you can report it and pause sending money. Tap “Open Safety”. If money was already sent, also call your network or bank."
         : "Kafra sɛ ɛbaa saa. Wɔ Ahobammɔ screen no so, wobɛtumi abɔ ho amanneɛ na woasisi sika soma. Mia “Bue Ahobammɔ”. Sɛ sika no akɔ dada a, frɛ wo network anaa bank nso.";
+    case "dispute_handoff":
+      return en
+        ? "I'm sorry. A payment can't be taken back in this app: only your network or bank can try to recover it, so call them soon with the payment's reference from Activity. You can also report it on the Safety screen. Tap “Open Safety”."
+        : "Kafra. App yi ntumi nsan mfa sika a woasoma mma: wo network anaa bank nko ara na ɛbɛtumi abɔ mmɔden de asan aba, enti frɛ wɔn ntɛm na fa reference a ɛwɔ Activity so ka ho. Wobɛtumi nso abɔ ho amanneɛ wɔ Ahobammɔ screen no so. Mia “Bue Ahobammɔ”.";
     case "insights_handoff":
       return en
         ? "I'll answer that from your records on the Insights screen. Tap “Open Insights”."

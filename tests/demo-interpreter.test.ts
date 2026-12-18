@@ -217,3 +217,29 @@ describe("existing rules by voice: pause, turn back on, stop all, change (PRD §
     expect(checkProposal(p, ids).ok).toBe(false);
   });
 });
+
+describe("decision 5: free rules, improved (wording not in the test kit)", () => {
+  it("cancel, only when that is all the message says", () => {
+    for (const text of ["cancel", "Never mind", "stop it please", "Don't send it", "Gyae"]) expect(understand(text).intent).toBe("cancel_action");
+    expect(understand("Cancel my MTN rule").intent).not.toBe("cancel_action");
+    expect(understand("Stop all automatic transfers").intent).toBe("pause_automation");
+    expect(understand("Send Ama 20 cedis, never mind the airtime").intent).not.toBe("cancel_action");
+  });
+  it("wrong transfers and money back are disputes; scams stay scam reports", () => {
+    for (const text of ["I paid the wrong person", "Please reverse the transfer", "I want my money back", "Mede sika kɔɔ nɔma a ɛnyɛ mu mfomsoɔ mu"]) {
+      expect(understand(text).intent).toBe("transaction_dispute");
+    }
+    expect(understand("I've been scammed, I want my money back").intent).toBe("fraud_report");
+  });
+  it("Twi number words next to cedis (unreviewed drafts)", () => {
+    expect(understand("Fa cedis aduonum kɔma Kofi")).toMatchObject({ intent: "money_transfer", amountMinor: 5000 });
+    expect(understand("Mepɛ sɛ mede aduonu ne enum cedis kɔma Ama")).toMatchObject({ amountMinor: 2500 });
+    expect(understand("Tɔ airtime sidi du ma me")).toMatchObject({ intent: "airtime_purchase", amountMinor: 1000, recipient: { type: "self" } });
+    // Without "cedis" next to it, a number word is not read as an amount.
+    expect(understand("Mepɛ sɛ mesoma Ama du")).toMatchObject({ amountMinor: null });
+  });
+  it("tua (pay) and soma (send) in mixed sentences", () => {
+    expect(understand("Tua my water bill 45 cedis")).toMatchObject({ intent: "bill_payment", amountMinor: 4500 });
+    expect(understand("soma Yaw 15 cedis please")).toMatchObject({ intent: "money_transfer", amountMinor: 1500, recipient: { type: "contact_name", name: "Yaw" } });
+  });
+});

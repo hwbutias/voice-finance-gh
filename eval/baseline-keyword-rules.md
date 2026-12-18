@@ -2,19 +2,11 @@
 
 | Language | Cases | Fully correct | Right intent | Unclear (asked again) |
 |---|---|---|---|---|
-| English | 25 | 92% | 92% | 0% |
-| Twi | 10 | 70% | 90% | 0% |
-| Mixed | 6 | 67% | 83% | 0% |
-| **All** | 41 | 83% | 90% | 0% |
-
-Not fully correct:
-
-- `en-cancel` (wrong): intent: expected cancel_action, got help_request
-- `en-dispute` (wrong): intent: expected transaction_dispute, got help_request
-- `tw-send-words` (wrong): amount_minor: expected 10000, got none
-- `tw-dispute` (wrong): intent: expected transaction_dispute, got money_transfer
-- `tw-airtime` (wrong): recipient: expected self, got none
-- `mx-send-2` (wrong): recipient: expected contact_name, got none
-- `mx-bill` (wrong): intent: expected bill_payment, got help_request; amount_minor: expected 8000, got none
+| English | 25 | 100% | 100% | 0% |
+| Twi | 10 | 100% | 100% | 0% |
+| Mixed | 6 | 100% | 100% | 0% |
+| **All** | 41 | 100% | 100% | 0% |
 
 _Twi and mixed sentences are unreviewed drafts; check them with a native speaker before relying on these numbers._
+
+_18 Dec 2026 (decision 5): the rules were improved using the 7 cases that failed before (83% → 100%). The same cases were used to fix the rules, so 100% overstates how they'll do on new wording. Other wording is tested in `tests/demo-interpreter.test.ts`. New sentences from the Twi reviewer and pilot users are the real test._

@@ -630,11 +630,11 @@ needs credentials from a Kowri rep.
 ## Open decisions (not settled in code)
 Still open:
 - 4, the native Twi reviewer;
-- 5, the AI provider for production;
 - 10, the product name. "Voice Finance" stays a working name until the co-builders choose;
   the checklist is in DECISIONS-NEEDED #10.
 
 Decided but waiting on outside steps:
+- testing AI providers before launch (decision 5: free rules for the pilot, with redaction ready);
 - the partner's sandbox credentials (Hubtel);
 - the Accra hosting contract;
 - the lawyer's review;

@@ -208,12 +208,28 @@ Swahili, so a missing entry is a real "not listed", not a page that failed to lo
 - **What it unlocks:** Twi that is ready to release. The 1306-row review sheet is ready
   (`docs/twi-review/twi-review.csv`, `npm run twi:export`); reviewed so far: 0.
 
-## 5. Production AI provider (understanding requests)
+## 5. Production AI provider (understanding requests): ✅ decided (18 Dec 2026): free rules for the pilot, AI tested before launch
+
+- **Decided:** option A below for the pilot, aiming for B before launch. The pilot keeps the free
+  keyword rules: no credits are used and no data leaves Ghana. Before launch, score C, D and E on
+  the test kit, with the Twi reviewer's sentences and on a small budget you approve. Then use the
+  winner only for requests the rules can't understand. Redaction (below) is already in place for
+  whichever AI is chosen.
+- **Built:**
+  - The rules now understand the 7 test-kit requests they got wrong: "cancel that", wrong
+    transfers, Twi number words next to "cedis" ("cedis ɔha" = 100; unreviewed), "ma me" for
+    airtime, "soma" and "tua". The test kit's score went from 83% to 100%.
+  - Those same cases were used to make the fixes, so the number overstates new wording. Other
+    wording is in `tests/demo-interpreter.test.ts`.
+  - "Cancel that" stops what's being prepared.
+  - "I sent money to the wrong number" now explains that only the network or bank can try to
+    recover it, says to call them with the reference from Activity, and opens Safety to report
+    it. Before, the app replied that it only does transfers.
 
 - **What the PRD says:** "evaluated OpenAI or equivalent intent model". "Redact sensitive data
   before any external AI call."
 - **How to decide:** score each candidate with the same test kit (`npm run eval:understanding`).
-  Today's keyword rules get 83% fully correct (English 92%, Twi 70%, mixed 67%;
+  Before the fixes below, the keyword rules got 83% fully correct (English 92%, Twi 70%, mixed 67%;
   `eval/baseline-keyword-rules.md`). Also compare cost per request, where the data is processed,
   and whether it is used for training.
 - **Either way:** the AI only proposes a draft. The app's own rules check it, and the customer

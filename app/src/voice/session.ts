@@ -91,6 +91,7 @@ export type AssistantMessage =
   | { kind: "need_details"; missing: Array<"amount" | "recipient" | "bank" | "account_number"> }
   /** Typed request for something other than sending money (not handled here yet). */
   | { kind: "only_transfers" }
+  | { kind: "dispute_handoff" }
   /** Several requests in one message (PRD §10.4): done one at a time, each approved on its own. */
   | { kind: "plan"; items: RequestSummary[] }
   /** Bills, airtime and data are finished on the Bills screen, filled in from the request. */
@@ -619,6 +620,10 @@ export class VoiceSession {
     if (intent.intent === "balance_enquiry") return this.answerBalance(run, intent.sourceAccountId);
     if (intent.intent === "financial_summary") return this.speak(run, { kind: "insights_handoff" }, "ready", { insightsHandoff: { question: this.lastWords } });
     if (intent.intent === "fraud_report") return this.speak(run, { kind: "safety_handoff" }, "ready", { safetyHandoff: { report: true } });
+    // "I sent money to the wrong number": only the network or bank can try to recover it.
+    if (intent.intent === "transaction_dispute") return this.speak(run, { kind: "dispute_handoff" }, "ready", { safetyHandoff: { report: true } });
+    // "Cancel that": stop, nothing is sent.
+    if (intent.intent === "cancel_action") return this.cancel();
     if (intent.intent === "cash_out" || intent.intent === "cash_in") {
       return this.speak(run, { kind: "cash_handoff", item: summarise(intent) }, "ready", { cashHandoff: { kind: intent.intent, amount: intent.amountMinor } });
     }

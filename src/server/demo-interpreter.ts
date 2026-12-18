@@ -20,7 +20,10 @@
  *
  *   "How much did I send to my mother last month?"  (answered on the Insights screen)
  *
- * Amounts must be written as digits. Anything else becomes help_request.
+ *   "Cancel that"                "I sent money to the wrong number"
+ *
+ * Amounts are digits, or Twi number words next to "cedis" ("cedis ɔha" = 100; unreviewed).
+ * Anything else becomes help_request.
  * Its answer goes through exactly the same checks as a real AI's, so
  * replacing it with one changes nothing else.
  */
@@ -40,9 +43,10 @@ const AIRTIME = /\b(airtime|credit|top[\s-]?up|recharge)\b/i;
 const DATA = /\b(data|bundles?)\b/i;
 const CASH_OUT = /\b(withdraw|cash[\s-]?out|yi\s+sika)\b/i;
 const CASH_IN = /\b(deposit|cash[\s-]?in)\b/i;
+const PAY_WORD = /\b(pay|tua)\b/i;
 const BILL = /\b(bill|bills|ecg|light|electricity|prepaid|postpaid|water|dstv|tv|internet|wifi|surfline)\b/i;
 /** What starts a new request inside one message. */
-const ACTION = /^(?:please\s+)?(?:also\s+)?(send|sendi|transfer|pay|buy|get|top[\s-]?up|recharge|check|what|how|soma|tɔ|withdraw|deposit|cash)\b/i;
+const ACTION = /^(?:please\s+)?(?:also\s+)?(send|sendi|transfer|pay|buy|get|top[\s-]?up|recharge|check|what|how|soma|tɔ|tua|withdraw|deposit|cash)\b/i;
 /** Long digit runs that are not phone numbers: meter, customer or smartcard numbers. */
 const REFERENCE = /\b\d(?:[\s-]?\d){5,15}\b/;
 const NOT_NAMES = new Set(["money", "cedi", "cedis", "ghs", "me", "my", "the", "some", "it", "him", "her", "them", "sika", "from", "to"]);
@@ -62,10 +66,33 @@ function namedAccount(text: string, accounts: readonly AccountHint[]): string | 
   return found.length === 1 ? found[0]!.id : null;
 }
 
+/**
+ * Twi number words (unreviewed drafts; decision 4). Only read next to "cedis"/"sidi", so an
+ * everyday word is never taken for an amount. "aduonu ne enum" = 25.
+ */
+const TWI_NUMBERS: Record<string, number> = {
+  baako: 1, biako: 1, mmienu: 2, abien: 2, mmiɛnsa: 3, abiɛsa: 3, ɛnan: 4, anan: 4, enum: 5, anum: 5, nsia: 6, asia: 6, nson: 7, ason: 7,
+  nwɔtwe: 8, awɔtwe: 8, nkron: 9, akron: 9, du: 10, aduonu: 20, aduasa: 30, aduanan: 40, aduonum: 50, aduosia: 60, aduoson: 70,
+  aduowɔtwe: 80, aduokron: 90, ɔha: 100, oha: 100, ahanu: 200, ahaasa: 300, ahanan: 400, ahanum: 500, ahansia: 600, ahanson: 700,
+  ahanwɔtwe: 800, ahankron: 900, apem: 1000,
+};
+const TWI_NUMBER = `(?:${Object.keys(TWI_NUMBERS).sort((a, b) => b.length - a.length).join("|")})`;
+const TWI_AMOUNT = new RegExp(
+  `(?:cedis?|sidi)\\s+(${TWI_NUMBER}(?:\\s+ne\\s+${TWI_NUMBER})*)(?![a-zɛɔ])|(?<![a-zɛɔ])(${TWI_NUMBER}(?:\\s+ne\\s+${TWI_NUMBER})*)\\s+(?:cedis?|sidi)`,
+  "i",
+);
+
+function twiAmount(text: string): string | null {
+  const m = TWI_AMOUNT.exec(text);
+  const words = (m?.[1] ?? m?.[2])?.toLowerCase().split(/\s+ne\s+/);
+  if (!words) return null;
+  return String(words.reduce((sum, w) => sum + (TWI_NUMBERS[w] ?? 0), 0));
+}
+
 function amount(text: string): string | null {
   const withoutPhone = text.replace(PHONE, " ");
   const match = /(?:gh₵|ghs|₵)?\s*(\d{1,7}(?:[.,]\d{1,2})?)\s*(?:cedis?|ghs)?/i.exec(withoutPhone);
-  return match?.[1]?.replace(",", ".") ?? null;
+  return match?.[1]?.replace(",", ".") ?? twiAmount(withoutPhone);
 }
 
 /** Bank names a person might say ("GCB", "Ecobank", "Stanbic Bank"). */
@@ -93,7 +120,7 @@ function recipient(text: string): Record<string, string | null> | null {
   if (/\b(myself|to me)\b/i.test(text)) return { type: "self" };
   // Airtime or data: "buy me ...", "for me", "for Kofi".
   if (AIRTIME.test(text) || DATA.test(text)) {
-    if (/\b(buy|get|for)\s+me\b|\bmy (?:phone|number|line)\b/i.test(text)) return { type: "self" };
+    if (/\b(buy|get|for|ma)\s+me\b|\bmy (?:phone|number|line)\b/i.test(text)) return { type: "self" };
     const forName = /\bfor\s+([A-Za-z][A-Za-z'-]+)/i.exec(text)?.[1];
     return forName && !NOT_NAMES.has(forName.toLowerCase()) ? { type: "contact_name", name: forName } : null;
   }
@@ -105,7 +132,7 @@ function recipient(text: string): Record<string, string | null> | null {
   if (mine && !NOT_NAMES.has(mine.toLowerCase())) return { type: "contact_name", name: mine };
   const candidates = [
     /\bto\s+([A-Za-z][A-Za-z'-]+)/i.exec(text)?.[1],
-    /\b(?:send|sendi|pay|kɔma|koma)\s+([A-Za-z][A-Za-z'-]+)/i.exec(text)?.[1],
+    /\b(?:send|sendi|pay|soma|kɔma|koma)\s+([A-Za-z][A-Za-z'-]+)/i.exec(text)?.[1],
   ];
   const name = candidates.find((n) => n !== undefined && !NOT_NAMES.has(n.toLowerCase()));
   return name ? { type: "contact_name", name } : null;
@@ -212,6 +239,12 @@ const CHEAPEST = /\b(cheapest|lowest fee|least fee|smallest fee|lowest charges?|
  * FRAUD-001: "I've been scammed", "report a scam", "someone is using my account",
  * "freeze my account" → the Safety screen (report, pause sending). Twi: "wɔadaadaa me".
  */
+/** "Cancel that", "never mind", "gyae": stop what is being prepared. Only a short message on its own. */
+const CANCEL = /^(?:please\s+)?(?:cancel|stop|never\s?mind|forget(?:\s+it)?|don'?t\s+send(?:\s+it)?|gyae)(?:\s+(?:it|that|this|the\s+payment|no|ɛno))?(?:\s+please)?[.!]?$/i;
+/** A payment to the wrong person, or money to get back (not a scam: FRAUD covers those). */
+const DISPUTE =
+  /\b(?:wrong\s+(?:number|person|account|recipient|name)|by\s+mistake|mistakenly|(?:want|get|need)\s+(?:it|my\s+money|the\s+money)\s+back|reverse\s+(?:the\s+|a\s+|my\s+)?(?:payment|transaction|transfer)|dispute|refund)\b|mfomso(?:ɔ|o)|san\s+de\s+(?:kɔma|bra)/i;
+
 const FRAUD = /\b(?:i(?:'ve| have)? (?:been|got|was) (?:scammed|defrauded|hacked|duped|tricked)|(?:report|reporting) (?:a |the )?(?:scam(?:mer)?|fraud)|(?:scammer|fraudster)s?\b.*\b(?:took|stole|has)|someone (?:else )?(?:is using|used|hacked|stole|took) (?:my|money from my)|(?:freeze|block|lock|pause) (?:my )?(?:account|wallet|momo|sending)|my phone (?:was|is|got) (?:stolen|lost))\b|w(?:ɔ|o)adaadaa me|nnaadaa(?:fo(?:ɔ|o))? bi/i;
 
 /** All the requests in one message, in order. */
@@ -226,7 +259,10 @@ export function interpretWithRules(input: InterpretInput): unknown {
   const control = ruleControl(text, input.accounts);
   if (control) return { ...base, ...control };
   if (looksLikeRule(text)) return { ...base, intent: "create_automation", rule: ruleDraft(text, input.accounts) };
+  if (CANCEL.test(text.trim())) return { ...base, intent: "cancel_action" };
   if (FRAUD.test(text)) return { ...base, intent: "fraud_report" };
+  // "Send back the 200 Kofi sent me by mistake" is a payment to make, not a complaint.
+  if (DISPUTE.test(text) && !/^(?:please\s+)?(?:send|sendi|transfer|soma|pay|return)\b/i.test(text.trim())) return { ...base, intent: "transaction_dispute" };
   if (MONEY_QUESTION.test(text.trim())) return { ...base, intent: "financial_summary" };
   if (BALANCE.test(text)) return { ...base, intent: "balance_enquiry", source_account_id: namedAccount(text, input.accounts) };
   const source = namedAccount(text, input.accounts);
@@ -240,7 +276,7 @@ export function interpretWithRules(input: InterpretInput): unknown {
   if (AIRTIME.test(text) || DATA.test(text)) {
     return { ...base, intent: AIRTIME.test(text) ? "airtime_purchase" : "data_purchase", amount_cedis: amount(text), source_account_id: source, recipient: recipient(text) };
   }
-  if (/\bpay\b/i.test(text) && BILL.test(text)) {
+  if (PAY_WORD.test(text) && BILL.test(text)) {
     const withoutPhone = text.replace(PHONE, " ");
     const reference = REFERENCE.exec(withoutPhone)?.[0]?.replace(/[\s-]/g, "") ?? null;
     const rest = reference ? withoutPhone.replace(REFERENCE, " ") : withoutPhone;
