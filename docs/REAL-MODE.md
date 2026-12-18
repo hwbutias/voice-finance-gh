@@ -31,6 +31,15 @@ Optional: `SITE_PASSWORD` (12+ characters) keeps the whole site behind a shared 
 well. `KHAYA_API_KEY` turns on Twi speech. `ANTHROPIC_API_KEY` uses Claude for the assistant
 (paid); without it the assistant uses the free keyword rules (decision 5).
 
+## Before launch (VF_PRELAUNCH=1)
+
+The same real app and an empty database, for using it before Hubtel is connected. It needs
+SITE_PASSWORD (12+ characters) and PUBLIC_URL. Without SMS the sign-in code is shown on screen;
+with no VF_INVITED_PHONES any Ghana number can sign up (the password guards the site); backups
+are optional; and with no Hubtel keys, payments use MTN's sandbox (test money, named "test money
+until launch"). Everything else is real mode as below. Remove the setting at launch: then every
+check above applies again.
+
 ## What's different from the test site
 
 - **No demo data:** a new person starts with no accounts, activity or rules.

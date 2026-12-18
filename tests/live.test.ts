@@ -134,3 +134,34 @@ async function signIn(): Promise<string> {
   await call("POST", "/auth/register", { phone: INVITED });
   return (await call("POST", "/auth/verify", { phone: INVITED, code: codeIn(sms.sent.at(-1)!.text) })).body.token;
 }
+
+describe("before launch (VF_PRELAUNCH=1)", () => {
+  const PRE = { VF_PRELAUNCH: "1", SITE_PASSWORD: "a-long-site-password", PUBLIC_URL: "https://pay.example.com" };
+
+  it("needs only the site password, a payment service and PUBLIC_URL", () => {
+    expect(liveProblems(PRE, { sms: null, providers: { p: provider() } })).toEqual([]);
+    expect(liveProblems({ ...PRE, SITE_PASSWORD: "" }, { sms: null, providers: { p: provider() } }).join()).toMatch(/SITE_PASSWORD/);
+    expect(liveProblems(PRE, { sms: null, providers: {} }).join()).toMatch(/No payment service/);
+  });
+
+  it("without SMS shows the code on screen, to any Ghana number when no invite list is set", async () => {
+    const h = createLiveApi(db, sessionAuthenticator(db, () => clock), { sms: null, providers: { p: provider() } }, { env: PRE, now: () => clock }).handler;
+    const r = (await h({ method: "POST", path: "/auth/register", query: {}, headers: {}, body: { phone: "+233244123456" } } as ApiRequest)) as { status: number; body: any };
+    expect(r.status).toBe(202);
+    expect(r.body.demo_code).toMatch(/^\d{6}$/);
+  });
+
+  it("keeps the invite list when one is set, and sends by SMS when SMS is connected", async () => {
+    const h = createLiveApi(db, sessionAuthenticator(db, () => clock), { sms, providers: { p: provider() } }, { env: { ...PRE, VF_INVITED_PHONES: INVITED }, now: () => clock }).handler;
+    const no = (await h({ method: "POST", path: "/auth/register", query: {}, headers: {}, body: { phone: "+233244123456" } } as ApiRequest)) as { status: number };
+    expect(no.status).toBe(403);
+    const yes = (await h({ method: "POST", path: "/auth/register", query: {}, headers: {}, body: { phone: "+233558800487" } } as ApiRequest)) as { status: number; body: any };
+    expect(yes.status).toBe(202);
+    expect(yes.body.demo_code).toBeUndefined();
+    expect(sms.sent).toHaveLength(1);
+  });
+
+  it("without the setting, real mode is unchanged: no SMS stops the start", () => {
+    expect(() => createLiveApi(db, sessionAuthenticator(db), { sms: null, providers: {} }, { env: READY_ENV })).toThrow(/SMS/);
+  });
+});

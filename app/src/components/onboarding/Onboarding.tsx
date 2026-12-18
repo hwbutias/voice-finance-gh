@@ -202,7 +202,7 @@ export function Onboarding({ t, language, onLanguageChange, onDone, signIn: give
               ) : (
                 <p className="mt-4 rounded-2xl border border-line bg-surface p-3 text-sm text-muted">{o.cantSpeak}</p>
               ))}
-            <p className="mt-4 text-base leading-[1.5] text-muted">{o.welcomeBody}</p>
+            <p className="mt-4 text-base leading-[1.5] text-muted">{LIVE ? o.welcomeBodyLive : o.welcomeBody}</p>
             <ul className="mt-6 space-y-3">
               {o.welcomePoints.map((point) => (
                 <li key={point} className="flex gap-3">
@@ -304,10 +304,10 @@ export function Onboarding({ t, language, onLanguageChange, onDone, signIn: give
           >
             <h1 className="text-2xl font-semibold">{o.codeTitle}</h1>
             {listen}
-            <p className="mt-2 text-muted">{o.codeBody(formatPhone(phone))}</p>
+            <p className="mt-2 text-muted">{LIVE && pending.code !== null ? o.codeShownBody : o.codeBody(formatPhone(phone))}</p>
             {pending.code !== null && (
               <p className="mt-4 rounded-2xl border border-dashed border-warning/50 bg-warning/5 p-3 text-sm" role="status">
-                {o.codeDemo(pending.code)}
+                {LIVE ? o.codeShown(pending.code) : o.codeDemo(pending.code)}
               </p>
             )}
             <label htmlFor="onboarding-code" className="mt-6 block text-sm font-medium">

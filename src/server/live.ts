@@ -53,15 +53,25 @@ export function invitedPhones(raw: string | undefined): { phones: ReadonlySet<st
   return { phones, unreadable };
 }
 
+/**
+ * VF_PRELAUNCH=1: the real app before Hubtel is connected. Same app, same empty database, no
+ * sample data, but behind SITE_PASSWORD, with MTN's test system for payments (test money), the
+ * sign-in code shown on screen while there is no SMS, and the invite list and backups optional.
+ * Once Hubtel's keys are in, remove it: then every real-mode check applies again.
+ */
+export const isPrelaunch = (env: NodeJS.ProcessEnv) => env.VF_PRELAUNCH === "1";
+
 /** Everything that stops real mode from starting, in plain words. Empty means ready. */
 export function liveProblems(env: NodeJS.ProcessEnv, services: LiveServices): string[] {
   const out: string[] = [...(services.problems ?? [])];
+  const pre = isPrelaunch(env);
   const invited = invitedPhones(env.VF_INVITED_PHONES);
   if (invited.unreadable.length) out.push(`VF_INVITED_PHONES has entries that aren't Ghana mobile numbers: ${invited.unreadable.length} of them.`);
-  else if (invited.phones.size === 0) out.push("VF_INVITED_PHONES is empty: list the numbers allowed to sign in (comma-separated).");
-  if (!services.sms) out.push("No SMS service is connected, so sign-in codes can't be sent.");
-  if (Object.keys(services.providers).length === 0) out.push("No real payment provider is connected, so no real account can be added.");
-  if (!env.VF_BACKUP_DIR || !env.VF_BACKUP_KEY) out.push("Backups are required with real money: set VF_BACKUP_DIR and VF_BACKUP_KEY (docs/DEPLOY-GHANA.md).");
+  else if (invited.phones.size === 0 && !pre) out.push("VF_INVITED_PHONES is empty: list the numbers allowed to sign in (comma-separated).");
+  if (pre && (env.SITE_PASSWORD ?? "").length < 12) out.push("Before launch (VF_PRELAUNCH=1) the site must stay behind SITE_PASSWORD (at least 12 characters).");
+  if (!services.sms && !pre) out.push("No SMS service is connected, so sign-in codes can't be sent.");
+  if (Object.keys(services.providers).length === 0) out.push(pre ? "No payment service is connected: set Hubtel's keys, or MTN's test keys (MOMO_COLLECTION_KEY, MOMO_DISBURSEMENT_KEY)." : "No real payment provider is connected, so no real account can be added.");
+  if ((!env.VF_BACKUP_DIR || !env.VF_BACKUP_KEY) && !pre) out.push("Backups are required with real money: set VF_BACKUP_DIR and VF_BACKUP_KEY (docs/DEPLOY-GHANA.md).");
   if (!/^https:\/\/[^/\s]+/.test(env.PUBLIC_URL ?? "")) out.push("PUBLIC_URL must be the site's https:// address (providers send payment results there).");
   return out;
 }
@@ -101,7 +111,8 @@ export type LiveOptions = {
 
 export function createLiveApi(db: Database, authenticate: Authenticate, services: LiveServices, options: LiveOptions) {
   const sms = services.sms;
-  if (!sms) throw new Error("Real mode needs an SMS service.");
+  const pre = isPrelaunch(options.env);
+  if (!sms && !pre) throw new Error("Real mode needs an SMS service.");
   const { phones } = invitedPhones(options.env.VF_INVITED_PHONES);
   const adapters = Object.fromEntries(Object.entries(services.providers).map(([id, p]) => [id, p.adapter]));
   const hubtelStore = sqliteHubtelPaymentStore(db);
@@ -117,9 +128,11 @@ export function createLiveApi(db: Database, authenticate: Authenticate, services
     interpreter: options.interpreter,
     transcriber: options.transcriber ?? null,
     synthesizer: options.synthesizer ?? null,
-    revealCode: false,
-    sendCode: (e164, code) => sms.send(e164, signInText(code)),
-    allowPhone: (e164) => phones.has(e164),
+    // Before launch without SMS, the code is shown on screen (the site is behind SITE_PASSWORD).
+    revealCode: !sms,
+    sendCode: (e164, code) => (sms ? sms.send(e164, signInText(code)) : Promise.resolve()),
+    // Before launch an empty invite list lets any Ghana number in (SITE_PASSWORD guards the site).
+    allowPhone: (e164) => phones.has(e164) || (pre && phones.size === 0),
     transferFee: (providerId, amount) => {
       const provider = services.providers[providerId];
       // Never guess a fee: a payment at a provider without an agreed fee is refused.

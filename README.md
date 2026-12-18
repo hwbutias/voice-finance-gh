@@ -60,10 +60,17 @@ by SMS for invited numbers only, and no demo anywhere. It is **not live yet**: i
 Hubtel's keys, the Accra server and your domain are in place
 ([docs/LAUNCH-READINESS.md](docs/LAUNCH-READINESS.md)).
 
-There is no public demo. The former demo at https://voice-finance-test.onrender.com is
-**suspended** on Render (nothing deleted; auto-deploy off), so it answers 503. The demo code
-stays in the repository for the automated tests and local development only, and is never
-deployed.
+**Before launch** (18 Dec 2026): https://voice-finance-test.onrender.com runs the real app,
+not the demo: an empty start with no sample people, balances or labels, behind the site
+password. You sign up with your own number. Until Hubtel is connected, payments go through
+MTN's own test system (test money, named "test money until launch" in the app) and the sign-in
+code is shown on screen because text messages aren't connected. That is the `VF_PRELAUNCH=1`
+setting (below); it comes off the day Hubtel's keys arrive. Render's free plan keeps no disk, so
+accounts there are wiped when the service restarts or redeploys. The demo code stays in the
+repository for the automated tests and local development only, and is never deployed.
+
+`VF_PRELAUNCH=1` with real mode: SITE_PASSWORD required; the invite list, SMS and backups
+optional; MTN test keys (MOMO_COLLECTION_KEY, MOMO_DISBURSEMENT_KEY) used when Hubtel isn't set.
 
 Real mode (`npm run build:live`, then `VF_MODE=live npm start`): real providers and real money
 only, no demo data, SMS sign-in for invited numbers, and its own build of the app with no demo

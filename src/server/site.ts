@@ -22,8 +22,9 @@ import { sessionAuthenticator } from "./auth.js";
 import { seedDemoData } from "./dev.js";
 import type { Handler } from "./http.js";
 import { respond } from "./http.js";
-import { assistantAndSpeech, demoApi } from "./setup.js";
-import { createLiveApi, hasDemoData, invitedPhones, liveProblems, liveProviderProblems, liveServicesFromEnv } from "./live.js";
+import { assistantAndSpeech, demoApi, prelaunchMomo } from "./setup.js";
+import { pesewas } from "../money.js";
+import { createLiveApi, hasDemoData, invitedPhones, isPrelaunch, liveProblems, liveProviderProblems, liveServicesFromEnv } from "./live.js";
 import { scheduleRetention } from "../db/retention.js";
 import { backupKey, keyFingerprint, scheduleBackups } from "../db/backup.js";
 
@@ -191,7 +192,12 @@ async function main() {
   let handler: Handler;
   let status: string[];
   if (live) {
-    const services = await liveServicesFromEnv(process.env, db);
+    let services = await liveServicesFromEnv(process.env, db);
+    // Before launch with no Hubtel: payments run on MTN's test system (test money, no fee).
+    if (isPrelaunch(process.env) && Object.keys(services.providers).length === 0) {
+      const momo = await prelaunchMomo(process.env, db);
+      if (momo) services = { ...services, providers: { [momo.id]: { adapter: momo.adapter, fee: () => pesewas(0) } } };
+    }
     const problems = [...liveProblems(process.env, services), ...(await liveProviderProblems(services))];
     const liveDist = resolve(process.env.VF_DIST ?? "app/dist-live");
     if (!existsLiveApp(liveDist)) problems.push(`${liveDist} has no real-mode app. Build it with: npm run build:live`);
@@ -218,7 +224,8 @@ async function main() {
     }, 60_000).unref();
     if (process.env.VF_RETENTION !== "off") scheduleRetention(db);
     status = [
-      `Real mode: SMS by ${services.sms!.name}; providers ${Object.keys(services.providers).join(", ")}; ${invitedPhones(process.env.VF_INVITED_PHONES).phones.size} invited numbers.`,
+      ...(isPrelaunch(process.env) ? ["Before launch (VF_PRELAUNCH=1): behind SITE_PASSWORD; codes on screen without SMS; MTN test money without Hubtel."] : []),
+      `Real mode: SMS by ${services.sms?.name ?? "none (codes shown on screen)"}; providers ${Object.keys(services.providers).join(", ")}; ${invitedPhones(process.env.VF_INVITED_PHONES).phones.size} invited numbers.`,
       ...shared.status,
     ];
   } else {
@@ -250,7 +257,7 @@ async function main() {
   createServer((req, res) => void site(req, res)).listen(port, "0.0.0.0", () => {
     console.log(`${live ? "Real-mode site" : "Demo site"} on port ${port} (database: ${dbPath}, app: ${distDir})`);
     for (const line of status) console.log(line);
-    console.log(live ? "Real mode: real providers and real money. No demo data." : "Prototype: simulated providers, test money only, behind SITE_PASSWORD.");
+    console.log(live ? (isPrelaunch(process.env) ? "Real app before launch: no sample data; real money starts when Hubtel is connected." : "Real mode: real providers and real money. No demo data.") : "Prototype: simulated providers, test money only, behind SITE_PASSWORD.");
   });
 }
 

@@ -56,3 +56,20 @@ export async function demoApi(db: Database, authenticate: Authenticate, env: Nod
   ];
   return { handler, status };
 }
+
+/**
+ * Before launch (VF_PRELAUNCH=1, live.ts): MTN's sandbox as the payment service until Hubtel is
+ * connected. Test money only, and named so in the app. Null when its keys aren't set.
+ */
+export async function prelaunchMomo(env: NodeJS.ProcessEnv, db: Database): Promise<{ id: string; adapter: MtnMomoProvider } | null> {
+  try {
+    const config = await momoConfigForDev(env, { log: console.log });
+    if (!config) return null;
+    if (config.targetEnvironment !== "sandbox") throw new Error("Only MTN's sandbox can be used before launch.");
+    const adapter = new MtnMomoProvider({ ...config, providerName: "MTN MoMo (test money until launch)", store: sqliteMomoPaymentStore(db) });
+    return { id: (await adapter.getCapabilities()).providerId, adapter };
+  } catch (error) {
+    console.error(`MTN MoMo test system not connected: ${error instanceof Error ? error.message : String(error)}`);
+    return null;
+  }
+}

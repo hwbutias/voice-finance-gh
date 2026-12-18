@@ -520,6 +520,7 @@ const en = {
     next: "Continue",
     welcomeTitle: "Your financial assistant",
     welcomeBody: "Send money, check balances and set up smart rules across your Mobile Money and bank accounts, by voice or text, in English or Twi.",
+    welcomeBodyLive: "Send money and keep track of your Mobile Money, by voice or text, in English or Twi.",
     welcomePoints: [
       "You always confirm before money moves.",
       "Your PIN stays with your provider. We never ask for it.",
@@ -547,6 +548,8 @@ const en = {
     codeTitle: "Enter the code",
     codeBody: (phone: string) => `We sent a 6-digit code to ${phone}.`,
     codeDemo: (code: string) => `Demo: no SMS is sent. Your code is ${code}.`,
+    codeShown: (code: string) => `Text messages aren't connected yet, so your code is shown here: ${code}.`,
+    codeShownBody: "Enter the 6-digit code below.",
     notInvited: "This number isn't on the invite list yet. Ask the team to add it.",
     smsFailed: "We couldn't send the code just now. Please try again in a minute.",
     codeNote: "This code only signs you in to this app. It is never your Mobile Money PIN or a bank code.",
@@ -1960,6 +1963,7 @@ const tw: Strings = {
     next: "Toa so",
     welcomeTitle: "Wo sika ho boafoɔ",
     welcomeBody: "Soma sika, hwɛ wo sika dodoɔ, na yɛ mmara wɔ wo Mobile Money ne bank akawnt so, wɔ kasa anaa nkyerɛwee mu, Borɔfo anaa Twi.",
+    welcomeBodyLive: "Fa wo nne anaa nkyerɛwee soma sika na hwɛ wo Mobile Money so, wɔ Borɔfo anaa Twi mu.",
     welcomePoints: [
       "Wo ara na wosi so dua ansa na sika atu.",
       "Wo PIN tena wo provider nkyɛn. Yɛmmisa da.",
@@ -1987,6 +1991,8 @@ const tw: Strings = {
     codeTitle: "Kyerɛw code no",
     codeBody: (phone: string) => `Yɛasoma code a ɛwɔ nɔma 6 akɔ ${phone}.`,
     codeDemo: (code: string) => `Nhwɛsoɔ: yɛnsomaa SMS. Wo code ne ${code}.`,
+    codeShown: (code: string) => `Yɛmfaa SMS nhyɛɛ mu nnya, enti wo code ni: ${code}.`,
+    codeShownBody: "Hyɛ code a ɛwɔ nɔma 6 no wɔ ase ha.",
     notInvited: "Nɔma yi nni wɔn a yɛato wɔn nsa frɛ wɔn no mu. Ka kyerɛ kuo no na wɔmfa nka ho.",
     smsFailed: "Yɛantumi ansoma code no seesei. Yɛsrɛ wo, san bɔ mmɔden wɔ simma baako mu.",
     codeNote: "Code yi de wo kɔ app yi mu nko ara. Ɛnyɛ wo Mobile Money PIN anaa bank code da.",
