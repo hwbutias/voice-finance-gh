@@ -157,6 +157,9 @@ needs credentials from a Kowri rep.
     "Sand Box" (Verified), fee GH₵0.00, total GH₵5.00. After "Confirm and authorise" and
     "I've approved it", the app showed "Payment successful" with MTN's transfer reference. The
     payment's collect, payout and refund references were saved in `momo_payments`.
+- ⏸ MTN standing approvals (pre-approval): MTN's documentation was checked
+  (`docs/MTN-MOMO.md`). Not built: an MTN pre-approval has no amount limit, the debit call isn't
+  documented, and the sandbox can't show the difference. Questions for MTN are listed there.
 - ⬜ Production: an open business decision. Collecting and paying out needs a licence or a
   licensed partner, plus MTN Ghana onboarding (GHS, IP allow-list, https callbacks) and
   agreed fees.

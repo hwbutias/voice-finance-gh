@@ -81,6 +81,26 @@ also never pays out if MTN reports a different collected amount from the one quo
 - **No callbacks.** MTN calls back only to a public https address. The app checks status
   instead, as MTN recommends.
 
+## Standing approvals (pre-approval): checked, not built
+
+Read from MTN's Collection OpenAPI definition and its "Pre-Approval" use case (December 2026).
+MTN offers `POST /v2_0/preapproval` (the customer approves on their phone),
+`GET /v2_0/preapproval/{referenceId}`, `GET /v1_0/preapprovals/msisdn/{number}` and
+`DELETE /v1_0/preapproval/{id}`. MTN says that once approved, "the partner can debit the customer
+account without authorization from the customer." It isn't built here, for three reasons:
+
+1. **No limit at MTN.** A pre-approval has only a currency, a message and a validity time. The
+   customer would approve *any* amount until it expires. The PRD wants mandates with limits, and
+   a limit kept only in our app is weaker protection.
+2. **The debit call isn't documented.** Neither the API definition nor the use case says which call
+   debits under a pre-approval (request to pay has no pre-approval field).
+3. **It can't be tested.** MTN's sandbox approves every request to pay from its normal test
+   numbers on its own, so a debit "without a prompt" looks the same with or without a
+   pre-approval.
+
+To ask MTN: which call debits under a pre-approval, whether an amount limit or frequency can be
+set, and how to test it. Until then, standing approvals stay simulated.
+
 ## Before going live (open PRD decisions)
 
 - **The business role.** Collecting a customer's money and paying it out makes the business
