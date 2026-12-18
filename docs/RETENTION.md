@@ -35,7 +35,7 @@ job below runs daily.
 | **Notices** | notifications | **12 months** | Only useful as recent history; the money record behind each one is kept separately |
 | **Bill reminders** | bill_reminders, saved_billers | Until removed by the user or account closure; finished reminders **12 months** | Purpose ends |
 | **Assistant quality figures** (intent, language, outcome; never the words) | assistant_events | **12 months** | Statistics (s.24(2)); no words or audio are stored |
-| **Spending corrections, uploaded statement lines** | insight_corrections, statement_lines | Until account closure, then deleted within **30 days** | Only for the user's own insights |
+| **Spending corrections, DEMO statement lines** | insight_corrections, statement_lines (source demo) | Until account closure, then deleted (at once) | Only for the user's own insights. Money received from a provider is a money record (5 years) |
 | **Sign-in codes** | sign_in_codes, staff_codes | **24 hours** (already single-use and short-lived) | No purpose after expiry |
 | **Code-sending log** (rate limits) | sign_in_code_sends | **30 days** | Abuse limits only |
 | **Sessions** (customer and staff) | sessions, staff_sessions | **90 days** after they end or expire | Security review of recent sign-ins |
@@ -46,12 +46,28 @@ job below runs daily.
 **Voice:** no audio is ever stored by us. The words of a request aren't stored either (only the
 quality figures above).
 
-## Account closure (still to build)
+## Account closure (built)
 
-When a customer closes their account: sign-in stops at once, sessions end, rules stop, push and
-saved billers are removed, insight data is deleted within 30 days, and money, identity, fraud and
-complaint records are kept for 5 years under Act 1044, then deleted. The privacy screen says this
-in plain words before the customer confirms.
+Profile → **Close my account** (only on a phone signed in with its number). The screen lists what
+happens, and the customer ticks "I understand this can't be undone" before the button works. The
+server (`POST /auth/close-account`, `src/db/closure.ts`) then, in one transaction:
+
+- refuses while a payment is still in progress (waiting for approval, with the provider or
+  unknown), so no payment is left without anyone to tell;
+- signs out every phone, stops all automatic-transfer rules, disconnects linked accounts, ends
+  open link requests, and removes business staff access;
+- deletes alerts, push subscriptions, saved bills and reminders, spending corrections and DEMO
+  statement lines at once (the 30 days allowed above aren't needed);
+- keeps money, identity, fraud, complaint and audit records. Money received (statement lines
+  from the provider) is a money record, so it is kept with them;
+- writes one `account_closed` line to the staff audit trail, with counts only.
+
+Nothing is sent to a provider: the customer's mobile money and bank accounts stay open with
+them. Signing in again with the same number starts a new, empty account; the closed one can't be
+reopened. Staff see "account closed" next to the customer in support and review screens. Five
+years after closing, the daily job removes the name and phone number; the records stay, linked to
+an id that no longer says who it was. Deleting the money records themselves after 5 years is not
+built yet (the earliest any could be due is 2031).
 
 ## Clean-up job (built)
 
@@ -65,9 +81,10 @@ turns it off). In one transaction it deletes:
 | sessions, staff_sessions | signed out or expired more than 90 days ago |
 | automation_processed_events | older than 90 days |
 | notifications, assistant_events | older than 12 months |
+| users (name and phone number only) | account closed more than 5 years ago |
 
 It writes one `retention_cleanup` line to the staff audit trail with counts only (no phone
 numbers, names or ids). Nothing in the 5-year groups is deleted, and no other table refers to the
 rows it deletes. Not yet automatic: push subscriptions unused for 90 days (there is no last-used
 date yet; dead ones are already removed when a push fails), finished bill reminders (reminders
-have no finished state yet), and everything that starts at account closure.
+have no finished state yet), and deleting money, fraud and complaint records after 5 years.

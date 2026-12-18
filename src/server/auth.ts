@@ -6,6 +6,7 @@
  *   GET    /auth/sessions          your signed-in devices
  *   DELETE /auth/sessions/:id      sign a device out
  *   POST   /auth/sign-out          sign this device out
+ *   POST   /auth/close-account     { confirm: "close_my_account" }: close the account (can't be undone)
  *
  * There is no SMS provider yet (not decided), so in development the code comes
  * back in the response as `demo_code` and the app shows it, clearly labelled.
@@ -26,7 +27,7 @@
 
 import { createHash, randomBytes, randomInt, randomUUID, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
-import { NotificationRepository, SecurityRepository, type Database } from "../db/index.js";
+import { closeAccount, NotificationRepository, SecurityRepository, type Database } from "../db/index.js";
 import { maskPhone, normalizeGhanaPhone } from "../phone.js";
 import { badRequest, json, problem, Router, signedIn, type ApiRequest, type Authenticate, type Handler } from "./http.js";
 
@@ -59,6 +60,7 @@ const VerifyBody = z.strictObject({
   language: z.enum(["en", "tw"]).optional(),
 });
 const EmptyBody = z.union([z.undefined(), z.strictObject({})]);
+const CloseBody = z.strictObject({ confirm: z.literal("close_my_account") });
 
 /** The signed-in device (session) a request comes from, or null (e.g. a development token). */
 export function sessionIdOf(db: Database, request: ApiRequest): string | null {
@@ -73,7 +75,9 @@ export function sessionAuthenticator(db: Database, now: () => Date = () => new D
     const token = tokenOf(request);
     if (token.length < 32) return null;
     const row = db
-      .prepare("SELECT id, user_id FROM sessions WHERE token_hash = ? AND revoked_at IS NULL AND expires_at > ?")
+      .prepare(
+        "SELECT s.id, s.user_id FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.revoked_at IS NULL AND s.expires_at > ? AND u.closed_at IS NULL",
+      )
       .get(sha256(token), now().toISOString()) as { id: string; user_id: string } | undefined;
     if (!row) return null;
     db.prepare("UPDATE sessions SET last_seen_at = ? WHERE id = ?").run(now().toISOString(), row.id);
@@ -148,7 +152,8 @@ export function createAuthApi(deps: AuthDeps, authenticate: Authenticate): Handl
     // A code works once.
     db.prepare("DELETE FROM sign_in_codes WHERE phone_e164 = ?").run(e164);
 
-    let user = db.prepare("SELECT id FROM users WHERE phone_e164 = ?").get(e164) as { id: string } | undefined;
+    // A closed account stays closed: the number starts a new account.
+    let user = db.prepare("SELECT id FROM users WHERE phone_e164 = ? AND closed_at IS NULL").get(e164) as { id: string } | undefined;
     const newUser = !user;
     if (!user) {
       user = { id: `u_${randomUUID()}` };
@@ -205,6 +210,26 @@ export function createAuthApi(deps: AuthDeps, authenticate: Authenticate): Handl
       const id = currentSessionId(request);
       if (id) db.prepare("UPDATE sessions SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL").run(now().toISOString(), id);
       return json(200, { signed_out: true });
+    }),
+  );
+
+  router.add(
+    "POST",
+    "/auth/close-account",
+    signed(async (request, _p, userId) => {
+      if (!CloseBody.safeParse(request.body).success) {
+        return problem(400, "confirmation_needed", 'Closing an account can\'t be undone. Send { "confirm": "close_my_account" }.');
+      }
+      // Only a phone signed in with its own number can close the account (not the development token).
+      if (!currentSessionId(request)) return problem(403, "sign_in_needed", "Sign in with your phone number to close your account.");
+      const result = closeAccount(db, userId, now());
+      if (result.closed) return json(200, { closed: true, closed_at: result.closedAt });
+      if (result.reason === "payments_in_progress") {
+        return problem(409, "payments_in_progress", "A payment is still in progress. Wait until it has finished, then close the account.", {
+          payments_in_progress: result.paymentsInProgress ?? 0,
+        });
+      }
+      return problem(404, "not_found", "No open account.");
     }),
   );
 

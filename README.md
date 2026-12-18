@@ -18,7 +18,8 @@ set on the server, both for listening and for spoken Twi replies (each request u
 credits; the key never reaches the phone); without it, the microphone and spoken replies are
 English only. Data retention (decision 12) follows [docs/RETENTION.md](docs/RETENTION.md): the
 server deletes expired sign-in codes, old sessions, notices and assistant figures once a day
-(`VF_RETENTION=off` turns it off); money records are kept for 5 years. Live (real-money) integrations are enabled only after
+(`VF_RETENTION=off` turns it off); money records are kept for 5 years. A customer signed in with
+their number can close their account in Profile. Live (real-money) integrations are enabled only after
 provider approval, security review and regulatory requirements are met.
 
 ## Getting started

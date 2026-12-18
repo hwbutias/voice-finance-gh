@@ -361,7 +361,7 @@ https://www.mnotify.com/ ; Hubtel: search results only.
   notices and assistant figures 12 months; sessions 90 days; codes 24 hours.
 - **Decision (18 Dec 2026):** approved as proposed, for the lawyer to confirm before launch.
   Built: the daily clean-up job (`src/db/retention.ts`) and the periods in the privacy screen
-  (onboarding and Profile). Still to build: account closure.
+  (onboarding and Profile), and account closure (Profile → Close my account).
 
 ## Also open in the PRD
 

@@ -52,6 +52,7 @@ describe("data retention clean-up", () => {
       automation_processed_events: 1,
       notifications: 1,
       assistant_events: 1,
+      closed_account_identity: 0,
     });
     expect(db.prepare("SELECT id FROM sessions ORDER BY id").all().map((r) => r.id)).toEqual(["active", "recent-signed-out"]);
     expect(count(db, "sign_in_codes")).toBe(1);

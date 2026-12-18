@@ -73,7 +73,8 @@ export class AuditRepository {
 }
 
 /** A customer, as staff see them: no full phone number. */
-export type MaskedCustomer = { id: string; name: string; phoneMasked: string | null; language: string };
+/** closedAt: set when the customer closed their account (records are kept for 5 years). */
+export type MaskedCustomer = { id: string; name: string; phoneMasked: string | null; language: string; closedAt: string | null };
 
 /** A recipient as staff see it: a masked number, or the kind of payment. */
 export function maskRecipient(recipientId: string): string {
@@ -112,11 +113,11 @@ export class AdminQueries {
   constructor(private readonly db: Database) {}
 
   customer(userId: string): MaskedCustomer {
-    const row = this.db.prepare("SELECT id, display_name, preferred_language, phone_e164 FROM users WHERE id = ?").get(userId) as
-      | { id: string; display_name: string; preferred_language: string; phone_e164: string | null }
+    const row = this.db.prepare("SELECT id, display_name, preferred_language, phone_e164, closed_at FROM users WHERE id = ?").get(userId) as
+      | { id: string; display_name: string; preferred_language: string; phone_e164: string | null; closed_at: string | null }
       | undefined;
-    if (!row) return { id: userId, name: "Unknown", phoneMasked: null, language: "en" };
-    return { id: row.id, name: row.display_name, phoneMasked: row.phone_e164 ? masked(row.phone_e164) : null, language: row.preferred_language };
+    if (!row) return { id: userId, name: "Unknown", phoneMasked: null, language: "en", closedAt: null };
+    return { id: row.id, name: row.display_name, phoneMasked: row.phone_e164 ? masked(row.phone_e164) : null, language: row.preferred_language, closedAt: row.closed_at };
   }
 
   /** Platform totals for today (Accra is UTC) and the last 7 days: counts only. */

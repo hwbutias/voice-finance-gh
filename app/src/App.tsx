@@ -724,6 +724,27 @@ export function App() {
                   setTab("home");
                   setOnboarding(true);
                 }}
+                {...(data === "api" && sessionToken()
+                  ? {
+                      onCloseAccount: async () => {
+                        const r = await new ApiClient().call("POST", "/auth/close-account", { confirm: "close_my_account" });
+                        if (!r.ok) return r.error === "payments_in_progress" ? "payments_in_progress" : "failed";
+                        // The account is closed on the server: clear this phone too and start again.
+                        clearSession();
+                        deleteLocalData();
+                        drafts.clear();
+                        recipientBook.reload();
+                        setProfile(null);
+                        setVoiceConsent(false);
+                        setSpokenReplies(true);
+                        void localAccounts.load();
+                        reloadApi();
+                        setTab("home");
+                        setOnboarding(true);
+                        return "closed";
+                      },
+                    }
+                  : {})}
                 onDeleteData={() => {
                   if (sessionToken()) void new ApiClient().call("POST", "/auth/sign-out");
                   deleteLocalData();

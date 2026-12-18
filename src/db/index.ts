@@ -13,3 +13,4 @@ export * from "./admin.js";
 export * from "./admin-monitoring.js";
 export * from "./admin-support.js";
 export * from "./admin-controls.js";
+export * from "./closure.js";

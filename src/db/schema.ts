@@ -927,4 +927,18 @@ export const MIGRATIONS: readonly string[] = [
     created_at  TEXT NOT NULL
   ) STRICT;
   `,
+  // 27. Account closure (decision 12, docs/RETENTION.md). A closed account keeps its records for
+  // 5 years, so its phone number stays on it; the number may open a new account, so it is
+  // unique only among open accounts.
+  `
+  ALTER TABLE users ADD COLUMN closed_at TEXT;
+  DROP INDEX users_phone;
+  CREATE UNIQUE INDEX users_phone ON users(phone_e164) WHERE phone_e164 IS NOT NULL AND closed_at IS NULL;
+  -- Statement lines still can't be deleted, except DEMO lines of a closed account. Money
+  -- received ('incoming') is a payment record and is kept with the others.
+  DROP TRIGGER statement_lines_no_delete;
+  CREATE TRIGGER statement_lines_no_delete BEFORE DELETE ON statement_lines
+  WHEN NOT (OLD.source = 'demo' AND (SELECT closed_at FROM users WHERE id = OLD.user_id) IS NOT NULL)
+  BEGIN SELECT RAISE(ABORT, 'statement lines cannot be deleted'); END;
+  `,
 ];

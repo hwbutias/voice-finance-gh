@@ -278,7 +278,7 @@ type Review = {
   createdAt: string;
   reviewedAt: string | null;
   outcome: string | null;
-  customer: { id: string; name: string; phoneMasked: string | null; language: string };
+  customer: { id: string; name: string; phoneMasked: string | null; language: string; closedAt?: string | null };
   summary: Record<string, unknown>;
 };
 type ReviewDetail = Review & {
@@ -352,7 +352,7 @@ function Reviews({ api, me }: { api: AdminApi; me: Me }) {
                   <span className="text-xs text-muted">{when(r.createdAt)}</span>
                 </span>
                 <span className="mt-1 block">
-                  {r.customer.name} · {r.customer.phoneMasked ?? "no number"}
+                  {r.customer.name} · {r.customer.phoneMasked ?? "no number"}{r.customer.closedAt ? " · account closed" : ""}
                 </span>
                 <span className="mt-1 block text-muted">{summaryLine(r)}</span>
                 {r.outcome && <span className="mt-1 block text-xs">Decision: {OUTCOME_LABEL[r.outcome]}</span>}

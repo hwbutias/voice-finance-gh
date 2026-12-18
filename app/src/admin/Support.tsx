@@ -32,7 +32,7 @@ const resolvedText = (body: string) => {
   return `${RESOLUTION[code] ?? code}. ${at > 0 ? body.slice(at + 2) : ""}`;
 };
 
-type Customer = { id: string; name: string; phoneMasked: string | null };
+type Customer = { id: string; name: string; phoneMasked: string | null; closedAt?: string | null };
 type Case = {
   id: string;
   reason: string;
@@ -126,7 +126,7 @@ export function Cases({ api, canManage, myId }: { api: AdminApi; canManage: bool
                   <span className="text-xs text-muted">{when(c.createdAt)}</span>
                 </span>
                 <span className="mt-1 block">
-                  {c.customer.name} · {c.customer.phoneMasked ?? "—"} · {c.amount !== null ? formatCedis(pesewas(c.amount)) : "—"}
+                  {c.customer.name} · {c.customer.phoneMasked ?? "—"}{c.customer.closedAt ? " · account closed" : ""} · {c.amount !== null ? formatCedis(pesewas(c.amount)) : "—"}
                 </span>
                 <span className="mt-1 block text-muted">
                   {STATUS[c.status]}
@@ -172,7 +172,7 @@ function CasePanel({ api, id, canManage, onChanged }: { api: AdminApi; id: strin
         {REASON[c.reason] ?? c.reason} <span className="font-mono text-xs font-normal text-muted">{c.id}</span>
       </h2>
       <p className="mt-1 text-sm">
-        {c.customer.name} · {c.customer.phoneMasked ?? "—"} · reported {when(c.createdAt)} when the payment was {words(c.statusAtReport)}
+        {c.customer.name} · {c.customer.phoneMasked ?? "—"}{c.customer.closedAt ? " · account closed" : ""} · reported {when(c.createdAt)} when the payment was {words(c.statusAtReport)}
       </p>
       {c.note && <blockquote className="mt-2 border-l-2 border-line pl-3 text-sm italic">“{c.note}”</blockquote>}
       {p && (

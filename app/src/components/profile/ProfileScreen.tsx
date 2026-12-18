@@ -1,5 +1,5 @@
 import { useState, useSyncExternalStore } from "react";
-import { ChevronRight, LogOut, ShieldCheck, Trash2, UserRound } from "lucide-react";
+import { ChevronRight, CircleX, LogOut, ShieldCheck, Trash2, UserRound } from "lucide-react";
 import { maskPhone, normalizeGhanaPhone } from "../../../../src/phone.js";
 import { TEXT_SIZES, type TextSize } from "../../accessibility";
 import type { AccountsBackend } from "../../accounts/store";
@@ -43,6 +43,8 @@ type Props = {
   /** Signed-in devices (server sign-in only); null when signed in on this device only. */
   devices?: Array<{ id: string; device: string; current: boolean; lastSeenAt: string }> | null;
   onSignOutDevice?: (id: string) => void;
+  /** Close the account on the server (signed in with a phone number only). */
+  onCloseAccount?: () => Promise<"closed" | "payments_in_progress" | "failed">;
 };
 
 /** A labelled on/off switch: state in words as well as position (never colour alone). */
@@ -90,6 +92,14 @@ export function ProfileScreen(props: Props) {
   const accountsState = useSyncExternalStore(props.accounts.subscribe, props.accounts.getState);
   const defaultAccount = accountsState.accounts.find((a) => a.isDefault && a.status === "connected");
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [closing, setClosing] = useState<"no" | "asking" | "busy" | "payments_in_progress" | "failed">("no");
+  const [understood, setUnderstood] = useState(false);
+  const closeAccount = async () => {
+    if (!props.onCloseAccount || !understood) return;
+    setClosing("busy");
+    const outcome = await props.onCloseAccount().catch(() => "failed" as const);
+    if (outcome !== "closed") setClosing(outcome);
+  };
   const phone = profile ? normalizeGhanaPhone(profile.phone) : null;
 
   const segmented = <T extends string>(value: T, options: Array<[T, string]>, onChange: (v: T) => void, label: string) => (
@@ -270,6 +280,60 @@ export function ProfileScreen(props: Props) {
               {p.deleteData}
             </button>
           )}
+          {props.onCloseAccount &&
+            (closing === "no" ? (
+              <div className="mt-2 border-t border-line pt-4">
+                <button
+                  type="button"
+                  onClick={() => setClosing("asking")}
+                  className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl font-medium text-error"
+                >
+                  <CircleX {...ICON} size={18} />
+                  {p.closeAccount}
+                </button>
+                <p className="mt-1 text-center text-xs text-muted">{p.closeAccountHelp}</p>
+              </div>
+            ) : (
+              <div role="alertdialog" aria-labelledby="close-title" className="mt-2 rounded-xl border border-error/30 bg-error/5 p-3">
+                <p id="close-title" className="font-semibold">
+                  {p.closeTitle}
+                </p>
+                <ul className="mt-2 list-disc space-y-1 pl-5 text-sm">
+                  {p.closePoints.map((point) => (
+                    <li key={point}>{point}</li>
+                  ))}
+                </ul>
+                <label className="mt-3 flex min-h-11 items-center gap-3 text-sm font-medium">
+                  <input type="checkbox" checked={understood} onChange={(e) => setUnderstood(e.target.checked)} className="size-5 accent-error" />
+                  {p.closeUnderstand}
+                </label>
+                {(closing === "payments_in_progress" || closing === "failed") && (
+                  <p role="alert" className="mt-2 text-sm text-error">
+                    {closing === "payments_in_progress" ? p.closeInProgress : p.closeFailed}
+                  </p>
+                )}
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    disabled={!understood || closing === "busy"}
+                    onClick={() => void closeAccount()}
+                    className="min-h-11 rounded-xl bg-error px-4 font-medium text-white disabled:opacity-50"
+                  >
+                    {closing === "busy" ? p.closeBusy : p.closeYes}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setClosing("no");
+                      setUnderstood(false);
+                    }}
+                    className="min-h-11 rounded-xl border border-line bg-surface px-4 font-medium"
+                  >
+                    {p.cancel}
+                  </button>
+                </div>
+              </div>
+            ))}
         </div>
       </main>
     </div>
