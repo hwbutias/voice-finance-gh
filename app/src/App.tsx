@@ -71,7 +71,8 @@ type Theme = "light" | "dark";
 /** Where voice payments and automation rules live: the in-browser mock, or the local dev API server (npm run dev:full). */
 type DataSource = "local" | "api";
 /** The hosted test site is built with VITE_DEFAULT_DATA=api, so phones start on the real server. */
-const DEFAULT_DATA: DataSource = import.meta.env.VITE_DEFAULT_DATA === "api" ? "api" : "local";
+const HOSTED = import.meta.env.VITE_DEFAULT_DATA === "api";
+const DEFAULT_DATA: DataSource = HOSTED ? "api" : "local";
 type ApiStatus = "checking" | "connected" | "unreachable";
 
 function stored<T extends string>(key: string, allowed: readonly T[], fallback: T): T {
@@ -778,8 +779,8 @@ function DataControls({ data, status, onChange }: { data: DataSource; status: Ap
   const select = "min-h-8 rounded-lg border border-line bg-surface px-1.5 text-ink";
   const note: Record<ApiStatus, string> = {
     checking: "checking…",
-    connected: "connected · saved in the dev database",
-    unreachable: "not reachable · start it with npm run dev:full",
+    connected: HOSTED ? "connected · test data, may reset" : "connected · saved in the dev database",
+    unreachable: HOSTED ? "not reachable · try again in a minute" : "not reachable · start it with npm run dev:full",
   };
   return (
     <div className="flex w-full max-w-[390px] flex-wrap items-center gap-x-2 gap-y-1 px-4 pb-2 text-xs text-muted sm:px-0">
@@ -787,7 +788,7 @@ function DataControls({ data, status, onChange }: { data: DataSource; status: Ap
         Data comes from
         <select className={select} value={data} onChange={(e) => onChange(e.target.value as DataSource)} aria-label="Data source">
           <option value="local">Local demo (in browser)</option>
-          <option value="api">Dev API server</option>
+          <option value="api">{HOSTED ? "Test server" : "Dev API server"}</option>
         </select>
       </label>
       {data === "api" && (

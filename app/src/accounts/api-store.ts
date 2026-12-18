@@ -53,7 +53,8 @@ export class ApiAccountsStore extends Observable implements AccountsBackend {
   async load(change: Partial<AccountsState> = {}) {
     const r = await this.client.call<{ accounts: AccountView[]; providers: Array<{ id: string; name: string; kind: ProviderKind }> }>("GET", "/accounts/manage");
     if (!r.ok) return this.fail(r);
-    this.set({ loaded: true, accounts: r.body.accounts.map(toItem), providers: r.body.providers, ...change });
+    // A good answer clears an earlier failure (e.g. a load before this phone signed in).
+    this.set({ loaded: true, accounts: r.body.accounts.map(toItem), providers: r.body.providers, error: null, ...change });
   }
 
   private started(r: ApiAnswer<{ link: LinkView }>) {
