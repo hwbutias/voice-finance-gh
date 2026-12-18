@@ -17,6 +17,7 @@ import type { FinancialProviderAdapter } from "../provider/types.js";
 import type { Synthesizer, Transcriber } from "../speech/khaya.js";
 import { AGENT_NETWORKS } from "../agent.js";
 import { HUBTEL_CALLBACK_IPS, HubtelProvider, hubtelSms } from "../provider/hubtel.js";
+import { arkeselSms } from "../provider/arkesel.js";
 import { recordHubtelCallback, sqliteHubtelPaymentStore } from "../provider/hubtel-store.js";
 import { createApi } from "./api.js";
 import type { Interpreter } from "./assistant.js";
@@ -195,6 +196,7 @@ export function parseFee(raw: string | undefined): ((amount: Pesewas) => Pesewas
 
 const HUBTEL_PAYMENT_KEYS = ["HUBTEL_API_ID", "HUBTEL_API_KEY", "HUBTEL_COLLECTION_ACCOUNT", "HUBTEL_DISBURSEMENT_ACCOUNT", "HUBTEL_FEE"] as const;
 const HUBTEL_SMS_KEYS = ["HUBTEL_SMS_CLIENT_ID", "HUBTEL_SMS_CLIENT_SECRET", "HUBTEL_SMS_FROM"] as const;
+const ARKESEL_SMS_KEYS = ["ARKESEL_API_KEY", "ARKESEL_SENDER"] as const;
 
 /**
  * The real services named by the environment: Hubtel payments (decision 2) and Hubtel SMS
@@ -210,6 +212,13 @@ export async function liveServicesFromEnv(env: NodeJS.ProcessEnv, db?: Database)
     if (smsMissing.length) problems.push(`Hubtel SMS is half set up: missing ${smsMissing.join(", ")}.`);
     else if (env.HUBTEL_SMS_FROM!.length > 11) problems.push("HUBTEL_SMS_FROM must be Hubtel's approved sender name, at most 11 characters.");
     else sms = hubtelSms({ clientId: env.HUBTEL_SMS_CLIENT_ID!, clientSecret: env.HUBTEL_SMS_CLIENT_SECRET!, from: env.HUBTEL_SMS_FROM! });
+  }
+  // Arkesel SMS (chosen 18 Dec 2026): used when Hubtel SMS isn't set up.
+  const arkMissing = missing(ARKESEL_SMS_KEYS);
+  if (!sms && arkMissing.length < ARKESEL_SMS_KEYS.length) {
+    if (arkMissing.length) problems.push(`Arkesel SMS is half set up: missing ${arkMissing.join(", ")}.`);
+    else if (env.ARKESEL_SENDER!.length > 11) problems.push("ARKESEL_SENDER must be your approved Arkesel sender ID, at most 11 characters.");
+    else sms = arkeselSms({ apiKey: env.ARKESEL_API_KEY!, sender: env.ARKESEL_SENDER! });
   }
   const providers: Record<string, LiveProvider> = {};
   const payMissing = missing(HUBTEL_PAYMENT_KEYS);

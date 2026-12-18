@@ -64,7 +64,8 @@ Hubtel's keys, the Accra server and your domain are in place
 not the demo: an empty start with no sample people, balances or labels, behind the site
 password. You sign up with your own number. Until Hubtel is connected, payments go through
 MTN's own test system (test money, named "test money until launch" in the app) and the sign-in
-code is shown on screen because text messages aren't connected. That is the `VF_PRELAUNCH=1`
+code is shown on screen until text messages are connected: sign-in codes go by real SMS through
+Arkesel as soon as ARKESEL_API_KEY and ARKESEL_SENDER are set on the site (chosen 18 Dec 2026). That is the `VF_PRELAUNCH=1`
 setting (below); it comes off the day Hubtel's keys arrive. Render's free plan keeps no disk, so
 accounts there are wiped when the service restarts or redeploys. The demo code stays in the
 repository for the automated tests and local development only, and is never deployed.

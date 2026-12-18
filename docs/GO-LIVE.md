@@ -96,6 +96,9 @@ HUBTEL_FEE=
 HUBTEL_SMS_CLIENT_ID=
 HUBTEL_SMS_CLIENT_SECRET=
 HUBTEL_SMS_FROM=
+# Or Arkesel SMS (used when Hubtel SMS is empty): the API key and your approved sender ID (at most 11 characters)
+ARKESEL_API_KEY=
+ARKESEL_SENDER=
 ```
 
 Notes:
