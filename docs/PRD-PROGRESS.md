@@ -215,6 +215,15 @@ needs credentials from a Kowri rep.
   while the app is closed (English, and Twi with "Sika" in place of the amount), none while it
   is open. Headless browsers can't sign up with a real push service, so delivery to a real
   phone is still to be checked once the app runs on https (Render).
+- ✅ **Hosted test site** (decision 8: Render for testing on real phones). `npm run
+  build:site` and `npm start` (`src/server/site.ts`) serve the built app and the API (under
+  `/api`) from one port. Nothing opens without the site password (`SITE_PASSWORD`, a cookie
+  for 30 days; wrong tries are limited per address), then the normal phone sign-in; no demo
+  token. Security headers (no framing, HSTS, nosniff, no referrer), files only from the app
+  folder, long caching only for hashed assets. Phones that had alerts on sign up again on
+  opening (the free host's database can reset). Tests: `tests/site.test.ts` (6). Checked
+  locally in a browser: password page, wrong password, then sign-in with the on-screen code
+  to the home screen.
 - ✅ **Bill reminders** (AUTO "recurring bills"): on a saved biller, "due on day D of each
   month, remind me N days before" (days 1-28, so no month is skipped). One "Bill due"
   notification per due date, created when notifications load (no scheduler needed);

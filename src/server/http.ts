@@ -77,7 +77,11 @@ export function serve(handler: Handler, port: number, host = "127.0.0.1"): Promi
   return new Promise((resolve) => server.listen(port, host, () => resolve(server)));
 }
 
-async function respond(handler: Handler, req: IncomingMessage, res: ServerResponse): Promise<void> {
+/**
+ * Answer one Node request with the API handler. `prefix` (e.g. "/api") is removed from the path
+ * first, for a server that also serves the app's pages.
+ */
+export async function respond(handler: Handler, req: IncomingMessage, res: ServerResponse, prefix = ""): Promise<void> {
   let response: ApiResponse;
   try {
     const body = await readBody(req);
@@ -86,7 +90,8 @@ async function respond(handler: Handler, req: IncomingMessage, res: ServerRespon
     else {
       const url = new URL(req.url ?? "/", "http://localhost");
       const headers = Object.fromEntries(Object.entries(req.headers).map(([k, v]) => [k.toLowerCase(), Array.isArray(v) ? v[0] : v]));
-      response = await handler({ method: req.method ?? "GET", path: url.pathname, query: Object.fromEntries(url.searchParams), headers, body });
+      const path = prefix && url.pathname.startsWith(prefix) ? url.pathname.slice(prefix.length) || "/" : url.pathname;
+      response = await handler({ method: req.method ?? "GET", path, query: Object.fromEntries(url.searchParams), headers, body });
     }
   } catch (error) {
     // Never leak internals to the client; log for operators.

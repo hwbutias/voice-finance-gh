@@ -130,6 +130,12 @@ The rest can follow in any order.
 
 ## 8. Cloud provider: test host chosen: Render (production host still open)
 
+- **Decided (Dec 2026), for testing only:** Render, to try the prototype on real phones over
+  https. Built: `npm run build:site` / `npm start` (`src/server/site.ts`): one server for the
+  app and the API, behind a shared password (`SITE_PASSWORD`) and the phone sign-in. Still
+  test money and simulated providers; it can be deleted at any time. The production host
+  below is still open.
+
 - **What the PRD says:** "AWS, Google Cloud or equivalent". Production cloud provider: "Not
   selected."
 - **Options:** AWS *(PRD)*, Google Cloud *(PRD)*, or another host with a region near Ghana

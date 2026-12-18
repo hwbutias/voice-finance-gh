@@ -29,10 +29,11 @@ export class ApiClient {
     return { ok: false, status: res.status, error: String(json.error ?? "failed"), message: String(json.message ?? "Something went wrong."), body: json };
   }
 
-  /** True if the API answers with this sign-in. */
+  /** True if the API answers: signed in, or asking for sign-in (401, as on the hosted test site). */
   async reachable(): Promise<boolean> {
     try {
-      return (await this.call("GET", "/accounts")).ok;
+      const answer = await this.call("GET", "/accounts");
+      return answer.ok || (answer.status === 401 && answer.error !== "site_locked");
     } catch {
       return false;
     }

@@ -1,0 +1,184 @@
+/**
+ * Hosted TEST site (decision 8: Render for testing on real phones):  npm start
+ *
+ * One server for the built app (app/dist) and the API (under /api). Still a prototype:
+ * simulated providers, test money only, sign-in codes shown on screen. So the whole site sits
+ * behind a shared password (SITE_PASSWORD, at least 12 characters): only people given it can
+ * open anything. Entering it sets a cookie for 30 days. There is no demo token here; every
+ * API call needs a signed-in session.
+ *
+ * Environment: SITE_PASSWORD (required), PORT, VF_DB (database file), PUBLIC_URL,
+ * VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY (push identity; keep them stable across restarts),
+ * and optionally the MTN sandbox keys (MOMO_*).
+ */
+import { createHmac, timingSafeEqual } from "node:crypto";
+import { mkdirSync, readFileSync, statSync } from "node:fs";
+import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import { dirname, extname, join, normalize, resolve, sep } from "node:path";
+import { openDatabase, type Database } from "../db/index.js";
+import { sessionAuthenticator } from "./auth.js";
+import { seedDemoData } from "./dev.js";
+import type { Handler } from "./http.js";
+import { respond } from "./http.js";
+import { demoApi } from "./setup.js";
+
+const TYPES: Record<string, string> = {
+  ".html": "text/html; charset=utf-8",
+  ".js": "text/javascript; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".woff2": "font/woff2",
+  ".svg": "image/svg+xml",
+  ".png": "image/png",
+  ".json": "application/json",
+  ".webmanifest": "application/manifest+json",
+};
+
+/** Sent with every page and file (the pages also carry their own Content-Security-Policy). */
+const SECURITY_HEADERS = {
+  "Content-Security-Policy": "frame-ancestors 'none'",
+  "Strict-Transport-Security": "max-age=31536000",
+  "X-Content-Type-Options": "nosniff",
+  "Referrer-Policy": "no-referrer",
+  "Permissions-Policy": "microphone=(self), camera=(self), geolocation=()",
+};
+
+const COOKIE = "site_access";
+const WINDOW_MS = 60_000;
+const TRIES_PER_WINDOW = 10;
+
+export type SiteOptions = { password: string; distDir: string; handler: Handler; now?: () => number };
+
+/** The cookie value that proves the password was given (changes if the password changes). */
+export const accessToken = (password: string) => createHmac("sha256", password).update("site-access-v1").digest("base64url");
+
+const same = (a: string, b: string) => {
+  const x = Buffer.from(a);
+  const y = Buffer.from(b);
+  return x.length === y.length && timingSafeEqual(x, y);
+};
+
+function cookie(req: IncomingMessage, name: string): string | null {
+  for (const part of (req.headers.cookie ?? "").split(";")) {
+    const [k, ...v] = part.trim().split("=");
+    if (k === name) return v.join("=");
+  }
+  return null;
+}
+
+const GATE_PAGE = (wrong: boolean) => `<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; form-action 'self'; base-uri 'none'">
+<title>Test site</title></head>
+<body style="font-family:system-ui,sans-serif;max-width:22rem;margin:4rem auto;padding:0 1rem;color:#171C46">
+<h1 style="font-size:1.3rem">Prototype test site</h1>
+<p>Test money only. Enter the password you were given.</p>
+${wrong ? '<p role="alert" style="color:#B42318">That password isn\'t right.</p>' : ""}
+<form method="post" action="/__access">
+<label>Password<br><input type="password" name="password" autocomplete="current-password" required style="font-size:1rem;padding:.6rem;width:100%;box-sizing:border-box;margin-top:.3rem"></label>
+<button type="submit" style="margin-top:1rem;font-size:1rem;padding:.6rem 1rem">Open</button>
+</form></body></html>`;
+
+/** Turns a URL path into a file inside dist, or null (never outside it). */
+export function fileFor(distDir: string, pathname: string): string | null {
+  let path: string;
+  try {
+    path = decodeURIComponent(pathname);
+  } catch {
+    return null;
+  }
+  if (path === "/" || path === "/index.html") return join(distDir, "index.html");
+  if (path === "/admin" || path === "/admin.html") return join(distDir, "admin.html");
+  const full = resolve(distDir, "." + normalize(path));
+  if (!full.startsWith(resolve(distDir) + sep)) return null;
+  return full;
+}
+
+export function createSite(options: SiteOptions) {
+  const now = options.now ?? Date.now;
+  const token = accessToken(options.password);
+  const tries = new Map<string, { count: number; since: number }>();
+
+  const send = (res: ServerResponse, status: number, type: string, body: string | Buffer, extra: Record<string, string> = {}) => {
+    res.writeHead(status, { "Content-Type": type, "Content-Length": Buffer.byteLength(body), ...SECURITY_HEADERS, ...extra });
+    res.end(body);
+  };
+
+  const secure = (req: IncomingMessage) => req.headers["x-forwarded-proto"] === "https";
+
+  async function gate(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    const ip = String(req.headers["x-forwarded-for"] ?? req.socket.remoteAddress ?? "").split(",")[0]!.trim();
+    const t = tries.get(ip);
+    const recent = t && now() - t.since < WINDOW_MS ? t : { count: 0, since: now() };
+    if (recent.count >= TRIES_PER_WINDOW) return send(res, 429, "text/plain; charset=utf-8", "Too many tries. Wait a minute.");
+    let body = "";
+    for await (const chunk of req) {
+      body += String(chunk);
+      if (body.length > 1000) return send(res, 413, "text/plain; charset=utf-8", "Too long.");
+    }
+    const given = new URLSearchParams(body).get("password") ?? "";
+    if (!same(given, options.password)) {
+      tries.set(ip, { count: recent.count + 1, since: recent.since });
+      return send(res, 401, "text/html; charset=utf-8", GATE_PAGE(true), { "Cache-Control": "no-store" });
+    }
+    tries.delete(ip);
+    const flags = `Path=/; Max-Age=${30 * 24 * 3600}; HttpOnly; SameSite=Lax${secure(req) ? "; Secure" : ""}`;
+    res.writeHead(303, { Location: "/", "Set-Cookie": `${COOKIE}=${token}; ${flags}`, ...SECURITY_HEADERS });
+    res.end();
+  }
+
+  function file(req: IncomingMessage, res: ServerResponse, pathname: string): void {
+    const path = fileFor(options.distDir, pathname);
+    let data: Buffer | null = null;
+    if (path) {
+      try {
+        if (statSync(path).isFile()) data = readFileSync(path);
+      } catch {
+        data = null;
+      }
+    }
+    if (!data || !path) return send(res, 404, "text/plain; charset=utf-8", "Not found.");
+    // Hashed asset names never change content; pages and the service worker must always be fresh.
+    const cache = pathname.startsWith("/assets/") ? "public, max-age=31536000, immutable" : "no-cache";
+    const head = req.method === "HEAD";
+    res.writeHead(200, { "Content-Type": TYPES[extname(path)] ?? "application/octet-stream", "Content-Length": data.length, "Cache-Control": cache, ...SECURITY_HEADERS });
+    res.end(head ? undefined : data);
+  }
+
+  return async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
+    const url = new URL(req.url ?? "/", "http://localhost");
+    if (url.pathname === "/healthz") return send(res, 200, "text/plain; charset=utf-8", "ok");
+    if (url.pathname === "/__access" && req.method === "POST") return gate(req, res);
+    const allowed = same(cookie(req, COOKIE) ?? "", token);
+    if (!allowed) {
+      if (url.pathname.startsWith("/api/")) return send(res, 401, "application/json; charset=utf-8", JSON.stringify({ error: "site_locked", message: "Open the site and enter its password first." }));
+      return send(res, 401, "text/html; charset=utf-8", GATE_PAGE(false), { "Cache-Control": "no-store" });
+    }
+    if (url.pathname.startsWith("/api/")) return respond(options.handler, req, res, "/api");
+    if (req.method !== "GET" && req.method !== "HEAD") return send(res, 405, "text/plain; charset=utf-8", "Method not allowed.");
+    return file(req, res, url.pathname);
+  };
+}
+
+async function main() {
+  const password = process.env.SITE_PASSWORD ?? "";
+  if (password.length < 12) {
+    console.error("Refusing to start: set SITE_PASSWORD (at least 12 characters). This prototype must not be open to everyone.");
+    process.exit(1);
+  }
+  const dbPath = process.env.VF_DB ?? "data/site.db";
+  mkdirSync(dirname(dbPath), { recursive: true });
+  const db: Database = openDatabase(dbPath);
+  seedDemoData(db, new Date());
+  // Signed-in sessions only (phone + code); no demo token on a hosted site.
+  const { handler, status } = await demoApi(db, sessionAuthenticator(db));
+  const distDir = resolve(process.env.VF_DIST ?? "app/dist");
+  const site = createSite({ password, distDir, handler });
+  const port = Number(process.env.PORT ?? 10000);
+  createServer((req, res) => void site(req, res)).listen(port, "0.0.0.0", () => {
+    console.log(`Test site on port ${port} (database: ${dbPath}, app: ${distDir})`);
+    for (const line of status) console.log(line);
+    console.log("Prototype: simulated providers, test money only, behind SITE_PASSWORD.");
+  });
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === resolve(new URL(import.meta.url).pathname)) void main();

@@ -12,13 +12,9 @@ import { mkdirSync } from "node:fs";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { dirname } from "node:path";
 import { openDatabase } from "../db/index.js";
-import { claudeInterpreterFromEnv } from "./claude-interpreter.js";
-import { createDemoInterpreter } from "./demo-interpreter.js";
 import { sessionAuthenticator } from "./auth.js";
-import { createDevServer, DEMO_USER, seedDemoData } from "./dev.js";
-import { momoConfigForDev } from "../provider/momo-sandbox.js";
-import { MtnMomoProvider } from "../provider/mtn-momo.js";
-import { sqliteMomoPaymentStore } from "../provider/momo-store.js";
+import { DEMO_USER, seedDemoData } from "./dev.js";
+import { demoApi } from "./setup.js";
 import { serve, type ApiRequest } from "./http.js";
 
 if (process.env.NODE_ENV === "production") {
@@ -49,31 +45,9 @@ const devToken = (request: ApiRequest): string | null => {
 };
 
 
-// Claude only when a key is set (this uses API credits). Otherwise the free keyword
-// stand-in, unless VF_ASSISTANT=off. The keyword rules never call any service.
-const interpreter = claudeInterpreterFromEnv() ?? (process.env.VF_ASSISTANT === "off" ? undefined : createDemoInterpreter());
-// MTN MoMo sandbox, only when its subscription keys are set (MOMO_COLLECTION_KEY, MOMO_DISBURSEMENT_KEY).
-// Sandbox money is test money; production needs MTN onboarding and server secrets.
-let momo: MtnMomoProvider | null = null;
-try {
-  const config = await momoConfigForDev(process.env, { log: console.log });
-  if (config && config.targetEnvironment !== "sandbox") throw new Error("This development server only connects to MTN's sandbox.");
-  // Payments in progress are kept in the database, so a restart mid-payment loses nothing.
-  momo = config ? new MtnMomoProvider({ ...config, store: sqliteMomoPaymentStore(db) }) : null;
-} catch (error) {
-  console.error(`MTN MoMo sandbox not connected: ${error instanceof Error ? error.message : String(error)}`);
-}
-const live = momo ? { [(await momo.getCapabilities()).providerId]: momo } : {};
-const { handler } = createDevServer(db, authenticate, { interpreter, live });
+const { handler, status } = await demoApi(db, authenticate);
 await serve(handler, port);
 console.log(`Development API on http://127.0.0.1:${port}  (database: ${dbPath})`);
 console.log(fixed ? "Demo sign-in token: from VF_DEV_TOKEN" : `Demo sign-in token (new each start): ${token}`);
-console.log(
-  !interpreter
-    ? "Text assistant: off (VF_ASSISTANT=off)."
-    : interpreter.kind === "ai"
-      ? "Text assistant: Claude (uses API credits; refusal fallbacks on)."
-      : "Text assistant: demo keyword rules (no AI, no cost). Set ANTHROPIC_API_KEY to use Claude.",
-);
-console.log(momo ? "MTN MoMo sandbox: connected (test money only; add it under Accounts)." : "MTN MoMo sandbox: not set up (set MOMO_COLLECTION_KEY and MOMO_DISBURSEMENT_KEY).");
+for (const line of status) console.log(line);
 console.log("Not for production. Other providers are simulated; no real money moves.");

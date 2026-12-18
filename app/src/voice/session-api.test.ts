@@ -35,9 +35,11 @@ const session = () => new VoiceSession({ delay: async () => {}, gateway });
 const saved = (id: string) => new TransactionRepository(db).get(id);
 
 describe("voice assistant over the API", () => {
-  it("reaches the API with this sign-in", async () => {
+  it("reaches the API; a server asking for sign-in (401) counts as reachable, a dead address doesn't", async () => {
     expect(await gateway.reachable()).toBe(true);
-    expect(await new ApiGateway(gateway["client"].baseUrl, { Authorization: "Bearer wrong" }).reachable()).toBe(false);
+    // The hosted test site has no demo token: it answers 401 until the phone signs in.
+    expect(await new ApiGateway(gateway["client"].baseUrl, { Authorization: "Bearer wrong" }).reachable()).toBe(true);
+    expect(await new ApiGateway("http://127.0.0.1:9").reachable()).toBe(false);
   });
 
   it("'Send Ama 100 cedis': which Ama, confirm, approve on the provider, saved as successful", async () => {

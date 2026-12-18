@@ -1,0 +1,40 @@
+/**
+ * What the development API (main.ts) and the hosted test site (site.ts) share: the assistant,
+ * the optional MTN MoMo sandbox, and the simulated providers. Neither is for production.
+ */
+import type { Database } from "../db/index.js";
+import { claudeInterpreterFromEnv } from "./claude-interpreter.js";
+import { createDemoInterpreter } from "./demo-interpreter.js";
+import { createDevServer } from "./dev.js";
+import type { Authenticate } from "./http.js";
+import { momoConfigForDev } from "../provider/momo-sandbox.js";
+import { MtnMomoProvider } from "../provider/mtn-momo.js";
+import { sqliteMomoPaymentStore } from "../provider/momo-store.js";
+
+export async function demoApi(db: Database, authenticate: Authenticate, env: NodeJS.ProcessEnv = process.env) {
+  // Claude only when a key is set (this uses API credits). Otherwise the free keyword
+  // stand-in, unless VF_ASSISTANT=off. The keyword rules never call any service.
+  const interpreter = claudeInterpreterFromEnv(env) ?? (env.VF_ASSISTANT === "off" ? undefined : createDemoInterpreter());
+  // MTN MoMo sandbox, only when its subscription keys are set (MOMO_COLLECTION_KEY, MOMO_DISBURSEMENT_KEY).
+  // Sandbox money is test money; production needs MTN onboarding and server secrets.
+  let momo: MtnMomoProvider | null = null;
+  try {
+    const config = await momoConfigForDev(env, { log: console.log });
+    if (config && config.targetEnvironment !== "sandbox") throw new Error("Only MTN's sandbox can be connected here.");
+    // Payments in progress are kept in the database, so a restart mid-payment loses nothing.
+    momo = config ? new MtnMomoProvider({ ...config, store: sqliteMomoPaymentStore(db) }) : null;
+  } catch (error) {
+    console.error(`MTN MoMo sandbox not connected: ${error instanceof Error ? error.message : String(error)}`);
+  }
+  const live = momo ? { [(await momo.getCapabilities()).providerId]: momo } : {};
+  const { handler } = createDevServer(db, authenticate, { interpreter, live, env });
+  const status = [
+    !interpreter
+      ? "Text assistant: off (VF_ASSISTANT=off)."
+      : interpreter.kind === "ai"
+        ? "Text assistant: Claude (uses API credits; refusal fallbacks on)."
+        : "Text assistant: demo keyword rules (no AI, no cost). Set ANTHROPIC_API_KEY to use Claude.",
+    momo ? "MTN MoMo sandbox: connected (test money only; add it under Accounts)." : "MTN MoMo sandbox: not set up (set MOMO_COLLECTION_KEY and MOMO_DISBURSEMENT_KEY).",
+  ];
+  return { handler, status };
+}

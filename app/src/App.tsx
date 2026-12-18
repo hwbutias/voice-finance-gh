@@ -23,6 +23,7 @@ import { BottomNav } from "./components/BottomNav";
 import { ApiInsights, LocalInsights, type InsightsBackend } from "./insights/store";
 import { ApiSafety, LocalSafety, type SafetyBackend } from "./safety/store";
 import { deviceAlerter, deviceAlertsOn } from "./notifications/device";
+import { refreshPush } from "./notifications/push";
 import { feedFromAutomation } from "./notifications/feed";
 import { ApiNotifications, LocalNotifications, type NotificationsBackend } from "./notifications/store";
 import { AutomationStore, type AutomationBackend } from "./automation/store";
@@ -69,6 +70,8 @@ import { applyTextSize, loadSimpleMode, loadTextSize, saveSimpleMode, saveTextSi
 type Theme = "light" | "dark";
 /** Where voice payments and automation rules live: the in-browser mock, or the local dev API server (npm run dev:full). */
 type DataSource = "local" | "api";
+/** The hosted test site is built with VITE_DEFAULT_DATA=api, so phones start on the real server. */
+const DEFAULT_DATA: DataSource = import.meta.env.VITE_DEFAULT_DATA === "api" ? "api" : "local";
 type ApiStatus = "checking" | "connected" | "unreachable";
 
 function stored<T extends string>(key: string, allowed: readonly T[], fallback: T): T {
@@ -91,7 +94,7 @@ export function App() {
   );
   const t = STRINGS[language];
   const [data, setData] = useState<DataSource>(
-    () => fromQuery("data", ["local", "api"] as const) ?? stored("data", ["local", "api"] as const, "local"),
+    () => fromQuery("data", ["local", "api"] as const) ?? stored("data", ["local", "api"] as const, DEFAULT_DATA),
   );
   // Phase 5: online or not (?offline=1 starts offline, for screenshots). While offline nothing is
   // quoted, confirmed or sent, in the in-browser demo too; payments can be kept as drafts.
@@ -345,6 +348,7 @@ export function App() {
       setApiStatus(ok ? "connected" : "unreachable");
       // Opening the app also checks payments that were still in progress (PRD §36.1).
       if (ok) reloadApi();
+      if (ok && sessionToken() && deviceAlertsOn()) void refreshPush(new ApiClient(), language, hidden);
     });
     return () => {
       live = false;

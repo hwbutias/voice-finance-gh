@@ -45,6 +45,19 @@ export async function turnOnPush(client: ApiClient, language: "en" | "tw", hideA
   }
 }
 
+/**
+ * On opening the app: if this phone already has a subscription, tell the server again (no
+ * prompt). The hosted test site's database can reset, and this puts the phone back on it.
+ */
+export async function refreshPush(client: ApiClient, language: "en" | "tw", hideAmounts: boolean): Promise<void> {
+  if (!pushSupported() || Notification.permission !== "granted") return;
+  const registration = await navigator.serviceWorker.getRegistration(WORKER).catch(() => undefined);
+  const subscription = await registration?.pushManager.getSubscription().catch(() => null);
+  if (!subscription) return;
+  const json = subscription.toJSON();
+  await client.call("POST", "/push/subscriptions", { endpoint: json.endpoint, keys: json.keys, language, hide_amounts: hideAmounts }).catch(() => undefined);
+}
+
 /** Stop alerts on this phone: at the browser and on the server. */
 export async function turnOffPush(client: ApiClient): Promise<void> {
   if (!pushSupported()) return;

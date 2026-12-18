@@ -37,6 +37,15 @@ Profile → "Easier to use" has text size and simplified mode (also `?text=large
 and `?simple=1` for screenshots). `?offline=1` starts the app as if offline (or use the
 browser's offline switch), and `?screen=drafts` opens "Payments to send later". `?lowdata=1` turns on "Save data".
 
+Hosted test site (decision 8, for trying the app on real phones; test money only):
+`npm run build:site` builds the server and the app (which then starts on the server, not the
+in-browser demo), and `npm start` runs both on one port (`src/server/site.ts`). It refuses to
+start without `SITE_PASSWORD` (12+ characters): every page and API call sits behind that
+shared password, then the usual phone sign-in (the code is shown on screen, labelled demo,
+because no SMS provider is chosen). Other settings: `PORT`, `VF_DB` (database file),
+`VAPID_PUBLIC_KEY`/`VAPID_PRIVATE_KEY` (keep push working across restarts), `PUBLIC_URL`.
+It is a prototype host, not production: simulated providers unless MTN sandbox keys are set.
+
 Twi review: `npm run twi:export` writes `docs/twi-review/twi-review.csv` for a native speaker;
 `npm run twi:check -- returned.csv --write` brings their corrections back (see
 `docs/twi-review/README.md`).
