@@ -70,12 +70,49 @@ The rest can follow in any order.
     Money provider agreements", "Bank integration agreements")*.
 - **What to ask each one:** payouts to every network and to banks; a biller catalogue
   (ECG, water, school fees); debit mandates with limits; a sandbox; who holds the licence.
+- **Comparison (read 18 Dec 2026):** see "Partner comparison" below.
 - **What it unlocks:**
   - real cross-network sends and bills;
   - unattended automation (Phase 2B), which needs mandates with limits;
   - a real trigger for automatic rules (incoming-money notices and balances).
 - **What's in the app now:** a provider contract test suite (`npm run provider:contract`) that any
   new partner's sandbox must pass before it is used.
+
+### Partner comparison (read 18 Dec 2026)
+
+**How this was read.** The Bank of Ghana list was read directly. Hubtel's and Paystack's
+developer sites show a Cloudflare bot check to automated readers, so they could not be
+opened. Their rows come from search-engine excerpts of their own docs pages (URLs below).
+That is weaker evidence: confirm every row with the provider before signing.
+
+| Question | Hubtel | Paystack | Kowri |
+|---|---|---|---|
+| Bank of Ghana licence | PSP Enhanced (No. 30, "Hubtel LTD") | PSP Enhanced (No. 51, "Paystack Ghana LTD") | PSP Enhanced (No. 57, "SEVN Ghana LTD", site www.kowri.app) |
+| Payouts to mobile money | "Direct Send Money": any wallet on all networks | `mobile_money` recipients: MTN, Vodafone/Telecel, AirtelTigo | Its consumer app sends to MoMo; no public payout API found |
+| Payouts to banks | "Send To Bank": banks on GhIPSS | `ghipss` recipients; a few banks excluded (ABSA, Ecobank, OmniBSIC, Société Générale, BoG) | Its consumer app sends to banks; no public payout API found |
+| Bill payments | "Commission Services": ECG prepaid/postpaid, Ghana Water, TV, airtime, data | Nothing found | Its consumer app has bills; WebPOS API doesn't |
+| Debits without a prompt each time | "Direct Debit Money": permission to debit a wallet directly. Limits and flow not found | MoMo authorisations are not reusable; cards only (direct debit listed for Nigeria) | Nothing found |
+| Name and wallet checks before sending | Verification API (wallet name, bank account name, Ghana Card) | Not checked | Nothing found |
+| Sandbox | Sandbox test payments mentioned | Test mode | WebPOS test keys (already used) |
+
+**What this means for us.**
+- Only Hubtel's public docs cover all three things the app needs: payouts to every network
+  and to banks, bills, and pre-approved debits. Paystack has no MoMo mandates and no billers
+  we could find, so unattended automation and bills would need a second partner.
+- Kowri's public material is consumer-facing. Its integrator API would need a sales
+  conversation before it can be compared.
+- How a PSP-Standard or PSP-Medium licensee "connects to" any of them, and who carries
+  liability, is not in any public doc. It's the first question for each sales team.
+- Hubtel's MoMo collection fee is listed at 1.95% (up to GH₵100,000) and ECG commission at
+  1.90% on its service-fees page. Paystack's Ghana pricing wasn't checked.
+
+**Sources:**
+- Bank of Ghana, List of Licensed PSPs: https://www.bog.gov.gh/supervision-regulation/registered-institutions/list-of-licensed-psps/
+- Hubtel: https://developers.hubtel.com/docs ; https://explore.hubtel.com/legal/service-fees/
+- Paystack: https://paystack.com/docs/transfers/creating-transfer-recipients/ ;
+  https://paystack.com/docs/api/transfer-recipient/ ; https://paystack.com/docs/payments/recurring-charges/ ;
+  https://paystack.com/docs/v2/gh/payments/channels/mobile-money ; https://paystack.com/docs/api/charge/
+- Kowri: https://www.kowri.app/ ; `docs/PROVIDER-CONTRACT.md` (WebPOS)
 
 ## 3. Twi speech service
 
