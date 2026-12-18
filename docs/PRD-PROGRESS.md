@@ -393,6 +393,15 @@ needs credentials from a Kowri rep.
   25 seconds 2 → 0, balance fetches on two returns to Home 2 → 0, history fetches on two
   visits to Activity 4 → 0. Not done: USSD handoff (addendum §3) waits for telco
   agreements; compressing images isn't needed yet, as nothing is uploaded.
+- ✅ Smaller first download (`app/src/lazy-screens.tsx`). Screens most people don't open on
+  every visit (business, agent, bills, cash, scan, insights, automation, profile, accounts and
+  others) download only when needed: the first download went from 745 kB to 515 kB (204 to
+  151 kB compressed). Home, the assistant, Activity, offline drafts and onboarding stay in it,
+  so they still work offline. The rest are fetched quietly once Home is shown, except with
+  "Save data" on. A screen that can't download (offline, never opened) says so, with "Back to
+  Home" and a working "Try again". Checked in the browser: no screens in the first download,
+  all fetched after idle, none with Save data on, the offline message, and Try again once
+  back online.
 - ✅ Low-literacy onboarding (`app/src/onboarding/spoken.ts`; §22.1). Sign-up can be
   followed by ear and by picture: "Read this to me" on the welcome screen reads each step
   aloud as it opens, and every step has a large Listen button. Scripts are short, one action

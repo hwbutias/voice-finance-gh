@@ -1,43 +1,50 @@
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import {
+  AutomationScreen,
+  NotificationsScreen,
+  InsightsScreen,
+  SafetyScreen,
+  AgentScreen,
+  BusinessScreen,
+  ScanScreen,
+  TransactionDetailScreen,
+  RecipientsScreen,
+  AccountsScreen,
+  BillsScreen,
+  CashScreen,
+  PaymentDetailScreen,
+  ProfileScreen,
+  prefetchScreens,
+  ScreenLoadBoundary,
+  ScreenLoading,
+} from "./lazy-screens";
 import { Moon, Sun } from "lucide-react";
 import { BottomNav } from "./components/BottomNav";
-import { AutomationScreen } from "./components/automation/AutomationScreen";
-import { NotificationsScreen } from "./components/NotificationsScreen";
-import { InsightsScreen } from "./components/insights/InsightsScreen";
 import { ApiInsights, LocalInsights, type InsightsBackend } from "./insights/store";
 import { ApiSafety, LocalSafety, type SafetyBackend } from "./safety/store";
-import { SafetyScreen } from "./components/safety/SafetyScreen";
 import { deviceAlerter, deviceAlertsOn } from "./notifications/device";
 import { feedFromAutomation } from "./notifications/feed";
 import { ApiNotifications, LocalNotifications, type NotificationsBackend } from "./notifications/store";
 import { AutomationStore, type AutomationBackend } from "./automation/store";
 import { ApiAutomationStore } from "./automation/api-store";
-import { AgentScreen } from "./components/agent/AgentScreen";
 import { AgentStore, type AgentBackend, type FloatReport } from "./agent/store";
 import { ApiAgentStore } from "./agent/api-store";
-import { BusinessScreen } from "./components/business/BusinessScreen";
 import { ApiBusiness, LocalBusiness, type BusinessBackend } from "./business/store";
 import { cedis, formatCedis, type Pesewas } from "../../src/money.js";
 import { HomeScreen } from "./components/HomeScreen";
-import { ScanScreen } from "./components/scan/ScanScreen";
-import { TransactionDetailScreen } from "./components/TransactionDetailScreen";
 import { DEMO_DELAYED, DEMO_DELAYED_ACTIVITY_ID } from "./demo";
 import { VoiceScreen } from "./components/voice/VoiceScreen";
 import type { MockOutcome } from "../../src/provider/mock.js";
 import { PHASES, sessionAt, VoiceSession, type Phase, type RuleHandoff } from "./voice/session";
 import { ApiGateway, LocalGateway, type PaymentGateway } from "./voice/gateway";
 import { RecipientBook } from "./recipients/book";
-import { RecipientsScreen } from "./components/recipients/RecipientsScreen";
 import { ApiTextAssistant } from "./voice/assistant";
 import { BrowserSpeech } from "./voice/speech";
 import { BrowserVoice } from "./voice/voice-out";
 import { ICON } from "./components/icon";
 import { STRINGS, type Language } from "./i18n";
 import { Onboarding } from "./components/onboarding/Onboarding";
-import { AccountsScreen } from "./components/accounts/AccountsScreen";
 import { normalizeGhanaPhone } from "../../src/phone.js";
-import { BillsScreen } from "./components/bills/BillsScreen";
-import { CashScreen } from "./components/cash/CashScreen";
 import { ApiCash, CashFlow, LocalCash } from "./cash/store";
 import { ApiBills } from "./bills/api-backend";
 import { BillsFlow, LocalBills } from "./bills/store";
@@ -45,9 +52,7 @@ import { LocalAccountsStore, type AccountsBackend } from "./accounts/store";
 import { ApiAccountsStore } from "./accounts/api-store";
 import { ApiActivityStore, LocalActivityStore, type ActivityBackend } from "./activity/store";
 import { ActivityScreen } from "./components/activity/ActivityScreen";
-import { PaymentDetailScreen } from "./components/activity/PaymentDetailScreen";
 import { clearProfile, deleteLocalData, loadProfile, updateProfile, type Profile } from "./onboarding/flow";
-import { ProfileScreen } from "./components/profile/ProfileScreen";
 import { clearSession, LocalSignIn, ServerSignIn, sessionToken } from "./onboarding/sign-in";
 
 /** The demo user's number on the dev server (src/server/dev.ts). */
@@ -369,6 +374,31 @@ export function App() {
     localStorage.setItem("lang", language);
   }, [language]);
 
+
+  // A screen that couldn't be downloaded: go back to Home (or personal mode).
+  const leaveScreen = () => {
+    setDetail(null);
+    setShowAccounts(false);
+    setShowSafety(false);
+    setShowBills(false);
+    setShowScan(false);
+    setShowCash(false);
+    setShowRecipients(false);
+    setShowNotifications(false);
+    setShowInsights(false);
+    setTab("home");
+    if (mode !== "personal") setMode("personal");
+  };
+
+  // Fetch the other screens quietly once the first one is up, unless low-data mode is on
+  // (then each is fetched only when opened).
+  useEffect(() => {
+    if (lowDataRef.current) return;
+    const idle = (globalThis as { requestIdleCallback?: (cb: () => void) => number }).requestIdleCallback;
+    const start = () => void prefetchScreens();
+    if (idle) idle(start);
+    else setTimeout(start, 2000);
+  }, []);
   return (
     <div className="flex h-full flex-col items-center sm:h-auto sm:min-h-full sm:py-6">
       {/* Prototype controls: outside the "phone", not part of the product. */}
@@ -423,6 +453,8 @@ export function App() {
             <ConnectivityBanner t={t} online={online} waiting={showDrafts || voice ? 0 : draftList.length} onOpen={() => setShowDrafts("open")} />
           </div>
         )}
+        <ScreenLoadBoundary message={t.screenLoad.offline} retry={t.screenLoad.retry} back={t.screenLoad.back} onBack={leaveScreen}>
+        <Suspense fallback={<ScreenLoading label={t.screenLoad.loading} />}>
         {onboarding ? (
           <Onboarding
             t={t}
@@ -724,6 +756,8 @@ export function App() {
             <BottomNav active="home" t={t} onVoice={() => openVoice()} onTab={changeTab} simple={simpleMode} />
           </>
         )}
+        </Suspense>
+        </ScreenLoadBoundary>
       </div>
     </div>
   );
