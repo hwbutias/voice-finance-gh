@@ -103,5 +103,6 @@ Against the stand-in, every check passes except these:
 - C05 (balance) and C15 (standing approvals) are not offered;
 - C13 is skipped, because the sandbox can't settle a waiting payment on request.
 
-The result against MTN's real sandbox is recorded in `docs/PRD-PROGRESS.md` once the keys are
-set.
+Against MTN's real sandbox (18 Dec 2026), the result is the same: 12 passed, 0 failed,
+1 skipped (C13), 2 not offered. A test payment in the app also succeeded. Details are in
+`docs/PRD-PROGRESS.md`.

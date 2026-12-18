@@ -141,9 +141,22 @@ needs credentials from a Kowri rep.
 - ✅ MTN payments survive a server restart: each payment's references are kept in the database
   (migration 24), so one approved just before a restart is paid out once, or refunded, after it.
   Checked in the browser by restarting the server while the approval screen was open.
-- ⬜ Run against MTN's real sandbox: waiting on the two subscription keys (sign-up steps in
-  `docs/MTN-MOMO.md`). The environment allows momodeveloper.mtn.com and
-  sandbox.momodeveloper.mtn.com.
+- ✅ Run against MTN's real sandbox (18 Dec 2026), with the two subscription keys set as
+  environment variables:
+  - Provisioning: the server created both sandbox API users and keys with MTN's provisioning
+    API and saved them in `.env.momo` (git-ignored, owner-only).
+  - Contract (`npm run provider:contract -- mtn-sandbox`): 12 passed, 0 failed, 1 skipped,
+    2 not offered. This is the same result as against the stand-in. C05 (balance) and C15
+    (standing approvals) are not offered. C13 is skipped because the sandbox can't make a
+    payment wait and then settle it. C13 must pass before going live. MTN returned the
+    registered name "Sand Box" (C03), and a declined prompt and a failed payout both debited
+    nothing (C09, C14).
+  - In the browser (`npm run dev:full`, data from "Dev API server"): signed in, added
+    024 555 0101 under Accounts → Add an account → MTN MoMo (sandbox). MTN said the number was
+    active. Then typed "Send 5 cedis to 055 880 0487". The confirm card showed the recipient as
+    "Sand Box" (Verified), fee GH₵0.00, total GH₵5.00. After "Confirm and authorise" and
+    "I've approved it", the app showed "Payment successful" with MTN's transfer reference. The
+    payment's collect, payout and refund references were saved in `momo_payments`.
 - ⬜ Production: an open business decision. Collecting and paying out needs a licence or a
   licensed partner, plus MTN Ghana onboarding (GHS, IP allow-list, https callbacks) and
   agreed fees.
