@@ -147,7 +147,15 @@ export function createAccountsApi(deps: AccountsDeps): Handler {
       expiresAt: new Date(now().getTime() + LINK_REQUEST_TTL_MS).toISOString(),
     };
     accounts.addLinkRequest(request);
-    return json(202, { link: linkView(request, { provider_name: capabilities.providerName, instructions: started.value.instructions }) });
+    // Some providers answer at once (MTN: the number is checked; each payment is approved on the phone).
+    const latest = await refresh(request);
+    return json(202, {
+      link: linkView(latest, {
+        provider_name: capabilities.providerName,
+        instructions: started.value.instructions,
+        ownership_on_each_payment: started.value.ownershipOnEachPayment === true,
+      }),
+    });
   };
 
   const consentEnd = () => new Date(now().getTime() + DEMO_CONSENT_DAYS * 24 * 60 * 60 * 1000);

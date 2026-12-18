@@ -10,14 +10,17 @@ type Props = {
   t: Strings;
   onApprove: () => void;
   onDecline: () => void;
+  /** The provider's real prompt (sandbox or live): the user approves on their phone; we only check. */
+  real?: { instructions: string; waiting: boolean; onCancel: () => void };
 };
 
 /**
  * The provider-controlled approval handoff. There is deliberately NO PIN field:
  * the real PIN prompt belongs to the provider (STK push / USSD / banking app).
- * In the prototype two buttons stand in for what the user does on that prompt.
+ * For simulated providers, two buttons stand in for what the user does on that prompt.
+ * For a real provider, the user approves on their phone and taps "I've approved it".
  */
-export function ApprovalSheet({ providerName, prepared, t, onApprove, onDecline }: Props) {
+export function ApprovalSheet({ providerName, prepared, t, onApprove, onDecline, real }: Props) {
   return (
     <div className="absolute inset-0 z-20 flex items-end bg-black/40" role="dialog" aria-modal="true" aria-labelledby="approval-title">
       <div className="w-full rounded-t-[24px] bg-surface p-5 pb-[max(env(safe-area-inset-bottom),20px)]">
@@ -31,17 +34,24 @@ export function ApprovalSheet({ providerName, prepared, t, onApprove, onDecline 
           </span>
         </div>
 
-        <div className="mt-4 rounded-2xl border border-dashed border-line bg-canvas p-4">
-          <p className="text-xs font-medium text-muted">{t.voice.approvalDemo}</p>
+        <div className={`mt-4 rounded-2xl border bg-canvas p-4 ${real ? "border-line" : "border-dashed border-line"}`}>
+          <p className="text-xs font-medium text-muted">{real ? t.voice.approvalOnPhone : t.voice.approvalDemo}</p>
           <div className="mt-2 flex gap-3">
             <span className="grid size-10 shrink-0 place-items-center rounded-full bg-brand text-hero-text">
               <Smartphone {...ICON} size={18} />
             </span>
-            <p className="text-sm">
-              {t.voice.approvalBody(providerName, formatCedis(prepared.total), prepared.recipientName)}
-            </p>
+            <div className="text-sm">
+              <p>{t.voice.approvalBody(providerName, formatCedis(prepared.total), prepared.recipientName)}</p>
+              {real?.instructions && <p className="mt-2 text-muted">{real.instructions}</p>}
+            </div>
           </div>
         </div>
+
+        {real?.waiting && (
+          <p role="status" className="mt-3 rounded-xl bg-warning/10 px-3 py-2 text-sm text-warning">
+            {t.voice.notApprovedYet}
+          </p>
+        )}
 
         <p className="mt-4 flex items-start gap-2 text-sm text-success">
           <ShieldCheck {...ICON} size={18} className="mt-0.5 shrink-0" />
@@ -49,11 +59,11 @@ export function ApprovalSheet({ providerName, prepared, t, onApprove, onDecline 
         </p>
 
         <div className="mt-5 grid grid-cols-2 gap-2">
-          <button type="button" onClick={onDecline} className="min-h-12 rounded-2xl border border-line text-base font-medium hover:border-error hover:text-error">
-            {t.voice.simulateDecline}
+          <button type="button" onClick={real ? real.onCancel : onDecline} className="min-h-12 rounded-2xl border border-line text-base font-medium hover:border-error hover:text-error">
+            {real ? t.voice.cancelPayment : t.voice.simulateDecline}
           </button>
           <button type="button" onClick={onApprove} className="min-h-12 rounded-2xl bg-brand dark:bg-accent text-base font-medium text-hero-text dark:text-[#171C46] hover:opacity-90">
-            {t.voice.simulateApprove}
+            {real ? t.voice.checkApproved : t.voice.simulateApprove}
           </button>
         </div>
       </div>

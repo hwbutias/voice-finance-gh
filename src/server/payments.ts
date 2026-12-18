@@ -862,14 +862,16 @@ export function createPaymentsApi(deps: PaymentsDeps): Handler {
       if (paused) return paused;
       const context = transactions.getContext(id!);
       if (!context?.quoteId) return problem(409, "quote_not_found", "There is no fee quote for this payment.");
-      if (context.authorisationId) return json(200, view(stored, { instructions: null }));
-
       const provider = deps.providers[context.providerId];
+      // Whether the prompt is a development stand-in, or the provider's real one (the app can only check).
+      const simulated = provider ? (await provider.getCapabilities()).simulatedPrompt === true : false;
+      if (context.authorisationId) return json(200, view(stored, { instructions: null, simulated_prompt: simulated }));
+
       if (!provider) return problem(503, "provider_unavailable", "This account's provider is not available.");
       const started = await provider.initiateAuthorisation({ transactionId: id!, quoteId: context.quoteId });
       if (!started.ok) return providerProblem(started.error, started.message, stored);
       transactions.setContext(id!, { ...context, authorisationId: started.value.authorisationId }, now());
-      return json(200, view(stored, { instructions: started.value.instructions }));
+      return json(200, view(stored, { instructions: started.value.instructions, simulated_prompt: simulated }));
     })),
   );
 

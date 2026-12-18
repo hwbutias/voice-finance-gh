@@ -79,7 +79,7 @@ export interface PaymentGateway {
    * The user confirms what they saw; the provider's own approval prompt starts.
    * riskAcknowledged: the user ticked "I've checked" on a scam warning (required for a high one).
    */
-  confirmAndAuthorise(tx: Transaction, riskAcknowledged?: boolean): Promise<GatewayResult<{ transaction: Transaction; instructions: string }>>;
+  confirmAndAuthorise(tx: Transaction, riskAcknowledged?: boolean): Promise<GatewayResult<{ transaction: Transaction; instructions: string; simulatedPrompt: boolean }>>;
   /** FRAUD-001: report the payment as a possible scam. Stops it if it hasn't been sent. */
   reportScam(tx: Transaction, reason: ScamReportReason): Promise<{ reported: boolean; stopped: boolean; transaction: Transaction }>;
   /** Submit after the provider says the user approved; "declined" fails it. */
@@ -196,7 +196,7 @@ export class LocalGateway implements PaymentGateway {
     return this.quote(apply(tx, { type: "change_details", changes: { amount } }), payee, { scam: scam?.code === "scam_words" ? scam.pattern : null, nameMismatch: false });
   }
 
-  async confirmAndAuthorise(tx: Transaction, riskAcknowledged = false): Promise<GatewayResult<{ transaction: Transaction; instructions: string }>> {
+  async confirmAndAuthorise(tx: Transaction, riskAcknowledged = false): Promise<GatewayResult<{ transaction: Transaction; instructions: string; simulatedPrompt: boolean }>> {
     const quoteId = this.quotes.get(tx.id);
     if (!quoteId) return { ok: false, reason: "quote_not_found", transaction: tx };
     if (this.safety.activePause()) return { ok: false, reason: "sending_paused", transaction: tx };
@@ -210,7 +210,8 @@ export class LocalGateway implements PaymentGateway {
     const auth = await this.account(tx.details.sourceAccountId).provider.initiateAuthorisation({ transactionId: tx.id, quoteId });
     if (!auth.ok) return { ok: false, reason: auth.error, transaction: confirmed };
     this.authorisations.set(tx.id, auth.value.authorisationId);
-    return { ok: true, transaction: confirmed, instructions: auth.value.instructions };
+    const simulatedPrompt = (await this.account(tx.details.sourceAccountId).provider.getCapabilities()).simulatedPrompt === true;
+    return { ok: true, transaction: confirmed, instructions: auth.value.instructions, simulatedPrompt };
   }
 
   async submit(tx: Transaction): Promise<GatewayResult<{ transaction: Transaction; status: ProviderStatus | "declined" }>> {
@@ -439,16 +440,17 @@ export class ApiGateway implements PaymentGateway {
     return this.toQuote(await this.call<TxView>("POST", `/transactions/${tx.id}/change`, { amount_minor: amount }));
   }
 
-  async confirmAndAuthorise(tx: Transaction, riskAcknowledged = false): Promise<GatewayResult<{ transaction: Transaction; instructions: string }>> {
+  async confirmAndAuthorise(tx: Transaction, riskAcknowledged = false): Promise<GatewayResult<{ transaction: Transaction; instructions: string; simulatedPrompt: boolean }>> {
     const confirmed = await this.call<TxView>("POST", `/transactions/${tx.id}/confirm`, {
       amount_minor: tx.details.amount,
       fee_minor: tx.details.fee,
       ...(riskAcknowledged ? { risk_acknowledged: true } : {}),
     });
     if (!confirmed.ok) return this.failure(confirmed, tx);
-    const auth = await this.call<TxView & { instructions: string | null }>("POST", `/transactions/${tx.id}/authorise`);
+    const auth = await this.call<TxView & { instructions: string | null; simulated_prompt?: boolean }>("POST", `/transactions/${tx.id}/authorise`);
     if (!auth.ok) return this.failure(auth, toTransaction(confirmed.body));
-    return { ok: true, transaction: toTransaction(auth.body), instructions: auth.body.instructions ?? "" };
+    // Older servers don't say: their providers were all simulated.
+    return { ok: true, transaction: toTransaction(auth.body), instructions: auth.body.instructions ?? "", simulatedPrompt: auth.body.simulated_prompt ?? true };
   }
 
   async submit(tx: Transaction): Promise<GatewayResult<{ transaction: Transaction; status: ProviderStatus | "declined" }>> {

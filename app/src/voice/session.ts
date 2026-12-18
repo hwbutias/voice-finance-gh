@@ -217,7 +217,12 @@ export type VoiceState = {
   prepared: Prepared | null;
   /** True when details changed after preparing, so the user must confirm afresh. */
   changed: boolean;
-  authorisation: { providerName: string; instructions: string } | null;
+  /**
+   * Waiting for approval on the provider's prompt. `simulated`: the prototype's stand-in buttons
+   * answer it. Otherwise it's the provider's real prompt (a sandbox or live provider): the app can
+   * only check, and `waiting` says the last check found it not approved yet.
+   */
+  authorisation: { providerName: string; instructions: string; simulated: boolean; waiting: boolean } | null;
   result: Result | null;
   nextOutcome: MockOutcome;
   transaction: Transaction | null;
@@ -885,24 +890,38 @@ export class VoiceSession {
       await this.enter(run, "authentication", {
         transaction: auth.transaction,
         changed: false,
-        authorisation: { providerName, instructions: auth.instructions },
+        authorisation: { providerName, instructions: auth.instructions, simulated: auth.simulatedPrompt, waiting: false },
         messages: [...this.state.messages, { from: "assistant", message: { kind: "auth_started", providerName } }],
       });
     });
   }
 
-  /** Demo stand-in for the user approving on the provider's own PIN prompt. */
+  /**
+   * The user approved on the provider's prompt. Simulated providers: the demo stand-in answers
+   * the prompt first. Real providers: ask the provider; if it isn't approved yet, keep waiting.
+   */
   approve(): Promise<void> {
     const tx = this.state.transaction;
+    const auth = this.state.authorisation;
     if (this.state.phase !== "authentication" || !tx) return Promise.resolve();
+    const real = auth?.simulated === false;
     return this.guarded(async (run) => {
-      await this.gateway.approveOnProvider(tx);
-      this.set({ authorisation: null });
-      await this.enter(run, "processing");
-
-      await this.gateway.setNextOutcome(tx, this.state.nextOutcome);
+      if (!real) {
+        await this.gateway.approveOnProvider(tx);
+        this.set({ authorisation: null });
+        await this.enter(run, "processing");
+        await this.gateway.setNextOutcome(tx, this.state.nextOutcome);
+      }
       const submitted = await this.gateway.submit(tx);
       this.check(run);
+      if (real) {
+        if (!submitted.ok && submitted.reason === "authorisation_not_approved") {
+          this.set({ authorisation: { ...auth, waiting: true } });
+          return;
+        }
+        this.set({ authorisation: null });
+        await this.enter(run, "processing");
+      }
       if (!submitted.ok) return this.fail(run, submitted.reason, true, submitted.transaction);
       const current = submitted.transaction;
       const status = submitted.status;

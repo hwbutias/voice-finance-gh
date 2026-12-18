@@ -455,6 +455,9 @@ export function VoiceScreen({ session, t, language, onClose, startTyping = false
           t={t}
           onApprove={() => void session.approve()}
           onDecline={() => void session.decline()}
+          {...(state.authorisation.simulated
+            ? {}
+            : { real: { instructions: state.authorisation.instructions, waiting: state.authorisation.waiting, onCancel: () => session.cancel() } })}
         />
       )}
     </div>

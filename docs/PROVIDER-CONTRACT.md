@@ -1,12 +1,12 @@
 # Provider contract
 
-Every provider connection (the simulated ones today, Kowri or another aggregator later) must
+Every provider connection (the simulated ones, the MTN MoMo sandbox, and Kowri or another aggregator later) must
 pass these checks before the app may use it. Code: `src/provider/contract.ts`. Tests:
 `tests/provider-contract.test.ts`.
 
 ```sh
 npm run provider:contract -- demo:mtn-momo     # a simulated provider
-npm run provider:contract -- kowri             # (added once the Kowri adapter exists)
+npm run provider:contract -- mtn-sandbox       # MTN's real sandbox (see docs/MTN-MOMO.md)
 ```
 
 Each check reports one of:
@@ -41,7 +41,11 @@ The faults include: debiting twice, inventing a name, a total that doesn't add u
 PIN in the app, sending before approval, debiting for a failed payment, changing a reference,
 crashing, hanging, unknown errors, and not offering the name check.
 
-## What to ask Kowri for during onboarding
+Some sandboxes decide the outcome by test number instead of offering a control (MTN's does).
+For those, the fixture names an account whose prompt is never answered, one that always
+declines, and a recipient a payment to always fails. The same checks then run unchanged.
+
+## What to ask Kowri for during onboarding (deferred)
 
 Running these checks against Kowri's test environment (UAT) needs:
 

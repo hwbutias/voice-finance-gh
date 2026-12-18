@@ -15,6 +15,7 @@ import { demoMovements } from "../insights-demo.js";
 import { cedis, pesewas } from "../money.js";
 import { ALL_DEMO_PROVIDERS, DEMO_PROVIDERS } from "../provider/demo-data.js";
 import { calculateFee, MockProvider } from "../provider/mock.js";
+import type { FinancialProviderAdapter } from "../provider/types.js";
 import { maskAccountNumber } from "./accounts.js";
 import { createApi } from "./api.js";
 import { seedDemoStaff } from "./admin.js";
@@ -86,7 +87,13 @@ export const DEMO_PHONE = "+233244123456";
 export function createDevServer(
   db: Database,
   authenticate: Authenticate,
-  options: { now?: () => Date; interpreter?: Interpreter | undefined; newCode?: () => string } = {},
+  options: {
+    now?: () => Date;
+    interpreter?: Interpreter | undefined;
+    newCode?: () => string;
+    /** Real provider connections (such as the MTN MoMo sandbox), offered next to the simulated ones. */
+    live?: Record<string, FinancialProviderAdapter>;
+  } = {},
 ) {
   const accounts = new AccountRepository(db);
   const now = options.now ?? (() => new Date());
@@ -96,15 +103,18 @@ export function createDevServer(
   for (const provider of Object.values(providers)) provider.connect(providers);
   /** Dev: what networks report at reconciliation ("matches", or a simulated problem). */
   let floatReport: "matches" | "mtn_short" | "at_unreachable" = "matches";
+  const live = options.live ?? {};
   const api = createApi({
     db,
-    providers,
+    providers: { ...providers, ...live },
     authenticate,
     ...(options.now ? { now: options.now } : {}),
     interpreter: options.interpreter,
     revealCode: true, // no SMS provider in development: the app shows the code, labelled DEMO
     ...(options.newCode ? { newCode: options.newCode } : {}),
     transferFee: (providerId, amount) => {
+      // The MTN sandbox reports no fee (its quotes say 0); real fees come from the agreement with the provider.
+      if (live[providerId]) return pesewas(0);
       const config = ALL_DEMO_PROVIDERS.find((p) => p.providerId === providerId);
       if (!config) throw new Error(`Unknown provider ${providerId}`);
       return calculateFee(amount, config.fee);

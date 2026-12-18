@@ -276,9 +276,9 @@ function PendingCard({ store, t }: { store: AccountsBackend; t: Strings }) {
         >
           <h2 className="flex items-center gap-2 font-semibold text-success">
             <CircleCheck {...ICON} size={18} />
-            {a.approvedTitle}
+            {pending.ownershipOnEachPayment ? a.checkedTitle : a.approvedTitle}
           </h2>
-          <p className="mt-1 text-sm">{a.approvedBody(pending.providerName)}</p>
+          <p className="mt-1 text-sm">{pending.ownershipOnEachPayment ? a.checkedBody(pending.providerName) : a.approvedBody(pending.providerName)}</p>
           {!pending.reconnects && (
             <label className="mt-3 flex flex-col gap-1 text-sm font-medium">
               {a.nicknameOptional}

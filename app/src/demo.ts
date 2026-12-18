@@ -15,6 +15,9 @@ import type { ProviderKind } from "../../src/provider/types.js";
 
 export type DemoAccount = AccountBalance & { providerName: string; kind: ProviderKind };
 
+/** The provider is connected but doesn't share balances (MTN's API gives only the business's balance). */
+export const balanceNotShared = (a: AccountBalance) => a.status === "unavailable" && a.reason === "unsupported_capability";
+
 /** Ask each mock provider for its balances, the same way a real adapter would be asked. */
 export async function loadDemoAccounts(): Promise<DemoAccount[]> {
   const results = await Promise.all(

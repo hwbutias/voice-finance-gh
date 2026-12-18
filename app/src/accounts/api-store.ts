@@ -23,7 +23,7 @@ type AccountView = {
   is_default: boolean;
   purpose: "personal" | "business";
 };
-type LinkView = { id: string; status: "waiting" | "approved" | "declined" | "finished"; masked: string; reconnects: string | null; provider_name?: string; instructions?: string };
+type LinkView = { id: string; status: "waiting" | "approved" | "declined" | "finished"; masked: string; reconnects: string | null; provider_name?: string; instructions?: string; ownership_on_each_payment?: boolean };
 type BalancesView = {
   accounts: Array<{ account_id: string; name: string; status: "available" | "unavailable"; available_minor?: number; as_of?: string; reason?: string }>;
 };
@@ -62,7 +62,16 @@ export class ApiAccountsStore extends Observable implements AccountsBackend {
     this.set({
       error: null,
       notice: null,
-      pending: { id: link.id, providerName: link.provider_name ?? "", masked: link.masked, reconnects: link.reconnects, status: "waiting", instructions: link.instructions ?? "" },
+      // Some providers answer at once (MTN checks the number; each payment is approved on the phone).
+      pending: {
+        id: link.id,
+        providerName: link.provider_name ?? "",
+        masked: link.masked,
+        reconnects: link.reconnects,
+        status: link.status === "approved" || link.status === "declined" ? link.status : "waiting",
+        instructions: link.instructions ?? "",
+        ownershipOnEachPayment: link.ownership_on_each_payment === true,
+      },
     });
   }
 

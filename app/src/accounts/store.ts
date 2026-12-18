@@ -42,6 +42,8 @@ export type PendingLink = {
   reconnects: string | null;
   status: "waiting" | "approved" | "declined";
   instructions: string;
+  /** Linking only checked the number; ownership is proven on each payment (MTN). */
+  ownershipOnEachPayment?: boolean;
 };
 
 export type AccountsState = {

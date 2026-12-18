@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { ChevronDown, TriangleAlert } from "lucide-react";
 import type { BalanceSummary } from "../../../src/balances.js";
-import type { DemoAccount } from "../demo";
+import { balanceNotShared, type DemoAccount } from "../demo";
 import { formatTime, type Strings } from "../i18n";
 import { ICON } from "./icon";
 import { Money } from "./Money";
@@ -10,6 +10,9 @@ type Props = { summary: BalanceSummary; accounts: DemoAccount[]; hidden: boolean
 
 export function BalanceCard({ summary, accounts, hidden, t }: Props) {
   const [open, setOpen] = useState(false);
+  // Left out of the total: accounts we couldn't reach, and those whose provider doesn't share a balance.
+  const notShared = accounts.filter(balanceNotShared).map((a) => a.displayName);
+  const unreachable = summary.unavailable.filter((name) => !notShared.includes(name));
 
   return (
     <section aria-label={t.totalBalance} className="@container mx-5 rounded-[20px] bg-brand p-5 text-hero-text shadow-[0_8px_24px_-12px_rgba(23,28,70,0.6)]">
@@ -26,12 +29,17 @@ export function BalanceCard({ summary, accounts, hidden, t }: Props) {
         <Money amount={summary.total} hidden={hidden} />
       </p>
 
-      {!summary.complete && (
+      {unreachable.length > 0 && (
         <p className="mt-2 flex items-start gap-1.5 text-xs text-hero-warning" role="status">
           <TriangleAlert {...ICON} size={14} className="mt-px shrink-0" />
           <span>
-            {t.partialTotal} ({summary.unavailable.join(", ")})
+            {t.partialTotal} ({unreachable.join(", ")})
           </span>
+        </p>
+      )}
+      {notShared.length > 0 && (
+        <p className="mt-2 text-xs text-hero-muted">
+          {t.notSharedTotal} ({notShared.join(", ")})
         </p>
       )}
 
@@ -57,6 +65,8 @@ export function BalanceCard({ summary, accounts, hidden, t }: Props) {
               <span className="text-hero-muted">{account.displayName}</span>
               {account.status === "available" ? (
                 <Money amount={account.balance} hidden={hidden} />
+              ) : balanceNotShared(account) ? (
+                <span className="text-hero-muted">{t.balanceNotShared}</span>
               ) : (
                 <span className="text-hero-warning">{t.unavailable}</span>
               )}

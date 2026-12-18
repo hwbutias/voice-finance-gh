@@ -221,6 +221,7 @@ export class MockProvider implements FinancialProviderAdapter {
       kind: this.config.kind,
       capabilities: this.capabilities,
       demo: true,
+      simulatedPrompt: true,
     };
   }
 

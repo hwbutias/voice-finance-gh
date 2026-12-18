@@ -10,9 +10,11 @@ Product name and branding are still to be decided (PRD §45).
 
 ## Status
 
-Simulation-first core logic. No real money, no live provider integrations.
-Live integrations are enabled only after provider approval, security review and
-regulatory requirements are met.
+Simulation-first core logic. No real money moves. The first real provider connection is
+the **MTN MoMo sandbox** (test money only): set `MOMO_COLLECTION_KEY` and
+`MOMO_DISBURSEMENT_KEY` and it appears under *Add an account*. See
+[docs/MTN-MOMO.md](docs/MTN-MOMO.md). Live (real-money) integrations are enabled only after
+provider approval, security review and regulatory requirements are met.
 
 ## Getting started
 

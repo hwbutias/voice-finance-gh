@@ -35,6 +35,12 @@ export type ProviderCapabilities = {
   capabilities: readonly Capability[];
   /** True for simulated providers; the UI must show a Demo badge. */
   demo: boolean;
+  /**
+   * True when the approval prompt is a development stand-in (answered with the app's
+   * "simulate" buttons). False or absent: the user approves on the provider's real prompt
+   * (a sandbox or live provider), and the app can only check whether they have.
+   */
+  simulatedPrompt?: boolean;
 };
 
 export type ProviderError =
@@ -72,7 +78,16 @@ export type ProviderResult<T> =
  * Ask by the number the user typed, or by the provider's reference (reconnecting).
  */
 export type LinkAccountRequest = { accountNumber: string } | { accountId: string };
-export type LinkStarted = { linkId: string; status: "awaiting_approval"; instructions: string };
+export type LinkStarted = {
+  linkId: string;
+  status: "awaiting_approval";
+  instructions: string;
+  /**
+   * True when linking only checks the number is an active account, and ownership is proven
+   * on every payment by the provider's own prompt (MTN). The app must not say "confirmed yours".
+   */
+  ownershipOnEachPayment?: boolean;
+};
 export type LinkStatus =
   | { linkId: string; status: "awaiting_approval" | "declined" }
   | { linkId: string; status: "approved"; accountId: string; displayName: string };

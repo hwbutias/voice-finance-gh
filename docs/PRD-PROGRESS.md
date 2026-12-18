@@ -116,19 +116,32 @@ people, not code. We keep the open decisions listed at the end.
     native speaker. The Twi words the assistant listens for are a separate exercise.
 
 ## Phase 1C: provider sandbox integrations
-Chosen sandbox: **Kowri UAT** (PRD addendum). ⛔ Waiting on Kowri onboarding: the API
-documentation (their site is behind a browser check automated tools can't pass) and UAT
-credentials. The environment now allows kowri.app, posapi.kowri.app and
-kbposapi.mykowri.com.
+First sandbox: **MTN MoMo Open API** (momodeveloper.mtn.com, self-serve and free). Kowri UAT
+(the addendum's first choice) is ⏸ deferred: onboarding isn't available to us, and its site is
+behind a browser check automated tools can't pass. Kowri is still a possible partner.
 - ✅ Provider contract (`src/provider/contract.ts`, `docs/PROVIDER-CONTRACT.md`): 15 checks every
   provider must pass before the app may use it (no invented names, amount + fee = total,
   approval on the provider's prompt and never a PIN here, nothing sent before approval or
   after a decline, one debit per payment even with three sends at once, delayed payments
   keep their reference, failed payments debit nothing, standing approvals, and answers
   within 30 seconds). All simulated providers pass; deliberately broken providers are
-  caught on the right check. `npm run provider:contract -- demo:<provider>` prints the
-  report; Kowri is added once its adapter exists. The doc lists what to ask Kowri for.
-- ⬜ Kowri adapter: after the documentation and credentials arrive.
+  caught on the right check. Sandboxes that choose outcomes by test number (like MTN's) are
+  supported. `npm run provider:contract -- demo:<provider> | mtn-sandbox`.
+- ✅ MTN MoMo sandbox adapter (`src/provider/mtn-momo.ts`, `docs/MTN-MOMO.md`), built only from
+  MTN's documentation and OpenAPI definitions. The sender approves on MTN's own prompt
+  (Collection request to pay), then the recipient is paid (Disbursement transfer), and the
+  sender is refunded automatically if the payout fails. MTN refuses a reused reference, so no
+  step can happen twice. It adds an account by checking the number is active, shows the
+  registered name from MTN, and checks status. The dev server offers it under "Add an
+  account" once the two subscription keys are set, creating its own sandbox API users.
+  Passes the contract against a stand-in that follows MTN's documented sandbox, and works
+  end to end through the app's API.
+- ⬜ Run against MTN's real sandbox: waiting on the two subscription keys (sign-up steps in
+  `docs/MTN-MOMO.md`). The environment allows momodeveloper.mtn.com and
+  sandbox.momodeveloper.mtn.com.
+- ⬜ Production: an open business decision. Collecting and paying out needs a licence or a
+  licensed partner, plus MTN Ghana onboarding (GHS, IP allow-list, https callbacks) and
+  agreed fees.
 
 ## Phase 2A: connected dashboard and automation simulator
 - ✅ Unified balance with "couldn't reach" disclosure (UNI-001)
@@ -460,7 +473,7 @@ kbposapi.mykowri.com.
     auditor); compliance (compliance, auditor, super admin). Every change is audited.
   - ADMIN-001 is complete in prototype form. For production it still needs single sign-on
     with a second factor, the chosen cloud's monitoring and alerting, and SMS/push for notices.
-- ✅ Database with migrations; internal API; automated tests (1009)
+- ✅ Database with migrations; internal API; automated tests (1032)
 
 ## Open decisions (not settled in code)
 Product name, partners and sandbox, cloud provider, real sign-in provider,

@@ -30,6 +30,14 @@ export type ContractFixture = {
   amount: Pesewas;
   /** For providers with standing approvals: an account of the user's elsewhere to move money to. */
   mandateDestination?: { providerId: string; accountId: string };
+  /**
+   * Sandboxes that decide the outcome by test number (such as MTN's) instead of by a control:
+   * an account whose prompt is never answered, one whose prompt is always declined, and a
+   * recipient a payment to always fails.
+   */
+  awaitingSourceAccountId?: string;
+  decliningSourceAccountId?: string;
+  failingRecipientPhone?: string;
 };
 
 /** Sandbox controls. Each one that's missing skips the checks that need it. */
@@ -44,6 +52,8 @@ export type ContractDriver = {
   settle?: (providerReference: string, outcome: "successful" | "failed") => Promise<void>;
   /** Longest any one call may take. Default 30 seconds. */
   timeoutMs?: number;
+  /** How long to wait for a sandbox to finish on its own (test numbers), checking every second. Default 30 seconds. */
+  settleWithinMs?: number;
 };
 
 /** "not_offered": the provider doesn't have the capability (fine). "skip": a sandbox control is missing (must be done before going live). */
@@ -122,18 +132,29 @@ export async function runProviderContract(adapter: FinancialProviderAdapter, fix
     return before === null || after === null ? null : before - after;
   };
   /** Quote and start approval for a fresh payment. */
-  const prepared = async () => {
+  const prepared = async (from = fixture.sourceAccountId, to = fixture.knownRecipientPhone) => {
     const transactionId = txId();
     const quote = await value("quoteTransaction", () =>
-      adapter.quoteTransaction({ transactionId, sourceAccountId: fixture.sourceAccountId, amount: fixture.amount, recipientPhoneE164: fixture.knownRecipientPhone }),
+      adapter.quoteTransaction({ transactionId, sourceAccountId: from, amount: fixture.amount, recipientPhoneE164: to }),
     );
     const auth = await value("initiateAuthorisation", () => adapter.initiateAuthorisation({ transactionId, quoteId: quote.quoteId }));
     return { transactionId, quote, auth };
   };
-  const approved = async () => {
-    const p = await prepared();
+  const approved = async (to = fixture.knownRecipientPhone) => {
+    const p = await prepared(fixture.sourceAccountId, to);
     await driver.approve!(p.auth.authorisationId);
     return p;
+  };
+  /** Ask again, once a second, while the answer is still `waiting` (a sandbox finishing on its own). */
+  const settleWithinMs = driver.settleWithinMs ?? 30_000;
+  const until = async <T>(ask: () => Promise<T>, waiting: (t: T) => boolean): Promise<T> => {
+    const end = Date.now() + settleWithinMs;
+    let answer = await ask();
+    while (waiting(answer) && Date.now() < end) {
+      await new Promise((r) => setTimeout(r, 1000));
+      answer = await ask();
+    }
+    return answer;
   };
   const paying = has("quote") && has("authorise") && has("submit");
   const noPayments = !paying && { notOffered: "The provider doesn't offer quote, authorise and submit." };
@@ -203,7 +224,7 @@ export async function runProviderContract(adapter: FinancialProviderAdapter, fix
 
   await check("C08", "Nothing is sent before the user approves", async () => {
     const before = await balanceOf();
-    const { transactionId, auth } = await prepared();
+    const { transactionId, auth } = await prepared(fixture.awaitingSourceAccountId);
     const r = await call("submitTransaction", () => adapter.submitTransaction(transactionId, auth.authorisationId));
     must(!r.ok && r.error === "authorisation_not_approved", `expected authorisation_not_approved, got ${r.ok ? `a payment (${r.value.status})` : r.error}`);
     const debited = await debitedBy(before);
@@ -212,13 +233,15 @@ export async function runProviderContract(adapter: FinancialProviderAdapter, fix
 
   await check("C09", "A declined approval sends nothing", async () => {
     const before = await balanceOf();
-    const { transactionId, auth } = await prepared();
-    await driver.decline!(auth.authorisationId);
-    const r = await call("submitTransaction", () => adapter.submitTransaction(transactionId, auth.authorisationId));
+    const byNumber = !driver.decline;
+    const { transactionId, auth } = await prepared(byNumber ? fixture.decliningSourceAccountId : fixture.sourceAccountId);
+    if (!byNumber) await driver.decline!(auth.authorisationId);
+    const submit = () => call("submitTransaction", () => adapter.submitTransaction(transactionId, auth.authorisationId));
+    const r = byNumber ? await until(submit, (a) => !a.ok && a.error === "authorisation_not_approved") : await submit();
     must(!r.ok && r.error === "authorisation_declined", `expected authorisation_declined, got ${r.ok ? `a payment (${r.value.status})` : r.error}`);
     const debited = await debitedBy(before);
     must(debited === null || debited === 0, `${debited} pesewas left the account`);
-  }, noPayments || (!driver.decline && "Needs a way to decline on the provider's prompt."));
+  }, noPayments || (!driver.decline && !fixture.decliningSourceAccountId && "Needs a way to decline on the provider's prompt."));
 
   let sent: { reference: string; status: ProviderStatus } | null = null;
   await check("C10", "An approved payment debits exactly the quoted total, once", async () => {
@@ -273,14 +296,19 @@ export async function runProviderContract(adapter: FinancialProviderAdapter, fix
   }, noPayments || noApprove || ((!driver.nextOutcome || !driver.settle) && "Needs sandbox controls to make a payment wait and then settle it."));
 
   await check("C14", "A failed payment debits nothing", async () => {
-    await driver.nextOutcome!("failed");
+    const byNumber = !driver.nextOutcome;
+    if (!byNumber) await driver.nextOutcome!("failed");
     const before = await balanceOf();
-    const { transactionId, auth } = await approved();
-    const r = await value("submitTransaction", () => adapter.submitTransaction(transactionId, auth.authorisationId));
+    const { transactionId, auth } = await approved(byNumber ? fixture.failingRecipientPhone : fixture.knownRecipientPhone);
+    let r = await value("submitTransaction", () => adapter.submitTransaction(transactionId, auth.authorisationId));
+    if (byNumber && r.status !== "failed") {
+      const reference = r.providerReference;
+      r = await until(() => value("getTransactionStatus", () => adapter.getTransactionStatus(reference)), (s) => s.status !== "failed" && s.status !== "successful");
+    }
     must(r.status === "failed", `expected failed, got ${r.status}`);
     const debited = await debitedBy(before);
     must(debited === null || debited === 0, `${debited} pesewas left the account`);
-  }, noPayments || noApprove || (!driver.nextOutcome && "Needs a sandbox control to make a payment fail."));
+  }, noPayments || noApprove || (!driver.nextOutcome && !fixture.failingRecipientPhone && "Needs a sandbox control to make a payment fail."));
 
   await check("C15", "Standing approvals: within the limit, once per payment, the expected fee, and revocable", async () => {
     const destination = fixture.mandateDestination!;

@@ -13,6 +13,8 @@ import { serve } from "../../../src/server/http.js";
 import { ApiGateway } from "./gateway";
 import type { TextAssistant } from "./assistant";
 import { VoiceSession } from "./session";
+import { MtnMomoProvider } from "../../../src/provider/mtn-momo.js";
+import { FakeMomo } from "../../../tests/fake-momo.js";
 
 const TOKEN = "test-token-0123456789abcdef0123456789";
 let db: Database;
@@ -186,5 +188,65 @@ describe("voice assistant over the API", () => {
     await s.chooseRecipient("c1");
     await s.chooseAccount("telecel-cash-main");
     expect(s.getState()).toMatchObject({ phase: "failure", result: { reason: "sending_paused", retryAllowed: false }, safetyHandoff: { report: false } });
+  });
+});
+
+describe("voice assistant with a real provider prompt (MTN MoMo sandbox stand-in)", () => {
+  let mtnServer: Server;
+  let mtnGateway: ApiGateway;
+  let fake: InstanceType<typeof FakeMomo>;
+  beforeEach(async () => {
+    const mdb = openDatabase();
+    seedDemoData(mdb, new Date());
+    fake = new FakeMomo();
+    const momo = new MtnMomoProvider({
+      baseUrl: "https://sandbox.momodeveloper.mtn.com",
+      targetEnvironment: "sandbox",
+      currency: "EUR",
+      collection: { subscriptionKey: "col-sub", apiUser: "col-user", apiKey: "col-key" },
+      disbursement: { subscriptionKey: "dis-sub", apiUser: "dis-user", apiKey: "dis-key" },
+      fetch: fake.fetch,
+    });
+    const { handler } = createDevServer(mdb, (r) => (r.headers.authorization === `Bearer ${TOKEN}` ? DEMO_USER : null), { live: { "mtn-momo-sandbox": momo } });
+    mtnServer = await serve(handler, 0);
+    mtnGateway = new ApiGateway(`http://127.0.0.1:${(mtnServer.address() as AddressInfo).port}`, { Authorization: `Bearer ${TOKEN}` });
+  });
+  afterEach(() => new Promise<void>((resolve) => mtnServer.close(() => resolve())));
+
+  /** Add an MTN sandbox number through the API; returns the new account's ID. */
+  const addMtn = async (number: string) => {
+    const client = mtnGateway["client"];
+    const started = await client.call<{ link: { id: string; status: string } }>("POST", "/accounts/link", { provider_id: "mtn-momo-sandbox", account_number: number });
+    expect(started.ok && started.body.link.status).toBe("approved"); // MTN answers at once
+    const done = await client.call<{ account: { id: string } }>("POST", `/accounts/links/${started.ok ? started.body.link.id : ""}/finish`);
+    return done.ok ? done.body.account.id : "";
+  };
+
+  const toAuthentication = async (accountId: string) => {
+    const s = new VoiceSession({ delay: async () => {}, gateway: mtnGateway });
+    await s.start("send-ama");
+    await s.chooseRecipient("c1");
+    await s.chooseAccount(accountId);
+    await s.confirm(true);
+    expect(s.getState().phase).toBe("authentication");
+    return s;
+  };
+
+  it("the sheet waits for approval on the phone: checking too early keeps waiting, and cancelling sends nothing", async () => {
+    const s = await toAuthentication(await addMtn("46733123453")); // MTN's test number whose prompt is never answered
+    expect(s.getState().authorisation).toMatchObject({ simulated: false, waiting: false, instructions: expect.stringMatching(/MTN MoMo will ask you to approve/) });
+    await s.approve();
+    expect(s.getState().phase).toBe("authentication");
+    expect(s.getState().authorisation?.waiting).toBe(true);
+    s.cancel();
+    expect(s.getState().transaction?.status).toBe("cancelled");
+    expect(fake.transfers.size).toBe(0);
+  });
+
+  it("once approved on the phone, 'I've approved it' sends the payment", async () => {
+    const s = await toAuthentication(await addMtn("024 400 1250"));
+    await s.approve();
+    expect(s.getState().result).toMatchObject({ status: "successful" });
+    expect(fake.transfers.size).toBe(1);
   });
 });
