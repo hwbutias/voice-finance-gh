@@ -1,7 +1,8 @@
-# Data retention (decision 12): proposal
+# Data retention (decision 12)
 
-Status: **proposal for approval**, read 18 Dec 2026. Not legal advice: the lawyer from decision 1
-should confirm it before launch, and the periods go in the privacy screen once approved.
+Status: **approved 18 Dec 2026** for building; the lawyer from decision 1 still has to confirm it
+before launch (this is not legal advice). The periods are in the privacy screen, and the clean-up
+job below runs daily.
 
 ## The rules we have to meet
 
@@ -21,7 +22,7 @@ should confirm it before launch, and the periods go in the privacy screen once a
 3. **Already in the PRD and the app:** no raw voice recordings are kept. Recordings sent to Khaya
    for Twi speech are deleted by Khaya within 30 days (their terms §6.8).
 
-## Proposed periods
+## Periods
 
 | What | Tables | Kept for | Why |
 |---|---|---|---|
@@ -45,15 +46,28 @@ should confirm it before launch, and the periods go in the privacy screen once a
 **Voice:** no audio is ever stored by us. The words of a request aren't stored either (only the
 quality figures above).
 
-## Account closure (to build after approval)
+## Account closure (still to build)
 
 When a customer closes their account: sign-in stops at once, sessions end, rules stop, push and
 saved billers are removed, insight data is deleted within 30 days, and money, identity, fraud and
 complaint records are kept for 5 years under Act 1044, then deleted. The privacy screen says this
 in plain words before the customer confirms.
 
-## Clean-up job (to build after approval)
+## Clean-up job (built)
 
-A daily job deletes what has passed its period, in small batches, and writes one audit line per
-run with counts only (no personal data). It never deletes a record that a later record still
-needs, and nothing in the 5-year groups is deleted before then.
+`src/db/retention.ts` runs when the server starts and then every 24 hours (`VF_RETENTION=off`
+turns it off). In one transaction it deletes:
+
+| Table | Deleted when |
+|---|---|
+| sign_in_codes, staff_codes | expired more than 24 hours ago |
+| sign_in_code_sends | older than 30 days |
+| sessions, staff_sessions | signed out or expired more than 90 days ago |
+| automation_processed_events | older than 90 days |
+| notifications, assistant_events | older than 12 months |
+
+It writes one `retention_cleanup` line to the staff audit trail with counts only (no phone
+numbers, names or ids). Nothing in the 5-year groups is deleted, and no other table refers to the
+rows it deletes. Not yet automatic: push subscriptions unused for 90 days (there is no last-used
+date yet; dead ones are already removed when a push fails), finished bill reminders (reminders
+have no finished state yet), and everything that starts at account closure.

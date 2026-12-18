@@ -11,6 +11,7 @@ import { momoConfigForDev } from "../provider/momo-sandbox.js";
 import { MtnMomoProvider } from "../provider/mtn-momo.js";
 import { sqliteMomoPaymentStore } from "../provider/momo-store.js";
 import { khayaFromEnv, khayaVoiceFromEnv } from "../speech/khaya.js";
+import { scheduleRetention } from "../db/retention.js";
 
 export async function demoApi(db: Database, authenticate: Authenticate, env: NodeJS.ProcessEnv = process.env) {
   // Claude only when a key is set (this uses API credits). Otherwise the free keyword
@@ -32,6 +33,8 @@ export async function demoApi(db: Database, authenticate: Authenticate, env: Nod
   const transcriber = khayaFromEnv(env);
   const synthesizer = khayaVoiceFromEnv(env);
   const { handler } = createDevServer(db, authenticate, { interpreter, live, env, transcriber, synthesizer });
+  // Data retention (decision 12, docs/RETENTION.md): delete expired short-lived records now, then daily.
+  if (env.VF_RETENTION !== "off") scheduleRetention(db);
   const status = [
     !interpreter
       ? "Text assistant: off (VF_ASSISTANT=off)."

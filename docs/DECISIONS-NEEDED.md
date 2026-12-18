@@ -348,7 +348,7 @@ https://www.mnotify.com/ ; Hubtel: search results only.
   network's agent agreement.
 - **What it unlocks:** billing screens and agent earnings with real rates.
 
-## 12. Data retention periods
+## 12. Data retention periods: decided (18 Dec 2026), lawyer to confirm
 
 - **What the PRD says:** "Requires compliance assessment." No raw voice recordings by default.
 - **Decide with legal advice:** how long to keep transactions and receipts, security records,
@@ -358,7 +358,10 @@ https://www.mnotify.com/ ; Hubtel: search results only.
   device; deleting their data on the server isn't built yet, and waits on these periods.
 - **Proposal (18 Dec 2026):** `docs/RETENTION.md`: money, identity, fraud, complaint and audit
   records 5 years (Act 1044 s.32, from the later of the transaction and account closure);
-  notices and assistant figures 12 months; sessions 90 days; codes 24 hours. Waiting for approval.
+  notices and assistant figures 12 months; sessions 90 days; codes 24 hours.
+- **Decision (18 Dec 2026):** approved as proposed, for the lawyer to confirm before launch.
+  Built: the daily clean-up job (`src/db/retention.ts`) and the periods in the privacy screen
+  (onboarding and Profile). Still to build: account closure.
 
 ## Also open in the PRD
 
