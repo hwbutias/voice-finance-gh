@@ -294,7 +294,14 @@ https://www.mnotify.com/ ; Hubtel: search results only.
   "Payment received".
 - **What's in the app now:** in-app notices, plus browser alerts while a tab is open.
 
-## 8. Cloud provider: test host chosen: Render (production host still open)
+## 8. Cloud provider: ✅ decided (18 Dec 2026): managed servers in Ghana; Render for testing
+
+- **Decision (18 Dec 2026):** production runs on **managed servers rented from a provider in a
+  Tier III Accra data centre** (option A below), with backups and disaster recovery at a second
+  site in Ghana. Render stays for testing with test money only. Next for you: ask 2–3
+  providers (e.g. Hodi, Web4Africa, ConnectGH, NITA) the questions listed below and send their
+  answers; the lawyer confirms how the CISD applies, and Bank of Ghana approval is sought
+  where the directive asks for it.
 
 - **Decided (Dec 2026), for testing only:** Render, to try the prototype on real phones over
   https. Built: `npm run build:site` / `npm start` (`src/server/site.ts`): one server for the
