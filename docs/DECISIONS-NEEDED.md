@@ -224,7 +224,23 @@ Swahili, so a missing entry is a real "not listed", not a page that failed to lo
   the AI only proposes a draft that the app's rules check.
 - **What's in the app now:** keyword rules. No API credits are used.
 
-## 6. Sign-in and SMS provider
+## 6. Sign-in and SMS provider: ✅ decided: Hubtel SMS
+
+- **Decided (18 Dec 2026):** send sign-in codes (and later SMS alerts) through Hubtel, the same
+  company as our payment partner (decision 2). We keep making, hashing and locking out codes
+  ourselves; Hubtel only delivers the text.
+- **What's known so far (search excerpts of Hubtel's docs, not read directly):** the SMS page is
+  developers.hubtel.com/docs/api-documentation/notification-apis/sms; sending is
+  `POST https://sms.hubtel.com/v1/messages/send` with Basic Auth (a `GET` form puts the client
+  secret in the URL: we won't use it); credentials come from a Hubtel Retail Systems Engineer.
+- **Next steps (for you):**
+  - In the same Hubtel conversation as decision 2, ask for SMS API credentials (client ID and
+    secret) and register a sender ID (MTN blocks unregistered ones; about 2 weeks).
+  - Send me Hubtel's SMS API page (a PDF or "print to PDF" of the page above): their site
+    blocks automated readers, and the app is built only from their own documentation.
+  - Save the credentials through the secure form when asked (never in chat).
+- **Next steps (for the app):** a Hubtel SMS sender behind the sign-in code flow, tested with a
+  stand-in, then with your credentials; codes stay on screen (labelled demo) until then.
 
 - **What the PRD says:** authentication is required (AUTH-001). No provider is named.
 - **Options:** an SMS gateway that serves Ghana numbers, a hosted sign-in service with phone
