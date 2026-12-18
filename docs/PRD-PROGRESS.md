@@ -579,7 +579,15 @@ needs credentials from a Kowri rep.
     auditor); compliance (compliance, auditor, super admin). Every change is audited.
   - ADMIN-001 is complete in prototype form. For production it still needs single sign-on
     with a second factor, the chosen cloud's monitoring and alerting, and SMS/push for notices.
-- ✅ Database with migrations; internal API; automated tests (1036)
+- ✅ Database with migrations; internal API; automated tests (1,099 unit and server tests)
+- ✅ **Browser tests of the main flows** (PRD testing: E2E): `npm run e2e` (Playwright,
+  `e2e/`, `playwright.config.ts`). Starts its own dev API on a fresh temporary database, the
+  app, and the hosted site, on ports of their own; simulated providers only, no AI key, no
+  outside service. 14 tests, about a minute: a typed payment (choose account, confirm,
+  approve) saved as successful, cancel, decline; rules by voice (pause, back on, stop all,
+  change, no match, a drafted rule never saved by the assistant); spoken alerts (on/off,
+  hidden amounts) with a recording voice; Twi and dark mode screens; the in-browser demo; the
+  hosted site's password gate and phone sign-up to the home screen.
 
 ## Open decisions (not settled in code)
 Product name, partners and sandbox, cloud provider, real sign-in provider,

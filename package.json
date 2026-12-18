@@ -9,9 +9,10 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p app/tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p app/tsconfig.json && tsc -p e2e/tsconfig.json",
     "test": "vitest run",
     "test:watch": "vitest",
+    "e2e": "tsc -p tsconfig.json && playwright test",
     "dev": "vite app",
     "build:app": "vite build app",
     "build:site": "tsc -p tsconfig.json && VITE_DEFAULT_DATA=api vite build app",
@@ -25,6 +26,7 @@
     "eval:understanding": "tsc -p tsconfig.json && node dist/src/eval/cli.js"
   },
   "devDependencies": {
+    "@playwright/test": "1.63.0",
     "@tailwindcss/vite": "^4.3.5",
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",

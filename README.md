@@ -26,6 +26,7 @@ npm test          # run the test suite
 npm run typecheck # check types without building
 npm run build     # compile to dist/
 npm run dev       # run the prototype app at http://localhost:5173
+npm run e2e       # browser tests of the main flows (first time: npx playwright install chromium)
 ```
 
 Prototype tips: add `?theme=dark` or `?lang=tw` to the URL to open it in dark

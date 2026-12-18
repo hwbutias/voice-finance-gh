@@ -1,0 +1,62 @@
+/**
+ * Browser tests of the main flows (PRD testing: E2E). `npm run e2e`.
+ *
+ * Starts its own servers on ports of their own, so a running `npm run dev:full` is not touched:
+ *  - the dev API (8797) on a fresh, temporary database, with simulated providers only
+ *    (MTN sandbox keys are blanked: no outside service is called, no cost);
+ *  - the prototype app (5179), signed in to that API through the dev proxy;
+ *  - the hosted test site (4309) as `npm start` runs it, behind a site password.
+ * `npm run e2e` compiles the server first. First time on a new machine: `npx playwright install chromium`.
+ */
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { defineConfig, devices } from "@playwright/test";
+
+export const API = "http://127.0.0.1:8797";
+export const DEV_TOKEN = "e2e-dev-token-0123456789abcdef01234567";
+export const SITE_PASSWORD = "e2e-site-password-123";
+
+const run = `${Date.now()}`;
+// No MTN keys: everything is simulated. No AI key: the free keyword rules understand requests.
+const offline = { MOMO_COLLECTION_KEY: "", MOMO_DISBURSEMENT_KEY: "", ANTHROPIC_API_KEY: "" };
+
+export default defineConfig({
+  testDir: "e2e",
+  // One database is shared, so the flows run one at a time, in file order.
+  workers: 1,
+  fullyParallel: false,
+  timeout: 60_000,
+  expect: { timeout: 10_000 },
+  retries: 0,
+  reporter: [["list"]],
+  use: { ...devices["Desktop Chrome"], viewport: { width: 420, height: 900 }, trace: "off" },
+  projects: [
+    { name: "app", testIgnore: /site\.spec\.ts/, use: { baseURL: "http://localhost:5179" } },
+    { name: "site", testMatch: /site\.spec\.ts/, use: { baseURL: "http://localhost:4309" } },
+  ],
+  webServer: [
+    {
+      command: "node dist/src/server/main.js",
+      url: `${API}/assistant/status`,
+      env: { ...offline, PORT: "8797", VF_DB: join(tmpdir(), `vf-e2e-api-${run}.db`), VF_DEV_TOKEN: DEV_TOKEN },
+      // 401 without a token still counts as "up" for Playwright.
+      timeout: 120_000,
+      reuseExistingServer: false,
+    },
+    {
+      command: "node_modules/.bin/vite --port 5179 --strictPort app",
+      url: "http://localhost:5179",
+      env: { VF_DEV_TOKEN: DEV_TOKEN, VF_API_URL: API },
+      timeout: 60_000,
+      reuseExistingServer: false,
+    },
+    {
+      // The app as the hosted site serves it (starts on the server, not the in-browser demo).
+      command: "VITE_DEFAULT_DATA=api node_modules/.bin/vite build app --logLevel warn && node dist/src/server/site.js",
+      url: "http://localhost:4309/healthz",
+      env: { ...offline, PORT: "4309", SITE_PASSWORD, VF_DB: join(tmpdir(), `vf-e2e-site-${run}.db`) },
+      timeout: 180_000,
+      reuseExistingServer: false,
+    },
+  ],
+});
