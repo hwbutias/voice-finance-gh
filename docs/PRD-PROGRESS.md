@@ -16,7 +16,7 @@ people, not code. We keep the open decisions listed at the end.
 - ✅ Simulated accounts (MTN MoMo, Telecel Cash, AT Money, GCB Savings)
 - ✅ **Onboarding (AUTH-001):** welcome, language, phone number with a demo
   sign-in code (shown on screen, no SMS; expires, limited tries), mode (personal
-  or agent; business shown as "later"), privacy and terms summary (full legal
+  agent or business), privacy and terms summary (full legal
   text still to be written), microphone and contacts permissions. Declining
   contacts means names aren't looked up (numbers still work). Kept on the device
   for now; server accounts come with "working app sign-in".
@@ -36,7 +36,7 @@ people, not code. We keep the open decisions listed at the end.
 - ✅ **Profile tab:** masked phone and mode; language and light/dark; hide balances;
   manage accounts and see the default; microphone consent (withdraw any time) and
   spoken replies; contacts permission; privacy summary and "never asks for your PIN";
-  switch to agent mode (business shown as later); sign out; delete my data on this
+  switch to agent or business mode; sign out; delete my data on this
   device (theme and language kept). Server-side deletion and device management come
   with real sign-in.
 - ✅ **Working app sign-in (prototype level):** on the dev API server, onboarding
@@ -63,8 +63,9 @@ people, not code. We keep the open decisions listed at the end.
   bundles), reference checked with the biller (name on record, amount due), source and
   fee, confirm, approve on the provider's prompt, receipt with a DEMO prepaid token,
   saved billers. Shown in Activity. Server: `src/server/bills.ts`, `POST /bills/prepare`.
-  By typing/voice too (see the next item). Still to do: bill reminders
-  and scheduled bills (with 2A notifications), school fees and other billers (partner).
+  By typing/voice too (see the next item). Bill reminders: done (Phase 2A). Bills that pay
+  themselves on a schedule need a provider's standing approval (⛔ as for unattended
+  transfers, Phase 2B); school fees and other billers need a partner (⛔).
 - ✅ **Several requests at once (§10.4):** "Send Ama 100 cedis, buy me 20 cedis airtime
   and pay my internet bill" becomes up to 3 separate requests. The assistant says the plan,
   then does one at a time ("Next" / "Skip"); each is confirmed and approved on its own,
