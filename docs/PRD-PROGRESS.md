@@ -174,6 +174,8 @@ needs credentials from a Kowri rep.
   and `app/src/activity/store.test.ts`. Checked in the browser with the MTN stand-in: rule shows
   "Asks you each time" and "Runs until…"; notice → panel → confirm → "I've approved it" →
   Successful with MTN's reference; a second transfer cancelled.
+  A cancelled payment now shows a grey "Cancelled" badge (it was a red "Failed"), since
+  nothing moved; the Activity "Failed" filter no longer counts it.
 - ⬜ Production: an open business decision. Collecting and paying out needs a licence or a
   licensed partner, plus MTN Ghana onboarding (GHS, IP allow-list, https callbacks) and
   agreed fees.

@@ -45,7 +45,8 @@ export type ActivityItem = {
   at: string;
   /** Positive = money in, negative = money out. */
   amount: Pesewas;
-  status: "successful" | "pending" | "failed";
+  /** "cancelled": stopped before any money moved, shown neutrally (not as an error). */
+  status: "successful" | "pending" | "failed" | "cancelled";
 };
 
 const negative = (p: Pesewas) => (-p as Pesewas);

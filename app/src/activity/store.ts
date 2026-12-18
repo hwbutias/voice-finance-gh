@@ -93,10 +93,12 @@ const shown = (p: PaymentView) => SHOWN.includes(p.status) || (p.automatic?.appr
 export const waitsForUser = (p: PaymentView) => p.automatic?.approval === "each_time" && WAITING_FOR_USER.includes(p.status);
 const IN_FLIGHT: readonly TransactionStatus[] = ["submitted", "processing", "pending", "unknown"];
 
-/** The three states a row shows (colour + icon + word); the detail screen shows the exact one. */
+/** The four states a row shows (colour + icon + word); the detail screen shows the exact one. */
 export function rowStatus(status: TransactionStatus): ActivityItem["status"] {
   if (status === "successful") return "successful";
-  if (status === "failed" || status === "reversed" || status === "cancelled") return "failed";
+  // Called off before anything was sent: not an error, so it isn't shown in red.
+  if (status === "cancelled") return "cancelled";
+  if (status === "failed" || status === "reversed") return "failed";
   return "pending";
 }
 

@@ -1,14 +1,15 @@
-import { CircleCheck, CircleX, Clock } from "lucide-react";
+import { CircleCheck, CircleSlash, CircleX, Clock } from "lucide-react";
 import type { Strings } from "../i18n";
 import { ICON } from "./icon";
 
-type Status = "successful" | "pending" | "failed";
+type Status = "successful" | "pending" | "failed" | "cancelled";
 
 const STYLE: Record<Status, { className: string; Icon: typeof CircleCheck }> = {
   successful: { className: "text-success bg-success/10", Icon: CircleCheck },
   // Lighter tint for amber: at 10% the light-mode text is 4.38:1, below AA.
   pending: { className: "text-warning bg-warning/[0.06]", Icon: Clock },
   failed: { className: "text-error bg-error/10", Icon: CircleX },
+  cancelled: { className: "text-muted bg-ink/5", Icon: CircleSlash },
 };
 
 /** Status is always shown as colour + icon + word, never colour alone. */

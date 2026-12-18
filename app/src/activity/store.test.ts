@@ -73,6 +73,8 @@ describe("rows", () => {
   it("map exact statuses to the three a row shows", () => {
     expect(rowStatus("successful")).toBe("successful");
     expect(rowStatus("reversed")).toBe("failed");
+    // Called off before anything moved: neutral, not an error.
+    expect(rowStatus("cancelled")).toBe("cancelled");
     expect(rowStatus("unknown")).toBe("pending");
     expect(rowStatus("disputed")).toBe("pending");
   });
