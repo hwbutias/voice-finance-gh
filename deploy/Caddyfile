@@ -1,0 +1,11 @@
+app.example.com.gh {
+	tls {
+		protocols tls1.3
+	}
+	@not_hubtel {
+		path /api/hubtel/callback/*
+		not remote_ip 18.202.122.131
+	}
+	respond @not_hubtel 403
+	reverse_proxy 127.0.0.1:10000
+}

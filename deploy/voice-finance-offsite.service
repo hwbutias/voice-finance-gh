@@ -1,0 +1,7 @@
+[Unit]
+Description=Copy encrypted backups to the second site
+
+[Service]
+Type=oneshot
+User=voicefinance
+ExecStart=/usr/bin/rsync -a --ignore-existing /var/backups/voice-finance/ backup@backup.example.gh:voice-finance/

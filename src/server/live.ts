@@ -104,6 +104,8 @@ export function createLiveApi(db: Database, authenticate: Authenticate, services
   if (!sms) throw new Error("Real mode needs an SMS service.");
   const { phones } = invitedPhones(options.env.VF_INVITED_PHONES);
   const adapters = Object.fromEntries(Object.entries(services.providers).map(([id, p]) => [id, p.adapter]));
+  const hubtelStore = sqliteHubtelPaymentStore(db);
+  const pending = new Set<Promise<unknown>>();
   const api = createApi({
     db,
     providers: adapters,
@@ -135,13 +137,34 @@ export function createLiveApi(db: Database, authenticate: Authenticate, services
       const ip = (request.headers["x-forwarded-for"] ?? "").split(",")[0]!.trim() || null;
       const allowed = (options.env.HUBTEL_CALLBACK_IPS ?? HUBTEL_CALLBACK_IPS.join(",")).split(",").map((x) => x.trim()).filter(Boolean);
       if (!ip || !allowed.includes(ip)) return Promise.resolve(problem(403, "forbidden", "Not from Hubtel."));
-      recordHubtelCallback(db, callback[1] as "receive" | "send", request.body, ip, options.now?.() ?? new Date());
+      const recorded = recordHubtelCallback(db, callback[1] as "receive" | "send", request.body, ip, options.now?.() ?? new Date());
+      // A receive result is a hint to check now: Hubtel's status check still decides. Done after
+      // the reply, so Hubtel gets its acknowledgement at once.
+      const payment = callback[1] === "receive" && recorded.clientReference ? hubtelStore.getByRef(recorded.clientReference) : null;
+      if (payment && payment.collectRef === recorded.clientReference) {
+        const check = api.reconcileApprovals({ transactionId: payment.transactionId }).catch(() => undefined);
+        pending.add(check);
+        void check.finally(() => pending.delete(check));
+      }
       return Promise.resolve({ status: 200, body: { received: true } });
     }
     const off = NOT_LIVE_YET.find((x) => request.path.startsWith(x.prefix));
     return off ? Promise.resolve(problem(503, "not_live_yet", off.message)) : api.handler(request);
   };
-  return { handler, receiveIncoming: api.receiveIncoming, runSweeps: api.runSweeps, pushSettled: api.pushSettled };
+  return {
+    handler,
+    receiveIncoming: api.receiveIncoming,
+    runSweeps: api.runSweeps,
+    pushSettled: api.pushSettled,
+    /**
+     * Hubtel's guidance: no final result after five minutes, ask the status check. Run every
+     * minute by site.ts: payments still waiting for approval after 5 minutes (up to a day; older
+     * ones are left to the daily review) are checked, and finished if Hubtel collected.
+     */
+    reconcileApprovals: () => api.reconcileApprovals({ olderThanMs: 5 * 60_000, notOlderThanMs: 24 * 3600_000 }),
+    /** Checks started by callbacks that are still running (tests wait on this). */
+    callbacksSettled: () => Promise.all([...pending]).then(() => undefined),
+  };
 }
 
 /**

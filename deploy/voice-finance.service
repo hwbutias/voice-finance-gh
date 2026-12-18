@@ -1,0 +1,20 @@
+[Unit]
+Description=Voice finance app
+After=network-online.target
+
+[Service]
+User=voicefinance
+WorkingDirectory=/srv/voice-finance/app
+EnvironmentFile=/etc/voice-finance/env
+ExecStart=/usr/bin/node dist/src/server/site.js
+Restart=always
+RestartSec=5
+# Hardening
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/var/lib/voice-finance /var/backups/voice-finance
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,9 @@
+[Unit]
+Description=Daily Hubtel review (payments the team must handle)
+
+[Service]
+Type=oneshot
+User=voicefinance
+WorkingDirectory=/srv/voice-finance/app
+EnvironmentFile=/etc/voice-finance/env
+ExecStart=/usr/bin/node dist/src/provider/hubtel-review-cli.js

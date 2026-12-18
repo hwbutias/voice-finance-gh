@@ -54,7 +54,7 @@ backups and restore drills: [docs/DEPLOY-GHANA.md](docs/DEPLOY-GHANA.md).
 
 Real mode (`npm run build:live`, then `VF_MODE=live npm start`): real providers and real money
 only, no demo data, SMS sign-in for invited numbers, and its own build of the app with no demo
-controls or labels. Payments and sign-in texts go through Hubtel ([docs/HUBTEL.md](docs/HUBTEL.md)); going live step by step: [docs/GO-LIVE.md](docs/GO-LIVE.md); check the Hubtel keys without moving money: `npm run hubtel:check`. Smart rules and business sweeps are off in real mode (Hubtel shares no balances and asks for approval on every payment), and balances the network doesn't share say "Balance not shared". It won't start until every real service is connected; see
+controls or labels. Payments and sign-in texts go through Hubtel ([docs/HUBTEL.md](docs/HUBTEL.md)); going live step by step: [docs/GO-LIVE.md](docs/GO-LIVE.md); check the Hubtel keys without moving money: `npm run hubtel:check`; what's ready and what's still needed from you and Hubtel: [docs/LAUNCH-READINESS.md](docs/LAUNCH-READINESS.md); server files: [deploy/](deploy/README.md). Smart rules and business sweeps are off in real mode (Hubtel shares no balances and asks for approval on every payment), and balances the network doesn't share say "Balance not shared". It won't start until every real service is connected; see
 [docs/REAL-MODE.md](docs/REAL-MODE.md).
 
 Hosted test site (decision 8, for trying the app on real phones; test money only):

@@ -76,7 +76,7 @@ const hubtel = new HubtelProvider({
 });
 // The assistant and speech exactly as real mode sets them up (no AI key here: the keyword rules).
 const { interpreter, transcriber, synthesizer } = assistantAndSpeech(process.env);
-const { handler } = createLiveApi(db, sessionAuthenticator(db), { sms, providers: { hubtel: { adapter: hubtel, fee } } }, {
+const { handler, callbacksSettled } = createLiveApi(db, sessionAuthenticator(db), { sms, providers: { hubtel: { adapter: hubtel, fee } } }, {
   env: { VF_INVITED_PHONES: "0244001250" },
   interpreter,
   transcriber,
@@ -91,11 +91,22 @@ const reply = (res, status, body) => {
 
 createServer((req, res) => {
   const url = new URL(req.url ?? "/", "http://localhost");
+  if (url.pathname === "/__test/payouts") return reply(res, 200, { count: payouts.size });
   if (url.pathname === "/__test/sms") return reply(res, 200, { text: texts.get(url.searchParams.get("to")) ?? null });
   if (url.pathname === "/__test/approve-payment" && req.method === "POST") {
     if (!lastCollection) return reply(res, 404, { error: "no_payment" });
     collections.get(lastCollection).status = "Paid";
-    return reply(res, 200, { approved: true });
+    // As Hubtel does: post the final result (0000) to the callback address, from its documented IP.
+    void handler({
+      method: "POST",
+      path: "/hubtel/callback/receive",
+      headers: { "x-forwarded-for": "18.202.122.131", "content-type": "application/json" },
+      query: {},
+      body: { ResponseCode: "0000", Message: "success", Data: { ClientReference: lastCollection, Amount: collections.get(lastCollection).amount, TransactionId: "a1c9" } },
+    })
+      .then(() => callbacksSettled())
+      .then(() => reply(res, 200, { approved: true }));
+    return;
   }
   void site(req, res);
 }).listen(port, "127.0.0.1", () => console.log(`Real-mode test server on ${port}`));

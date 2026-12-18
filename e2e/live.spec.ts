@@ -98,13 +98,18 @@ test("real mode: invite-only SMS sign-in, connect a real account, pay with appro
   await expect(page.getByText("On your phone", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: /Simulate/ })).toHaveCount(0);
   await noDemoAnywhere(page);
+  // The fake Hubtel marks it Paid and posts its callback: the server checks with Hubtel and
+  // sends the payout itself, without waiting for the app.
   await answerPrompt("payment");
+  expect(await (await fetch(`${LIVE_SITE}/__test/payouts`)).json()).toEqual({ count: 1 });
   await page.getByRole("button", { name: "I've approved it" }).click();
   // Hubtel accepted the payout ("0001", waiting): the app tracks it and never sends it again,
   // until Hubtel's payout status check confirms it.
   await expect(page.getByText(/Please don't send it again/)).toBeVisible();
   await page.getByRole("button", { name: "Check status with provider" }).click();
   await expect(page.getByText("Done. GH₵5.00 sent to AMA MENSAH (GH₵5.50 with the fee). The provider has confirmed it.")).toBeVisible();
+  // Sent once: the callback, the app's tap and the status check never made a second payout.
+  expect(await (await fetch(`${LIVE_SITE}/__test/payouts`)).json()).toEqual({ count: 1 });
 
   // No scripted sample phrases, and airtime says plainly it isn't available yet instead of opening a screen.
   await expect(page.getByText(/tap a phrase/i)).toHaveCount(0);

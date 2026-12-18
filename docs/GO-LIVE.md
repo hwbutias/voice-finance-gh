@@ -189,12 +189,57 @@ don't send more until it's understood.
 
 ## 7. Every day while real money moves
 
-- `npm run -s hubtel:review` (as in step 6.7) every morning. It first asks Hubtel about payments
+The server does part of this itself: a payment still waiting for approval after five minutes is
+checked with Hubtel every minute (for up to a day), and Hubtel's approval callback starts a check
+at once, so a payment the sender approved is paid out even if they closed the app. Hubtel's status
+check decides; the callback only says "check now".
+
+The daily review runs by itself at 07:00 with a timer:
+
+`/etc/systemd/system/voice-finance-hubtel-review.service`:
+
+```ini
+[Unit]
+Description=Daily Hubtel review (payments the team must handle)
+
+[Service]
+Type=oneshot
+User=voicefinance
+WorkingDirectory=/srv/voice-finance/app
+EnvironmentFile=/etc/voice-finance/env
+ExecStart=/usr/bin/node dist/src/provider/hubtel-review-cli.js
+```
+
+`/etc/systemd/system/voice-finance-hubtel-review.timer`:
+
+```ini
+[Unit]
+Description=Daily Hubtel review, 07:00 Ghana time
+
+[Timer]
+OnCalendar=*-*-* 07:00:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+```
+
+```bash
+sudo systemctl daemon-reload && sudo systemctl enable --now voice-finance-hubtel-review.timer
+journalctl -u voice-finance-hubtel-review -n 50     # this morning's review
+```
+
+It exits with code 2 when anything needs the team, so `systemctl --failed` shows it until the
+next clean run. It never refunds or changes anything itself: the team decides.
+
+- `npm run -s hubtel:review` (as in step 6.7) every morning, or read the timer's output above. It first asks Hubtel about payments
   that ended in the app without a payout in the last 14 days (cancelled, declined, expired), in
   case one was collected anyway. Each payment listed had the sender's money collected but the
   payout refused, unclear, for a different amount, or after the payment had ended. Look up both
   references in Hubtel's dashboard; complete the payout or return the money, and record what was
-  done. Never re-send from the app.
+  done. Never re-send from the app. It also lists payments still waiting for approval after a
+  day (the server stops checking those) and callbacks from Hubtel that match no payment here
+  (ask Hubtel about each).
 - Keep the disbursement account funded (a payout refused with code 4075 means it ran short).
 - The outside uptime check on `/healthz` (DEPLOY-GHANA.md section 10).
 - The weekly restore drill (DEPLOY-GHANA.md section 8).

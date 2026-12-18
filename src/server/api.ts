@@ -120,6 +120,8 @@ export function createApi(deps: ApiDeps) {
     runSweeps: sweeps.run,
     /** Push alerts still being sent (tests wait on this). */
     pushSettled: push.settled,
+    /** Server side: finish payments whose provider approval is pending (see payments.ts). */
+    reconcileApprovals: payments.reconcileApprovals,
     /** Provider side: the network confirmed or failed an agent transaction (never called by the app). */
     settleAgentTransaction: agent.settle,
   };

@@ -7,7 +7,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { openDatabase, type Database } from "../src/db/index.js";
 import { pesewas } from "../src/money.js";
 import { HubtelProvider, hubtelReference, hubtelSms, fromHubtelAmount, toHubtelAmount } from "../src/provider/hubtel.js";
-import { hubtelEndedWithoutPayout, hubtelPaymentsToReview, recordHubtelCallback, sqliteHubtelPaymentStore } from "../src/provider/hubtel-store.js";
+import { hubtelEndedWithoutPayout, hubtelPaymentsToReview, hubtelStillAwaitingApproval, hubtelUnmatchedCallbacks, recordHubtelCallback, sqliteHubtelPaymentStore } from "../src/provider/hubtel-store.js";
 import { DEMO_USER, seedDemoData } from "../src/server/dev.js";
 import { sessionAuthenticator } from "../src/server/auth.js";
 import type { ApiRequest } from "../src/server/http.js";
@@ -275,6 +275,24 @@ describe("a payment: collect, then pay out", () => {
     // Once flagged (or paid out), it isn't listed again.
     sqliteHubtelPaymentStore(db).flag(TX, "collected_after_end");
     expect(hubtelEndedWithoutPayout(db, new Date("2000-01-01"))).toEqual([]);
+  });
+
+  it("the daily review lists payments still waiting for approval after a day, and callbacks that match no payment", async () => {
+    seedDemoData(db, new Date("2026-12-18T09:00:00Z"));
+    const account = (db.prepare("SELECT id FROM financial_accounts WHERE user_id = ? LIMIT 1").get(DEMO_USER) as { id: string }).id;
+    db.prepare("INSERT INTO transactions (id, user_id, status, amount_minor, source_account_id, recipient_id, created_at, updated_at) VALUES (?, ?, 'awaiting_authentication', 500, ?, 'r', 'x', 'x')").run(TX, DEMO_USER, account);
+    await started();
+    expect(hubtelStillAwaitingApproval(db, new Date("2000-01-01"))).toEqual([]);
+    expect(hubtelStillAwaitingApproval(db, new Date("2999-01-01"))).toEqual([{ transactionId: TX, since: expect.any(String) }]);
+
+    const at = new Date("2026-12-18T10:05:00Z");
+    recordHubtelCallback(db, "receive", { ResponseCode: "0000", Data: { ClientReference: COLLECT } }, "18.202.122.131", at);
+    recordHubtelCallback(db, "receive", { ResponseCode: "0000", Data: { ClientReference: "vfcnotours" } }, "18.202.122.131", at);
+    recordHubtelCallback(db, "send", { ResponseCode: "0000" }, "18.202.122.131", at);
+    expect(hubtelUnmatchedCallbacks(db, new Date("2026-12-18T00:00:00Z"))).toEqual([
+      { kind: "receive", clientReference: "vfcnotours", responseCode: "0000", receivedAt: at.toISOString() },
+      { kind: "send", clientReference: null, responseCode: "0000", receivedAt: at.toISOString() },
+    ]);
   });
 
   it("treats a refunded collection as declined (nothing sent)", async () => {

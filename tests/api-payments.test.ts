@@ -17,9 +17,12 @@ let server: Server;
 let base: string;
 let providers: Record<string, MockProvider>;
 let counter = 0;
+let clock = NOW;
+let api: ReturnType<typeof createPaymentsApi>;
 
 beforeEach(async () => {
   db = openDatabase();
+  clock = NOW;
   providers = Object.fromEntries(DEMO_PROVIDERS.map((c) => [c.providerId, new MockProvider(c)]));
   const accounts = new AccountRepository(db);
   accounts.addUser({ id: "u1", displayName: "Akua", preferredLanguage: "en" }, NOW);
@@ -30,14 +33,14 @@ beforeEach(async () => {
   link("acc-at", "u1", "at-money", "at-money-main"); // GH₵0
   link("acc-u2", "u2", "mtn-momo", "mtn-momo-main");
 
-  const handler = createPaymentsApi({
+  api = createPaymentsApi({
     db,
     providers,
     authenticate: (r) => TOKENS[(r.headers.authorization ?? "").replace(/^Bearer /, "")] ?? null,
-    now: () => NOW,
+    now: () => clock,
     newId: () => `tx_${++counter}`,
   });
-  server = await serve(handler, 0);
+  server = await serve(api, 0);
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 });
 
@@ -368,5 +371,55 @@ describe("scam warnings (FRAUD-001)", () => {
     expect((await call("GET", "/fraud/reports")).body.reports).toEqual([expect.objectContaining({ transaction_id: p.body.id, reason: "pressured" })]);
     expect((await call("GET", "/fraud/reports", { token: "token-u2" })).body.reports).toEqual([]);
     expect((await call("POST", `/transactions/${p.body.id}/report-scam`, { token: "token-u2", body: { reason: "other" } })).status).toBe(404);
+  });
+});
+
+describe("the server finishes approved payments itself (reconcileApprovals)", () => {
+  const later = (minutes: number) => (clock = new Date(NOW.getTime() + minutes * 60_000));
+  const status = (id: string) => new TransactionRepository(db).get(id)!.transaction.status;
+  const window = { olderThanMs: 5 * 60_000, notOlderThanMs: 24 * 3600_000 };
+
+  it("a payment approved on the phone is sent even if the app was closed, after five minutes, once", async () => {
+    const id = await readyToSubmit();
+    providers["telecel-cash"]!.approveAuthorisation(authorisationId(id));
+    later(1);
+    expect(await api.reconcileApprovals(window)).toEqual({ checked: 0, results: [] });
+    later(6);
+    expect(await api.reconcileApprovals(window)).toEqual({ checked: 1, results: [{ id, status: "successful" }] });
+    expect(await telecelBalance()).toBe(cedis(600 - 101));
+    // Nothing waits any more: a second run checks nothing and sends nothing.
+    expect((await api.reconcileApprovals(window)).checked).toBe(0);
+    expect(await telecelBalance()).toBe(cedis(600 - 101));
+  });
+
+  it("not approved yet: it keeps waiting, nothing is sent", async () => {
+    const id = await readyToSubmit();
+    later(6);
+    expect(await api.reconcileApprovals(window)).toEqual({ checked: 1, results: [{ id, status: "awaiting_authentication" }] });
+    expect(await telecelBalance()).toBe(cedis(600));
+  });
+
+  it("declined on the phone: it ends as failed, nothing is sent", async () => {
+    const id = await readyToSubmit();
+    providers["telecel-cash"]!.declineAuthorisation(authorisationId(id));
+    later(6);
+    await api.reconcileApprovals(window);
+    expect(status(id)).toBe("failed");
+    expect(await telecelBalance()).toBe(cedis(600));
+  });
+
+  it("one payment can be checked at once (a provider callback hinted it changed)", async () => {
+    const id = await readyToSubmit();
+    providers["telecel-cash"]!.approveAuthorisation(authorisationId(id));
+    expect(await api.reconcileApprovals({ transactionId: id })).toEqual({ checked: 1, results: [{ id, status: "successful" }] });
+  });
+
+  it("leaves payments older than a day to the daily review, and ignores ones not yet sent for approval", async () => {
+    const old = await readyToSubmit("key-old-000001");
+    const p = await prepare({}, "key-unconfirmed-1");
+    later(25 * 60);
+    expect((await api.reconcileApprovals(window)).checked).toBe(0);
+    expect(status(old)).toBe("awaiting_authentication");
+    expect(status(p.body.id)).not.toBe("successful");
   });
 });

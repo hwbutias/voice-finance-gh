@@ -195,7 +195,20 @@ async function main() {
       process.exit(1);
     }
     const shared = assistantAndSpeech(process.env);
-    handler = createLiveApi(db, sessionAuthenticator(db), services, { env: process.env, ...shared }).handler;
+    const liveApi = createLiveApi(db, sessionAuthenticator(db), services, { env: process.env, ...shared });
+    handler = liveApi.handler;
+    // Hubtel: approvals still waiting after five minutes are checked with Hubtel every minute,
+    // so a payment the sender approved is finished even if they closed the app.
+    let reconciling = false;
+    setInterval(() => {
+      if (reconciling) return;
+      reconciling = true;
+      liveApi
+        .reconcileApprovals()
+        .then((r) => r.checked && console.log(`Checked ${r.checked} payment(s) waiting for approval.`))
+        .catch((error: unknown) => console.error("Checking payments waiting for approval failed:", error instanceof Error ? error.message : String(error)))
+        .finally(() => (reconciling = false));
+    }, 60_000).unref();
     if (process.env.VF_RETENTION !== "off") scheduleRetention(db);
     status = [
       `Real mode: SMS by ${services.sms!.name}; providers ${Object.keys(services.providers).join(", ")}; ${invitedPhones(process.env.VF_INVITED_PHONES).phones.size} invited numbers.`,

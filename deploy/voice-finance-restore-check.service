@@ -1,0 +1,9 @@
+[Unit]
+Description=Weekly restore drill
+
+[Service]
+Type=oneshot
+User=voicefinance
+WorkingDirectory=/srv/voice-finance/app
+EnvironmentFile=/etc/voice-finance/env
+ExecStart=/usr/bin/node dist/src/server/backup-cli.js check

@@ -288,6 +288,14 @@ needs credentials from a Kowri rep.
     on both accounts tell apart wrong keys (401), not on the allow-list (403), unreachable, and a
     wrong account number; `--sms` sends one test text. Bank transfers say up front they aren't
     available yet (Hubtel's documents we have don't cover them).
+  - Handover check (`docs/LAUNCH-READINESS.md`): every rule in the Hubtel handover package
+    checked against the code, with evidence. New: the server finishes a payment the sender
+    approved even if the app was closed (Hubtel's callback starts a status check at once;
+    every minute, approvals waiting over five minutes are checked, for a day); the daily review
+    also lists approvals waiting over a day and callbacks matching no payment, runs by itself
+    at 07:00 (timer) and exits 2 when the team must act; `deploy/` holds the Accra server files,
+    kept identical to the guides by a test. Tried: 1,261 unit tests, 27 browser tests and both
+    real-mode browser tests passed (the fake Hubtel now sends its callback; one payout).
   - Next (needs the user and Hubtel): merchant account and keys, the server on Hubtel's
     allow-list, an approved SMS sender name, a funded disbursement account, and written
     confirmation from Hubtel and the lawyer that collect-then-pay-out is allowed.

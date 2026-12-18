@@ -72,3 +72,35 @@ export function recordHubtelCallback(db: Database, kind: "receive" | "send", bod
   );
   return { clientReference, responseCode };
 }
+
+/**
+ * Callbacks that match no payment started here (an unknown or missing ClientReference), since
+ * `since`. They decide nothing; the daily review shows them so the team can ask Hubtel.
+ */
+export function hubtelUnmatchedCallbacks(db: Database, since: Date): { kind: string; clientReference: string | null; responseCode: string | null; receivedAt: string }[] {
+  return (
+    db
+      .prepare(
+        `SELECT c.kind, c.client_reference, c.response_code, c.received_at FROM hubtel_callbacks c
+         WHERE c.received_at >= ? AND NOT EXISTS (SELECT 1 FROM hubtel_payments h WHERE h.collect_ref = c.client_reference OR h.payout_ref = c.client_reference)
+         ORDER BY c.received_at`,
+      )
+      .all(since.toISOString()) as { kind: string; client_reference: string | null; response_code: string | null; received_at: string }[]
+  ).map((r) => ({ kind: r.kind, clientReference: r.client_reference, responseCode: r.response_code, receivedAt: r.received_at }));
+}
+
+/**
+ * Payments still waiting for the sender's approval since before `before`. The server checks
+ * waiting approvals with Hubtel for a day (payments.ts reconcileApprovals); older ones are
+ * listed in the daily review for the team.
+ */
+export function hubtelStillAwaitingApproval(db: Database, before: Date): { transactionId: string; since: string }[] {
+  return (
+    db
+      .prepare(
+        `SELECT h.transaction_id, h.created_at FROM hubtel_payments h JOIN transactions t ON t.id = h.transaction_id
+         WHERE t.status = 'awaiting_authentication' AND h.created_at < ? ORDER BY h.created_at`,
+      )
+      .all(before.toISOString()) as { transaction_id: string; created_at: string }[]
+  ).map((r) => ({ transactionId: r.transaction_id, since: r.created_at }));
+}

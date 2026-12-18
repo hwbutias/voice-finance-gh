@@ -127,7 +127,17 @@ const BillPrepareBody = billChecks(z.strictObject({ source_account_id: z.string(
 /** ROUTE-001 for a bill: the same, without an account (every account is compared). */
 const BillRoutesBody = billChecks(z.strictObject(BillFields));
 
-export function createPaymentsApi(deps: PaymentsDeps): Handler {
+export type PaymentsApi = Handler & {
+  /**
+   * Server side (live.ts): finish payments whose provider approval is pending, without waiting
+   * for the app. `transactionId` checks one now (a provider callback hinted it changed);
+   * otherwise every payment waiting between `olderThanMs` and `notOlderThanMs`. Only asks the
+   * provider; the provider's status check decides, and nothing is ever sent twice.
+   */
+  reconcileApprovals(options: { transactionId?: string; olderThanMs?: number; notOlderThanMs?: number }): Promise<{ checked: number; results: Array<{ id: string; status: string }> }>;
+};
+
+export function createPaymentsApi(deps: PaymentsDeps): PaymentsApi {
   const now = deps.now ?? (() => new Date());
   const newId = deps.newId ?? (() => `tx_${randomUUID()}`);
   const accounts = new AccountRepository(deps.db);
@@ -205,6 +215,48 @@ export function createPaymentsApi(deps: PaymentsDeps): Handler {
     const endsAt = new Date(at.getTime() + AUTO_PAUSE_MINUTES * 60_000).toISOString();
     const pause = pauses.start(userId, { kind: "automatic", reason: "repeated_declines", endsAt }, at);
     new NotificationRepository(deps.db).add(userId, "security_paused", { reason: "repeated_declines", ends_at: endsAt }, `pause:${pause.id}`, at);
+  };
+
+  /**
+   * After the provider's approval: ask the provider (its status check decides) and record the
+   * result. Used by the app's submit and by the server itself (reconcileApprovals), so an
+   * approved payment is finished even if the app was closed. Never sends twice.
+   */
+  const submitApproved = async (stored: Stored, userId: string): Promise<ApiResponse> => {
+    const id = stored.transaction.id;
+    // Already submitted (or finished): report it, never send again.
+    if (SUBMITTED_OR_LATER.includes(stored.transaction.status)) return json(200, view(stored));
+    const context = transactions.getContext(id);
+    if (stored.transaction.status !== "awaiting_authentication" || !context?.authorisationId) {
+      return problem(409, "event_not_allowed", "Start the provider approval first.");
+    }
+    const provider = deps.providers[context.providerId];
+    if (!provider) return problem(503, "provider_unavailable", "This account's provider is not available.");
+
+    const result = await provider.submitTransaction(id, context.authorisationId);
+    if (!result.ok) {
+      if (result.error === "authorisation_not_approved") {
+        return json(202, view(stored, { waiting_for_approval: true }));
+      }
+      if (result.error === "authorisation_declined") {
+        const declined = apply(id, { type: "authorisation_declined" });
+        if (declined.ok) pauseAfterDeclines(userId);
+        return declined.ok ? json(200, view(declined.value)) : fromRepo(declined);
+      }
+      return providerProblem(result.error, result.message, stored);
+    }
+
+    const at = now().toISOString();
+    transactions.recordCallback(id, { providerReference: result.value.providerReference, status: result.value.status, channel: "submit_response", receivedAt: at });
+    let latest: RepoResult<Stored> = apply(id, { type: "authorisation_approved", authorisationReference: context.authorisationId });
+    if (latest.ok) latest = apply(id, { type: "submitted", providerReference: result.value.providerReference });
+    if (latest.ok) latest = apply(id, { type: "provider_status", status: result.value.status, providerReference: result.value.providerReference });
+    if (!latest.ok) {
+      // Another request recorded the submission first; report what is stored.
+      const current = transactions.get(id);
+      return current ? json(200, view(current)) : fromRepo(latest);
+    }
+    return json(200, view(latest.value));
   };
 
   /** FRAUD-001: refuse while sending is paused, saying who paused it and until when. */
@@ -899,39 +951,7 @@ export function createPaymentsApi(deps: PaymentsDeps): Handler {
       if (parseCashRecipient(stored.transaction.details.recipientId)?.kind === "cash_in") {
         return problem(409, "agent_sends_deposit", "A cash deposit is sent by the agent from their phone. Give them the cash and wait for the confirmation.");
       }
-      // Already submitted (or finished): report it, never send again.
-      if (SUBMITTED_OR_LATER.includes(stored.transaction.status)) return json(200, view(stored));
-      const context = transactions.getContext(id!);
-      if (stored.transaction.status !== "awaiting_authentication" || !context?.authorisationId) {
-        return problem(409, "event_not_allowed", "Start the provider approval first.");
-      }
-      const provider = deps.providers[context.providerId];
-      if (!provider) return problem(503, "provider_unavailable", "This account's provider is not available.");
-
-      const result = await provider.submitTransaction(id!, context.authorisationId);
-      if (!result.ok) {
-        if (result.error === "authorisation_not_approved") {
-          return json(202, view(stored, { waiting_for_approval: true }));
-        }
-        if (result.error === "authorisation_declined") {
-          const declined = apply(id!, { type: "authorisation_declined" });
-          if (declined.ok) pauseAfterDeclines(userId);
-          return declined.ok ? json(200, view(declined.value)) : fromRepo(declined);
-        }
-        return providerProblem(result.error, result.message, stored);
-      }
-
-      const at = now().toISOString();
-      transactions.recordCallback(id!, { providerReference: result.value.providerReference, status: result.value.status, channel: "submit_response", receivedAt: at });
-      let latest: RepoResult<Stored> = apply(id!, { type: "authorisation_approved", authorisationReference: context.authorisationId });
-      if (latest.ok) latest = apply(id!, { type: "submitted", providerReference: result.value.providerReference });
-      if (latest.ok) latest = apply(id!, { type: "provider_status", status: result.value.status, providerReference: result.value.providerReference });
-      if (!latest.ok) {
-        // Another request recorded the submission first; report what is stored.
-        const current = transactions.get(id!);
-        return current ? json(200, view(current)) : fromRepo(latest);
-      }
-      return json(200, view(latest.value));
+      return submitApproved(stored, userId);
     })),
   );
 
@@ -1073,7 +1093,26 @@ export function createPaymentsApi(deps: PaymentsDeps): Handler {
     }),
   );
 
-  return router.handler();
+  const reconcileApprovals: PaymentsApi["reconcileApprovals"] = async ({ transactionId, olderThanMs = 0, notOlderThanMs = 24 * 3600_000 }) => {
+    const at = now().getTime();
+    const rows = (
+      transactionId
+        ? deps.db.prepare("SELECT id, user_id FROM transactions WHERE id = ? AND status = 'awaiting_authentication'").all(transactionId)
+        : deps.db
+            .prepare("SELECT id, user_id FROM transactions WHERE status = 'awaiting_authentication' AND updated_at <= ? AND updated_at >= ? ORDER BY updated_at")
+            .all(new Date(at - olderThanMs).toISOString(), new Date(at - notOlderThanMs).toISOString())
+    ) as Array<{ id: string; user_id: string }>;
+    const results: Array<{ id: string; status: string }> = [];
+    for (const row of rows) {
+      const stored = transactions.get(row.id);
+      if (!stored || !transactions.getContext(row.id)?.authorisationId) continue;
+      await oneAtATime(row.id, () => submitApproved(stored, row.user_id));
+      results.push({ id: row.id, status: transactions.get(row.id)?.transaction.status ?? "unknown" });
+    }
+    return { checked: results.length, results };
+  };
+
+  return Object.assign(router.handler(), { reconcileApprovals });
 }
 
 /** A hint for the app: what the user (or app) should do next. */

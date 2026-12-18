@@ -212,7 +212,7 @@ Swahili, so a missing entry is a real "not listed", not a page that failed to lo
 - **What the PRD says:** native-speaker review is required. The decision is who does it.
 - **Options:** a paid professional translator, a university linguistics department, or
   trusted native speakers among the co-builders or pilot users.
-- **What it unlocks:** Twi that is ready to release. The 1306-row review sheet is ready
+- **What it unlocks:** Twi that is ready to release. The 1434-row review sheet is ready
   (`docs/twi-review/twi-review.csv`, `npm run twi:export`); reviewed so far: 0.
 
 ## 5. Production AI provider (understanding requests): ✅ decided (18 Dec 2026): free rules for the pilot, AI tested before launch

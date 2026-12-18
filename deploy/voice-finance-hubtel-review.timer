@@ -1,0 +1,9 @@
+[Unit]
+Description=Daily Hubtel review, 07:00 Ghana time
+
+[Timer]
+OnCalendar=*-*-* 07:00:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target

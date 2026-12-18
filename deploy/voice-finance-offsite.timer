@@ -1,0 +1,9 @@
+[Unit]
+Description=Nightly off-site copy
+
+[Timer]
+OnCalendar=*-*-* 01:30:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target

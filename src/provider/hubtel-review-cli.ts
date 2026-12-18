@@ -9,14 +9,17 @@
  *    14 days: their collections are checked with Hubtel (read-only). One Hubtel collected anyway
  *    is added to list 1, so the money is returned.
  *
+ * 3. Payments still waiting for approval after a day (the server stops checking them then).
+ * 4. Callbacks from Hubtel that match no payment here (last 14 days): ask Hubtel about them.
+ *
  * Shows our transaction ID, the reason and both Hubtel references. Never prints keys; phone
- * numbers are shortened.
+ * numbers are shortened. Nothing is refunded or changed automatically: the team decides.
  */
 import { existsSync } from "node:fs";
 import { openDatabase } from "../db/index.js";
 import { liveServicesFromEnv } from "../server/live.js";
 import { HubtelProvider } from "./hubtel.js";
-import { hubtelEndedWithoutPayout, hubtelPaymentsToReview, sqliteHubtelPaymentStore } from "./hubtel-store.js";
+import { hubtelEndedWithoutPayout, hubtelPaymentsToReview, hubtelStillAwaitingApproval, hubtelUnmatchedCallbacks, sqliteHubtelPaymentStore } from "./hubtel-store.js";
 
 const dbPath = process.env.VF_DB ?? "data/live.db";
 if (!existsSync(dbPath)) {
@@ -57,3 +60,15 @@ for (const row of rows) {
       .join("\n"),
   );
 }
+
+const waiting = hubtelStillAwaitingApproval(db, new Date(Date.now() - 24 * 3600_000));
+if (waiting.length) console.log(`\nStill waiting for approval after a day (${waiting.length}); check each with Hubtel:`);
+for (const w of waiting) console.log(`  Payment ${w.transactionId} (since ${w.since}), collection ${store.get(w.transactionId)?.collectRef ?? "?"}`);
+
+const unmatched = hubtelUnmatchedCallbacks(db, new Date(Date.now() - 14 * 24 * 3600_000));
+if (unmatched.length) console.log(`\nCallbacks from Hubtel that match no payment here (${unmatched.length}); ask Hubtel about them:`);
+for (const c of unmatched) console.log(`  ${c.receivedAt} ${c.kind} reference ${c.clientReference ?? "(none)"} code ${c.responseCode ?? "(none)"}`);
+
+// Exit code 2 when anything needs the team, so the daily timer shows as failed
+// (`systemctl --failed`) and monitoring can alert; 0 when there is nothing to do.
+process.exit(rows.length + waiting.length + unmatched.length > 0 ? 2 : 0);

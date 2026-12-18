@@ -45,6 +45,14 @@ unknown (see "What the code does not assume").
 
 Day-to-day running and the first real payment: [GO-LIVE.md](GO-LIVE.md).
 
+**Finishing without the app.** The person doesn't have to keep the app open. When Hubtel's
+receive callback arrives, the server runs the same step as the app's "I've approved it" (step 3
+then 4) at once; and every minute it does the same for payments still waiting for approval after
+five minutes, for up to a day (Hubtel: "if the final callback has not arrived after five minutes,
+use the collection Transaction Status endpoint"). Older ones are listed by the daily review.
+The status check still decides; the callback only says "check now". `src/server/payments.ts`
+(`reconcileApprovals`), `src/server/live.ts`, `src/server/site.ts`.
+
 Never twice: each step has its own ClientReference (from our transaction ID, 35 characters),
 saved before the call. On a timeout or server error the step's status is checked; nothing is
 resent automatically, even after a restart. Two taps at once make one payout.
@@ -54,7 +62,10 @@ resent automatically, even after a restart. Two taps at once make one payout.
 Hubtel posts results to `{PUBLIC_URL}/api/hubtel/callback/receive` and `.../send`. They aren't
 signed (Hubtel: no production signature in v1), so they are only accepted from Hubtel's
 documented address (`18.202.122.131`, or `HUBTEL_CALLBACK_IPS`), stored as received, and never
-decide anything on their own: decisions come from the status checks. The site password (if
+decide anything on their own: decisions come from the status checks. A receive callback for a
+known payment starts its status check at once (after Hubtel gets its `200`). The full body is
+kept, so Hubtel's identifiers (TransactionId, OrderId where sent) are there for the team.
+Callbacks that match no payment here are listed by the daily review. The site password (if
 any) doesn't block them. The address check uses the first `X-Forwarded-For` entry, so the
 server must sit behind a proxy that sets it.
 
@@ -79,6 +90,10 @@ Settings (template: `.env.example`), all in the server's secret settings, never 
 | `PUBLIC_URL` | the site's https address |
 
 Half a set is reported by name when the server starts, and none of it is used.
+
+Names used elsewhere: some Hubtel guides say `HUBTEL_SMS_SENDER_ID` (here `HUBTEL_SMS_FROM`) and
+`HUBTEL_CALLBACK_URL` (here built from `PUBLIC_URL`: `{PUBLIC_URL}/api/hubtel/callback/receive`
+and `/send`). Use the names in this table: they are what the code reads.
 
 Before the first real payment:
 
