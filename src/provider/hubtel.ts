@@ -112,6 +112,8 @@ export interface HubtelPaymentStore {
   /** Flag a payment for the team: the sender's money moved but the payout didn't complete. */
   flag(transactionId: string, reason: string): void;
   flagged(transactionId: string): string | null;
+  /** True if Hubtel's callback (from its address) reported this collection failed (2001). */
+  receiveFailed(collectRef: string): boolean;
 }
 
 export function memoryHubtelPaymentStore(): HubtelPaymentStore {
@@ -126,6 +128,7 @@ export function memoryHubtelPaymentStore(): HubtelPaymentStore {
     getByRef: (ref) => [...byTx.values()].find((p) => p.collectRef === ref || p.payoutRef === ref),
     flag: (id, reason) => void (flags.has(id) || flags.set(id, reason)),
     flagged: (id) => flags.get(id) ?? null,
+    receiveFailed: () => false,
   };
 }
 
@@ -200,6 +203,14 @@ export class HubtelProvider implements FinancialProviderAdapter {
       demo: false,
       simulatedPrompt: false,
     };
+  }
+
+  /** The collection's state at Hubtel for a payment started here (read-only; for the daily review). */
+  async collectionState(transactionId: string): Promise<"Paid" | "Unpaid" | "Refunded" | "not_found" | null> {
+    const payment = this.store.get(transactionId);
+    if (!payment) return null;
+    const c = await this.collectionStatus(payment);
+    return "notFound" in c ? "not_found" : "unclear" in c ? null : c.status;
   }
 
   /** Whether a payment needs the team (and why), for support and the app. */
@@ -455,6 +466,10 @@ export class HubtelProvider implements FinancialProviderAdapter {
     const collected = await this.collectionStatus(payment);
     if ("unclear" in collected) return collected.unclear;
     if ("notFound" in collected || collected.status === "Unpaid") {
+      // The status check has no "failed" value; Hubtel's callback says 2001 when the sender
+      // declines (or the prompt expires). Stopping is the safe direction: nothing is paid out,
+      // and a collection that is somehow Paid later shows in the daily review.
+      if (this.store.receiveFailed(payment.collectRef)) return fail("authorisation_declined", "The payment wasn't approved on your phone, so nothing was sent.");
       return fail("authorisation_not_approved", "Waiting for you to approve on your phone.");
     }
     if (collected.status === "Refunded") return fail("authorisation_declined", "Hubtel says this payment was refunded, so nothing was sent.");

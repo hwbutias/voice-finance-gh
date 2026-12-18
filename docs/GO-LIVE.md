@@ -1,0 +1,191 @@
+# Going live: the real-mode server with Hubtel
+
+Step by step, from "Hubtel keys arrived" to the first real payment between the team's own
+phones. It builds on [DEPLOY-GHANA.md](DEPLOY-GHANA.md) (the server in Accra) and
+[HUBTEL.md](HUBTEL.md) (how the Hubtel connection works). Run the commands as an administrator
+over SSH.
+
+> **First users: just the team, small amounts.** Only invited numbers can sign in. Nothing here
+> replaces the licence (decision 1), the lawyer's review, or Hubtel's written confirmation that
+> collect-then-pay-out is allowed. Those come first (step 0).
+
+## 0. Before anything: what must be in hand
+
+| What | From | Where it goes |
+|---|---|---|
+| Written confirmation that collect-then-pay-out is allowed (licence, agreement, refunds) | Hubtel and the lawyer | on file |
+| Merchant account with Receive Money, Send Money, both status checks, wallet verification and SMS enabled | Hubtel | step 3 |
+| API ID and API Key (Programmable keys > Payment keys) | Hubtel portal | step 3 |
+| Collection and disbursement account numbers (Account IDs) | Hubtel portal | step 3 |
+| SMS Client ID and Secret, and the approved sender name (at most 11 characters) | Hubtel | step 3 |
+| The agreed fee the sender pays (e.g. `0`, `1%`, `1%+0.50`) | the agreement | step 3 |
+| The server in Accra, set up to section 6 of DEPLOY-GHANA.md | hosting provider | step 1 |
+| The site's https address (a domain pointing at the server) | domain registrar | step 2 |
+| The invite list: the team's own mobile numbers | the team | step 3 |
+| Written answers to the open questions in HUBTEL.md ("To ask Hubtel") | Hubtel | on file |
+
+Keys are typed only into the server's settings file (step 3). Never paste them into a chat,
+email, ticket or the repository.
+
+## 1. The server
+
+Follow [DEPLOY-GHANA.md](DEPLOY-GHANA.md) sections 1 to 6 (server basics, Node.js, service,
+HTTPS), with these differences for real mode:
+
+- **Build the real-mode app** instead of the test site, in section 3 and every update (section 9):
+
+  ```bash
+  sudo -u voicefinance npm run build:live
+  ```
+
+- **Database:** a new, empty one. Never copy the test site's database: real mode refuses one
+  that holds demo data.
+
+## 2. The server's public address, for Hubtel's allow-list
+
+Hubtel only answers requests from addresses on its allow-list (a 403 means "not on the list").
+
+1. Find the server's public IPv4 address in the hosting provider's control panel.
+2. Send it to Hubtel's Retail Systems Engineer and ask them to allow-list it for every API on the
+   merchant account (payments, status checks, wallet verification, SMS).
+3. Wait for their written "done" before step 5.
+
+## 3. Settings
+
+Edit `/etc/voice-finance/env` (owner root, group voicefinance, mode 640: see DEPLOY-GHANA.md
+section 4). The template is `.env.example` in the repository. Real mode needs:
+
+```ini
+NODE_ENV=production
+PORT=10000
+VF_MODE=live
+VF_DB=/var/lib/voice-finance/live.db
+PUBLIC_URL=https://app.example.com.gh
+# The team's own numbers, comma-separated. Nobody else can sign in.
+VF_INVITED_PHONES=
+VAPID_PUBLIC_KEY=
+VAPID_PRIVATE_KEY=
+VF_BACKUP_DIR=/var/backups/voice-finance
+VF_BACKUP_KEY=
+VF_BACKUP_HOUR=1
+VF_BACKUP_KEEP=30
+# Hubtel payments
+HUBTEL_API_ID=
+HUBTEL_API_KEY=
+HUBTEL_COLLECTION_ACCOUNT=
+HUBTEL_DISBURSEMENT_ACCOUNT=
+HUBTEL_FEE=
+# Hubtel SMS
+HUBTEL_SMS_CLIENT_ID=
+HUBTEL_SMS_CLIENT_SECRET=
+HUBTEL_SMS_FROM=
+```
+
+Notes:
+
+- `SITE_PASSWORD` is optional in real mode (the invite list already limits who can sign in).
+  If set, Hubtel's results still reach the server: the callback address is exempt.
+- `KHAYA_API_KEY` (Twi speech) sends voice outside Ghana: leave it unset for real customers until
+  the lawyer and the Bank of Ghana have cleared it (DEPLOY-GHANA.md checklist).
+- Leave `ANTHROPIC_API_KEY` unset: the assistant uses the free keyword rules (decision 5).
+
+## 4. Let only Hubtel reach the callback address (Caddy)
+
+The app already refuses callbacks from any address but Hubtel's (`18.202.122.131`). Blocking
+them at the front door as well costs nothing. In `/etc/caddy/Caddyfile`:
+
+```
+app.example.com.gh {
+	tls {
+		protocols tls1.3
+	}
+	@not_hubtel {
+		path /api/hubtel/callback/*
+		not remote_ip 18.202.122.131
+	}
+	respond @not_hubtel 403
+	reverse_proxy 127.0.0.1:10000
+}
+```
+
+```bash
+sudo systemctl reload caddy
+```
+
+Caddy passes the caller's real address to the app in `X-Forwarded-For` (and ignores one a caller
+sends itself), which is what the app checks. If Hubtel gives a different or extra callback
+address, add it here and in `HUBTEL_CALLBACK_IPS` (comma-separated).
+
+## 5. Start it, and read what it says
+
+```bash
+sudo systemctl restart voice-finance
+journalctl -u voice-finance -n 30
+```
+
+Real mode lists everything still missing and refuses to start until the list is empty:
+for example `Hubtel payments are half set up: missing HUBTEL_API_KEY` or `Backups are required
+with real money`. It names settings, never their values. When it starts, the log says
+`Real-mode site on port 10000` and `Real mode: real providers and real money. No demo data.`
+
+Then:
+
+```bash
+curl -sI https://app.example.com.gh/healthz          # HTTP/2 200
+sudo -u voicefinance bash -c 'set -a; . /etc/voice-finance/env; node dist/src/server/backup-cli.js now'
+sudo -u voicefinance bash -c 'set -a; . /etc/voice-finance/env; node dist/src/server/backup-cli.js check'
+```
+
+## 6. The first real payment (two of the team's own phones, GH₵1)
+
+Do this together, with both phones in hand and Hubtel's merchant dashboard open.
+
+1. **Sign in** on phone A with its invited number. The code must arrive **by SMS** within a
+   minute; it never shows on screen. (No SMS: check the sender name approval and SMS credit.)
+2. **Connect phone A's wallet** (Accounts > Add an account, its own number). The app should say
+   "Number found" with the network.
+3. **Send GH₵1 to phone B** by typing "Send 1 cedi to 0XX XXX XXXX". Check the name the app
+   shows is phone B's registered name, and the fee is the agreed fee.
+4. **Confirm.** Phone A gets the network's own prompt for the total. Approve it with the PIN on
+   the phone's prompt (never in the app).
+5. Tap **I've approved it**. The app should pay out and then track it. Tap **Check status with
+   provider** until it says **Done**. Phone B should get the money and the network's SMS.
+6. **Check Hubtel's dashboard:** one collection (the total) and one payout (GH₵1), with our
+   references (starting `vfc` and `vfp`).
+7. **Check nothing needs the team:**
+
+   ```bash
+   cd /srv/voice-finance/app
+   sudo -u voicefinance bash -c 'set -a; . /etc/voice-finance/env; npm run -s hubtel:review'   # "Nothing to review."
+   ```
+
+8. **Try a decline:** start another GH₵1 and **decline** on phone A's prompt. Hubtel sends its
+   result to the server (code 2001); tapping **I've approved it** must then say it wasn't
+   approved, and nothing may reach phone B. (If Hubtel's result hasn't arrived, the app keeps
+   waiting: tap **Cancel**.) Run the review (step 6.7) again: it checks with Hubtel that the
+   cancelled payment wasn't collected after all.
+
+Write down what happened at each step (time, amounts, references). Any surprise: stop, and
+don't send more until it's understood.
+
+## 7. Every day while real money moves
+
+- `npm run -s hubtel:review` (as in step 6.7) every morning. It first asks Hubtel about payments
+  that ended in the app without a payout in the last 14 days (cancelled, declined, expired), in
+  case one was collected anyway. Each payment listed had the sender's money collected but the
+  payout refused, unclear, for a different amount, or after the payment had ended. Look up both
+  references in Hubtel's dashboard; complete the payout or return the money, and record what was
+  done. Never re-send from the app.
+- Keep the disbursement account funded (a payout refused with code 4075 means it ran short).
+- The outside uptime check on `/healthz` (DEPLOY-GHANA.md section 10).
+- The weekly restore drill (DEPLOY-GHANA.md section 8).
+
+## 8. If something goes wrong
+
+- **Stop new payments at once:** `sudo systemctl stop voice-finance`. Payments already started
+  stay recorded; nothing is lost. Hubtel still holds its side.
+- **Hubtel says 401:** wrong key, or the account number doesn't match the key. **403:** this
+  server isn't on the allow-list, or the network isn't enabled. **4075:** the disbursement
+  account is short. (Full list: HUBTEL.md and the companion in `docs/hubtel/`.)
+- **A keys leak (or might have):** ask Hubtel to revoke and reissue them, put the new ones in the
+  settings file, restart.

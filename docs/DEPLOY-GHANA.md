@@ -3,6 +3,9 @@
 Step by step, for the managed server rented from a provider in an Accra data centre. Written for
 Ubuntu 24.04 LTS; run the commands as an administrator over SSH.
 
+> **Real mode:** for the real-mode server with Hubtel, follow this guide to section 6 together
+> with [GO-LIVE.md](GO-LIVE.md), which lists the differences and the first real payment.
+>
 > **Where the app stands.** This guide gets the server, encryption, HTTPS and backups ready. The
 > app is still the prototype: providers are simulated (MTN's sandbox only), sign-in codes are
 > shown on screen, and the site is behind a shared password. **Real customers wait** for the

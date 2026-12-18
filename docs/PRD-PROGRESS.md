@@ -271,6 +271,12 @@ needs credentials from a Kowri rep.
     (Hubtel's example replies), and the browser test now runs through the Hubtel code against
     a fake Hubtel. Tried: 1,238 unit tests and 27 browser tests passed; real mode with Hubtel
     settings starts once backups are set.
+  - Go-live guide (`docs/GO-LIVE.md`): what must be in hand, the server differences, Hubtel's
+    allow-list, the settings, letting only Hubtel reach the callback address, the first GH₵1
+    payment between the team's own phones (and a decline), the daily review, and what to do
+    when something goes wrong. Also: a decline now ends as "declined" (Hubtel's 2001 callback
+    with an Unpaid status), and the daily review asks Hubtel about payments that ended in the
+    app without a payout, in case one was collected anyway.
   - Next (needs the user and Hubtel): merchant account and keys, the server on Hubtel's
     allow-list, an approved SMS sender name, a funded disbursement account, and written
     confirmation from Hubtel and the lawyer that collect-then-pay-out is allowed.

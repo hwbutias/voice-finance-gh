@@ -12,6 +12,7 @@ export function sqliteHubtelPaymentStore(db: Database, now: () => Date = () => n
   const byRef = db.prepare("SELECT payment_json FROM hubtel_payments WHERE collect_ref = ? OR payout_ref = ?");
   // The first reason is kept: a later one never hides why the team was called.
   const setFlag = db.prepare("UPDATE hubtel_payments SET needs_review = ?, updated_at = ? WHERE transaction_id = ? AND needs_review IS NULL");
+  const failedCallback = db.prepare("SELECT 1 FROM hubtel_callbacks WHERE kind = 'receive' AND client_reference = ? AND response_code = '2001' LIMIT 1");
   const getFlag = db.prepare("SELECT needs_review FROM hubtel_payments WHERE transaction_id = ?");
   const read = (row: unknown): HubtelPayment | undefined => (row ? (JSON.parse((row as { payment_json: string }).payment_json) as HubtelPayment) : undefined);
   return {
@@ -24,6 +25,7 @@ export function sqliteHubtelPaymentStore(db: Database, now: () => Date = () => n
     flag(id, reason) {
       setFlag.run(reason.slice(0, 300), now().toISOString(), id);
     },
+    receiveFailed: (ref) => failedCallback.get(ref) !== undefined,
     flagged: (id) => ((getFlag.get(id) as { needs_review: string | null } | undefined)?.needs_review ?? null),
   };
 }
@@ -37,6 +39,21 @@ export function hubtelPaymentsToReview(db: Database): { transactionId: string; r
       updated_at: string;
     }[]
   ).map((r) => ({ transactionId: r.transaction_id, reason: r.needs_review, since: r.updated_at }));
+}
+
+/**
+ * Payments started with Hubtel but never paid out, whose payment in the app has ended
+ * (cancelled, declined, expired, failed), started since `since`. Their collections are
+ * checked in the daily review: one Hubtel collected anyway must be returned.
+ */
+export function hubtelEndedWithoutPayout(db: Database, since: Date): string[] {
+  const rows = db
+    .prepare(
+      `SELECT h.transaction_id, h.payment_json FROM hubtel_payments h JOIN transactions t ON t.id = h.transaction_id
+       WHERE t.status IN ('cancelled', 'failed', 'expired') AND h.needs_review IS NULL AND h.created_at >= ?`,
+    )
+    .all(since.toISOString()) as { transaction_id: string; payment_json: string }[];
+  return rows.filter((r) => !(JSON.parse(r.payment_json) as { payoutRequested?: boolean }).payoutRequested).map((r) => r.transaction_id);
 }
 
 /** Keep a callback exactly as received (Hubtel's callbacks aren't signed: they are records, not decisions). */

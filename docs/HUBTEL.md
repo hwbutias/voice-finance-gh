@@ -31,13 +31,19 @@ unknown (see "What the code does not assume").
    different amount than the app showed, the person is told to decline, and that payment is
    never paid out.
 3. **Confirm.** The collection status check must say `Paid` for exactly that total.
+   A decline shows in the status check only as `Unpaid`; Hubtel's callback says `2001`. With
+   both, the payment ends as declined (nothing is paid out). A callback never overrides `Paid`.
 4. **Pay out.** Only then does Direct Send Money pay the recipient from the disbursement
    account. `0001` means "accepted": the app tracks it ("don't send it again") until the payout
    status check says `success`.
 5. **If the payout is refused or unclear,** the payment is flagged for the team and the app
    says the result isn't known yet (never "no money moved", because the sender's money did move).
    The team returns or completes it by hand: `npm run hubtel:review` lists these payments with
-   their Hubtel references. No automatic refund until Hubtel and the lawyer confirm one.
+   their Hubtel references. It also asks Hubtel about payments that ended in the app without a
+   payout in the last 14 days, in case one was collected anyway (a late approval after a
+   cancel). No automatic refund until Hubtel and the lawyer confirm one.
+
+Day-to-day running and the first real payment: [GO-LIVE.md](GO-LIVE.md).
 
 Never twice: each step has its own ClientReference (from our transaction ID, 35 characters),
 saved before the call. On a timeout or server error the step's status is checked; nothing is

@@ -7,7 +7,8 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { openDatabase, type Database } from "../src/db/index.js";
 import { pesewas } from "../src/money.js";
 import { HubtelProvider, hubtelReference, hubtelSms, fromHubtelAmount, toHubtelAmount } from "../src/provider/hubtel.js";
-import { hubtelPaymentsToReview, sqliteHubtelPaymentStore } from "../src/provider/hubtel-store.js";
+import { hubtelEndedWithoutPayout, hubtelPaymentsToReview, recordHubtelCallback, sqliteHubtelPaymentStore } from "../src/provider/hubtel-store.js";
+import { DEMO_USER, seedDemoData } from "../src/server/dev.js";
 import { sessionAuthenticator } from "../src/server/auth.js";
 import type { ApiRequest } from "../src/server/http.js";
 import { createLiveApi, liveProblems, liveServicesFromEnv, parseFee } from "../src/server/live.js";
@@ -244,6 +245,36 @@ describe("a payment: collect, then pay out", () => {
     expect(await provider.submitTransaction(TX, COLLECT)).toMatchObject({ ok: true, value: { status: "unknown" } });
     expect(hubtel.to("smp.hubtel.com")).toHaveLength(0);
     expect(hubtelPaymentsToReview(db)).toEqual([expect.objectContaining({ transactionId: TX, reason: expect.stringMatching(/amount_mismatch/) })]);
+  });
+
+  it("a decline: the status says Unpaid, and Hubtel's callback (2001) ends it as declined, with nothing sent", async () => {
+    await started();
+    hubtel.on(/api-txnstatus\.hubtel\.com/, { body: collection(COLLECT, "Unpaid", 5.05) });
+    // Without the callback, still waiting.
+    expect(await provider.submitTransaction(TX, COLLECT)).toMatchObject({ ok: false, error: "authorisation_not_approved" });
+    recordHubtelCallback(db, "receive", { ResponseCode: "2001", Message: "failed", Data: { ClientReference: COLLECT } }, "18.202.122.131", new Date());
+    expect(await provider.submitTransaction(TX, COLLECT)).toMatchObject({ ok: false, error: "authorisation_declined" });
+    expect(hubtel.to("smp.hubtel.com")).toHaveLength(0);
+  });
+
+  it("a 2001 callback never overrides a Paid collection (the status check decides)", async () => {
+    await started();
+    recordHubtelCallback(db, "receive", { ResponseCode: "2001", Data: { ClientReference: COLLECT } }, "18.202.122.131", new Date());
+    hubtel.on(/api-txnstatus\.hubtel\.com/, { body: collection(COLLECT, "Paid", 5.05) }).on(/smp\.hubtel\.com/, { body: sendPending(PAYOUT, 5) });
+    expect(await provider.submitTransaction(TX, COLLECT)).toMatchObject({ ok: true, value: { status: "processing" } });
+  });
+
+  it("the daily review finds a payment that ended in the app but that Hubtel collected anyway", async () => {
+    seedDemoData(db, new Date("2026-12-18T09:00:00Z"));
+    const account = (db.prepare("SELECT id FROM financial_accounts WHERE user_id = ? LIMIT 1").get(DEMO_USER) as { id: string }).id;
+    db.prepare("INSERT INTO transactions (id, user_id, status, amount_minor, source_account_id, recipient_id, created_at, updated_at) VALUES (?, ?, 'cancelled', 500, ?, 'r', 'x', 'x')").run(TX, DEMO_USER, account);
+    await started();
+    expect(hubtelEndedWithoutPayout(db, new Date("2000-01-01"))).toEqual([TX]);
+    hubtel.on(/api-txnstatus\.hubtel\.com/, { body: collection(COLLECT, "Paid", 5.05) });
+    expect(await provider.collectionState(TX)).toBe("Paid");
+    // Once flagged (or paid out), it isn't listed again.
+    sqliteHubtelPaymentStore(db).flag(TX, "collected_after_end");
+    expect(hubtelEndedWithoutPayout(db, new Date("2000-01-01"))).toEqual([]);
   });
 
   it("treats a refunded collection as declined (nothing sent)", async () => {
