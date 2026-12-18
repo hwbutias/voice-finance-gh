@@ -24,6 +24,7 @@ import { ApiInsights, LocalInsights, type InsightsBackend } from "./insights/sto
 import { ApiSafety, LocalSafety, type SafetyBackend } from "./safety/store";
 import { deviceAlerter, deviceAlertsOn } from "./notifications/device";
 import { refreshPush } from "./notifications/push";
+import { spokenAlerter, spokenAlertsOn } from "./notifications/spoken";
 import { feedFromAutomation } from "./notifications/feed";
 import { ApiNotifications, LocalNotifications, type NotificationsBackend } from "./notifications/store";
 import { AutomationStore, type AutomationBackend } from "./automation/store";
@@ -269,6 +270,12 @@ export function App() {
   // One per data source, so switching source doesn't alert for everything already there.
   const [alerters] = useState(() => ({ local: deviceAlerter(), api: deviceAlerter() }));
   useEffect(() => void alerters[notices.mode](noticesState.items, language === "en", hidden, deviceAlertsOn()), [noticesState.items]);
+  // Spoken alerts: never while the assistant is open (it would talk over the conversation).
+  const [speakers] = useState(() => {
+    const say = (text: string, lang: Language) => voiceOut.speakIn(text, lang);
+    return { local: spokenAlerter(say), api: spokenAlerter(say) };
+  });
+  useEffect(() => void speakers[notices.mode](noticesState.items, language, hidden, spokenAlertsOn() && !voice), [noticesState.items]);
   const [apiAutomation] = useState(() => new ApiAutomationStore());
   const automation: AutomationBackend = data === "api" ? apiAutomation : localAutomation;
   const agent: AgentBackend = data === "api" ? apiAgent : localAgent;
@@ -633,6 +640,7 @@ export function App() {
             t={t}
             en={language === "en"}
             hidden={hidden}
+            voice={voiceOut}
             onBack={() => setShowNotifications(false)}
             onOpenPayment={data === "api" ? (id) => setDetail(id) : undefined}
             onOpenRules={() => {

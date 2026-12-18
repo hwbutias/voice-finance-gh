@@ -1,5 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { ArrowDownLeft, ArrowLeft, BellRing, CalendarClock, CircleCheck, CircleX, Clock, Megaphone, Repeat, ShieldAlert, Smartphone, Undo2 } from "lucide-react";
+import { ArrowDownLeft, ArrowLeft, BellRing, Volume2, CalendarClock, CircleCheck, CircleX, Clock, Megaphone, Repeat, ShieldAlert, Smartphone, Undo2 } from "lucide-react";
 import type { NotificationKind } from "../../../src/notifications.js";
 import type { Strings } from "../i18n";
 import { deviceAlertsOn, deviceAlertsSupported, turnOffDeviceAlerts, turnOnDeviceAlerts } from "../notifications/device";
@@ -7,6 +7,8 @@ import { pushSupported, turnOffPush, turnOnPush } from "../notifications/push";
 import { ApiClient } from "../api/client";
 import type { Notice, NotificationsBackend } from "../notifications/store";
 import { noticeText } from "../notifications/text";
+import { setSpokenAlerts, spokenAlertsOn } from "../notifications/spoken";
+import { onVoicesChanged, type BrowserVoice } from "../voice/voice-out";
 import { ICON } from "./icon";
 
 type Props = {
@@ -22,6 +24,8 @@ type Props = {
   onOpenBill: (savedId: string) => void;
   /** Security notices open the Safety screen (FRAUD-001). */
   onOpenSafety: () => void;
+  /** Spoken alerts: this phone's voices (absent: the switch isn't shown). */
+  voice?: Pick<BrowserVoice, "available" | "canSpeak" | "speakIn"> | undefined;
 };
 
 const ICONS: Record<NotificationKind, { icon: typeof CircleCheck; tone: string }> = {
@@ -43,11 +47,22 @@ const ICONS: Record<NotificationKind, { icon: typeof CircleCheck; tone: string }
 const when = (iso: string) => new Date(iso).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
 /** Everything the app told the user about, newest first. Opening one marks it read. */
-export function NotificationsScreen({ store, t, en, hidden, onBack, onOpenPayment, onOpenRules, onOpenBill, onOpenSafety }: Props) {
+export function NotificationsScreen({ store, t, en, hidden, onBack, onOpenPayment, onOpenRules, onOpenBill, onOpenSafety, voice }: Props) {
   const state = useSyncExternalStore(store.subscribe, store.getState);
   const n = t.notices;
   const [alerts, setAlerts] = useState(deviceAlertsOn());
   const [denied, setDenied] = useState(false);
+  const [spoken, setSpoken] = useState(spokenAlertsOn());
+  const language = en ? "en" : "tw";
+  const [, voicesLoaded] = useState(0);
+  useEffect(() => onVoicesChanged(() => voicesLoaded((v) => v + 1)), []);
+  const canSpeak = voice?.canSpeak(language) ?? false;
+  const toggleSpoken = () => {
+    setSpokenAlerts(!spoken);
+    // Turning on says so out loud: the user hears what it will sound like.
+    if (!spoken) voice?.speakIn(n.spokenOn, language);
+    setSpoken(!spoken);
+  };
   useEffect(() => void store.load(), [store]);
 
   const open = (notice: Notice) => {
@@ -99,6 +114,27 @@ export function NotificationsScreen({ store, t, en, hidden, onBack, onOpenPaymen
             </div>
             <button type="button" role="switch" aria-checked={alerts} aria-label={n.deviceTitle} onClick={() => void toggleAlerts()} className={`relative mt-0.5 h-7 w-12 shrink-0 rounded-full transition ${alerts ? "bg-brand dark:bg-accent" : "bg-line"}`}>
               <span className={`absolute top-0.5 size-6 rounded-full bg-white shadow transition-all ${alerts ? "left-[22px]" : "left-0.5"}`} />
+            </button>
+          </section>
+        )}
+
+        {voice?.available && (
+          <section className="mt-3 flex items-start gap-3 rounded-2xl bg-surface p-4">
+            <Volume2 {...ICON} size={20} className="mt-0.5 shrink-0 text-muted" />
+            <div className="flex-1">
+              <p className="text-sm font-medium">{n.spokenTitle}</p>
+              <p className="mt-0.5 text-xs text-muted">{!canSpeak ? n.spokenNoVoice : hidden ? n.spokenHidden : n.spokenBody}</p>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={spoken && canSpeak}
+              aria-label={n.spokenTitle}
+              disabled={!canSpeak}
+              onClick={toggleSpoken}
+              className={`relative mt-0.5 h-7 w-12 shrink-0 rounded-full transition disabled:opacity-40 ${spoken && canSpeak ? "bg-brand dark:bg-accent" : "bg-line"}`}
+            >
+              <span className={`absolute top-0.5 size-6 rounded-full bg-white shadow transition-all ${spoken && canSpeak ? "left-[22px]" : "left-0.5"}`} />
             </button>
           </section>
         )}

@@ -215,7 +215,17 @@ needs credentials from a Kowri rep.
   unread count, Notifications screen (open one → the payment or Rules), mark read/all
   read. Optional alerts on this device (the browser's notifications, off until turned
   on); with "Hide balances" on they never show amounts. The in-browser demo has labelled
-  demo notices plus its own automation. SMS needs a provider; spoken alerts are not done yet.
+  demo notices plus its own automation. SMS needs a provider.
+- ✅ **Spoken alerts** (voice is primary): "Read new alerts aloud" on the Notifications screen,
+  off by default. While the app is open, new notices are read with this phone's own voice
+  (free, no speech service): up to two in full, then "and N more". Never while the assistant
+  is open; never amounts while balances are hidden; Twi only with a Twi voice (most phones
+  have none, so the switch says alerts are shown, not read). Turning it on says a short
+  sample. The screen re-checks when the browser finishes loading its voices.
+  `app/src/notifications/spoken.ts`, tests in `spoken.test.ts` (5). Checked in a browser with
+  a recording voice: the sample, "Money received. GH₵50.00 arrived in MTN MoMo." after money
+  arrived, nothing after turning it off, "Money arrived in MTN MoMo." with balances hidden,
+  and the Twi note.
 - ✅ **Web push** (decision 7: web push now, Firebase later for a native app). "Alerts on this
   device" also signs the phone up for alerts while the app is closed (`src/server/push.ts`,
   `app/src/sw.ts`, migration 26). Each new notice is encrypted for each phone (RFC 8291), with

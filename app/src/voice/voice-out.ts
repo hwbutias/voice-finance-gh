@@ -85,6 +85,17 @@ export class BrowserVoice implements SpeechOutput {
  * The best built-in voice for a language, or null. English: Ghanaian, then British, then
  * any English. Twi: an Akan or Twi voice ("ak", "tw"), never an English one.
  */
+/**
+ * Browsers load their voices a moment after the page opens (Chrome starts with none): call
+ * `listener` when the list changes, so "no voice for this language" can be checked again.
+ */
+export function onVoicesChanged(listener: () => void): () => void {
+  const synth = typeof window === "undefined" ? undefined : (window as unknown as { speechSynthesis?: EventTarget }).speechSynthesis;
+  if (!synth?.addEventListener) return () => {};
+  synth.addEventListener("voiceschanged", listener);
+  return () => synth.removeEventListener("voiceschanged", listener);
+}
+
 export function pickVoice<V extends { lang: string }>(voices: readonly V[], language: Language): V | null {
   const lang = (v: V) => v.lang.toLowerCase().replace("_", "-");
   if (language === "tw") return voices.find((v) => /^(ak|tw)(-|$)/.test(lang(v))) ?? null;
