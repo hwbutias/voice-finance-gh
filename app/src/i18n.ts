@@ -2965,12 +2965,16 @@ export function assistantText(message: AssistantMessage, language: Language): st
           ? "Paying bills, airtime and data isn't available yet: it needs a billing partner."
           : message.feature === "cash"
             ? "Cash deposits and withdrawals with agents aren't available yet: they need the agent network."
-            : "Smart rules aren't available yet: your network doesn't share your balance with this app, and each transfer would need your approval."
+            : message.feature === "bank"
+              ? "Sending to bank accounts isn't available yet: the payment connection pays mobile money numbers only."
+              : "Smart rules aren't available yet: your network doesn't share your balance with this app, and each transfer would need your approval."
         : message.feature === "bills"
           ? "Bills, airtime ne data tua nnya mmaeɛ: ɛhia ɔfekuo a ɔboa wɔ bills tua mu."
           : message.feature === "cash"
             ? "Sika a wode bɛto mu anaa wobɛyi afiri agents nkyɛn nnya mmaeɛ: ɛhia agents nkitahodie no."
-            : "Smart rules nnya mmaeɛ: wo network mma app yi nhunu sika a ɛwɔ wo akawnt mu, na transfer biara bɛhia wo mmoa.";
+            : message.feature === "bank"
+              ? "Sika a wode bɛkɔ bank akawnt mu nnya mmaeɛ: seesei yɛtumi de sika kɔ mobile money nɔma so nko ara."
+              : "Smart rules nnya mmaeɛ: wo network mma app yi nhunu sika a ɛwɔ wo akawnt mu, na transfer biara bɛhia wo mmoa.";
       return `${why} ${can}`;
     }
     case "delayed":

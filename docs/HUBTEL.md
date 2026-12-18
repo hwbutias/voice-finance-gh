@@ -99,3 +99,18 @@ Before the first real payment:
 - Sender name rules, lead times and limits for sign-in texts.
 - Sandbox hosts and test numbers, and which APIs are enabled for this account.
 - Fees, limits, scopes, allow-listed IPs, and the collect-then-pay-out confirmation.
+
+## Connection check
+
+`npm run hubtel:check` (`src/provider/hubtel-check-cli.ts`) lists which Hubtel settings are
+set, then calls `HubtelProvider.checkConnection()`: a GET to the collection status check and to
+the payout status check with a reference that was never used (`vfx` + 32 hex). Nothing is
+collected, sent or charged. 401 means wrong keys, 403 not on the allow-list, an answer about the
+unknown reference means the keys and allow-list work. `--sms 024…` also sends one test SMS.
+
+## Not in Hubtel's documents we have
+
+Bank transfers (paying a bank account) aren't covered by the documentation pack or the
+companion, so they aren't built. In real mode the assistant says up front that sending to bank
+accounts isn't available yet. To add them we need Hubtel's official documentation for that
+service.

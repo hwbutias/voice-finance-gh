@@ -98,7 +98,7 @@ export type AssistantMessage =
   | { kind: "bill_handoff"; item: RequestSummary }
   /** Cash with an agent is finished on the Cash screen (CASH-001), filled in from the request. */
   | { kind: "cash_handoff"; item: RequestSummary }
-  | { kind: "not_available_yet"; feature: "bills" | "cash" | "rules" }
+  | { kind: "not_available_yet"; feature: "bills" | "cash" | "rules" | "bank" }
   /** A question about past spending is answered on the Insights screen (INS-001). */
   | { kind: "insights_handoff" }
   /** FRAUD-001: "I've been scammed" → the Safety screen, where a report is made and sending can be paused. */
@@ -281,7 +281,7 @@ export type SessionOptions = {
   /** Saved and recent recipients on this device. Default: this browser's storage. */
   recipients?: RecipientBook;
   /** Features that aren't available here (real mode, until a partner): the assistant says so instead of handing off. */
-  unavailable?: ReadonlyArray<"bills" | "cash" | "rules">;
+  unavailable?: ReadonlyArray<"bills" | "cash" | "rules" | "bank">;
 };
 
 /** The demo's usual source account (Telecel Cash, as in the spec's confirm card); used by "jump to state". */
@@ -415,7 +415,7 @@ export class VoiceSession {
     this.recipients = options.recipients ?? new RecipientBook();
     this.unavailable = new Set(options.unavailable ?? []);
   }
-  private readonly unavailable: ReadonlySet<"bills" | "cash" | "rules">;
+  private readonly unavailable: ReadonlySet<"bills" | "cash" | "rules" | "bank">;
 
   // ---- subscription (for React's useSyncExternalStore) ------------------------
 
@@ -654,6 +654,8 @@ export class VoiceSession {
     if (intent.recipient === null) missing.push("recipient");
     // REC-07: a bank transfer needs the bank and the account number; the app asks rather than guessing.
     const r = intent.recipient;
+    // Real mode pays mobile money numbers only: say so first, before asking for any bank details.
+    if (r?.type === "bank_account" && this.unavailable.has("bank")) return this.speak(run, { kind: "not_available_yet", feature: "bank" }, "ready");
     if (r?.type === "bank_account") {
       if (!r.bank_code || !bankNamed(r.bank_code)) missing.push("bank");
       if (!r.account_number || !checkAccountNumber(r.account_number).ok) missing.push("account_number");

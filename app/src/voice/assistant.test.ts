@@ -183,6 +183,15 @@ describe("VoiceSession.ask()", () => {
     expect(last(voice)).toEqual({ kind: "not_available_yet", feature: "rules" });
   });
 
+  it("says bank transfers aren't available yet (real mode) before asking for any bank details", async () => {
+    const assistant = new Fake({ ok: true, draft: draft({ recipient: { type: "bank_account", bank_code: null, account_number: null } }) });
+    const voice = new VoiceSession({ delay: async () => {}, assistant, unavailable: ["bank"] });
+    await voice.ask("Send 20 cedis to my bank account");
+    expect(last(voice)).toEqual({ kind: "not_available_yet", feature: "bank" });
+    expect(voice.getState().phase).toBe("ready");
+    expect(assistantText(last(voice)!, "en")).toMatch(/Sending to bank accounts isn't available yet/);
+  });
+
   it("asks which account when none was named, then carries on", async () => {
     const { voice } = session({ ok: true, draft: draft({ source_account_id: null }) });
     await voice.ask("Send 20 cedis to 055 880 0487");

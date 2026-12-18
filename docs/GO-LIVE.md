@@ -136,6 +136,25 @@ sudo -u voicefinance bash -c 'set -a; . /etc/voice-finance/env; node dist/src/se
 sudo -u voicefinance bash -c 'set -a; . /etc/voice-finance/env; node dist/src/server/backup-cli.js check'
 ```
 
+Then check the Hubtel connection itself. This moves no money: it looks up a reference that was
+never used, on the collection and the disbursement account, with Hubtel's status checks.
+
+```bash
+sudo -u voicefinance bash -c 'set -a; . /etc/voice-finance/env; node dist/src/provider/hubtel-check-cli.js'
+# and once, to see the approved sender name arrive on your own phone (one real SMS):
+sudo -u voicefinance bash -c 'set -a; . /etc/voice-finance/env; node dist/src/provider/hubtel-check-cli.js --sms 024XXXXXXX'
+```
+
+Every line should say `OK`. What a `FAIL` means:
+
+| It says | Do this |
+|---|---|
+| `refused the API ID and key (HTTP 401)` | Copy the API ID and key again from Hubtel's merchant dashboard (step 3). |
+| `refused this server (HTTP 403)` | The server's IP isn't on Hubtel's allow-list yet (step 2). |
+| `Couldn't reach Hubtel` | The server can't reach the internet, or Hubtel is down; try again later. |
+| `Unexpected answer ... Check the account number` | Ask Hubtel to confirm the collection and disbursement account numbers. |
+| `Hubtel SMS ... status` | The SMS Client ID/Secret is wrong, or the sender name isn't approved yet. |
+
 ## 6. The first real payment (two of the team's own phones, GH₵1)
 
 Do this together, with both phones in hand and Hubtel's merchant dashboard open.

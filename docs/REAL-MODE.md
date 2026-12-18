@@ -50,8 +50,11 @@ well. `KHAYA_API_KEY` turns on Twi speech. `ANTHROPIC_API_KEY` uses Claude for t
     gets the same plain answer.
 - **Balances:** where the network doesn't share a balance, the app says "Balance not shared",
   never a made-up GH₵0.00.
-- **Bank transfers:** the Hubtel connection pays mobile money numbers only; a bank account
-  request shows "Can't pay this from here" and nothing is sent.
+- **Bank transfers:** the Hubtel connection pays mobile money numbers only; asking to send to a
+  bank account gets "Sending to bank accounts isn't available yet" before any bank details are
+  asked for.
+- **Connection check:** `npm run hubtel:check` on the server checks the keys, allow-list and both
+  account numbers without moving money (docs/GO-LIVE.md step 5).
 - Agent float checks report "no figure from the network" until a network reports floats.
 
 ## Status

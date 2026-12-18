@@ -414,3 +414,28 @@ describe("Hubtel's callbacks", () => {
     expect(db.prepare("SELECT count(*) AS n FROM hubtel_callbacks").get()).toEqual({ n: 0 });
   });
 });
+
+describe("the connection check (npm run hubtel:check)", () => {
+  it("looks up an unused reference on both accounts, read-only, and says the keys work", async () => {
+    hubtel.on(/api-txnstatus\.hubtel\.com/, { status: 404, body: { message: "Transaction not found", responseCode: "4040" } });
+    hubtel.on(/smrsc\.hubtel\.com/, { status: 404, body: { ResponseCode: "4040", Data: null } });
+    const checks = await make().checkConnection();
+    expect(checks.map((c) => [c.what, c.ok])).toEqual([["collection account", true], ["disbursement account", true]]);
+    expect(hubtel.calls.every((c) => c.method === "GET" && c.body === null)).toBe(true);
+    expect(hubtel.calls[0]!.url).toMatch(/^https:\/\/api-txnstatus\.hubtel\.com\/transactions\/2020001\/status\?clientReference=vfx[0-9a-f]{32}$/);
+    expect(hubtel.calls[1]!.url).toMatch(/^https:\/\/smrsc\.hubtel\.com\/api\/merchants\/2020002\/transactions\/status\?clientReference=vfx[0-9a-f]{32}$/);
+    expect(hubtel.calls[0]!.auth).toBe(`Basic ${Buffer.from("api-id:api-key").toString("base64")}`);
+  });
+
+  it("names the problem: wrong keys, not on the allow-list, or Hubtel unreachable", async () => {
+    hubtel.on(/api-txnstatus\.hubtel\.com/, { status: 401, body: {} });
+    hubtel.on(/smrsc\.hubtel\.com/, { status: 403, body: {} });
+    const [collect, send] = await make().checkConnection();
+    expect(collect).toMatchObject({ ok: false, detail: expect.stringMatching(/API ID and key/) });
+    expect(send).toMatchObject({ ok: false, detail: expect.stringMatching(/allow-list/) });
+
+    hubtel.routes = [];
+    hubtel.on(/hubtel\.com/, "network_error");
+    expect((await make().checkConnection()).every((c) => !c.ok && /Couldn't reach Hubtel/.test(c.detail))).toBe(true);
+  });
+});

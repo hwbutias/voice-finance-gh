@@ -284,6 +284,10 @@ needs credentials from a Kowri rep.
     the "couldn't understand" reply no longer says "tap a phrase" (there are none in real
     mode). Business records, invoices, reports and staff work from the user's own records.
     Tried: 1,243 unit tests and 27 browser tests passed, plus both real-mode browser tests.
+  - Hubtel connection check (`npm run hubtel:check`): read-only lookups of an unused reference
+    on both accounts tell apart wrong keys (401), not on the allow-list (403), unreachable, and a
+    wrong account number; `--sms` sends one test text. Bank transfers say up front they aren't
+    available yet (Hubtel's documents we have don't cover them).
   - Next (needs the user and Hubtel): merchant account and keys, the server on Hubtel's
     allow-list, an approved SMS sender name, a funded disbursement account, and written
     confirmation from Hubtel and the lawyer that collect-then-pay-out is allowed.

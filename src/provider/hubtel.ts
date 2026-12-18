@@ -89,6 +89,9 @@ export type HubtelConfig = {
   store?: HubtelPaymentStore;
 };
 
+/** One line of `checkConnection`. */
+export type HubtelCheck = { what: "collection account" | "disbursement account"; ok: boolean; detail: string };
+
 /** A payment started with Hubtel. */
 export type HubtelPayment = {
   transactionId: string;
@@ -211,6 +214,34 @@ export class HubtelProvider implements FinancialProviderAdapter {
     if (!payment) return null;
     const c = await this.collectionStatus(payment);
     return "notFound" in c ? "not_found" : "unclear" in c ? null : c.status;
+  }
+
+  /**
+   * A read-only check of the connection, for `npm run hubtel:check` (docs/GO-LIVE.md): looks up a
+   * reference that was never used, once with the collection status check and once with the payout
+   * status check (Hubtel's documented status lookups). Nothing is collected, sent or charged. 401
+   * means the keys are wrong; 403 that this server isn't on Hubtel's allow-list yet; an answer
+   * about the unknown reference means the keys and allow-list work for that account.
+   */
+  async checkConnection(): Promise<HubtelCheck[]> {
+    const ref = `vfx${createHash("sha256").update(`check:${this.now().toISOString()}`).digest("hex").slice(0, 32)}`;
+    const checks: Array<{ what: HubtelCheck["what"]; url: string }> = [
+      { what: "collection account", url: `${this.host("collectionStatus")}/transactions/${encodeURIComponent(this.config.collectionAccount)}/status?clientReference=${ref}` },
+      { what: "disbursement account", url: `${this.host("payoutStatus")}/api/merchants/${encodeURIComponent(this.config.disbursementAccount)}/transactions/status?clientReference=${ref}` },
+    ];
+    const out: HubtelCheck[] = [];
+    for (const c of checks) {
+      const r = await this.http("GET", c.url);
+      if ("networkError" in r) out.push({ what: c.what, ok: false, detail: `Couldn't reach Hubtel: ${r.networkError}` });
+      else if (r.status === 401) out.push({ what: c.what, ok: false, detail: "Hubtel refused the API ID and key (HTTP 401). Check HUBTEL_API_ID and HUBTEL_API_KEY." });
+      else if (r.status === 403) out.push({ what: c.what, ok: false, detail: "Hubtel refused this server (HTTP 403): its IP address isn't on Hubtel's allow-list yet." });
+      else if ((r.status === 200 || r.status === 404) && r.body) out.push({ what: c.what, ok: true, detail: `Hubtel answered about the unused reference (HTTP ${r.status}): keys and allow-list work.` });
+      else {
+        const message = text(r.body?.Message ?? r.body?.message) ?? text(dataOf(r.body).Description);
+        out.push({ what: c.what, ok: false, detail: `Unexpected answer (HTTP ${r.status}${message ? `: ${message}` : ""}). Check the account number with Hubtel.` });
+      }
+    }
+    return out;
   }
 
   /** Whether a payment needs the team (and why), for support and the app. */

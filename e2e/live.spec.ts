@@ -116,6 +116,10 @@ test("real mode: invite-only SMS sign-in, connect a real account, pay with appro
   await page.locator("#assistant-text").fill("Keep 100 cedis in MoMo and move the rest to savings");
   await page.keyboard.press("Enter");
   await expect(page.getByText(/Smart rules aren't available yet/).last()).toBeVisible();
+  // Bank accounts: the Hubtel connection pays mobile money numbers only; said up front.
+  await page.locator("#assistant-text").fill("Send 20 cedis to GCB account 1234567890");
+  await page.keyboard.press("Enter");
+  await expect(page.getByText(/Sending to bank accounts isn't available yet/).last()).toBeVisible();
   await noDemoAnywhere(page);
 });
 
