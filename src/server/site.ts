@@ -154,7 +154,8 @@ export function createSite(options: SiteOptions) {
     const url = new URL(req.url ?? "/", "http://localhost");
     if (url.pathname === "/healthz") return send(res, 200, "text/plain; charset=utf-8", "ok");
     if (url.pathname === "/__access" && req.method === "POST" && token !== null) return gate(req, res);
-    const allowed = token === null || same(cookie(req, COOKIE) ?? "", token);
+    // Hubtel's payment results reach the API without the site password (Hubtel has no cookie).
+    const allowed = token === null || url.pathname.startsWith("/api/hubtel/callback/") || same(cookie(req, COOKIE) ?? "", token);
     if (!allowed) {
       if (url.pathname.startsWith("/api/")) return send(res, 401, "application/json; charset=utf-8", JSON.stringify({ error: "site_locked", message: "Open the site and enter its password first." }));
       return send(res, 401, "text/html; charset=utf-8", GATE_PAGE(false), { "Cache-Control": "no-store" });
@@ -183,7 +184,7 @@ async function main() {
   let handler: Handler;
   let status: string[];
   if (live) {
-    const services = await liveServicesFromEnv(process.env);
+    const services = await liveServicesFromEnv(process.env, db);
     const problems = [...liveProblems(process.env, services), ...(await liveProviderProblems(services))];
     const liveDist = resolve(process.env.VF_DIST ?? "app/dist-live");
     if (!existsLiveApp(liveDist)) problems.push(`${liveDist} has no real-mode app. Build it with: npm run build:live`);

@@ -14,7 +14,7 @@ async function smsCode(): Promise<string> {
   return /(\d{6})/.exec(r.text!)![1]!;
 }
 
-const answerPrompt = async (what: "link" | "payment") => expect((await fetch(`${LIVE_SITE}/__test/approve-${what}`, { method: "POST" })).status).toBe(200);
+const answerPrompt = async (what: "payment") => expect((await fetch(`${LIVE_SITE}/__test/approve-${what}`, { method: "POST" })).status).toBe(200);
 
 async function noDemoAnywhere(page: Page) {
   await expect(page.locator("body")).not.toContainText(/demo|simulat|prototype/i);
@@ -65,10 +65,11 @@ test("real mode: invite-only SMS sign-in, connect a real account, pay with appro
   await expect(page.getByText(/Demo number/)).toHaveCount(0);
   await page.locator("#app-frame input[inputmode=numeric]").fill("024 400 1250");
   await page.getByRole("button", { name: "Continue" }).click();
-  await expect(page.getByText("Approve on your provider's prompt")).toBeVisible();
+  // Hubtel checks the number is an active wallet (and on which network); ownership is proven on
+  // every payment by the network's own prompt on that phone.
+  await expect(page.getByText("Number found")).toBeVisible();
+  await expect(page.getByText(/will ask this phone to approve every payment/)).toBeVisible();
   await noDemoAnywhere(page);
-  await answerPrompt("link");
-  await page.getByRole("button", { name: "I've approved it" }).click();
   await page.getByRole("button", { name: "Connect account" }).click();
   await expect(page.getByText("MTN MoMo is connected.")).toBeVisible();
   await noDemoAnywhere(page);
@@ -85,7 +86,7 @@ test("real mode: invite-only SMS sign-in, connect a real account, pay with appro
   await page.getByRole("button", { name: "Send", exact: true }).click();
   await page.locator("#assistant-text").fill("Send 5 cedis to 0558800487");
   await page.keyboard.press("Enter");
-  await expect(page.getByText(/Send GH₵5\.00 to Ama Mensah on MTN\?/)).toBeVisible();
+  await expect(page.getByText(/Send GH₵5\.00 to AMA MENSAH on MTN\?/)).toBeVisible();
   await expect(page.getByText(/Which account should I send/)).toHaveCount(0);
   await page.getByRole("button", { name: "Confirm and authorise" }).click();
   // Approval happens on the provider's prompt on the phone: no stand-in buttons here.
@@ -94,7 +95,11 @@ test("real mode: invite-only SMS sign-in, connect a real account, pay with appro
   await noDemoAnywhere(page);
   await answerPrompt("payment");
   await page.getByRole("button", { name: "I've approved it" }).click();
-  await expect(page.getByText("Done. GH₵5.00 sent to Ama Mensah (GH₵5.50 with the fee). The provider has confirmed it.")).toBeVisible();
+  // Hubtel accepted the payout ("0001", waiting): the app tracks it and never sends it again,
+  // until Hubtel's payout status check confirms it.
+  await expect(page.getByText(/Please don't send it again/)).toBeVisible();
+  await page.getByRole("button", { name: "Check status with provider" }).click();
+  await expect(page.getByText("Done. GH₵5.00 sent to AMA MENSAH (GH₵5.50 with the fee). The provider has confirmed it.")).toBeVisible();
 
   // No scripted sample phrases, and airtime says plainly it isn't available yet instead of opening a screen.
   await expect(page.getByText(/tap a phrase/i)).toHaveCount(0);

@@ -131,7 +131,7 @@ That is weaker evidence: confirm every row with the provider before signing.
 Hubtel collects from the sender's wallet into our collection account (the sender approves on
 their phone), and only once that is confirmed pays the recipient from our disbursement account;
 a failed payout is paid back to the sender. The lawyer and Hubtel must confirm the licence and
-agreement cover it. Details and what's still missing: [HUBTEL.md](HUBTEL.md).
+agreement cover it. Built from Hubtel's documentation: [HUBTEL.md](HUBTEL.md).
 
 ## 3. Twi speech service: ✅ decided: Khaya AI, free plan first
 

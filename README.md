@@ -54,7 +54,7 @@ backups and restore drills: [docs/DEPLOY-GHANA.md](docs/DEPLOY-GHANA.md).
 
 Real mode (`npm run build:live`, then `VF_MODE=live npm start`): real providers and real money
 only, no demo data, SMS sign-in for invited numbers, and its own build of the app with no demo
-controls or labels. It won't start until every real service is connected; see
+controls or labels. Payments and sign-in texts go through Hubtel ([docs/HUBTEL.md](docs/HUBTEL.md)). It won't start until every real service is connected; see
 [docs/REAL-MODE.md](docs/REAL-MODE.md).
 
 Hosted test site (decision 8, for trying the app on real phones; test money only):

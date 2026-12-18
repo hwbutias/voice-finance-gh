@@ -1,0 +1,57 @@
+/** Hubtel payments in progress and the callbacks Hubtel sent, kept in the app's database. */
+
+import type { Database } from "../db/index.js";
+import type { HubtelPayment, HubtelPaymentStore } from "./hubtel.js";
+
+export function sqliteHubtelPaymentStore(db: Database, now: () => Date = () => new Date()): HubtelPaymentStore {
+  const upsert = db.prepare(
+    `INSERT INTO hubtel_payments (transaction_id, collect_ref, payout_ref, payment_json, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)
+     ON CONFLICT(transaction_id) DO UPDATE SET payment_json = excluded.payment_json, updated_at = excluded.updated_at`,
+  );
+  const byTx = db.prepare("SELECT payment_json FROM hubtel_payments WHERE transaction_id = ?");
+  const byRef = db.prepare("SELECT payment_json FROM hubtel_payments WHERE collect_ref = ? OR payout_ref = ?");
+  // The first reason is kept: a later one never hides why the team was called.
+  const setFlag = db.prepare("UPDATE hubtel_payments SET needs_review = ?, updated_at = ? WHERE transaction_id = ? AND needs_review IS NULL");
+  const getFlag = db.prepare("SELECT needs_review FROM hubtel_payments WHERE transaction_id = ?");
+  const read = (row: unknown): HubtelPayment | undefined => (row ? (JSON.parse((row as { payment_json: string }).payment_json) as HubtelPayment) : undefined);
+  return {
+    save(p) {
+      const at = now().toISOString();
+      upsert.run(p.transactionId, p.collectRef, p.payoutRef, JSON.stringify(p), at, at);
+    },
+    get: (id) => read(byTx.get(id)),
+    getByRef: (ref) => read(byRef.get(ref, ref)),
+    flag(id, reason) {
+      setFlag.run(reason.slice(0, 300), now().toISOString(), id);
+    },
+    flagged: (id) => ((getFlag.get(id) as { needs_review: string | null } | undefined)?.needs_review ?? null),
+  };
+}
+
+/** Payments the team must handle by hand (the sender's money moved; the payout didn't complete). */
+export function hubtelPaymentsToReview(db: Database): { transactionId: string; reason: string; since: string }[] {
+  return (
+    db.prepare("SELECT transaction_id, needs_review, updated_at FROM hubtel_payments WHERE needs_review IS NOT NULL ORDER BY updated_at").all() as {
+      transaction_id: string;
+      needs_review: string;
+      updated_at: string;
+    }[]
+  ).map((r) => ({ transactionId: r.transaction_id, reason: r.needs_review, since: r.updated_at }));
+}
+
+/** Keep a callback exactly as received (Hubtel's callbacks aren't signed: they are records, not decisions). */
+export function recordHubtelCallback(db: Database, kind: "receive" | "send", body: unknown, sourceIp: string | null, at: Date): { clientReference: string | null; responseCode: string | null } {
+  const b = body && typeof body === "object" ? (body as Record<string, unknown>) : {};
+  const data = b.Data && typeof b.Data === "object" ? (b.Data as Record<string, unknown>) : {};
+  const clientReference = typeof data.ClientReference === "string" ? data.ClientReference.slice(0, 64) : null;
+  const responseCode = typeof b.ResponseCode === "string" ? b.ResponseCode.slice(0, 16) : null;
+  db.prepare("INSERT INTO hubtel_callbacks (kind, client_reference, response_code, source_ip, body, received_at) VALUES (?, ?, ?, ?, ?, ?)").run(
+    kind,
+    clientReference,
+    responseCode,
+    sourceIp,
+    JSON.stringify(body ?? null).slice(0, 20_000),
+    at.toISOString(),
+  );
+  return { clientReference, responseCode };
+}

@@ -237,7 +237,7 @@ needs credentials from a Kowri rep.
   `docs/DECISIONS-NEEDED.md`); decision 3 made (Khaya AI for Twi speech, free plan first); decision 6 made (Hubtel SMS for sign-in codes); decision 8 made (production on managed servers in an Accra data centre, as the Bank of Ghana CISD 2026 keeps customer databases in Ghana; Render for testing only; encrypted nightly backups, restore drills and the server guide `docs/DEPLOY-GHANA.md` are built); decision 12 made (data retention periods, `docs/RETENTION.md`, lawyer to confirm; the daily clean-up job, the privacy-screen periods and account closure are built); the category, the Hubtel agreement and documents are still to do. Collecting and paying out needs a licence or a
   licensed partner, plus MTN Ghana onboarding (GHS, IP allow-list, https callbacks) and
   agreed fees.
-- 🟡 Real mode, steps 1 and 3 of 3 done (`VF_MODE=live`, `src/server/live.ts`, guide `docs/REAL-MODE.md`):
+- 🟡 Real mode, all 3 steps built; waiting for Hubtel's account and keys (`VF_MODE=live`, `src/server/live.ts`, guide `docs/REAL-MODE.md`):
   - Step 1, the server with real providers only. No demo data, no stand-ins, no test routes;
     sign-in codes by SMS only, to an invite list (`VF_INVITED_PHONES`), withdrawn if the SMS
     fails; fees only from provider agreements; bills, cash agents, agent mode and the staff
@@ -259,10 +259,21 @@ needs credentials from a Kowri rep.
     account with approval on the phone, paying 5 cedis with approval on the phone, and no
     "demo", "simulated" or "prototype" anywhere on screen. Tried: 1,211 unit tests and 27
     browser tests passed; real mode refused to start and named all six missing pieces.
-  - Step 2, the Hubtel connection: money flow decided (collect, then pay out; `docs/HUBTEL.md`).
-    The documentation pack (`docs/hubtel/`) covers the requests but not Hubtel's answers,
-    callbacks, status values, SMS or the name-check address, so building waits for those pages
-    and for a Hubtel merchant account with API keys.
+  - Step 2, the Hubtel connection (`src/provider/hubtel.ts`, `docs/HUBTEL.md`), built from
+    Hubtel's documentation (`docs/hubtel/`): wallet name check on each network in turn (never
+    guessing the network), collect with Receive Money, pay out with Send Money only after the
+    collection status says Paid for the exact total, payout status check, Hubtel SMS for
+    sign-in codes, a callback address that only records Hubtel's results (they aren't signed),
+    and settings read from the server (`.env.example`; half a set is reported). Nothing is
+    ever sent twice; a refused or unclear payout is flagged for the team
+    (`npm run hubtel:review`) and never shown as "no money moved". Also fixed: "Check status
+    with provider" now works while a payment is processing. Tests: `tests/hubtel.test.ts`
+    (Hubtel's example replies), and the browser test now runs through the Hubtel code against
+    a fake Hubtel. Tried: 1,238 unit tests and 27 browser tests passed; real mode with Hubtel
+    settings starts once backups are set.
+  - Next (needs the user and Hubtel): merchant account and keys, the server on Hubtel's
+    allow-list, an approved SMS sender name, a funded disbursement account, and written
+    confirmation from Hubtel and the lawyer that collect-then-pay-out is allowed.
 
 ## Phase 2A: connected dashboard and automation simulator
 - ✅ Unified balance with "couldn't reach" disclosure (UNI-001)

@@ -27,6 +27,7 @@
     "twi:listening-export": "node scripts/twi-review.mjs listening-export",
     "twi:listening-check": "node scripts/twi-review.mjs listening-check",
     "eval:understanding": "tsc -p tsconfig.json && node dist/src/eval/cli.js",
+    "hubtel:review": "node dist/src/provider/hubtel-review-cli.js",
     "backup": "node dist/src/server/backup-cli.js now",
     "backup:key": "node dist/src/server/backup-cli.js key",
     "backup:check": "node dist/src/server/backup-cli.js check",

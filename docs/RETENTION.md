@@ -26,7 +26,7 @@ job below runs daily.
 
 | What | Tables | Kept for | Why |
 |---|---|---|---|
-| **Money records**: payments, their history and receipts, provider messages, automatic transfers, agent cash-in/out and reconciliations, account links | transactions, transaction_events, transaction_receipts, provider_callbacks, transaction_provider_context, momo_payments, automation_transfers, automation_executions, agent_transactions, agent_reconciliations, account_link_requests | **5 years** after the later of the transaction and account closure | Act 1044 s.32 |
+| **Money records**: payments, their history and receipts, provider messages, automatic transfers, agent cash-in/out and reconciliations, account links | transactions, transaction_events, transaction_receipts, provider_callbacks, transaction_provider_context, momo_payments, hubtel_payments, hubtel_callbacks, automation_transfers, automation_executions, agent_transactions, agent_reconciliations, account_link_requests | **5 years** after the later of the transaction and account closure | Act 1044 s.32 |
 | **Identity**: phone number, name, onboarding consent | users | **5 years** after account closure, then deleted | Act 1044 s.32 (customer records) |
 | **Fraud and safety**: risk checks, scam reports, review flags, sending pauses, security events | risk_assessments, fraud_reports, review_flags, sending_pauses, security_events | **5 years** after the event | Act 1044 (suspicious-activity evidence) |
 | **Complaints and disputes** | support_tickets, ticket_notes | **5 years** after the case closes | Disputes may be about money records |

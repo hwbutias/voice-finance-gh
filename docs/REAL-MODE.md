@@ -18,8 +18,8 @@ On start it checks, and lists anything missing:
 | Needed | Why | Setting |
 |---|---|---|
 | Invite list | Only these numbers can sign in during the first trial | `VF_INVITED_PHONES` (Ghana numbers, comma-separated) |
-| An SMS service | Sign-in codes are sent by SMS, never shown on screen | Hubtel SMS (next step) |
-| A real payment provider | Real accounts, balances and payments | Hubtel (next step) |
+| An SMS service | Sign-in codes are sent by SMS, never shown on screen | Hubtel SMS: `HUBTEL_SMS_*` ([HUBTEL.md](HUBTEL.md)) |
+| A real payment provider | Real accounts and payments | Hubtel: `HUBTEL_*` and `HUBTEL_FEE` ([HUBTEL.md](HUBTEL.md)) |
 | Backups | Real money records must never be lost | `VF_BACKUP_DIR`, `VF_BACKUP_KEY` ([DEPLOY-GHANA.md](DEPLOY-GHANA.md)) |
 | The site's https address | Providers send payment results there | `PUBLIC_URL` |
 | The real-mode app | The test-site app has demo controls | `npm run build:live` (or `VF_DIST`) |
@@ -47,5 +47,7 @@ well. `KHAYA_API_KEY` turns on Twi speech. `ANTHROPIC_API_KEY` uses Claude for t
 
 ## Status
 
-Built and tested (`tests/live.test.ts`). It can't run for real yet: the Hubtel connection
-(SMS and payments) is the next step, and needs a Hubtel merchant account with API keys.
+Built and tested (`tests/live.test.ts`, `tests/hubtel.test.ts`, `e2e/live.spec.ts`). The Hubtel
+connection is built from Hubtel's documentation ([HUBTEL.md](HUBTEL.md)). It can't run for real
+until there is a Hubtel merchant account with keys, the server is on Hubtel's allow-list, and
+Hubtel and the lawyer confirm the money flow.

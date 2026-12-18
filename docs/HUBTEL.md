@@ -1,61 +1,95 @@
 # Hubtel connection (real mode, step 2)
 
-Status: **waiting for the missing documentation pages** (list below). Nothing is built from
-guesses: every URL, field and code the adapter uses must come from Hubtel's own documentation.
+Status: **built and tested against Hubtel's documented examples.** It has not yet moved real
+money: that needs a Hubtel merchant account, its keys, the server on Hubtel's allow-list, and
+written confirmation from Hubtel and the lawyer that the money flow below is allowed.
 
-## Source
+Code: `src/provider/hubtel.ts` (payments, name check, SMS), `src/provider/hubtel-store.ts`
+(payments in progress, callbacks), `src/server/live.ts` (settings and callback address).
+Tests: `tests/hubtel.test.ts`, and the real-mode browser test (`e2e/live.spec.ts`), which runs
+the whole journey through this code against a fake Hubtel that answers with Hubtel's examples.
 
-- `docs/hubtel/hubtel-pack-2026-12-18.pdf`: a summary the team put together from Hubtel's public
-  developer pages (developers.hubtel.com). Those pages refuse automated readers, so they can't be
-  read from the build machine. The pack itself says it is a guide, not the full reference.
+## Sources
+
+Hubtel's developer site refuses automated readers, so it can't be read from the build machine.
+Everything is built from these, which the team prepared from Hubtel's pages:
+
+- `docs/hubtel/hubtel-companion-2026-12-18.pdf`: the documentation companion (hosts, paths,
+  fields, example replies and callbacks, status values, response codes, SMS).
+- `docs/hubtel/hubtel-pack-2026-12-18.pdf`: the first summary.
+
+Nothing beyond them is assumed. Where they say a detail is not published, the code treats it as
+unknown (see "What the code does not assume").
 
 ## How money moves (decided 18 Dec 2026: collect, then pay out)
 
-Hubtel moves money through the business's own Hubtel accounts:
+1. **Name check.** Before anything, Hubtel's wallet check gives the recipient's registered name;
+   the person confirms it. The check takes the network, and the app never guesses a network
+   from a number's prefix, so it asks MTN, Telecel (`vodafone-gh`) and AT (`tigo-gh`) in turn.
+2. **Collect.** Direct Receive Money asks the sender to approve the total (amount + agreed fee)
+   on their own phone. `0001` only means "accepted, waiting". If Hubtel says it will ask for a
+   different amount than the app showed, the person is told to decline, and that payment is
+   never paid out.
+3. **Confirm.** The collection status check must say `Paid` for exactly that total.
+4. **Pay out.** Only then does Direct Send Money pay the recipient from the disbursement
+   account. `0001` means "accepted": the app tracks it ("don't send it again") until the payout
+   status check says `success`.
+5. **If the payout is refused or unclear,** the payment is flagged for the team and the app
+   says the result isn't known yet (never "no money moved", because the sender's money did move).
+   The team returns or completes it by hand: `npm run hubtel:review` lists these payments with
+   their Hubtel references. No automatic refund until Hubtel and the lawyer confirm one.
 
-1. **Collect.** "Direct Receive Money" asks the sender to approve the amount (with the fee) on
-   their own phone. The money goes into our Hubtel collection account. This app never sees a PIN.
-2. **Wait for the final result.** A first answer of `0001` only means "accepted, waiting". The
-   final result comes to our https callback; if none arrives in 5 minutes, we ask the collection
-   status check.
-3. **Pay out, only after the collection is confirmed paid.** "Direct Send Money" pays the
-   recipient from our disbursement account.
-4. **If the payout fails,** the sender is paid back with "Direct Send Money" to their own wallet.
-   An uncertain payout is never retried: its status is checked first (the payout status check),
-   so nobody is paid twice.
+Never twice: each step has its own ClientReference (from our transaction ID, 35 characters),
+saved before the call. On a timeout or server error the step's status is checked; nothing is
+resent automatically, even after a restart. Two taps at once make one payout.
 
-Every step uses our own `ClientReference` (unique, at most 36 characters, stored before the call),
-so a repeat can be recognised. Callbacks are handled once only, however often they arrive.
+## Callbacks
 
-Because the money passes through the business for a few seconds or minutes, this needs the
-licence (decision 1) and Hubtel's agreement to cover it. Your lawyer and Hubtel must confirm
-that before real money moves.
+Hubtel posts results to `{PUBLIC_URL}/api/hubtel/callback/receive` and `.../send`. They aren't
+signed (Hubtel: no production signature in v1), so they are only accepted from Hubtel's
+documented address (`18.202.122.131`, or `HUBTEL_CALLBACK_IPS`), stored as received, and never
+decide anything on their own: decisions come from the status checks. The site password (if
+any) doesn't block them. The address check uses the first `X-Forwarded-For` entry, so the
+server must sit behind a proxy that sets it.
 
-## What the pack gives (enough for the requests we send)
+## What the code does not assume
 
-| Service | Request |
+- **Payout status values:** Hubtel documents `success` only. Any other value is "unknown" and
+  flagged for the team, never read as a failure.
+- **Automatic refunds:** none (see above).
+- **Callback authenticity:** callbacks never move money.
+- **Balances:** Hubtel doesn't share a person's wallet balance, so the app doesn't show one.
+
+## Setting it up
+
+Settings (template: `.env.example`), all in the server's secret settings, never in the code:
+
+| Setting | From |
 |---|---|
-| Receive Money | `POST https://rmp.hubtel.com/merchantaccount/merchants/{collection account}/receive/mobilemoney`: CustomerMsisdn, Channel, Amount, PrimaryCallbackURL, Description, ClientReference (CustomerName, CustomerEmail optional) |
-| Send Money | `POST https://smp.hubtel.com/api/merchants/{disbursement account}/send/mobilemoney`: RecipientName, RecipientMsisdn, Channel, Amount, PrimaryCallbackURL, Description, ClientReference (CustomerEmail optional) |
-| Collection status | `GET https://api-txnstatus.hubtel.com/transactions/{collection account}/status?clientReference=…` |
-| Payout status | `GET https://smrsc.hubtel.com/api/merchants/{disbursement account}/transactions/status?clientReference=…` |
-| Sign-in | HTTP Basic with the API ID and API Key; the server's IP address must be on Hubtel's allow-list |
-| Networks | `mtn-gh`, `vodafone-gh`, `tigo-gh` (to confirm) |
+| `HUBTEL_API_ID`, `HUBTEL_API_KEY` | Hubtel: Programmable keys > Payment keys |
+| `HUBTEL_COLLECTION_ACCOUNT`, `HUBTEL_DISBURSEMENT_ACCOUNT` | Hubtel: Account IDs |
+| `HUBTEL_FEE` | the agreed fee the sender pays: `0`, `1%`, `0.50` or `1%+0.50` |
+| `HUBTEL_SMS_CLIENT_ID`, `HUBTEL_SMS_CLIENT_SECRET`, `HUBTEL_SMS_FROM` | Hubtel SMS keys and the approved sender name (at most 11 characters) |
+| `PUBLIC_URL` | the site's https address |
 
-## Still needed from Hubtel's pages (the pack doesn't have them)
+Half a set is reported by name when the server starts, and none of it is used.
 
-Money can't be confirmed without these, so the adapter waits for them:
+Before the first real payment:
 
-1. **The answers to Receive Money and Send Money:** a full example response (fields and codes).
-2. **The callback Hubtel sends to our server:** a full example for a collection and for a payout,
-   for success and for failure, and how to tell a callback really came from Hubtel.
-3. **Both status checks:** a full example response, and every status value (for example "Paid",
-   "Unpaid", "Refunded" for collections; the values of `transactionStatus` for payouts).
-4. **Wallet name check:** the real server address (the pack only has a placeholder) and a full
-   example response.
-5. **SMS:** the "send a message" operation: address, fields, example response, and the sender
-   name rules.
-6. **Response codes:** the list of codes (`0000`, `0001` and the failure codes) and what each means.
+1. Hubtel merchant account, with Receive Money, Send Money, the status checks, wallet
+   verification and SMS enabled.
+2. The server's IP address on Hubtel's allow-list (their Retail Systems Engineer).
+3. The sender name approved for SMS.
+4. The disbursement account funded.
+5. Hubtel's go-live checks passed.
+6. Written confirmation (Hubtel and the lawyer) that collect-then-pay-out is allowed under the
+   licence and agreement, with the fees and limits.
 
-Also from Hubtel (account manager): the account numbers, the IP allow-list process, fees, payout
-limits, and whether a test (sandbox) facility exists.
+## To ask Hubtel (in writing)
+
+- Every payout `transactionStatus` value and whether it is final.
+- The exact callback for a failed Receive Money, for each network.
+- Any callback authentication beyond the source address.
+- Sender name rules, lead times and limits for sign-in texts.
+- Sandbox hosts and test numbers, and which APIs are enabled for this account.
+- Fees, limits, scopes, allow-listed IPs, and the collect-then-pay-out confirmation.

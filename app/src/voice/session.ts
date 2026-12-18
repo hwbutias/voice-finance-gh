@@ -1035,7 +1035,8 @@ export class VoiceSession {
     const tx = this.state.transaction;
     const reference = tx?.providerReference;
     if (this.state.phase !== "failure" || !tx || !reference) return Promise.resolve();
-    if (!["pending", "unknown", "disputed"].includes(tx.status)) return Promise.resolve();
+    // Still with the provider (the server's in-flight states), or disputed.
+    if (!["submitted", "processing", "pending", "unknown", "disputed"].includes(tx.status)) return Promise.resolve();
     return this.guarded(async (run) => {
       await this.enter(run, "processing");
       const response = await this.gateway.status(tx);

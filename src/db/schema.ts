@@ -959,4 +959,31 @@ export const MIGRATIONS: readonly string[] = [
   ALTER TABLE push_subscriptions ADD COLUMN last_seen_at TEXT;
   UPDATE push_subscriptions SET last_seen_at = created_at;
   `,
+  // 30. Hubtel payments in progress (collect, then pay out; docs/HUBTEL.md). Each step's
+  // ClientReference is unique, so a step can never be sent twice under a new reference.
+  // needs_review: Hubtel took the sender's money but the payout didn't go out (or its result
+  // is unclear); the team returns or completes it by hand. Callbacks are kept as received
+  // (they aren't signed: decisions use Hubtel's status checks). No PIN, key or secret here.
+  `
+  CREATE TABLE hubtel_payments (
+    transaction_id TEXT PRIMARY KEY,
+    collect_ref    TEXT NOT NULL UNIQUE,
+    payout_ref     TEXT NOT NULL UNIQUE,
+    payment_json   TEXT NOT NULL,
+    needs_review   TEXT,
+    created_at     TEXT NOT NULL,
+    updated_at     TEXT NOT NULL
+  ) STRICT;
+  CREATE INDEX hubtel_payments_review ON hubtel_payments(needs_review) WHERE needs_review IS NOT NULL;
+  CREATE TABLE hubtel_callbacks (
+    id               INTEGER PRIMARY KEY,
+    kind             TEXT NOT NULL CHECK (kind IN ('receive', 'send')),
+    client_reference TEXT,
+    response_code    TEXT,
+    source_ip        TEXT,
+    body             TEXT NOT NULL,
+    received_at      TEXT NOT NULL
+  ) STRICT;
+  CREATE INDEX hubtel_callbacks_ref ON hubtel_callbacks(client_reference);
+  `,
 ];

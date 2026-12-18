@@ -11,11 +11,13 @@
  * service, which isn't chosen, so the admin portal is off too.
  */
 import type { Database } from "../db/index.js";
-import type { Pesewas } from "../money.js";
+import { pesewas, type Pesewas } from "../money.js";
 import { normalizeGhanaPhone } from "../phone.js";
 import type { FinancialProviderAdapter } from "../provider/types.js";
 import type { Synthesizer, Transcriber } from "../speech/khaya.js";
 import { AGENT_NETWORKS } from "../agent.js";
+import { HUBTEL_CALLBACK_IPS, HubtelProvider, hubtelSms } from "../provider/hubtel.js";
+import { recordHubtelCallback, sqliteHubtelPaymentStore } from "../provider/hubtel-store.js";
 import { createApi } from "./api.js";
 import type { Interpreter } from "./assistant.js";
 import { problem, type Authenticate, type Handler } from "./http.js";
@@ -31,6 +33,8 @@ export type LiveServices = {
   sms: SmsSender | null;
   /** By provider ID (the accounts' providerId). */
   providers: Readonly<Record<string, LiveProvider>>;
+  /** Settings that were given but can't be used (e.g. half of Hubtel's keys), in plain words. */
+  problems?: readonly string[];
 };
 
 /** The words of the sign-in SMS. It never asks for anything back. */
@@ -51,7 +55,7 @@ export function invitedPhones(raw: string | undefined): { phones: ReadonlySet<st
 
 /** Everything that stops real mode from starting, in plain words. Empty means ready. */
 export function liveProblems(env: NodeJS.ProcessEnv, services: LiveServices): string[] {
-  const out: string[] = [];
+  const out: string[] = [...(services.problems ?? [])];
   const invited = invitedPhones(env.VF_INVITED_PHONES);
   if (invited.unreadable.length) out.push(`VF_INVITED_PHONES has entries that aren't Ghana mobile numbers: ${invited.unreadable.length} of them.`);
   else if (invited.phones.size === 0) out.push("VF_INVITED_PHONES is empty: list the numbers allowed to sign in (comma-separated).");
@@ -123,6 +127,16 @@ export function createLiveApi(db: Database, authenticate: Authenticate, services
     reportedFloats: async () => Object.fromEntries(AGENT_NETWORKS.map((n) => [n, null])) as Record<(typeof AGENT_NETWORKS)[number], null>,
   });
   const handler: Handler = (request) => {
+    const callback = /^\/hubtel\/callback\/(receive|send)$/.exec(request.path);
+    if (callback && request.method === "POST") {
+      // Hubtel's result for a payment step. Not signed, so it is only recorded (decisions come
+      // from Hubtel's status checks), and only from Hubtel's documented address.
+      const ip = (request.headers["x-forwarded-for"] ?? "").split(",")[0]!.trim() || null;
+      const allowed = (options.env.HUBTEL_CALLBACK_IPS ?? HUBTEL_CALLBACK_IPS.join(",")).split(",").map((x) => x.trim()).filter(Boolean);
+      if (!ip || !allowed.includes(ip)) return Promise.resolve(problem(403, "forbidden", "Not from Hubtel."));
+      recordHubtelCallback(db, callback[1] as "receive" | "send", request.body, ip, options.now?.() ?? new Date());
+      return Promise.resolve({ status: 200, body: { received: true } });
+    }
     const off = NOT_LIVE_YET.find((x) => request.path.startsWith(x.prefix));
     return off ? Promise.resolve(problem(503, "not_live_yet", off.message)) : api.handler(request);
   };
@@ -130,9 +144,55 @@ export function createLiveApi(db: Database, authenticate: Authenticate, services
 }
 
 /**
- * The real services named by the environment. None is built in yet: the Hubtel connection
- * (decision 2: payments; decision 6: SMS) is the next step, from Hubtel's own documentation.
+ * HUBTEL_FEE: the fee from the agreement with Hubtel, as a percentage and/or a fixed amount in
+ * cedis: "0", "1%", "0.50" or "1%+0.50". Rounded up to the pesewa. Null if unreadable.
  */
-export async function liveServicesFromEnv(_env: NodeJS.ProcessEnv): Promise<LiveServices> {
-  return { sms: null, providers: {} };
+export function parseFee(raw: string | undefined): ((amount: Pesewas) => Pesewas) | null {
+  const m = /^\s*(?:(\d+(?:\.\d+)?)%)?\s*\+?\s*(\d+(?:\.\d{1,2})?)?\s*$/.exec(raw ?? "");
+  if (!m || (m[1] === undefined && m[2] === undefined)) return null;
+  const percent = Number(m[1] ?? 0);
+  const fixed = Math.round(Number(m[2] ?? 0) * 100);
+  if (percent > 20) return null;
+  return (amount) => pesewas(Math.ceil((amount * percent) / 100 - 1e-9) + fixed);
+}
+
+const HUBTEL_PAYMENT_KEYS = ["HUBTEL_API_ID", "HUBTEL_API_KEY", "HUBTEL_COLLECTION_ACCOUNT", "HUBTEL_DISBURSEMENT_ACCOUNT", "HUBTEL_FEE"] as const;
+const HUBTEL_SMS_KEYS = ["HUBTEL_SMS_CLIENT_ID", "HUBTEL_SMS_CLIENT_SECRET", "HUBTEL_SMS_FROM"] as const;
+
+/**
+ * The real services named by the environment: Hubtel payments (decision 2) and Hubtel SMS
+ * (decision 6), each only when all of its settings are there. Half a set is reported, never
+ * half-used. Keys stay in the server's secret settings.
+ */
+export async function liveServicesFromEnv(env: NodeJS.ProcessEnv, db?: Database): Promise<LiveServices> {
+  const problems: string[] = [];
+  const missing = (keys: readonly string[]) => keys.filter((k) => !(env[k] ?? "").trim());
+  let sms: SmsSender | null = null;
+  const smsMissing = missing(HUBTEL_SMS_KEYS);
+  if (smsMissing.length < HUBTEL_SMS_KEYS.length) {
+    if (smsMissing.length) problems.push(`Hubtel SMS is half set up: missing ${smsMissing.join(", ")}.`);
+    else if (env.HUBTEL_SMS_FROM!.length > 11) problems.push("HUBTEL_SMS_FROM must be Hubtel's approved sender name, at most 11 characters.");
+    else sms = hubtelSms({ clientId: env.HUBTEL_SMS_CLIENT_ID!, clientSecret: env.HUBTEL_SMS_CLIENT_SECRET!, from: env.HUBTEL_SMS_FROM! });
+  }
+  const providers: Record<string, LiveProvider> = {};
+  const payMissing = missing(HUBTEL_PAYMENT_KEYS);
+  if (payMissing.length < HUBTEL_PAYMENT_KEYS.length) {
+    const fee = parseFee(env.HUBTEL_FEE);
+    if (payMissing.length) problems.push(`Hubtel payments are half set up: missing ${payMissing.join(", ")}.`);
+    else if (!fee) problems.push('HUBTEL_FEE must be the agreed fee, like "0", "1%", "0.50" or "1%+0.50".');
+    else if (!/^https:\/\/[^/\s]+/.test(env.PUBLIC_URL ?? "")) problems.push("Hubtel payments need PUBLIC_URL (the https address Hubtel sends results to).");
+    else {
+      const adapter = new HubtelProvider({
+        apiId: env.HUBTEL_API_ID!,
+        apiKey: env.HUBTEL_API_KEY!,
+        collectionAccount: env.HUBTEL_COLLECTION_ACCOUNT!,
+        disbursementAccount: env.HUBTEL_DISBURSEMENT_ACCOUNT!,
+        publicUrl: env.PUBLIC_URL!,
+        fee,
+        ...(db ? { store: sqliteHubtelPaymentStore(db) } : {}),
+      });
+      providers.hubtel = { adapter, fee };
+    }
+  }
+  return { sms, providers, problems };
 }
