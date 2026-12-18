@@ -188,7 +188,7 @@ export function App() {
     const defaultAccountId = accountsStore.getState().accounts.find((a) => a.isDefault && a.status === "connected")?.id ?? null;
     return new VoiceSession(
       data === "api"
-        ? { gateway: withConnectivity(apiGateway, isOnline), assistant: apiAssistant, speech: language === "tw" && twiSpeechOn ? twiSpeech : speech, contactsAllowed, defaultAccountId, ownPhone, recipients: recipientBook, ...(LIVE ? { unavailable: ["bills", "cash"] as const } : {}) }
+        ? { gateway: withConnectivity(apiGateway, isOnline), assistant: apiAssistant, speech: language === "tw" && twiSpeechOn ? twiSpeech : speech, contactsAllowed, defaultAccountId, ownPhone, recipients: recipientBook, ...(LIVE ? { unavailable: ["bills", "cash", "rules"] as const } : {}) }
         : { gateway: withConnectivity(localGateway, isOnline), contactsAllowed, defaultAccountId, ownPhone, recipients: recipientBook },
     );
   };
@@ -214,7 +214,8 @@ export function App() {
   const [apiAgent] = useState(() => new ApiAgentStore());
   const [localBusiness] = useState(() => new LocalBusiness());
   const [apiBusiness] = useState(() => new ApiBusiness());
-  const [tab, setTab] = useState<"home" | "activity" | "automation" | "profile">(() => fromQuery("screen", ["automation", "activity", "profile"] as const) ?? "home");
+  // Real mode has no smart rules yet (no wallet balances or standing approvals from the provider).
+  const [tab, setTab] = useState<"home" | "activity" | "automation" | "profile">(() => fromQuery("screen", LIVE ? (["activity", "profile"] as const) : (["automation", "activity", "profile"] as const)) ?? "home");
   const [voiceConsent, setVoiceConsent] = useState(hasVoiceConsent);
   type Device = { id: string; device: string; current: boolean; lastSeenAt: string };
   const [devices, setDevices] = useState<Device[] | null>(null);
@@ -246,7 +247,7 @@ export function App() {
       setSpokenReplies(!repliesMuted());
       void loadDevices();
     }
-    if (next === "home" || next === "activity" || next === "automation" || next === "profile") setTab(next);
+    if (next === "home" || next === "activity" || (next === "automation" && !LIVE) || next === "profile") setTab(next);
   };
   const [localAutomation] = useState(() => new AutomationStore());
   const [localNotices] = useState(() => new LocalNotifications());
@@ -398,7 +399,7 @@ export function App() {
   /** Everything from the server again (after signing in or out, the user may be someone else). */
   function reloadApi() {
     // Real mode has no agent mode yet (it needs the networks' agent service), so nothing to load.
-    void Promise.all([apiAutomation.load(), ...(LIVE ? [] : [apiAgent.load()]), apiBusiness.load(), apiAccounts.load(), activity === apiActivity ? activityReuse.refresh() : apiActivity.load(), apiNotices.load()]);
+    void Promise.all([...(LIVE ? [] : [apiAutomation.load(), apiAgent.load()]), apiBusiness.load(), apiAccounts.load(), activity === apiActivity ? activityReuse.refresh() : apiActivity.load(), apiNotices.load()]);
   }
   const changeOutcome = (next: MockOutcome) => {
     setOutcome(next);
@@ -534,12 +535,16 @@ export function App() {
             {...(twiListen ? { speech: twiListen } : {})}
             onSwitchToPersonal={() => setMode("personal")}
             accounts={accountsStore}
-            onSweep={(rule) => {
-              // A revenue sweep is an ordinary automation rule: open the rule editor filled in.
-              setDraftedRule(rule);
-              setMode("personal");
-              setTab("automation");
-            }}
+            {...(LIVE
+              ? {}
+              : {
+                  onSweep: (rule: RuleHandoff) => {
+                    // A revenue sweep is an ordinary automation rule: open the rule editor filled in.
+                    setDraftedRule(rule);
+                    setMode("personal");
+                    setTab("automation");
+                  },
+                })}
           />
         ) : voice && !voiceAway ? (
           <VoiceScreen
@@ -713,7 +718,7 @@ export function App() {
             <div className="min-h-0 flex-1">
               <ActivityScreen store={activity} load={activityReuse.load} onRefresh={lowData ? () => void activityReuse.refresh() : undefined} t={t} hidden={hidden} onOpen={setDetail} openable={canOpenActivity} />
             </div>
-            <BottomNav active="activity" t={t} onVoice={() => openVoice()} onTab={changeTab} simple={simpleMode} />
+            <BottomNav active="activity" t={t} onVoice={() => openVoice()} onTab={changeTab} simple={simpleMode} noRules={LIVE} />
           </>
         ) : tab === "profile" ? (
           <>
@@ -794,7 +799,7 @@ export function App() {
                 }}
               />
             </div>
-            <BottomNav active="profile" t={t} onVoice={() => openVoice()} onTab={changeTab} simple={simpleMode} />
+            <BottomNav active="profile" t={t} onVoice={() => openVoice()} onTab={changeTab} simple={simpleMode} noRules={LIVE} />
           </>
         ) : tab === "automation" ? (
           <>
@@ -816,7 +821,7 @@ export function App() {
                 }}
               />
             </div>
-            <BottomNav active="automation" t={t} onVoice={() => openVoice()} onTab={changeTab} simple={simpleMode} />
+            <BottomNav active="automation" t={t} onVoice={() => openVoice()} onTab={changeTab} simple={simpleMode} noRules={LIVE} />
           </>
         ) : (
           <>
@@ -830,6 +835,7 @@ export function App() {
                 {...(data === "api" || automationState.automation.rules.length > 0 ? { rules: homeRules } : {})}
                 name={!LIVE && (data === "local" || !sessionToken() || profile?.phone === DEMO_PHONE) ? "Akua" : ""}
                 onOpenRules={() => setTab("automation")}
+                showRules={!LIVE}
                 unread={noticesState.unread}
                 onOpenNotifications={() => setShowNotifications(true)}
                 onOpenInsights={() => setShowInsights(true)}
@@ -854,7 +860,7 @@ export function App() {
                 onSpeak={() => openVoice()}
               />
             </main>
-            <BottomNav active="home" t={t} onVoice={() => openVoice()} onTab={changeTab} simple={simpleMode} />
+            <BottomNav active="home" t={t} onVoice={() => openVoice()} onTab={changeTab} simple={simpleMode} noRules={LIVE} />
           </>
         )}
         </Suspense>

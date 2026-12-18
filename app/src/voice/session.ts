@@ -98,7 +98,7 @@ export type AssistantMessage =
   | { kind: "bill_handoff"; item: RequestSummary }
   /** Cash with an agent is finished on the Cash screen (CASH-001), filled in from the request. */
   | { kind: "cash_handoff"; item: RequestSummary }
-  | { kind: "not_available_yet"; feature: "bills" | "cash" }
+  | { kind: "not_available_yet"; feature: "bills" | "cash" | "rules" }
   /** A question about past spending is answered on the Insights screen (INS-001). */
   | { kind: "insights_handoff" }
   /** FRAUD-001: "I've been scammed" → the Safety screen, where a report is made and sending can be paused. */
@@ -281,7 +281,7 @@ export type SessionOptions = {
   /** Saved and recent recipients on this device. Default: this browser's storage. */
   recipients?: RecipientBook;
   /** Features that aren't available here (real mode, until a partner): the assistant says so instead of handing off. */
-  unavailable?: ReadonlyArray<"bills" | "cash">;
+  unavailable?: ReadonlyArray<"bills" | "cash" | "rules">;
 };
 
 /** The demo's usual source account (Telecel Cash, as in the spec's confirm card); used by "jump to state". */
@@ -369,6 +369,8 @@ const initialState = (nextOutcome: MockOutcome = "successful"): VoiceState => ({
   saveOffer: null,
 });
 
+const RULE_INTENTS: ReadonlySet<string> = new Set(["create_automation", "modify_automation", "pause_automation"]);
+
 export class VoiceSession {
   private state: VoiceState = initialState();
   private readonly listeners = new Set<() => void>();
@@ -413,7 +415,7 @@ export class VoiceSession {
     this.recipients = options.recipients ?? new RecipientBook();
     this.unavailable = new Set(options.unavailable ?? []);
   }
-  private readonly unavailable: ReadonlySet<"bills" | "cash">;
+  private readonly unavailable: ReadonlySet<"bills" | "cash" | "rules">;
 
   // ---- subscription (for React's useSyncExternalStore) ------------------------
 
@@ -572,9 +574,15 @@ export class VoiceSession {
     this.check(run);
     if (!answer.ok) return this.speak(run, { kind: "assistant_error", error: answer.error }, "ready");
 
+    // A feature that isn't available yet is said so plainly, before any check of its details
+    // (a rule asked for in real mode would otherwise read as "unclear").
+    const drafts = answer.drafts ?? [answer.draft];
+    if (this.unavailable.has("rules") && drafts.some((d) => typeof d === "object" && d !== null && RULE_INTENTS.has(String((d as { intent?: unknown }).intent)))) {
+      return this.speak(run, { kind: "not_available_yet", feature: "rules" }, "ready");
+    }
     // Every request is checked again here; if one fails, none is used.
     const intents: ValidatedIntent[] = [];
-    for (const draft of answer.drafts ?? [answer.draft]) {
+    for (const draft of drafts) {
       const validated = validateIntent(draftToRaw(draft), { accountIds: ACCOUNT_IDS });
       if (!validated.ok) return this.speak(run, { kind: "assistant_error", error: "assistant_unclear" }, "ready");
       intents.push(validated.intent);
@@ -594,6 +602,9 @@ export class VoiceSession {
   private async handle(run: number, intent: ValidatedIntent): Promise<void> {
     // A handoff belongs to one request only.
     this.set({ handoff: null, cashHandoff: null, ruleHandoff: null, ruleControl: null, insightsHandoff: null, safetyHandoff: null });
+    if (RULE_INTENTS.has(intent.intent) && this.unavailable.has("rules")) {
+      return this.speak(run, { kind: "not_available_yet", feature: "rules" }, "ready");
+    }
     if (intent.intent === "pause_automation" || intent.intent === "modify_automation") {
       // Existing rules: nothing changes here. The Automation screen asks the user to confirm.
       const r = intent.rule;

@@ -35,7 +35,7 @@ export function BalanceCard({ summary, accounts, hidden, t }: Props) {
 
       {/* Never wider than the card: with large text the amount is capped by the card's width. */}
       <p className="mt-2 text-[min(2.25rem,13cqi)] leading-tight font-bold tracking-[-0.02em] whitespace-nowrap">
-        <Money amount={summary.total} hidden={hidden} />
+        {accounts.length > 0 && notShared.length === accounts.length ? <span className="text-[min(1.5rem,9cqi)]">{t.balanceNotShared}</span> : <Money amount={summary.total} hidden={hidden} />}
       </p>
 
       {unreachable.length > 0 && (

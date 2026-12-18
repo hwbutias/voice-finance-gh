@@ -29,7 +29,7 @@ type Props = {
   language: Language;
   onSwitchToPersonal: () => void;
   accounts: AccountsBackend;
-  onSweep: (rule: RuleHandoff) => void;
+  onSweep?: (rule: RuleHandoff) => void;
   /** The app's voice and, in Twi, the Twi microphone (Khaya); defaults: the browser's. */
   voice?: SpeechOutput;
   speech?: SpeechInput;
@@ -211,7 +211,7 @@ export function BusinessScreen({ store, t, language, onSwitchToPersonal, account
 
         <RecordButtons t={t} onRecord={(kind) => (setPrefill(null), setSheet(kind))} />
 
-        <BusinessAccounts accounts={accounts} t={t} onSweep={onSweep} />
+        <BusinessAccounts accounts={accounts} t={t} {...(onSweep ? { onSweep } : {})} />
 
         {summary.expensesByCategory.length > 0 && (
           <Breakdown title={g.spentOn} rows={summary.expensesByCategory.map((c) => ({ label: g.categories[c.category], amount: c.amount }))} total={summary.expenses} />

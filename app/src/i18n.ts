@@ -2957,14 +2957,22 @@ export function assistantText(message: AssistantMessage, language: Language): st
         : message.total > message.amount
           ? `Ɛkɔɔ yie. Wɔde ${formatCedis(message.amount)} akɔma ${message.recipientName} (${formatCedis(message.total)} ka fee no ho). Provider no asi so dua.`
           : `Ɛkɔɔ yie. Wɔde ${formatCedis(message.amount)} akɔma ${message.recipientName}. Provider no asi so dua.`;
-    case "not_available_yet":
-      return en
+    case "not_available_yet": {
+      // Shown in real mode only, where payments go to mobile money numbers.
+      const can = en ? "I can send money to a person's mobile money number." : "Metumi de sika akɔma obi wɔ ne mobile money nɔma so.";
+      const why = en
         ? message.feature === "bills"
-          ? "Paying bills, airtime and data isn't available yet: it needs a billing partner. I can send money to a person's number or bank account."
-          : "Cash deposits and withdrawals with agents aren't available yet: they need the agent network. I can send money to a person's number or bank account."
+          ? "Paying bills, airtime and data isn't available yet: it needs a billing partner."
+          : message.feature === "cash"
+            ? "Cash deposits and withdrawals with agents aren't available yet: they need the agent network."
+            : "Smart rules aren't available yet: your network doesn't share your balance with this app, and each transfer would need your approval."
         : message.feature === "bills"
-          ? "Bills, airtime ne data tua nnya mmaeɛ: ɛhia ɔfekuo a ɔboa wɔ bills tua mu. Metumi de sika akɔma obi wɔ ne nɔma anaa ne bank akawnt so."
-          : "Sika a wode bɛto mu anaa wobɛyi afiri agents nkyɛn nnya mmaeɛ: ɛhia agents nkitahodie no. Metumi de sika akɔma obi wɔ ne nɔma anaa ne bank akawnt so.";
+          ? "Bills, airtime ne data tua nnya mmaeɛ: ɛhia ɔfekuo a ɔboa wɔ bills tua mu."
+          : message.feature === "cash"
+            ? "Sika a wode bɛto mu anaa wobɛyi afiri agents nkyɛn nnya mmaeɛ: ɛhia agents nkitahodie no."
+            : "Smart rules nnya mmaeɛ: wo network mma app yi nhunu sika a ɛwɔ wo akawnt mu, na transfer biara bɛhia wo mmoa.";
+      return `${why} ${can}`;
+    }
     case "delayed":
       return en
         ? "The money left your account but hasn't arrived yet. I'm tracking it with a reference number. Please don't send it again."
@@ -3164,13 +3172,13 @@ export function requestText(item: RequestSummary, en: boolean): string {
 
 function assistantErrorText(error: string, en: boolean): string {
   const texts: Record<string, [string, string]> = {
-    assistant_unclear: ["I couldn't understand that safely. Please say it another way, or tap a phrase.", "Mante aseɛ yie. Kyerɛw no ɔkwan foforɔ so, anaa mia kasasin bi so."],
+    assistant_unclear: ["I couldn't understand that safely. Please say it another way, or use the buttons.", "Mante aseɛ yie. Ka no ɔkwan foforɔ so, anaa mia button no so."],
     assistant_declined: ["I can't help with that request.", "Mentumi mmoa wo wɔ saa adeɛ yi ho."],
     assistant_busy: ["The assistant is busy. Please try again in a moment.", "Ɔboafoɔ no anya adwuma. San hwɛ bio nkyɛ."],
     too_many_requests: ["Please wait a moment before asking again.", "Twɛn kakra ansa na woabisa bio."],
     assistant_too_many: ["Please ask for up to 3 things at a time.", "Bisa nneɛma 3 anaa nea ɛnnɔɔso saa berɛ koro mu."],
   };
-  const pair = texts[error] ?? ["The assistant isn't available right now. You can still tap a phrase.", "Ɔboafoɔ no nni hɔ seesei. Wobɛtumi de wo nsa amia kasasin bi so."];
+  const pair = texts[error] ?? ["The assistant isn't available right now. You can still use the buttons.", "Ɔboafoɔ no nni hɔ seesei. Wobɛtumi amia button no so."];
   return en ? pair[0] : pair[1];
 }
 

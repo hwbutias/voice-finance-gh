@@ -42,7 +42,16 @@ well. `KHAYA_API_KEY` turns on Twi speech. `ANTHROPIC_API_KEY` uses Claude for t
 - **Not available yet** (the app is told "not available yet", nothing made up is shown):
   - bill, airtime and data payments (need a billing partner);
   - cash deposits and withdrawals with agents (need the agent network);
-  - the staff portal (staff sign-in needs an email service, not chosen yet).
+  - the staff portal (staff sign-in needs an email service, not chosen yet);
+  - smart rules and business revenue sweeps. Hubtel doesn't share wallet balances and asks the
+    person to approve every collection on their phone, so a rule could neither see when to run
+    nor move money on its own. The Automation tab and the Home rules card are hidden, the
+    server answers `/automation/` with "not available yet", and asking the assistant for a rule
+    gets the same plain answer.
+- **Balances:** where the network doesn't share a balance, the app says "Balance not shared",
+  never a made-up GH₵0.00.
+- **Bank transfers:** the Hubtel connection pays mobile money numbers only; a bank account
+  request shows "Can't pay this from here" and nothing is sent.
 - Agent float checks report "no figure from the network" until a network reports floats.
 
 ## Status

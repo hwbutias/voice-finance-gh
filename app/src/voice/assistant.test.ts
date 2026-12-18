@@ -164,6 +164,25 @@ describe("VoiceSession.ask()", () => {
     expect(assistantText(last(voice)!, "en")).not.toMatch(/demo|simulat/i);
   });
 
+  it("says plainly when smart rules aren't available yet (real mode), and hands no rule over", async () => {
+    const rule = { kind: "balance_cap", source_account_id: "mtn-momo-main", destination_account_id: "gcb-savings", keep_minor: 10000 };
+    const assistant = new Fake({ ok: true, draft: draft({ intent: "create_automation", amount_minor: null, recipient: null, source_account_id: null, rule }) });
+    const voice = new VoiceSession({ delay: async () => {}, assistant, unavailable: ["bills", "cash", "rules"] });
+    await voice.ask("Keep 100 cedis in MoMo and move the rest to savings");
+    expect(last(voice)).toEqual({ kind: "not_available_yet", feature: "rules" });
+    expect(voice.getState().ruleHandoff).toBeNull();
+    expect(assistantText(last(voice)!, "en")).toMatch(/Smart rules aren't available yet/);
+    expect(assistantText(last(voice)!, "en")).toMatch(/send money to a person's mobile money number/);
+  });
+
+  it("says rules aren't available yet even when the rule itself is incomplete (real mode)", async () => {
+    const rule = { kind: "balance_cap", source_account_id: "not-an-account", destination_account_id: null, keep_minor: 10000 };
+    const assistant = new Fake({ ok: true, draft: draft({ intent: "create_automation", amount_minor: null, recipient: null, source_account_id: null, rule }) });
+    const voice = new VoiceSession({ delay: async () => {}, assistant, unavailable: ["rules"] });
+    await voice.ask("Keep 100 cedis in MoMo and move the rest to savings");
+    expect(last(voice)).toEqual({ kind: "not_available_yet", feature: "rules" });
+  });
+
   it("asks which account when none was named, then carries on", async () => {
     const { voice } = session({ ok: true, draft: draft({ source_account_id: null }) });
     await voice.ask("Send 20 cedis to 055 880 0487");

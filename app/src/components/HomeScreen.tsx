@@ -19,6 +19,8 @@ type Props = {
   onOpenActivity: (id: string) => void;
   /** Live rules from the automation store; falls back to the static demo rule. */
   rules?: readonly DemoRule[];
+  /** False in real mode: smart rules aren't available there yet. */
+  showRules?: boolean;
   onOpenRules?: () => void;
   /** Open the assistant ready for typing. */
   onType?: () => void;
@@ -83,7 +85,7 @@ function BigAction({ Icon, label, hint, onClick }: { Icon: typeof Mic; label: st
   );
 }
 
-export function HomeScreen({ t, language, onLanguageChange, now, onOpenActivity, rules = DEMO_RULES, onOpenRules, onType, hidden: hiddenProp, onToggleHidden, loadAccounts = loadDemoAccounts, accountsVersion, onManageAccounts, activity = DEMO_ACTIVITY, openableActivity = [DEMO_DELAYED_ACTIVITY_ID], onSeeAllActivity, onPayBills, onWithdraw, onScan, unread = 0, onOpenNotifications, onOpenInsights, name = "Akua", simple = false, onSpeak, waitingDrafts = 0, onOpenDrafts, online = true, lowData = false, onRefreshBalances, balancesKey = 0 }: Props) {
+export function HomeScreen({ t, language, onLanguageChange, now, onOpenActivity, rules = DEMO_RULES, onOpenRules, onType, hidden: hiddenProp, onToggleHidden, loadAccounts = loadDemoAccounts, accountsVersion, onManageAccounts, activity = DEMO_ACTIVITY, openableActivity = [DEMO_DELAYED_ACTIVITY_ID], onSeeAllActivity, onPayBills, onWithdraw, onScan, unread = 0, onOpenNotifications, onOpenInsights, name = "Akua", simple = false, onSpeak, waitingDrafts = 0, onOpenDrafts, online = true, lowData = false, onRefreshBalances, balancesKey = 0, showRules = true }: Props) {
   const [accounts, setAccounts] = useState<DemoAccount[] | null>(null);
   const [hiddenLocal, setHiddenLocal] = useState(false);
   const hidden = hiddenProp ?? hiddenLocal;
@@ -192,7 +194,7 @@ export function HomeScreen({ t, language, onLanguageChange, now, onOpenActivity,
                   {t.accounts.noneYet}
                 </button>
               )}
-              <RulesPreview rules={rules} hidden={hidden} t={t} onSeeAll={onOpenRules} />
+              {showRules && <RulesPreview rules={rules} hidden={hidden} t={t} onSeeAll={onOpenRules} />}
               {onOpenInsights && (
                 <button
                   type="button"

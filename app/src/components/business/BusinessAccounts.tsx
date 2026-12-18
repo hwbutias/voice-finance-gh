@@ -8,7 +8,7 @@ import type { RuleHandoff } from "../../voice/session";
 import { ICON } from "../icon";
 import { Money } from "../Money";
 
-type Props = { accounts: AccountsBackend; t: Strings; onSweep: (rule: RuleHandoff) => void };
+type Props = { accounts: AccountsBackend; t: Strings; /** Absent in real mode (smart rules aren't available there yet). */ onSweep?: (rule: RuleHandoff) => void };
 
 /**
  * ACC-10 / UNI-04: the accounts the owner uses for the business, kept apart
@@ -92,7 +92,7 @@ export function BusinessAccounts({ accounts, t, onSweep }: Props) {
         </>
       )}
 
-      {!choosing && (
+      {!choosing && onSweep && (
         <div className="mt-3 border-t border-line pt-3">
           <button
             type="button"

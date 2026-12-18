@@ -123,7 +123,7 @@ describe("nothing simulated", () => {
 
   it("features still on sample data say they aren't available yet", async () => {
     const s = await signIn();
-    for (const path of ["/bills/billers", "/cash/agents", "/admin/me", "/agent/reconciliations"]) {
+    for (const path of ["/bills/billers", "/cash/agents", "/admin/me", "/agent/reconciliations", "/automation/rules"]) {
       const r = await call("GET", path, undefined, s);
       expect(r, path).toMatchObject({ status: 503, body: { error: "not_live_yet" } });
     }

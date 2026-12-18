@@ -5,7 +5,7 @@ import { ICON } from "./icon";
 export type Tab = "home" | "activity" | "voice" | "automation" | "profile";
 
 /** In simplified mode the Automation tab is left out (it's still in the app; switch modes in Profile). */
-export function BottomNav({ active, t, onVoice, onTab, simple = false }: { active: Tab; t: Strings; onVoice: () => void; onTab?: (tab: Tab) => void; simple?: boolean }) {
+export function BottomNav({ active, t, onVoice, onTab, simple = false, noRules = false }: { active: Tab; t: Strings; onVoice: () => void; onTab?: (tab: Tab) => void; simple?: boolean; /** Real mode: smart rules aren't available yet. */ noRules?: boolean }) {
   const side = (tab: Exclude<Tab, "voice">, Icon: typeof House) => (
     <button
       type="button"
@@ -36,7 +36,7 @@ export function BottomNav({ active, t, onVoice, onTab, simple = false }: { activ
             <Mic {...ICON} size={28} strokeWidth={2} />
           </button>
         </div>
-        {!simple && side("automation", Workflow)}
+        {!simple && !noRules && side("automation", Workflow)}
         {side("profile", UserRound)}
       </div>
     </nav>

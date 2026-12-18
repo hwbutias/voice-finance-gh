@@ -55,7 +55,9 @@ test("real mode: invite-only SMS sign-in, connect a real account, pay with appro
   await expect(page.getByTestId("live-badge")).toHaveText("Live");
   await expect(page.getByText("GH₵0.00")).toBeVisible();
   await expect(page.getByText("No accounts connected yet. Tap to add your Mobile Money or bank account.")).toBeVisible();
-  await expect(page.getByText("No rules yet.")).toBeVisible();
+  // No smart rules in real mode: the networks don't share balances, and each transfer needs approval.
+  await expect(page.getByText("No rules yet.")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Automation" })).toHaveCount(0);
   for (const name of ["Withdraw", "Pay Bills", "Request"]) await expect(page.getByRole("button", { name, exact: true })).toHaveCount(0);
   await noDemoAnywhere(page);
 
@@ -74,6 +76,9 @@ test("real mode: invite-only SMS sign-in, connect a real account, pay with appro
   await expect(page.getByText("MTN MoMo is connected.")).toBeVisible();
   await noDemoAnywhere(page);
   await page.getByRole("button", { name: "Back" }).first().click();
+  // The network doesn't share the balance: say so, never a made-up GH₵0.00.
+  await expect(page.getByText("Balance not shared").first()).toBeVisible();
+  await expect(page.getByText("GH₵0.00")).toHaveCount(0);
 
   // Profile: business mode is there; agent mode isn't (it needs the networks' agent service).
   await page.getByRole("button", { name: "Profile" }).click();
@@ -107,11 +112,15 @@ test("real mode: invite-only SMS sign-in, connect a real account, pay with appro
   await page.keyboard.press("Enter");
   await expect(page.getByText(/aren't available yet|isn't available yet|not available yet/i).last()).toBeVisible();
   await expect(page.getByTestId("not-live-yet")).toHaveCount(0);
+  // A smart rule says plainly it isn't available yet.
+  await page.locator("#assistant-text").fill("Keep 100 cedis in MoMo and move the rest to savings");
+  await page.keyboard.press("Enter");
+  await expect(page.getByText(/Smart rules aren't available yet/).last()).toBeVisible();
   await noDemoAnywhere(page);
 });
 
 test("real mode: features still on sample data say they aren't available yet, and serve nothing made up", async ({ request }) => {
-  for (const path of ["/api/bills/billers", "/api/cash/agents", "/api/agent/dashboard", "/api/admin/me"]) {
+  for (const path of ["/api/bills/billers", "/api/cash/agents", "/api/agent/dashboard", "/api/admin/me", "/api/automation/rules"]) {
     const r = await request.get(path);
     expect(r.status(), path).toBe(503);
     expect(await r.json()).toMatchObject({ error: "not_live_yet" });

@@ -277,6 +277,13 @@ needs credentials from a Kowri rep.
     when something goes wrong. Also: a decline now ends as "declined" (Hubtel's 2001 callback
     with an Unpaid status), and the daily review asks Hubtel about payments that ended in the
     app without a payout, in case one was collected anyway.
+  - Real-mode audit with a Hubtel account (every screen walked in a browser): the balance
+    card says "Balance not shared" (not GH₵0.00); smart rules and business sweeps are off
+    (no balances, no standing approvals), on the screen, on the server and by voice ("Smart
+    rules aren't available yet…"); bank account requests show "Can't pay this from here";
+    the "couldn't understand" reply no longer says "tap a phrase" (there are none in real
+    mode). Business records, invoices, reports and staff work from the user's own records.
+    Tried: 1,243 unit tests and 27 browser tests passed, plus both real-mode browser tests.
   - Next (needs the user and Hubtel): merchant account and keys, the server on Hubtel's
     allow-list, an approved SMS sender name, a funded disbursement account, and written
     confirmation from Hubtel and the lawyer that collect-then-pay-out is allowed.
