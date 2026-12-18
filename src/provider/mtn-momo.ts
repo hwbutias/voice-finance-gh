@@ -71,13 +71,16 @@ export type MtnMomoConfig = {
   timeoutMs?: number;
   /** How long a quote stays valid. Default 10 minutes. */
   quoteTtlMs?: number;
+  /** Where payments in progress are kept. Default: memory (a restart forgets them). */
+  store?: MomoPaymentStore;
 };
 
 type Product = "collection" | "disbursement";
 type MomoStatus = "PENDING" | "SUCCESSFUL" | "FAILED";
 type Reason = { code?: string; message?: string };
 type MomoResponse = { status: number; body: unknown };
-type Payment = {
+/** A payment started with MTN: the quote, both numbers and the three references derived from it. */
+export type MomoPayment = {
   transactionId: string;
   quote: TransactionQuote;
   payerMsisdn: string;
@@ -86,6 +89,31 @@ type Payment = {
   payoutRef: string;
   refundRef: string;
 };
+
+type Payment = MomoPayment;
+
+/**
+ * Where payments in progress are kept. The default is memory (lost on restart);
+ * `sqliteMomoPaymentStore` keeps them in the app's database.
+ */
+export interface MomoPaymentStore {
+  save(payment: MomoPayment): void;
+  get(transactionId: string): MomoPayment | undefined;
+  getByPayout(payoutRef: string): MomoPayment | undefined;
+}
+
+export function memoryMomoPaymentStore(): MomoPaymentStore {
+  const byTx = new Map<string, MomoPayment>();
+  const byPayout = new Map<string, MomoPayment>();
+  return {
+    save(p) {
+      byTx.set(p.transactionId, p);
+      byPayout.set(p.payoutRef, p);
+    },
+    get: (id) => byTx.get(id),
+    getByPayout: (ref) => byPayout.get(ref),
+  };
+}
 
 const ok = <T>(value: T): ProviderResult<T> => ({ ok: true, value });
 const fail = <T>(error: ProviderError, message: string): ProviderResult<T> => ({ ok: false, error, message });
@@ -167,18 +195,14 @@ export class MtnMomoProvider implements FinancialProviderAdapter {
   private readonly now: () => Date;
   private readonly tokens = new Map<Product, { token: string; expiresAt: number }>();
   private readonly quotes = new Map<string, { quote: TransactionQuote; payerMsisdn: string; payeeMsisdn: string }>();
-  /**
-   * Payments started here, by transaction ID and by payout reference. In memory: a restart
-   * forgets them, so a payment approved just before a restart must be checked in MTN's
-   * portal. Production keeps these in the database.
-   */
-  private readonly payments = new Map<string, Payment>();
-  private readonly byPayout = new Map<string, Payment>();
+  /** Payments started here (memory unless a store is given, e.g. the database). */
+  private readonly payments: MomoPaymentStore;
   private readonly inFlight = new Map<string, Promise<ProviderResult<TransactionResult>>>();
 
   constructor(private readonly config: MtnMomoConfig) {
     this.fetch = config.fetch ?? fetch;
     this.now = config.now ?? (() => new Date());
+    this.payments = config.store ?? memoryMomoPaymentStore();
   }
 
   private get sandbox() {
@@ -401,8 +425,7 @@ export class MtnMomoProvider implements FinancialProviderAdapter {
     });
     // 409: this transaction's request was already made (a retry). It is the same one.
     if ("networkError" in r || (r.status !== 202 && r.status !== 409)) return this.unavailable(r, "start the approval");
-    this.payments.set(request.transactionId, payment);
-    this.byPayout.set(payment.payoutRef, payment);
+    this.payments.save(payment);
     return ok({
       authorisationId: payment.collectRef,
       status: "awaiting_user_approval",
@@ -480,7 +503,7 @@ export class MtnMomoProvider implements FinancialProviderAdapter {
     const s = statusOf(r.body);
     const status: ProviderStatus = s === "SUCCESSFUL" ? "successful" : s === "FAILED" ? "failed" : s === "PENDING" ? "pending" : "unknown";
     if (status === "failed") {
-      const payment = this.byPayout.get(providerReference);
+      const payment = this.payments.getByPayout(providerReference);
       if (payment) await this.refund(payment);
     }
     return ok({ providerReference, status });

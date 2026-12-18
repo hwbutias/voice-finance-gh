@@ -837,4 +837,14 @@ export const MIGRATIONS: readonly string[] = [
   ) STRICT;
   CREATE INDEX sign_in_code_sends_phone ON sign_in_code_sends(phone_e164, at);
   `,
+  // 24. MTN MoMo payments in progress, so a payment approved just before a server restart
+  // can still be paid out (or refunded) afterwards. References only: no PIN or secret.
+  `
+  CREATE TABLE momo_payments (
+    transaction_id TEXT PRIMARY KEY,
+    payout_ref     TEXT NOT NULL UNIQUE,
+    payment_json   TEXT NOT NULL,
+    created_at     TEXT NOT NULL
+  ) STRICT;
+  `,
 ];

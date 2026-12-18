@@ -74,9 +74,10 @@ also never pays out if MTN reports a different collected amount from the one quo
   customer's.
 - **MTN numbers only**, and no bank, bill, cash-out or standing-approval payments through
   this connection.
-- **In-memory steps.** If the server restarts between the sender's approval and the payout,
-  the payment must be checked in MTN's records. Production keeps these steps in the
-  database.
+- **Restarts are safe.** Each payment's references are saved in the database (table
+  `momo_payments`, references and numbers only) when MTN's prompt is sent. A payment approved
+  just before a restart is still paid out once, or refunded, afterwards. Fee quotes are not
+  saved: after a restart, a payment not yet sent to MTN needs a new quote.
 - **No callbacks.** MTN calls back only to a public https address. The app checks status
   instead, as MTN recommends.
 

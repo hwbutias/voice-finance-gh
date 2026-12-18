@@ -138,6 +138,9 @@ needs credentials from a Kowri rep.
   account" once the two subscription keys are set, creating its own sandbox API users.
   Passes the contract against a stand-in that follows MTN's documented sandbox, and works
   end to end through the app's API.
+- ✅ MTN payments survive a server restart: each payment's references are kept in the database
+  (migration 24), so one approved just before a restart is paid out once, or refunded, after it.
+  Checked in the browser by restarting the server while the approval screen was open.
 - ⬜ Run against MTN's real sandbox: waiting on the two subscription keys (sign-up steps in
   `docs/MTN-MOMO.md`). The environment allows momodeveloper.mtn.com and
   sandbox.momodeveloper.mtn.com.
@@ -475,7 +478,7 @@ needs credentials from a Kowri rep.
     auditor); compliance (compliance, auditor, super admin). Every change is audited.
   - ADMIN-001 is complete in prototype form. For production it still needs single sign-on
     with a second factor, the chosen cloud's monitoring and alerting, and SMS/push for notices.
-- ✅ Database with migrations; internal API; automated tests (1032)
+- ✅ Database with migrations; internal API; automated tests (1036)
 
 ## Open decisions (not settled in code)
 Product name, partners and sandbox, cloud provider, real sign-in provider,

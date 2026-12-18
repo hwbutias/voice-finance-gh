@@ -18,6 +18,7 @@ import { sessionAuthenticator } from "./auth.js";
 import { createDevServer, DEMO_USER, seedDemoData } from "./dev.js";
 import { momoConfigForDev } from "../provider/momo-sandbox.js";
 import { MtnMomoProvider } from "../provider/mtn-momo.js";
+import { sqliteMomoPaymentStore } from "../provider/momo-store.js";
 import { serve, type ApiRequest } from "./http.js";
 
 if (process.env.NODE_ENV === "production") {
@@ -57,7 +58,8 @@ let momo: MtnMomoProvider | null = null;
 try {
   const config = await momoConfigForDev(process.env, { log: console.log });
   if (config && config.targetEnvironment !== "sandbox") throw new Error("This development server only connects to MTN's sandbox.");
-  momo = config ? new MtnMomoProvider(config) : null;
+  // Payments in progress are kept in the database, so a restart mid-payment loses nothing.
+  momo = config ? new MtnMomoProvider({ ...config, store: sqliteMomoPaymentStore(db) }) : null;
 } catch (error) {
   console.error(`MTN MoMo sandbox not connected: ${error instanceof Error ? error.message : String(error)}`);
 }
