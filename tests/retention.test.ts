@@ -36,6 +36,9 @@ function seed(): Database {
   const asked = db.prepare("INSERT INTO assistant_events (user_id, language, interpreter, outcome, at) VALUES ('u1', 'en', 'demo', 'understood', ?)");
   asked.run(ago(366));
   asked.run(ago(364));
+  const phone = db.prepare("INSERT INTO push_subscriptions (id, user_id, endpoint, p256dh, auth, created_at, last_seen_at) VALUES (?, 'u1', ?, 'k', 'a', ?, ?)");
+  phone.run("p-unused", "https://push.example/1", ago(300), ago(91)); // app not opened for 91 days: goes
+  phone.run("p-used", "https://push.example/2", ago(300), ago(2)); // opened recently: stays
   return db;
 }
 
@@ -49,6 +52,7 @@ describe("data retention clean-up", () => {
       sign_in_code_sends: 1,
       sessions: 2,
       staff_sessions: 1,
+      push_subscriptions: 1,
       automation_processed_events: 1,
       notifications: 1,
       assistant_events: 1,
@@ -60,6 +64,7 @@ describe("data retention clean-up", () => {
     expect(count(db, "staff_codes")).toBe(1);
     expect(count(db, "notifications")).toBe(1);
     expect(count(db, "assistant_events")).toBe(1);
+    expect(db.prepare("SELECT id FROM push_subscriptions").all().map((r) => r.id)).toEqual(["p-used"]);
   });
 
   it("writes one audit line with counts only", () => {

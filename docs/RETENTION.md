@@ -33,7 +33,7 @@ job below runs daily.
 | **Staff and audit trail** | admin_audit, staff_changes, feature_flag_changes, compliance_item_history | **5 years** | Shows who did what to customer records |
 | **Business mode books** | businesses, business_entries, business_customers, business_invoices, business_invoice_lines, business_members | **5 years** after the entry | Same as money records. Check tax record rules with an accountant |
 | **Notices** | notifications | **12 months** | Only useful as recent history; the money record behind each one is kept separately |
-| **Bill reminders** | bill_reminders, saved_billers | Until removed by the user or account closure; finished reminders **12 months** | Purpose ends |
+| **Bill reminders** | bill_reminders, saved_billers | Until removed by the user or account closure. Reminders repeat every month, so none is ever "finished" (the 12-month rule for finished reminders had nothing to act on) | Purpose ends |
 | **Assistant quality figures** (intent, language, outcome; never the words) | assistant_events | **12 months** | Statistics (s.24(2)); no words or audio are stored |
 | **Feature-use counts** (which area was opened, per day; decision 11) | feature_use | **12 months**, and at account closure | Statistics for pricing; counts only, no amounts, names or words |
 | **Spending corrections, DEMO statement lines** | insight_corrections, statement_lines (source demo) | Until account closure, then deleted (at once) | Only for the user's own insights. Money received from a provider is a money record (5 years) |
@@ -80,12 +80,13 @@ turns it off). In one transaction it deletes:
 | sign_in_codes, staff_codes | expired more than 24 hours ago |
 | sign_in_code_sends | older than 30 days |
 | sessions, staff_sessions | signed out or expired more than 90 days ago |
+| push_subscriptions | phone hasn't opened the app for 90 days |
 | automation_processed_events | older than 90 days |
 | notifications, assistant_events, feature_use | older than 12 months |
 | users (name and phone number only) | account closed more than 5 years ago |
 
 It writes one `retention_cleanup` line to the staff audit trail with counts only (no phone
 numbers, names or ids). Nothing in the 5-year groups is deleted, and no other table refers to the
-rows it deletes. Not yet automatic: push subscriptions unused for 90 days (there is no last-used
-date yet; dead ones are already removed when a push fails), finished bill reminders (reminders
-have no finished state yet), and deleting money, fraud and complaint records after 5 years.
+rows it deletes. Push subscriptions also go at once when the push service says the phone is gone.
+Not yet automatic: deleting money, fraud and complaint records after 5 years (the earliest are
+due in 2031).

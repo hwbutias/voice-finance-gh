@@ -953,4 +953,10 @@ export const MIGRATIONS: readonly string[] = [
   ) STRICT;
   CREATE INDEX feature_use_day ON feature_use(day);
   `,
+  // 29. Push subscriptions unused for 90 days are deleted (docs/RETENTION.md). The app
+  // re-registers its phone each time it opens, which updates last_seen_at.
+  `
+  ALTER TABLE push_subscriptions ADD COLUMN last_seen_at TEXT;
+  UPDATE push_subscriptions SET last_seen_at = created_at;
+  `,
 ];

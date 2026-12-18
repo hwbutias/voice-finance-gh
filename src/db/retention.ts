@@ -18,6 +18,7 @@ export const RETENTION_RULES = [
   // A session ends when it's signed out (revoked) or expires, whichever comes first.
   { name: "sessions", days: 90, sql: "DELETE FROM sessions WHERE min(expires_at, coalesce(revoked_at, expires_at)) < ?" },
   { name: "staff_sessions", days: 90, sql: "DELETE FROM staff_sessions WHERE min(expires_at, coalesce(revoked_at, expires_at)) < ?" },
+  { name: "push_subscriptions", days: 90, sql: "DELETE FROM push_subscriptions WHERE coalesce(last_seen_at, created_at) < ?" },
   { name: "automation_processed_events", days: 90, sql: "DELETE FROM automation_processed_events WHERE processed_at < ?" },
   { name: "notifications", days: 365, sql: "DELETE FROM notifications WHERE created_at < ?" },
   { name: "assistant_events", days: 365, sql: "DELETE FROM assistant_events WHERE at < ?" },

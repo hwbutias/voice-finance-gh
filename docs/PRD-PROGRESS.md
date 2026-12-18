@@ -620,6 +620,14 @@ needs credentials from a Kowri rep.
   hidden amounts) with a recording voice; Twi and dark mode screens; the in-browser demo; the
   hosted site's password gate and phone sign-up to the home screen.
 
+### Retention: last clean-up rules (done)
+- Phones getting alerts that haven't opened the app for 90 days are removed (`last_seen_at`,
+  migration 29; the app re-registers on each open).
+- Bill reminders repeat monthly, so the "finished reminders" rule had nothing to act on; the
+  table in `docs/RETENTION.md` says so.
+- Only deleting money, fraud and complaint records after 5 years remains; the earliest are due
+  in 2031.
+
 ### Decision 11: free during the pilot, counting use (done)
 - Profile shows "Free during the pilot". The app counts which areas are opened (`POST /usage`,
   `feature_use`, migration 28): counts only, deleted after 12 months and on closure.

@@ -92,6 +92,17 @@ describe("web push", () => {
     expect(payload.data).not.toHaveProperty("amount_minor");
   });
 
+  it("notes when the phone last opened the app, so phones unused for 90 days can be removed", async () => {
+    const p = phone("seen");
+    await call("POST", "/push/subscriptions", { ...p.subscription, language: "en" });
+    const seen = () => (db.prepare("SELECT last_seen_at FROM push_subscriptions WHERE endpoint = ?").get(p.subscription.endpoint) as { last_seen_at: string }).last_seen_at;
+    expect(Date.now() - Date.parse(seen())).toBeLessThan(60_000);
+    db.prepare("UPDATE push_subscriptions SET last_seen_at = '2026-01-01T00:00:00.000Z'").run();
+    await call("POST", "/push/subscriptions", { ...p.subscription, language: "en" }); // the app opens again
+    expect(Date.now() - Date.parse(seen())).toBeLessThan(60_000);
+    expect(db.prepare("SELECT count(*) AS n FROM push_subscriptions").get()).toEqual({ n: 1 });
+  });
+
   it("forgets a phone the push service says is gone, and stops when the user turns alerts off", async () => {
     const gone = phone("gone");
     await call("POST", "/push/subscriptions", gone.subscription);

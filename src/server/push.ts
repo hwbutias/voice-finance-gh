@@ -8,7 +8,8 @@
  * Every new notification is sent to the user's subscribed phones, encrypted for each one
  * (RFC 8291, by the web-push library). The browser's push service only sees ciphertext.
  * When the user hides amounts, no amount is sent at all: alerts can show on a lock screen.
- * A subscription the push service says is gone (404/410) is deleted.
+ * A subscription the push service says is gone (404/410) is deleted, and so is one whose phone
+ * hasn't opened the app for 90 days (the app re-registers each time it opens; retention.ts).
  *
  * Keys: VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY from the environment; without them (development)
  * a key pair is made once and kept in the database. VAPID_SUBJECT (an https URL or mailto:) names
@@ -97,11 +98,11 @@ export function createPushApi(deps: PushDeps): { handler: Handler; notify: (user
       // The same phone signing in as someone else moves its alerts to them.
       deps.db
         .prepare(
-          `INSERT INTO push_subscriptions (id, user_id, endpoint, p256dh, auth, language, hide_amounts, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+          `INSERT INTO push_subscriptions (id, user_id, endpoint, p256dh, auth, language, hide_amounts, created_at, last_seen_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
            ON CONFLICT (endpoint) DO UPDATE SET user_id = excluded.user_id, p256dh = excluded.p256dh, auth = excluded.auth,
-             language = excluded.language, hide_amounts = excluded.hide_amounts`,
+             language = excluded.language, hide_amounts = excluded.hide_amounts, last_seen_at = excluded.last_seen_at`,
         )
-        .run(`push_${randomUUID()}`, userId, b.endpoint, b.keys.p256dh, b.keys.auth, b.language, b.hide_amounts ? 1 : 0, now().toISOString());
+        .run(`push_${randomUUID()}`, userId, b.endpoint, b.keys.p256dh, b.keys.auth, b.language, b.hide_amounts ? 1 : 0, now().toISOString(), now().toISOString());
       return json(201, { subscribed: true });
     }),
   );
