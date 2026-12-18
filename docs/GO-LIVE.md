@@ -150,7 +150,7 @@ Every line should say `OK`. What a `FAIL` means:
 | It says | Do this |
 |---|---|
 | `refused the API ID and key (HTTP 401)` | Copy the API ID and key again from Hubtel's merchant dashboard (step 3). |
-| `refused this server (HTTP 403)` | The server's IP isn't on Hubtel's allow-list yet (step 2). |
+| `refused this server (HTTP 403)` | The server's IP isn't on Hubtel's allow-list yet (step 2). Hubtel turns away servers that aren't allow-listed before it looks at the keys (seen 18 Dec 2026), so once it's allow-listed, run the check again in case the keys are wrong too. |
 | `Couldn't reach Hubtel` | The server can't reach the internet, or Hubtel is down; try again later. |
 | `Unexpected answer ... Check the account number` | Ask Hubtel to confirm the collection and disbursement account numbers. |
 | `Hubtel SMS ... status` | The SMS Client ID/Secret is wrong, or the sender name isn't approved yet. |

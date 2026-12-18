@@ -234,7 +234,7 @@ export class HubtelProvider implements FinancialProviderAdapter {
       const r = await this.http("GET", c.url);
       if ("networkError" in r) out.push({ what: c.what, ok: false, detail: `Couldn't reach Hubtel: ${r.networkError}` });
       else if (r.status === 401) out.push({ what: c.what, ok: false, detail: "Hubtel refused the API ID and key (HTTP 401). Check HUBTEL_API_ID and HUBTEL_API_KEY." });
-      else if (r.status === 403) out.push({ what: c.what, ok: false, detail: "Hubtel refused this server (HTTP 403): its IP address isn't on Hubtel's allow-list yet." });
+      else if (r.status === 403) out.push({ what: c.what, ok: false, detail: "Hubtel refused this server (HTTP 403): usually its IP address isn't on Hubtel's allow-list yet. Hubtel turns away servers that aren't allow-listed before it looks at the keys, so once it is, check the keys too." });
       else if ((r.status === 200 || r.status === 404) && r.body) out.push({ what: c.what, ok: true, detail: `Hubtel answered about the unused reference (HTTP ${r.status}): keys and allow-list work.` });
       else {
         const message = text(r.body?.Message ?? r.body?.message) ?? text(dataOf(r.body).Description);
