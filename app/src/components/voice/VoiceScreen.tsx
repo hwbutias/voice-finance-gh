@@ -33,9 +33,11 @@ type Props = {
   /** FRAUD-001: the Safety screen (report: start at the report form). */
   onOpenSafety?: (report: boolean) => void;
   onOpenRule?: (rule: NonNullable<VoiceState["ruleHandoff"]>) => void;
+  /** A rule that exists: the Automation screen asks the user to confirm the change. */
+  onOpenRuleControl?: (control: NonNullable<VoiceState["ruleControl"]>) => void;
 };
 
-export function VoiceScreen({ session, t, language, onClose, startTyping = false, voiceOut, hideBalances = false, onOpenBills, onOpenCash, onOpenRule, onOpenInsights, onOpenSafety }: Props) {
+export function VoiceScreen({ session, t, language, onClose, startTyping = false, voiceOut, hideBalances = false, onOpenBills, onOpenCash, onOpenRule, onOpenRuleControl, onOpenInsights, onOpenSafety }: Props) {
   const state = useSyncExternalStore(session.subscribe, session.getState);
   const { phase } = state;
   const scroller = useRef<HTMLDivElement>(null);
@@ -277,6 +279,16 @@ export function VoiceScreen({ session, t, language, onClose, startTyping = false
             className="min-h-12 w-full rounded-2xl bg-brand px-4 font-medium text-white focus-visible:outline-2 focus-visible:outline-accent dark:bg-accent dark:text-[#171C46]"
           >
             {t.queue.openInsights}
+          </button>
+        )}
+
+        {phase === "ready" && state.ruleControl && onOpenRuleControl && (
+          <button
+            type="button"
+            onClick={() => onOpenRuleControl(state.ruleControl!)}
+            className="min-h-12 w-full rounded-2xl bg-brand px-4 font-medium text-white focus-visible:outline-2 focus-visible:outline-accent dark:bg-accent dark:text-[#171C46]"
+          >
+            {t.queue.openRules}
           </button>
         )}
 

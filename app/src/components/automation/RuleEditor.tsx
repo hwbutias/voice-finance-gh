@@ -13,11 +13,13 @@ type Props = {
   rule: BalanceCapRule | null;
   /** A new rule the assistant drafted from what the user said. Nothing is saved until they tap a button. */
   drafted?: RuleHandoff | null;
+  /** Changes the assistant heard for this existing rule ("keep 500 instead"): filled in, not saved. */
+  changes?: RuleHandoff | null;
   onClose: () => void;
 };
 
 /** Create or edit a balance-cap rule, with a live preview of where the money goes. */
-export function RuleEditor({ store, t, rule, drafted = null, onClose }: Props) {
+export function RuleEditor({ store, t, rule, drafted = null, changes = null, onClose }: Props) {
   const e = t.automation.editor;
   const accounts = store.getState().accounts;
   const owned = (id: string | null | undefined) => (id && accounts.some((a) => a.id === id) ? id : null);
@@ -35,16 +37,17 @@ export function RuleEditor({ store, t, rule, drafted = null, onClose }: Props) {
   const [source, setSource] = useState(startSource);
   // A drafted rule that didn't say where the extra goes starts with nothing chosen ("").
   const [destination, setDestination] = useState(
-    rule?.destinationAccountId ??
+    owned(changes?.destinationAccountId) ??
+      rule?.destinationAccountId ??
       draftDestination ??
       (drafted ? "" : null) ??
       (startSource === "gcb-savings" ? (accounts.find((a) => a.id !== startSource)?.id ?? "gcb-savings") : "gcb-savings"),
   );
   // A drafted rule leaves unsaid amounts empty, so the user fills them in rather than accepting a guess.
-  const [keep, setKeep] = useState(rule ? (rule.maxBalance / 100).toString() : drafted ? (drafted.keep === null ? "" : (drafted.keep / 100).toString()) : "1000");
+  const [keep, setKeep] = useState(changes?.keep != null ? (changes.keep / 100).toString() : rule ? (rule.maxBalance / 100).toString() : drafted ? (drafted.keep === null ? "" : (drafted.keep / 100).toString()) : "1000");
   // A rule needs a limit before it can be switched on (the provider's standing approval needs a ceiling).
   const [limit, setLimit] = useState(
-    rule ? (rule.dailyLimit === null ? "" : (rule.dailyLimit / 100).toString()) : drafted?.dailyLimit != null ? (drafted.dailyLimit / 100).toString() : "5000",
+    changes?.dailyLimit != null ? (changes.dailyLimit / 100).toString() : rule ? (rule.dailyLimit === null ? "" : (rule.dailyLimit / 100).toString()) : drafted?.dailyLimit != null ? (drafted.dailyLimit / 100).toString() : "5000",
   );
   const [feeHandling, setFeeHandling] = useState<FeeHandling>(rule?.feeHandling ?? "from_transfer");
   const [busy, setBusy] = useState(false);

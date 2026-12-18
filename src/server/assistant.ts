@@ -22,7 +22,7 @@
  */
 
 import { z } from "zod";
-import { INTENTS, validateIntent, type IntentName, type ValidatedIntent } from "../intent.js";
+import { INTENTS, RULE_ACTIONS, validateIntent, type IntentName, type ValidatedIntent } from "../intent.js";
 import { parseCedis } from "../money.js";
 import { AccountRepository, type Database } from "../db/index.js";
 import { badRequest, json, problem, Router, signedIn, type Authenticate, type Handler } from "./http.js";
@@ -62,7 +62,7 @@ const nullableString = { type: ["string", "null"] } as const;
 export const PROPOSAL_SCHEMA = {
   type: "object",
   additionalProperties: false,
-  required: ["intent", "language", "amount_cedis", "source_account_id", "source_preference", "recipient", "reference", "rule"],
+  required: ["intent", "language", "amount_cedis", "source_account_id", "source_preference", "recipient", "reference", "rule", "rule_action"],
   properties: {
     intent: { type: "string", enum: [...INTENTS] },
     language: { type: "string", enum: ["en", "tw", "mixed"] },
@@ -86,7 +86,8 @@ export const PROPOSAL_SCHEMA = {
     },
     reference: { ...nullableString, description: "Payment note the user asked for; else null." },
     rule: {
-      description: "Only for create_automation: the balance rule described (keep at most an amount in one account, move the rest to another). Else null.",
+      description:
+        "create_automation: the balance rule described (keep at most an amount in one account, move the rest to another). modify_automation: only the parts the user wants changed, with source_account_id the account whose rule it is. Else null.",
       anyOf: [
         { type: "null" },
         obj({
@@ -96,6 +97,11 @@ export const PROPOSAL_SCHEMA = {
           daily_limit_cedis: { ...nullableString, description: "Most to move per day, in cedis as digits; null if not said." },
         }),
       ],
+    },
+    rule_action: {
+      anyOf: [{ type: "null" }, { type: "string", enum: [...RULE_ACTIONS] }],
+      description:
+        'Only for pause_automation: "pause" a rule, "resume" (turn a paused rule back on) or "stop_all" (pause every rule). Name the account in source_account_id if they said one. Else null.',
     },
   },
 } as const;
@@ -139,6 +145,8 @@ const ModelProposal = z.strictObject({
     })
     .nullable()
     .optional(),
+  /** Optional so that answers from before rule actions existed still check. */
+  rule_action: z.enum(RULE_ACTIONS).nullable().optional(),
 });
 
 /** "1000" → pesewas; null stays null. `zeroOk`: keeping nothing is a valid rule. */
@@ -200,6 +208,7 @@ export function checkProposal(proposal: unknown, accountIds: readonly string[]):
       recipient: p.recipient === null ? null : dropNulls(p.recipient),
       reference: p.reference,
       rule,
+      rule_action: p.rule_action ?? null,
       status: "draft",
     },
     { accountIds },
@@ -250,6 +259,7 @@ export function draftBody(intent: ValidatedIntent) {
       keep_minor: intent.rule.keepMinor,
       daily_limit_minor: intent.rule.dailyLimitMinor,
     },
+    rule_action: intent.ruleAction,
     missing_fields: intent.missingFields,
     requires_recipient_verification: intent.requiresRecipientVerification,
     requires_confirmation: intent.requiresConfirmation,

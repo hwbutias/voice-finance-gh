@@ -196,7 +196,17 @@ needs credentials from a Kowri rep.
   `rule` draft, checked by `validateIntent`: the user's own accounts, two different
   accounts, no way to say "active"). "Review the rule" opens the editor filled in; unsaid
   parts stay empty and are pointed out. The user saves it and switches it on with the
-  provider mandate themselves (§18.3). Changing or pausing rules by voice: not yet.
+  provider mandate themselves (§18.3).
+- ✅ **Pause, turn back on, stop all, or change rules by voice** (§18 "activate, pause, resume,
+  modify"; intents pause_automation / modify_automation). "Pause my MTN rule", "Turn my rule
+  back on", "Stop all automatic transfers", "Change my MTN rule to keep 500" (Twi drafts:
+  "Gyae me MTN mmara no", "San sɔ me mmara no"). The assistant changes nothing: "Open Smart
+  rules" shows a card naming the matching rule(s) (by the account said, either side), and the
+  user taps Pause / Turn back on / Pause all rules there, or "Change this rule" opens the
+  editor filled in with only what was said, unsaved. No match says so. Tests: keyword rules,
+  intent checks (a rule action only on pause_automation), the session handoff and rule
+  matching. Checked in a browser against the dev API: pause → paused, back on → active,
+  change → editor with 500 (rule unchanged until saved), no Telecel rule → says so, stop all.
 - ✅ **Notifications** (§41, TXN-08, AUTO "history and notifications"): the server stores one
   per event (migration 11, dedupe key) when a payment succeeds, fails, is delayed (with
   its reference: "don't pay again") or is reversed, money arrives (incoming notice or a

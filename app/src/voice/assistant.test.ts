@@ -108,6 +108,29 @@ describe("VoiceSession.ask()", () => {
     expect(text).toContain("isn't saved or switched on");
   });
 
+  it("pause / turn back on / stop all / change an existing rule: handed to the Automation screen, nothing changed here", async () => {
+    const { voice } = session({ ok: true, draft: draft({ intent: "pause_automation", amount_minor: null, recipient: null, source_account_id: "mtn-momo-main", rule_action: "pause" }) });
+    await voice.ask("Pause my MTN rule");
+    const control = { action: "pause", accountId: "mtn-momo-main", accountName: "MTN MoMo", changes: null };
+    expect(last(voice)).toEqual({ kind: "rule_control", control });
+    expect(voice.getState()).toMatchObject({ phase: "ready", ruleControl: control, ruleHandoff: null, transaction: null });
+    expect(assistantText({ kind: "rule_control", control } as never, "en")).toContain("Nothing changes until you tap “Pause”");
+
+    const stop = session({ ok: true, draft: draft({ intent: "pause_automation", amount_minor: null, recipient: null, source_account_id: "mtn-momo-main", rule_action: "stop_all" }) });
+    await stop.voice.ask("Stop all automatic transfers");
+    expect(stop.voice.getState().ruleControl).toEqual({ action: "stop_all", accountId: null, accountName: null, changes: null });
+
+    const rule = { kind: "balance_cap", source_account_id: "mtn-momo-main", keep_minor: 50_000 };
+    const change = session({ ok: true, draft: draft({ intent: "modify_automation", amount_minor: null, recipient: null, source_account_id: null, rule }) });
+    await change.voice.ask("Change my MTN rule to keep 500");
+    expect(change.voice.getState().ruleControl).toEqual({
+      action: "change",
+      accountId: "mtn-momo-main",
+      accountName: "MTN MoMo",
+      changes: { sourceAccountId: "mtn-momo-main", sourceName: "MTN MoMo", destinationAccountId: null, destinationName: null, keep: pesewas(50_000), dailyLimit: null },
+    });
+  });
+
   it("a drafted rule can leave parts out; the editor asks for them", async () => {
     const rule = { kind: "balance_cap", source_account_id: "mtn-momo-main" };
     const { voice } = session({ ok: true, draft: draft({ intent: "create_automation", amount_minor: null, recipient: null, source_account_id: null, rule }) });

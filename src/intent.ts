@@ -190,6 +190,9 @@ const RuleDraftSchema = z.strictObject({
   daily_limit_minor: maybe(z.number().check(z.int(whole), z.positive(), z.maximum(Number.MAX_SAFE_INTEGER))),
 });
 
+export const RULE_ACTIONS = ["pause", "resume", "stop_all"] as const;
+export type RuleAction = (typeof RULE_ACTIONS)[number];
+
 export type RuleDraft = {
   kind: "balance_cap";
   sourceAccountId: string | null;
@@ -208,8 +211,10 @@ export const AiIntentSchema = z.strictObject({
   source_preference: maybe(z.enum(["cheapest"])),
   recipient: maybe(RecipientSchema),
   reference: maybe(text(140)),
-  /** Only with create_automation. */
+  /** create_automation: the new rule. modify_automation: only what the user wants changed. */
   rule: maybe(RuleDraftSchema),
+  /** Only with pause_automation: pause (the default), turn back on, or stop every rule. */
+  rule_action: maybe(z.enum(RULE_ACTIONS)),
   missing_fields: z.optional(z.array(z.string().check(z.maxLength(64))).check(z.maxLength(20))),
   requires_recipient_verification: z.optional(z.boolean()),
   requires_confirmation: z.optional(z.boolean()),
@@ -240,8 +245,10 @@ export type ValidatedIntent = {
   sourcePreference: "cheapest" | null;
   recipient: ValidatedRecipient | null;
   reference: string | null;
-  /** create_automation only: the rule as described, never active. */
+  /** create_automation: the rule as described, never active. modify_automation: the changes asked for. */
   rule: RuleDraft | null;
+  /** pause_automation only. Nothing changes until the user taps to confirm in the app. */
+  ruleAction: RuleAction | null;
   /** Computed by us, e.g. ["amount_minor", "recipient.customer_reference"]. */
   missingFields: string[];
   requiresRecipientVerification: boolean;
@@ -347,9 +354,10 @@ export function validateIntent(raw: unknown, context: ValidationContext = {}): I
     }
   }
 
-  // A rule only belongs to create_automation; its accounts must be the user's and different.
+  // A rule only belongs to creating or changing one; its accounts must be the user's and different.
   const draft = ai.rule ?? null;
-  if (draft && ai.intent !== "create_automation") {
+  const ruleIntent = ai.intent === "create_automation" || ai.intent === "modify_automation";
+  if (draft && !ruleIntent) {
     errors.push({ path: "rule", code: "rule_not_allowed", message: `A rule is not expected for ${ai.intent}.` });
   }
   if (draft && context.accountIds) {
@@ -363,6 +371,10 @@ export function validateIntent(raw: unknown, context: ValidationContext = {}): I
   }
   if (draft?.source_account_id && draft.source_account_id === draft.destination_account_id) {
     errors.push({ path: "rule.destination_account_id", code: "invalid_rule", message: "A rule must move money to a different account." });
+  }
+
+  if (ai.rule_action != null && ai.intent !== "pause_automation") {
+    errors.push({ path: "rule_action", code: "rule_not_allowed", message: `A rule action is not expected for ${ai.intent}.` });
   }
 
   if (errors.length > 0) return { ok: false, errors };
@@ -417,7 +429,7 @@ export function validateIntent(raw: unknown, context: ValidationContext = {}): I
       recipient,
       reference: ai.reference ?? null,
       rule:
-        ai.intent === "create_automation"
+        ruleIntent
           ? {
               kind: "balance_cap",
               sourceAccountId: draft?.source_account_id ?? null,
@@ -426,6 +438,7 @@ export function validateIntent(raw: unknown, context: ValidationContext = {}): I
               dailyLimitMinor: draft?.daily_limit_minor != null ? pesewas(draft.daily_limit_minor) : null,
             }
           : null,
+      ruleAction: ai.intent === "pause_automation" ? (ai.rule_action ?? "pause") : null,
       missingFields,
       requiresRecipientVerification,
       requiresConfirmation: rule.requiresConfirmation,

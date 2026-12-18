@@ -44,6 +44,7 @@ describe("the PRD §31 example", () => {
       recipient: { type: "phone_number", e164: "+233558800487", national: "0558800487" },
       reference: "food",
       rule: null,
+      ruleAction: null,
       missingFields: [],
       requiresRecipientVerification: true,
       requiresConfirmation: true,

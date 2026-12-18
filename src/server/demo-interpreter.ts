@@ -168,10 +168,29 @@ function ruleDraft(text: string, accounts: readonly AccountHint[]): Record<strin
   return { source_account_id: source, destination_account_id: destination, keep_cedis: keep, daily_limit_cedis: daily };
 }
 
+// Rules that already exist (PRD §18 "pause, resume, modify"): the app finds the rule and the
+// user taps to confirm; nothing changes from the words alone. Twi words are unreviewed drafts.
+const RULE_WORD = /\b(?:rules?|automations?|automatic\s+(?:transfers?|sweeps?|moves?|rules?)|auto[\s-]?sweeps?|sweeps?)\b|\bmmara\b/i;
+const STOP_ALL = /\b(?:stop|pause|turn\s+off|switch\s+off|disable|halt|freeze)\b.*\b(?:all|every|everything)\b|\bemergency\s+(?:stop|pause)\b|\bgyae\b.*\bnyinaa\b/i;
+const RESUME = /\b(?:resume|restart|unpause|re-?enable|start\s+(?:\w+\s+){0,3}again|turn\s+(?:\w+\s+){0,3}(?:back\s+)?on|switch\s+(?:\w+\s+){0,3}(?:back\s+)?on)\b|\bsan\s+sɔ(?![a-zɛɔ])/i;
+const PAUSE = /\b(?:pause|stop|turn\s+off|switch\s+off|disable|suspend|hold)\b|\bgyae\b/i;
+const MODIFY = /\b(?:change|edit|modify|update|adjust|raise|lower|increase|reduce)\b|\bsesa\b/i;
+
+/** "Pause my MTN rule", "turn my rule back on", "stop all automatic transfers", "change my rule to keep 500". */
+function ruleControl(text: string, accounts: readonly AccountHint[]): Record<string, unknown> | null {
+  if (!RULE_WORD.test(text) && !/\bemergency\s+(?:stop|pause)\b/i.test(text)) return null;
+  if (MODIFY.test(text)) return { intent: "modify_automation", rule: ruleDraft(text, accounts) };
+  const source = accountsNamed(text, accounts)[0]?.id ?? null;
+  if (STOP_ALL.test(text)) return { intent: "pause_automation", rule_action: "stop_all", source_account_id: null };
+  if (RESUME.test(text)) return { intent: "pause_automation", rule_action: "resume", source_account_id: source };
+  if (PAUSE.test(text)) return { intent: "pause_automation", rule_action: "pause", source_account_id: source };
+  return null;
+}
+
 /** One message → its separate requests (see the header). */
 export function splitRequests(text: string): string[] {
   // A rule is one request even when it says "and send the rest".
-  if (looksLikeRule(text)) return [text];
+  if (looksLikeRule(text) || RULE_WORD.test(text)) return [text];
   const parts = text.split(/\s*(?:[,;]|\band then\b|\bthen\b|\band\b)\s*/i).filter((p) => p.trim() !== "");
   const requests: string[] = [];
   for (const part of parts) {
@@ -204,6 +223,8 @@ export function interpretAllWithRules(input: InterpretInput): { requests: unknow
 export function interpretWithRules(input: InterpretInput): unknown {
   const text = input.text;
   const base = { language: language(text), amount_cedis: null, source_account_id: null, source_preference: CHEAPEST.test(text) ? "cheapest" : null, recipient: null, reference: null };
+  const control = ruleControl(text, input.accounts);
+  if (control) return { ...base, ...control };
   if (looksLikeRule(text)) return { ...base, intent: "create_automation", rule: ruleDraft(text, input.accounts) };
   if (FRAUD.test(text)) return { ...base, intent: "fraud_report" };
   if (MONEY_QUESTION.test(text.trim())) return { ...base, intent: "financial_summary" };

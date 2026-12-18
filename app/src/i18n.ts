@@ -1041,6 +1041,25 @@ const en = {
     approvedUntil: (date: string) => `Approved until ${date}`,
     runsUntil: (date: string) => `Runs until ${date}`,
     eachTimeNote: "Asks you each time: this provider has no standing approvals, so every transfer waits for you to confirm it and approve the provider's prompt.",
+    control: {
+      title: "From the assistant",
+      pause: "Pause",
+      resume: "Turn back on",
+      stopAll: "Pause all rules",
+      change: "Change this rule",
+      notNow: "Not now",
+      ask: { pause: "Which rule should be paused?", resume: "Which rule should be turned back on?", change: "Which rule should change?" },
+      askOne: { pause: "Pause this rule?", resume: "Turn this rule back on? Money can move again within its limits.", change: "Change this rule?" },
+      stopAllAsk: "Pause every automatic rule? Nothing moves automatically until you turn them back on.",
+      done: { pause: (name: string) => `${name} is paused.`, resume: (name: string) => `${name} is back on.`, stop_all: () => "Every rule is paused." },
+      back: "Back to the assistant",
+      none: {
+        pause: (account: string | null) => (account ? `No rule using ${account} is running, so there's nothing to pause.` : "No rule is running, so there's nothing to pause."),
+        resume: (account: string | null) => (account ? `No paused rule uses ${account}.` : "No rule is paused."),
+        change: (account: string | null) => (account ? `No rule uses ${account}. You can create one instead.` : "You have no rules yet. You can create one instead."),
+        stop_all: () => "No rule is running, so there's nothing to pause.",
+      },
+    },
     check: {
       button: "Check now",
       label: (account: string) => `Balance your phone shows for ${account} (GH₵)`,
@@ -1246,6 +1265,7 @@ const en = {
     openInsights: "Open Insights",
     openSafety: "Open Safety",
     reviewRule: "Review the rule",
+    openRules: "Open Smart rules",
     next: (what: string) => `Next: ${what}`,
     skip: "Skip",
     waiting: (n: number) => (n === 1 ? "1 more request from your message" : `${n} more requests from your message`),
@@ -2420,6 +2440,25 @@ const tw: Strings = {
     approvedUntil: (date: string) => `Wopene so kosi ${date}`,
     runsUntil: (date: string) => `Ɛbɛyɛ adwuma kosi ${date}`,
     eachTimeNote: "Ɛbisa wo bere biara: provider yi nni pene a ɛtena hɔ daa, enti sika soma biara twɛn sɛ wobɛsi so dua na woapene provider prompt no so.",
+    control: {
+      title: "Ɛfi boafoɔ no hɔ",
+      pause: "Gyae kakra",
+      resume: "San sɔ",
+      stopAll: "Gyae mmara nyinaa",
+      change: "Sesa mmara yi",
+      notNow: "Ɛnnɛ deɛ, daabi",
+      ask: { pause: "Mmara bɛn na wopɛ sɛ wogyae kakra?", resume: "Mmara bɛn na wopɛ sɛ wosan sɔ?", change: "Mmara bɛn na wopɛ sɛ wosesa?" },
+      askOne: { pause: "Gyae mmara yi kakra?", resume: "San sɔ mmara yi? Sika bɛtumi akɔ bio wɔ n'anohyeto mu.", change: "Sesa mmara yi?" },
+      stopAllAsk: "Gyae mmara nyinaa kakra? Sika biara nkɔ ankasa kɔsi sɛ wobɛsan asɔ.",
+      done: { pause: (name: string) => `Wɔagyae ${name} kakra.`, resume: (name: string) => `Wɔasan asɔ ${name}.`, stop_all: () => "Wɔagyae mmara nyinaa kakra." },
+      back: "San kɔ boafoɔ no hɔ",
+      none: {
+        pause: (account: string | null) => (account ? `Mmara biara a ɛde ${account} di dwuma nyɛ adwuma, enti biribiara nni hɔ a wobɛgyae.` : "Mmara biara nyɛ adwuma, enti biribiara nni hɔ a wobɛgyae."),
+        resume: (account: string | null) => (account ? `Mmara biara a wɔagyae a ɛde ${account} di dwuma nni hɔ.` : "Mmara biara nni hɔ a wɔagyae."),
+        change: (account: string | null) => (account ? `Mmara biara nde ${account} nni dwuma. Wobɛtumi ayɛ foforɔ.` : "Wonni mmara biara. Wobɛtumi ayɛ foforɔ."),
+        stop_all: () => "Mmara biara nyɛ adwuma, enti biribiara nni hɔ a wobɛgyae.",
+      },
+    },
     check: {
       button: "Hwɛ seesei",
       label: (account: string) => `Sika a wo fon kyerɛ sɛ ɛwɔ ${account} mu (GH₵)`,
@@ -2625,6 +2664,7 @@ const tw: Strings = {
     openInsights: "Bue Insights",
     openSafety: "Bue Ahobammɔ",
     reviewRule: "Hwɛ mmara no",
+    openRules: "Bue mmara",
     next: (what: string) => `Deɛ ɛdi hɔ: ${what}`,
     skip: "Twa mu",
     waiting: (n: number) => `Biribi ${n} aka wɔ wo nkra no mu`,
@@ -2892,6 +2932,30 @@ export function assistantText(message: AssistantMessage, language: Language): st
       return en
         ? `I've drafted a rule${parts ? `: ${parts}` : ""}. It isn't saved or switched on. Review it, fill in anything missing, and turn it on yourself; your provider asks for its own approval. Tap “Review the rule”.`
         : `Mayɛ mmara bi ho draft${parts ? `: ${parts}` : ""}. Yɛmfaa no nsiei na yɛnsɔɔ no. Hwɛ mu, fa deɛ aka ka ho, na wo ara sɔ; wo provider bɛbisa ne pene. Mia “Hwɛ mmara no”.`;
+    }
+    case "rule_control": {
+      const c = message.control;
+      const which = c.accountName ? (en ? `your ${c.accountName} rule` : `wo ${c.accountName} mmara no`) : en ? "your rule" : "wo mmara no";
+      const keep = c.changes?.keep != null ? formatCedis(c.changes.keep) : null;
+      switch (c.action) {
+        case "pause":
+          return en
+            ? `I'll find ${which} so you can pause it. Nothing changes until you tap “Pause” there. Tap “Open Smart rules”.`
+            : `Mɛhwehwɛ ${which} na woatumi agyae no kakra. Biribiara nsesa kɔsi sɛ wobɛmia “Gyae kakra” wɔ hɔ. Mia “Bue mmara”.`;
+        case "resume":
+          return en
+            ? `I'll find ${which} so you can turn it back on. Money only moves again after you tap “Turn back on”, within the limits you set. Tap “Open Smart rules”.`
+            : `Mɛhwehwɛ ${which} na woasan asɔ no. Sika bɛkɔ bio wɔ wo anohyeto mu bere a woamia “San sɔ” no nkutoo. Mia “Bue mmara”.`;
+        case "stop_all":
+          return en
+            ? "I can pause every automatic rule. Tap “Open Smart rules” and confirm there; no automatic transfers run while they're paused."
+            : "Metumi agyae wo mmara nyinaa kakra. Mia “Bue mmara” na si so dua wɔ hɔ; sika biara nkɔ ankasa bere a wɔagyae no.";
+        case "change":
+          return en
+            ? `I'll open ${which} for changes${keep ? `, with ${keep} as the most to keep` : ""}. It isn't saved until you save it, and your provider may ask you to approve again. Tap “Open Smart rules”.`
+            : `Mɛbue ${which} ama nsesaeɛ${keep ? `, na ${keep} ne nea wobɛkora pɛ` : ""}. Yɛmfa nsie kɔsi sɛ wo ara bɛkora, na wo provider bɛtumi abisa wo pene bio. Mia “Bue mmara”.`;
+      }
+      return "";
     }
     case "safety_handoff":
       return en

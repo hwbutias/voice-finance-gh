@@ -178,3 +178,42 @@ describe("asking for the lowest fee (ROUTE-001)", () => {
     expect(understand("Send Ama 20 cedis").sourcePreference).toBeNull();
   });
 });
+
+describe("existing rules by voice: pause, turn back on, stop all, change (PRD §18)", () => {
+  it("pause a rule, with or without an account", () => {
+    expect(understand("Pause my MTN rule")).toMatchObject({ intent: "pause_automation", ruleAction: "pause", sourceAccountId: "mtn-momo-main", rule: null });
+    expect(understand("Stop my automation")).toMatchObject({ intent: "pause_automation", ruleAction: "pause", sourceAccountId: null });
+    expect(understand("turn off the automatic transfers from Telecel")).toMatchObject({ ruleAction: "pause", sourceAccountId: "telecel-cash-main" });
+  });
+  it("turn a rule back on", () => {
+    expect(understand("Turn my MTN rule back on")).toMatchObject({ intent: "pause_automation", ruleAction: "resume", sourceAccountId: "mtn-momo-main" });
+    expect(understand("Resume my rules")).toMatchObject({ ruleAction: "resume", sourceAccountId: null });
+  });
+  it("stop every rule", () => {
+    expect(understand("Stop all automatic transfers")).toMatchObject({ intent: "pause_automation", ruleAction: "stop_all", sourceAccountId: null });
+    expect(understand("Pause all my rules now")).toMatchObject({ ruleAction: "stop_all" });
+  });
+  it("change a rule: only what was said, and the rule's account", () => {
+    expect(understand("Change my MTN rule to keep 500")).toMatchObject({
+      intent: "modify_automation",
+      ruleAction: null,
+      rule: { sourceAccountId: "mtn-momo-main", destinationAccountId: null, keepMinor: 50_000, dailyLimitMinor: null },
+      missingFields: [],
+    });
+  });
+  it("Twi drafts (unreviewed): gyae mmara, san sɔ", () => {
+    expect(understand("Gyae me MTN mmara no")).toMatchObject({ intent: "pause_automation", ruleAction: "pause", sourceAccountId: "mtn-momo-main" });
+    expect(understand("San sɔ me mmara no")).toMatchObject({ ruleAction: "resume" });
+  });
+  it("is one request; new rules, payments and 'pause sending' are unchanged", () => {
+    expect(splitRequests("Pause my MTN rule and my Telecel rule")).toHaveLength(1);
+    expect(understand("Set up a rule for my MTN").intent).toBe("create_automation");
+    expect(understand("Keep only 1000 cedis in my MTN and move the rest to GCB").intent).toBe("create_automation");
+    expect(understand("Send Ama 20 cedis").intent).toBe("money_transfer");
+    expect(understand("Pause sending money").intent).toBe("fraud_report");
+  });
+  it("a rule action is refused on any other intent", () => {
+    const p = { ...(interpretWithRules({ text: "Send Ama 20 cedis", accounts }) as object), rule_action: "pause" };
+    expect(checkProposal(p, ids).ok).toBe(false);
+  });
+});

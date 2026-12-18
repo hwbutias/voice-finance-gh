@@ -36,7 +36,7 @@ import { HomeScreen } from "./components/HomeScreen";
 import { DEMO_DELAYED, DEMO_DELAYED_ACTIVITY_ID } from "./demo";
 import { VoiceScreen } from "./components/voice/VoiceScreen";
 import type { MockOutcome } from "../../src/provider/mock.js";
-import { PHASES, sessionAt, VoiceSession, type Phase, type RuleHandoff } from "./voice/session";
+import { PHASES, sessionAt, VoiceSession, type Phase, type RuleControl, type RuleHandoff } from "./voice/session";
 import { ApiGateway, LocalGateway, type PaymentGateway } from "./voice/gateway";
 import { RecipientBook } from "./recipients/book";
 import { ApiTextAssistant } from "./voice/assistant";
@@ -167,6 +167,7 @@ export function App() {
   const [voiceAway, setVoiceAway] = useState(false);
   /** A rule the assistant drafted, waiting for the user to review it on the Rules tab. */
   const [draftedRule, setDraftedRule] = useState<RuleHandoff | null>(null);
+  const [ruleControl, setRuleControl] = useState<RuleControl | null>(null);
   const newSession = () => {
     const contactsAllowed = loadProfile()?.contactsAllowed ?? true;
     const own = normalizeGhanaPhone(loadProfile()?.phone ?? "");
@@ -523,6 +524,11 @@ export function App() {
               setVoiceAway(true);
               setTab("automation");
             }}
+            onOpenRuleControl={(control) => {
+              setRuleControl(control);
+              setVoiceAway(true);
+              setTab("automation");
+            }}
             onOpenSafety={(report) => {
               setVoiceAway(true);
               setShowSafety(report ? "report" : "screen");
@@ -714,10 +720,15 @@ export function App() {
           <>
             <div className="min-h-0 flex-1">
               <AutomationScreen
-                key={draftedRule ? "drafted" : "rules"}
+                key={draftedRule ? "drafted" : ruleControl ? "control" : "rules"}
                 store={automation}
                 t={t}
                 drafted={draftedRule}
+                control={ruleControl}
+                onControlDone={() => {
+                  setRuleControl(null);
+                  setVoiceAway(false); // back to the conversation that asked
+                }}
                 onOpenPayment={data === "api" ? (id) => setDetail(id) : undefined}
                 onDraftDone={() => {
                   setDraftedRule(null);

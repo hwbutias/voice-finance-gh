@@ -8,7 +8,8 @@ import { ICON } from "../icon";
 import { Money } from "../Money";
 import { formatCedis } from "../../../../src/money.js";
 import { RuleEditor } from "./RuleEditor";
-import type { RuleHandoff } from "../../voice/session";
+import type { RuleControl, RuleHandoff } from "../../voice/session";
+import { RuleControlCard } from "./RuleControlCard";
 
 type Props = {
   store: AutomationBackend;
@@ -17,6 +18,9 @@ type Props = {
   drafted?: RuleHandoff | null;
   /** Called once the drafted rule's editor closes (saved or not). */
   onDraftDone?: () => void;
+  /** The assistant was asked to pause, turn back on or change a rule: the user confirms here. */
+  control?: RuleControl | null;
+  onControlDone?: () => void;
   /** Opens a payment (a transfer "Check now" prepared), server data only. */
   onOpenPayment?: ((id: string) => void) | undefined;
 };
@@ -28,11 +32,13 @@ const STATUS_STYLE: Record<BalanceCapRule["status"], string> = {
   suspended: "bg-error/10 text-error",
 };
 
-export function AutomationScreen({ store, t, drafted = null, onDraftDone, onOpenPayment }: Props) {
+export function AutomationScreen({ store, t, drafted = null, onDraftDone, control = null, onControlDone, onOpenPayment }: Props) {
   const state = useSyncExternalStore(store.subscribe, store.getState);
   const a = t.automation;
   const [editing, setEditing] = useState<BalanceCapRule | "new" | null>(drafted ? "new" : null);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
+  // Set when the editor was opened from the assistant's "change my rule".
+  const [changing, setChanging] = useState(false);
   const anyActive = state.automation.rules.some((r) => r.status === "active");
   const ruleAccounts = new Set(state.automation.rules.flatMap((r) => [r.sourceAccountId, r.destinationAccountId]));
 
@@ -61,6 +67,19 @@ export function AutomationScreen({ store, t, drafted = null, onDraftDone, onOpen
             {a.pauseAll}
           </button>
         </div>
+
+        {control && !editing && (
+          <RuleControlCard
+            store={store}
+            t={t}
+            control={control}
+            onChange={(rule) => {
+              setChanging(true);
+              setEditing(rule);
+            }}
+            onDone={() => onControlDone?.()}
+          />
+        )}
 
         {state.error && !editing && (
           <div role="alert" className="mt-4 flex items-start gap-2 rounded-xl border border-error/30 bg-error/5 p-3 text-sm text-error">
@@ -180,9 +199,14 @@ export function AutomationScreen({ store, t, drafted = null, onDraftDone, onOpen
           t={t}
           rule={editing === "new" ? null : editing}
           drafted={editing === "new" ? drafted : null}
+          changes={changing && editing !== "new" ? (control?.changes ?? null) : null}
           onClose={() => {
             setEditing(null);
             if (drafted) onDraftDone?.();
+            if (changing) {
+              setChanging(false);
+              onControlDone?.();
+            }
           }}
         />
       )}

@@ -79,6 +79,7 @@ export function draftToRaw(draft: unknown): unknown {
     recipient,
     reference: d.reference,
     rule: d.rule,
+    rule_action: d.rule_action,
     status: d.status,
   };
 }

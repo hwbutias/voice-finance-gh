@@ -103,6 +103,7 @@ export type AssistantMessage =
   | { kind: "safety_handoff" }
   /** An automation rule, drafted from the request: the user reviews it and switches it on themselves (PRD §18.3). */
   | { kind: "rule_handoff"; rule: RuleHandoff }
+  | { kind: "rule_control"; control: RuleControl }
   /** Read-only answer to "What's my balance?". null amount: that provider could not be reached. */
   | { kind: "balances"; lines: Array<{ name: string; available: Pesewas | null }>; total: Pesewas | null }
   | { kind: "assistant_error"; error: AssistantErrorCode }
@@ -154,6 +155,18 @@ export type RuleHandoff = {
   destinationName: string | null;
   keep: Pesewas | null;
   dailyLimit: Pesewas | null;
+};
+
+/**
+ * A rule that already exists: pause it, turn it back on, pause every rule, or change it. The
+ * Automation screen finds the rule (by the account named) and the user taps to confirm there.
+ */
+export type RuleControl = {
+  action: "pause" | "resume" | "stop_all" | "change";
+  accountId: string | null;
+  accountName: string | null;
+  /** "change" only: what to change (unsaid parts null). */
+  changes: RuleHandoff | null;
 };
 
 export type Message = { from: "user"; text: string } | { from: "assistant"; message: AssistantMessage };
@@ -237,6 +250,7 @@ export type VoiceState = {
   cashHandoff: { kind: "cash_out" | "cash_in"; amount: Pesewas | null } | null;
   /** Set when the current request is a rule to review on the Rules screen. */
   ruleHandoff: RuleHandoff | null;
+  ruleControl: RuleControl | null;
   /** Set when the current request is a question for Insights: the words, to ask there. */
   insightsHandoff: { question: string } | null;
   /** FRAUD-001: open the Safety screen (report: start on the report form). */
@@ -345,6 +359,7 @@ const initialState = (nextOutcome: MockOutcome = "successful"): VoiceState => ({
   handoff: null,
   cashHandoff: null,
   ruleHandoff: null,
+  ruleControl: null,
   insightsHandoff: null,
   safetyHandoff: null,
   saveOffer: null,
@@ -567,7 +582,22 @@ export class VoiceSession {
   /** One request: answer it, start the transfer, or hand over to the Bills screen. */
   private async handle(run: number, intent: ValidatedIntent): Promise<void> {
     // A handoff belongs to one request only.
-    this.set({ handoff: null, cashHandoff: null, ruleHandoff: null, insightsHandoff: null, safetyHandoff: null });
+    this.set({ handoff: null, cashHandoff: null, ruleHandoff: null, ruleControl: null, insightsHandoff: null, safetyHandoff: null });
+    if (intent.intent === "pause_automation" || intent.intent === "modify_automation") {
+      // Existing rules: nothing changes here. The Automation screen asks the user to confirm.
+      const r = intent.rule;
+      const accountId = intent.intent === "modify_automation" ? (r?.sourceAccountId ?? intent.sourceAccountId) : intent.sourceAccountId;
+      const control: RuleControl = {
+        action: intent.intent === "modify_automation" ? "change" : (intent.ruleAction ?? "pause"),
+        accountId: intent.ruleAction === "stop_all" ? null : accountId,
+        accountName: intent.ruleAction === "stop_all" ? null : accountNameOf(accountId),
+        changes:
+          intent.intent === "modify_automation" && r
+            ? { sourceAccountId: r.sourceAccountId, sourceName: accountNameOf(r.sourceAccountId), destinationAccountId: r.destinationAccountId, destinationName: accountNameOf(r.destinationAccountId), keep: r.keepMinor, dailyLimit: r.dailyLimitMinor }
+            : null,
+      };
+      return this.speak(run, { kind: "rule_control", control }, "ready", { ruleControl: control });
+    }
     if (intent.intent === "create_automation" && intent.rule) {
       // The assistant only drafts the rule; nothing is saved or switched on here.
       const r = intent.rule;
