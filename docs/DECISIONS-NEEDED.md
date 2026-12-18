@@ -405,13 +405,63 @@ Ghana licensed institutions host with them.
 
 ## 11. Pricing, subscriptions and commissions
 
-- **What the PRD says:** premium consumer features, advanced automation, agent intelligence
-  and business tools are subscriptions. "Requires customer validation."
-- **Options:** free core features with paid premium features *(PRD)*; a small fee per
-  transaction (check the licence rules first); or free during the pilot while measuring use.
-- **Commissions:** the agent dashboard records commissions. The rates come from each
-  network's agent agreement.
-- **What it unlocks:** billing screens and agent earnings with real rates.
+- **What the PRD says:** basic consumer services are "free or affordable". Premium consumer
+  features, advanced automation, agent intelligence (monthly) and business tools are
+  subscriptions. Banks and institutions pay for licensing or white-label use. "Pricing and
+  subscriptions: requires customer validation." "Any transaction-related revenue must be
+  transparent and compliant with applicable agreements and regulations." Section 47:
+  pricing is unresolved, "do not invent them in generated code".
+
+### What we found (December 2026)
+
+- **People in Ghana react strongly to new fees.** The 1% E-Levy on electronic transfers
+  was abolished on 2 April 2025
+  ([Graphic](https://www.graphic.com.gh/business/business-news/mtn-ghana-abolishes-1-e-levy-as-new-tax-reforms-take-effect.html),
+  [EY](https://www.ey.com/en_gl/technical/tax-alerts/ghanas-parliament-amends-tax-laws-following-the-2025-budget-statement-presentation)).
+  In May 2026 the Bank of Ghana told MTN's MoMo company to suspend a planned 0.75%
+  wallet-to-bank fee after public backlash. It said fee changes must be "introduced fairly"
+  and "protect consumers"
+  ([MyJoyOnline](https://www.myjoyonline.com/bog-directs-mtn-to-halt-0-75-charge-on-momo-to-bank-transfers-from-june-1/),
+  [Graphic](https://www.graphic.com.gh/business/business-news/bank-of-ghana-suspends-proposed-mtn-momo-to-bank-transfer-fee.html)).
+  In July 2024 MTN dropped a planned rise in the cash-out fee for the same reason
+  ([MyJoyOnline](https://www.myjoyonline.com/mtn-ghana-rescinds-decision-to-increase-momo-cash-out-fee/)).
+- **The law expects fees to be open.** Act 987 aims to give e-money customers "adequate
+  transparency, fair treatment and effective recourse"
+  ([Act 987](https://ghalii.org/akn/gh/act/2019/987/eng@2019-05-14)). The Bank of Ghana
+  published draft Disclosure and Transparency Guidelines for payment service providers in
+  2022 ([Digital Policy Alert](https://digitalpolicyalert.org/event/26997-bank-of-ghana-issued-draft-disclosure-and-transparency-guidelines-for-digital-financial-services-for-payment-service-providers)).
+  We could not confirm whether they were made final, so the lawyer should check that.
+  A per-transaction fee of our own would be a new charge on payments and would face the
+  same scrutiny as the fees above.
+- **There is no clear local price to copy.** We found no published monthly price for a
+  Ghanaian money-management app. The local bookkeeping tools we found (for example SikaBooks)
+  offer free trials but don't publish prices in their search listings. A real price has to
+  come from asking customers, as the PRD says.
+- **Agent commissions are paid by the networks, not by us.** MTN's help centre lists
+  cash-out commissions of 1% for GH₵50–2,000 and GH₵20 flat above that
+  ([MTN Ghana](https://help-center.mtn.com.gh/hc/en-us/articles/17409417069714-What-are-the-new-Agent-commissions-for-cash-out-transactions)).
+  Older press reports give 0.4% and GH₵8, and the MTN page has no date. The app should
+  therefore keep using the rates each agent's own agreement gives (the agent dashboard
+  already records them per network). It should not hard-code a public table.
+
+### Options
+
+| | What customers pay | For | Against |
+|---|---|---|---|
+| **A. Free during the pilot, then decide** | Nothing in the pilot. Measure which features people use, then run price interviews before launch | Fits "requires customer validation"; no fee backlash; no billing to build before the licence | No revenue in the pilot |
+| **B. Free core, paid premium now** *(PRD model)* | Basic features free; subscriptions for automation, agent and business tools | Matches the PRD; revenue sooner | The price would be a guess today; needs billing and refunds, and the licence first |
+| **C. Small fee per payment** | A charge on each payment | Revenue grows with use | The kind of charge the Bank of Ghana suspended in May 2026; needs disclosure and approval; hurts trust |
+| **D. Paid by banks and partners only** | Nothing for customers; banks pay for licensing or white-label use | No consumer fees | Depends on partner deals that don't exist yet |
+
+**Recommendation: A now, aiming for B after the pilot.** Never use C without the lawyer and
+the Bank of Ghana agreeing first. In the app this means:
+- show "Free during the pilot" in Profile;
+- record anonymous counts of which feature areas each account uses, so we know what people
+  would pay for;
+- make no payment screens and set no prices.
+
+- **What it unlocks:** a clear message to pilot users, and feature-use numbers to bring to
+  price interviews.
 
 ## 12. Data retention periods: decided (18 Dec 2026), lawyer to confirm
 
