@@ -64,6 +64,7 @@ export function createApi(deps: ApiDeps) {
     { db: deps.db, ...(deps.now ? { now: deps.now } : {}), ...(deps.newCode ? { newCode: deps.newCode } : {}), revealCode: deps.revealCode ?? false,
       ...(deps.sendCode ? { sendCode: deps.sendCode } : {}),
       ...(deps.allowPhone ? { allowPhone: deps.allowPhone } : {}),
+      ...(deps.env ? { env: deps.env } : {}),
     },
     deps.authenticate,
   );

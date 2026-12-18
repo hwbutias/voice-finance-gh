@@ -115,3 +115,33 @@ describe("sessions (devices)", () => {
     expect((await call("GET", "/accounts", undefined, mine.token)).status).toBe(401);
   });
 });
+
+describe("limits per connection and per hour", () => {
+  const from = (ip: string) => async (path: string, body: unknown) =>
+    (await handler({ method: "POST", path, query: {}, headers: { "x-forwarded-for": ip }, body } as ApiRequest)) as { status: number; body: any };
+
+  it("one connection can ask for codes for at most 10 numbers in 15 minutes", async () => {
+    const post = from("203.0.113.9");
+    for (let i = 0; i < 10; i++) expect((await post("/auth/register", { phone: `024412${String(3400 + i)}` })).status).toBe(202);
+    const blocked = await post("/auth/register", { phone: "0244123499" });
+    expect(blocked.status).toBe(429);
+    expect(blocked.body.error ?? blocked.body.code ?? JSON.stringify(blocked.body)).toMatch(/too_many_requests/);
+    // Another connection is unaffected, and the first one recovers after 15 minutes.
+    expect((await from("198.51.100.7")("/auth/register", { phone: "0244123498" })).status).toBe(202);
+    clock = new Date(clock.getTime() + 15 * 60_000 + 1000);
+    expect((await post("/auth/register", { phone: "0244123497" })).status).toBe(202);
+  });
+
+  it("one connection can check at most 30 codes in 15 minutes, across numbers", async () => {
+    const post = from("203.0.113.10");
+    for (let i = 0; i < 30; i++) await post("/auth/verify", { phone: "0244123456", code: "000000" });
+    expect((await post("/auth/verify", { phone: "0244123456", code })).status).toBe(429);
+  });
+
+  it("stops sending when the hourly ceiling is reached", async () => {
+    handler = createDevServer(db, sessionAuthenticator(db, () => clock), { now: () => clock, newCode: () => code, env: { VF_MAX_CODES_PER_HOUR: "2" } }).handler;
+    expect((await call("POST", "/auth/register", { phone: "0244000001" })).status).toBe(202);
+    expect((await call("POST", "/auth/register", { phone: "0244000002" })).status).toBe(202);
+    expect((await call("POST", "/auth/register", { phone: "0244000003" })).status).toBe(503);
+  });
+});
