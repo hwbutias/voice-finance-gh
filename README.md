@@ -64,8 +64,9 @@ It is a prototype host, not production: simulated providers unless MTN sandbox k
 doesn't make new sandbox API users).
 
 Twi review: `npm run twi:export` writes `docs/twi-review/twi-review.csv` for a native speaker;
-`npm run twi:check -- returned.csv --write` brings their corrections back (see
-`docs/twi-review/README.md`).
+`npm run twi:check -- returned.csv --write` brings their corrections back. A second sheet,
+`twi-listening.csv` (`npm run twi:listening-export` / `twi:listening-check`), covers the Twi
+words and test sentences the assistant listens for (see `docs/twi-review/README.md`).
 The Twi text is an unreviewed draft and needs native-speaker review.
 
 Admin portal (staff, ADMIN-001): with `npm run dev:full` running, open

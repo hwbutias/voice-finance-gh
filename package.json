@@ -2,7 +2,7 @@
   "name": "voice-finance",
   "version": "0.1.0",
   "private": true,
-  "description": "Multilingual (English/Twi) voice financial assistant \u2014 simulation-first core.",
+  "description": "Multilingual (English/Twi) voice financial assistant — simulation-first core.",
   "type": "module",
   "engines": {
     "node": ">=20"
@@ -23,6 +23,8 @@
     "provider:contract": "tsc -p tsconfig.json && node dist/src/provider/contract-cli.js",
     "twi:export": "node scripts/twi-review.mjs export",
     "twi:check": "node scripts/twi-review.mjs check",
+    "twi:listening-export": "node scripts/twi-review.mjs listening-export",
+    "twi:listening-check": "node scripts/twi-review.mjs listening-check",
     "eval:understanding": "tsc -p tsconfig.json && node dist/src/eval/cli.js",
     "backup": "node dist/src/server/backup-cli.js now",
     "backup:key": "node dist/src/server/backup-cli.js key",

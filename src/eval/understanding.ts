@@ -27,6 +27,10 @@ export type Case = {
   /** How many requests the message holds (default 1). The first is compared with `expect`. */
   expect_requests?: number;
   note?: string;
+  /** Set when a native speaker has checked the sentence (twi:listening-check --write). */
+  reviewed?: boolean;
+  /** The draft sentence a native speaker replaced. */
+  draft_text?: string;
 };
 
 export type CaseFile = { about: string; accounts: AccountHint[]; cases: Case[] };

@@ -117,6 +117,8 @@ describe("Twi review pack", () => {
       expect(rows.filter((r) => r.tw.trim() === "").map((r) => r.id)).toEqual([]);
       expect(rows.some((r) => r.id.startsWith("notifications_text.payment_failed"))).toBe(true);
       expect(rows.some((r) => r.id === "spoken_signup.code")).toBe(true);
+      expect(rows.find((r) => r.id === "assistant_replies.dispute_handoff")?.en).toMatch(/only your network or bank/);
+      expect(rows.filter((r) => r.id.startsWith("assistant_replies.")).length).toBeGreaterThan(40);
     });
 
     it("matches the sheet in docs/twi-review (run npm run twi:export after changing screen text)", () => {

@@ -151,8 +151,18 @@ people, not code. We keep the open decisions listed at the end.
     saving (ɛ and ɔ lost), an edited id or a correction missing a gap; warns when a word like
     PIN or a number is dropped or the text is much longer; lists questions and rows for a
     developer; and with --write saves accepted changes, which the app applies over the
-    drafts (checked in the production build). Reviewed so far: 0 of 1,278, waiting on a
-    native speaker. The Twi words the assistant listens for are a separate exercise.
+    drafts (checked in the production build). The sheet now also holds the assistant's
+    spoken replies (every reply type, 1,421 rows in all), and the guide says which parts to
+    review first (safety, voice, sign-up, notifications).
+  - ✅ Listening sheet (`docs/twi-review/twi-listening.csv`, `app/src/review/listening.ts`):
+    the 58 Twi words the assistant listens for, each with its meaning (a test checks every
+    word is really in the rules), and the 16 Twi test sentences. The reviewer corrects
+    spellings, adds other ways people say things, and rewrites sentences that aren't natural.
+    `npm run twi:listening-check -- sheet.csv [--write]` reads it back: corrected sentences
+    replace the test text (the draft is kept), each extra way becomes a new test case, and
+    word changes are listed for a developer to make in the rules. Tried on a filled-in
+    example: the test kit still scored 100% with the changes. Reviewed so far: 0, waiting on
+    a native speaker (decision 4).
 
 ## Phase 1C: provider sandbox integrations
 First sandbox: **MTN MoMo Open API** (momodeveloper.mtn.com, self-serve and free). Kowri UAT

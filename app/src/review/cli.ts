@@ -2,6 +2,7 @@
 
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
+import { applyListening, checkListening, LISTENED_WORDS, listeningCsv, type SentenceCase } from "./listening";
 import { packRows } from "./pack";
 import { TW_REVIEW } from "./tw-review";
 import { checkSheet, toCsv, type Finding } from "./twi";
@@ -44,6 +45,29 @@ export async function main(args: string[], repo: string): Promise<number> {
     } else console.log("Nothing saved. Add --write to put the changes into the app.");
     return result.findings.some((f) => f.level === "error") ? 1 : 0;
   }
-  console.log("Usage: npm run twi:export [-- out.csv]  |  npm run twi:check -- sheet.csv [--write]");
+  const casesPath = resolve(repo, "eval/understanding-cases.json");
+  if (command === "listening-export") {
+    const kit = JSON.parse(readFileSync(casesPath, "utf8")) as { cases: SentenceCase[] };
+    const out = resolve(repo, file ?? "docs/twi-review/twi-listening.csv");
+    writeFileSync(out, listeningCsv(LISTENED_WORDS, kit.cases));
+    console.log(`Wrote ${out}\n${LISTENED_WORDS.length} words the assistant listens for, ${kit.cases.filter((c) => c.language !== "en").length} Twi and mixed test sentences.`);
+    return 0;
+  }
+  if (command === "listening-check" && file) {
+    const kit = JSON.parse(readFileSync(casesPath, "utf8")) as { cases: SentenceCase[] };
+    const result = checkListening(readFileSync(resolve(file), "utf8"), LISTENED_WORDS, kit.cases);
+    const list = (title: string, items: Array<{ id: string; message: string }>) => items.length && console.log(`\n${title} (${items.length}):\n` + items.map((f) => `  ${f.id}: ${f.message}`).join("\n"));
+    list("Not applied", result.errors);
+    list("Test sentences rewritten", Object.entries(result.corrected).map(([id, text]) => ({ id, message: text })));
+    list("New ways to say a test sentence (new test cases)", result.extraWays.map((w) => ({ id: w.id, message: w.text })));
+    list("For a developer: keyword rules", result.forDeveloper);
+    console.log(`\n${result.approved.length} sentences passed as written.`);
+    if (args.includes("--write")) {
+      writeFileSync(casesPath, JSON.stringify(applyListening(kit, result), null, 1));
+      console.log(`Saved to ${casesPath}. Run npm run eval:understanding to see the new score, then npm run twi:listening-export.`);
+    } else console.log("Nothing saved. Add --write to update the test kit.");
+    return result.errors.length ? 1 : 0;
+  }
+  console.log("Usage: npm run twi:export [-- out.csv]  |  npm run twi:check -- sheet.csv [--write]  |  npm run twi:listening-export  |  npm run twi:listening-check -- sheet.csv [--write]");
   return 2;
 }

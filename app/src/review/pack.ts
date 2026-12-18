@@ -1,14 +1,76 @@
 /**
  * The whole Twi review pack: screen text (from the app's strings) plus worked examples of
- * notifications and the spoken sign-up steps, which a developer updates by hand.
+ * notifications, the spoken sign-up steps and every assistant reply, which a developer updates by hand.
  */
 
 import { NOTIFICATION_KINDS, type NotificationData } from "../../../src/notifications.js";
-import { STRINGS, TWI_DRAFT } from "../i18n";
+import { assistantText, STRINGS, TWI_DRAFT } from "../i18n";
+import type { AssistantMessage } from "../voice/session";
 import { noticeText } from "../notifications/text";
 import { STEPS } from "../onboarding/flow";
 import { stepScript } from "../onboarding/spoken";
 import { exampleRow, reviewRows, type ReviewRow } from "./twi";
+
+const p = (cedis: number) => (cedis * 100) as never;
+const RULE = { sourceAccountId: "mtn", sourceName: "MTN MoMo", destinationAccountId: "gcb", destinationName: "GCB Savings", keep: p(1000), dailyLimit: p(2000) };
+const ITEM = { kind: "transfer" as const, amount: p(100), who: "Ama", biller: null };
+
+/**
+ * One or more worked examples of every assistant reply (what the assistant says on screen and
+ * aloud). Typed so that a new kind of reply can't be left out of the pack.
+ */
+export const ASSISTANT_SAMPLES: { [K in AssistantMessage["kind"]]: Array<Extract<AssistantMessage, { kind: K }>> } = {
+  clarify_recipient: [{ kind: "clarify_recipient", name: "Ama", count: 2 }],
+  choose_account: [
+    { kind: "choose_account", amount: p(50), cheapest: null, defaultCannot: null },
+    { kind: "choose_account", amount: p(50), cheapest: { name: "Telecel Cash", fee: p(0.5) }, defaultCannot: "GCB Savings" },
+  ],
+  confirm_summary: [{ kind: "confirm_summary", amount: p(50), fee: p(0.5), recipientName: "Ama Mensah", network: "MTN" }],
+  details_changed: [{ kind: "details_changed" }],
+  risk_warning: [{ kind: "risk_warning", signals: ["new_recipient", "scam_words"] }],
+  scam_reported: [
+    { kind: "scam_reported", stopped: true },
+    { kind: "scam_reported", stopped: false },
+  ],
+  auth_started: [{ kind: "auth_started", providerName: "MTN MoMo" }],
+  success: [{ kind: "success", total: p(50.5), recipientName: "Ama Mensah" }],
+  failed: (["declined", "failed", "refunded", "not_understood", "no_contact", "sending_paused", "offline"] as const).map((reason) => ({ kind: "failed" as const, reason })),
+  delayed: [{ kind: "delayed" }],
+  still_pending: [{ kind: "still_pending" }],
+  dispute_submitted: [{ kind: "dispute_submitted", caseId: "DSP-1042" }],
+  cancelled: [{ kind: "cancelled" }],
+  need_details: [
+    { kind: "need_details", missing: ["amount", "recipient"] },
+    { kind: "need_details", missing: ["amount"] },
+    { kind: "need_details", missing: ["recipient"] },
+    { kind: "need_details", missing: ["bank", "account_number"] },
+  ],
+  only_transfers: [{ kind: "only_transfers" }],
+  dispute_handoff: [{ kind: "dispute_handoff" }],
+  plan: [{ kind: "plan", items: [ITEM, { kind: "airtime", amount: p(20), who: null, biller: null }] }],
+  bill_handoff: [{ kind: "bill_handoff", item: { kind: "bill", amount: p(80), who: null, biller: "ECG" } }],
+  cash_handoff: [{ kind: "cash_handoff", item: { kind: "cash_out", amount: p(100), who: null, biller: null } }],
+  insights_handoff: [{ kind: "insights_handoff" }],
+  safety_handoff: [{ kind: "safety_handoff" }],
+  rule_handoff: [{ kind: "rule_handoff", rule: RULE }],
+  rule_control: (["pause", "resume", "stop_all", "change"] as const).map((action) => ({
+    kind: "rule_control" as const,
+    control: { action, accountId: "mtn", accountName: "MTN MoMo", changes: action === "change" ? { ...RULE, dailyLimit: null } : null },
+  })),
+  balances: [{ kind: "balances", lines: [{ name: "MTN MoMo", available: p(1250) }, { name: "GCB Savings", available: null }], total: p(1250) }],
+  assistant_error: (["assistant_unavailable", "assistant_busy", "assistant_declined", "assistant_unclear", "too_many_requests", "assistant_too_many"] as const).map((error) => ({ kind: "assistant_error" as const, error })),
+  secret_warning: [{ kind: "secret_warning" }],
+  correction_unclear: [{ kind: "correction_unclear" }],
+  same_amount: [{ kind: "same_amount" }],
+  contacts_off: [{ kind: "contacts_off", name: "Kofi" }],
+  name_mismatch: [{ kind: "name_mismatch", expected: "Yaw Darko", registered: "Kwabena Ofori", amount: p(50), fee: p(0.5) }],
+  no_recent: [
+    { kind: "no_recent", yesterday: true },
+    { kind: "no_recent", yesterday: false },
+  ],
+  say_again: [{ kind: "say_again" }],
+  mic_problem: (["not_allowed", "no_speech", "unsupported", "failed", "busy", "service"] as const).map((problem) => ({ kind: "mic_problem" as const, problem })),
+};
 
 const SAMPLE: NotificationData = {
   amount_minor: 5000,
@@ -35,6 +97,13 @@ export function packRows(): ReviewRow[] {
   for (const step of STEPS) {
     const context = { typedPhone: step === "phone" ? "024 412 3456" : null, sentTo: "024 412 3456" };
     rows.push(exampleRow(`spoken_signup.${step}`, stepScript(step, "en", context), stepScript(step, "tw", context)));
+  }
+  for (const [kind, samples] of Object.entries(ASSISTANT_SAMPLES) as Array<[string, AssistantMessage[]]>) {
+    samples.forEach((message, i) => {
+      const en = assistantText(message, "en");
+      const tw = assistantText(message, "tw");
+      if (en !== "" || tw !== "") rows.push(exampleRow(`assistant_replies.${kind}${samples.length > 1 ? `.${i + 1}` : ""}`, en, tw));
+    });
   }
   return rows;
 }

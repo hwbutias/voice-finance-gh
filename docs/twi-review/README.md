@@ -37,7 +37,13 @@ What matters most:
 - Mixed English and Twi is fine where that's how people really speak (for example "Mobile
   Money", "provider", "code").
 
-You don't have to do all ~1,300 rows at once. Rows without a status are simply not reviewed yet.
+You don't have to do all ~1,400 rows at once. Rows without a status are simply not reviewed yet.
+Good places to start, in this order (filter the `where` column):
+1. `safety`, `dispute`: scam warnings, approvals and problems with a payment.
+2. `voice` and `assistant_replies`: what the assistant asks and says while you pay by voice.
+3. `onboarding` and `spoken_signup`: sign-up, which every new user sees.
+4. `notifications_text` and `notices`: messages that arrive when the app is closed.
+5. Everything else (`business`, `automation`, `insights` and so on) after that.
 
 **Saving:** in Excel choose **File → Save As → "CSV UTF-8"**. Plain "CSV" damages ɛ and ɔ.
 In Google Sheets choose **File → Download → Comma-separated values**. Send the file back.
@@ -63,6 +69,39 @@ them over the drafts in `app/src/i18n.ts`, which stay as written. Earlier review
 unless a new sheet changes them. Then run the tests and `npm run twi:export` again, so the sheet
 shows the corrected Twi and which rows are done.
 
-Not in this pack yet: the Twi words the assistant listens for (in `src/*-commands.ts` and
-`src/server/demo-interpreter.ts`). Those need a native speaker to list how people actually
-say things, which is a separate exercise.
+## The words the app listens for (second sheet)
+
+**`twi-listening.csv`** is about what people *say* to the app, not what it shows. It has two kinds
+of row (`part` column):
+
+- **word:** a Twi word the app listens for, such as `soma` (send) or `tua` (pay), with its
+  meaning and what it's used for. If people spell or say it differently, write that in
+  `twi_corrected`. If there are other common ways to say the same thing, list them in
+  `other_ways`, separated by `;`.
+- **sentence:** a test sentence the app must understand (from the test kit), with what it should
+  mean. If it isn't how people really talk, write a natural version in `twi_corrected`. Add
+  other ways people would say the same thing in `other_ways`, separated by `;`.
+
+`status` is `OK`, `Changed` or `Question` as before; `note` is for anything else. Don't change
+`id`, `part`, `twi_now`, `meaning` or `used_for`. Save it the same way (CSV UTF-8).
+
+The same sentences are in `eval/recording-script.md`, which says how to record them for testing
+speech services.
+
+### For the developer
+
+```sh
+npm run twi:listening-export                         # write twi-listening.csv
+npm run twi:listening-check -- returned.csv          # report, saving nothing
+npm run twi:listening-check -- returned.csv --write  # save sentence changes into the test kit
+```
+
+- Corrected sentences replace the text in `eval/understanding-cases.json` and are marked
+  reviewed; the old draft is kept as `draft_text`. Each extra way becomes a new test case
+  (`<id>-r1`, `-r2` …) that must give the same result.
+- Word changes are listed for a developer to make by hand in the rules (`src/server/demo-interpreter.ts`
+  and `src/*-commands.ts`); the check doesn't change code.
+
+Then run `npm run eval:understanding` to see the new score, and `npm run twi:listening-export`
+so the sheet shows what's been reviewed. Lower scores after a review are expected and useful:
+they show where the rules don't yet match how people speak.

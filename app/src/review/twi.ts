@@ -150,7 +150,7 @@ const KIND_WORDS: Record<RowKind, string> = {
   developer: "Example: a developer applies changes",
 };
 
-function cell(value: string): string {
+export function cell(value: string): string {
   return /[",\n\r]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
 }
 
