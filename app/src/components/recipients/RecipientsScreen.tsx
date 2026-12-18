@@ -1,7 +1,8 @@
 import { useState, useSyncExternalStore } from "react";
 import { ArrowLeft, Star, Trash2 } from "lucide-react";
 import { maskPhone, normalizeGhanaPhone } from "../../../../src/phone.js";
-import { maskedOf, MAX_NICKNAME, type RecipientBook, type SaveError, type SavedRecipient } from "../../recipients/book";
+import { bankNamed, maskAccount } from "../../../../src/banks.js";
+import { maskedOf, MAX_NICKNAME, type RecipientBook, type SaveError } from "../../recipients/book";
 import type { Strings } from "../../i18n";
 import { ICON } from "../icon";
 
@@ -23,6 +24,7 @@ export function RecipientsScreen({ book, t, verify, onBack }: Props) {
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const saved = book.saved();
+  const banks = book.banks();
   const recent = book.recent().filter((x) => !book.isSaved(x.phoneE164));
   const problem = (e: SaveError) => r.errors[e];
 
@@ -58,7 +60,7 @@ export function RecipientsScreen({ book, t, verify, onBack }: Props) {
               {saved.map((s) => (
                 <SavedRow
                   key={s.id}
-                  r={s}
+                  r={{ ...s, detail: `${maskedOf(s)} · ${s.network}` }}
                   t={t}
                   onRename={(nickname) => {
                     const done = book.update(s.id, { nickname });
@@ -70,6 +72,36 @@ export function RecipientsScreen({ book, t, verify, onBack }: Props) {
                   onRemove={() => {
                     book.remove(s.id);
                     setNotice(r.removed(s.nickname ?? s.registeredName));
+                  }}
+                />
+              ))}
+            </ul>
+          )}
+        </section>
+
+        <section aria-labelledby="banks-heading">
+          <h2 id="banks-heading" className="mb-2 text-sm font-semibold">
+            {r.banks}
+          </h2>
+          {banks.length === 0 ? (
+            <p className="rounded-2xl border border-dashed border-line p-4 text-sm text-muted">{r.noBanks}</p>
+          ) : (
+            <ul className="divide-y divide-line rounded-2xl border border-line bg-surface">
+              {banks.map((b) => (
+                <SavedRow
+                  key={b.id}
+                  r={{ ...b, detail: `${bankNamed(b.bankCode)?.name ?? b.bankCode} ${maskAccount(b.accountNumber)}` }}
+                  t={t}
+                  onRename={(nickname) => {
+                    const done = book.updateBank(b.id, { nickname });
+                    setError(done.ok ? null : problem(done.error));
+                    setNotice(done.ok ? r.renamed : null);
+                    return done.ok;
+                  }}
+                  onFavourite={() => book.updateBank(b.id, { favourite: !b.favourite })}
+                  onRemove={() => {
+                    book.removeBank(b.id);
+                    setNotice(r.removed(b.nickname ?? b.registeredName));
                   }}
                 />
               ))}
@@ -127,7 +159,9 @@ export function RecipientsScreen({ book, t, verify, onBack }: Props) {
   );
 }
 
-function SavedRow({ r: s, t, onRename, onFavourite, onRemove }: { r: SavedRecipient; t: Strings; onRename: (nickname: string | null) => boolean; onFavourite: () => void; onRemove: () => void }) {
+type Row = { id: string; nickname: string | null; registeredName: string; favourite: boolean; detail: string };
+
+function SavedRow({ r: s, t, onRename, onFavourite, onRemove }: { r: Row; t: Strings; onRename: (nickname: string | null) => boolean; onFavourite: () => void; onRemove: () => void }) {
   const r = t.recipients;
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(s.nickname ?? "");
@@ -140,7 +174,7 @@ function SavedRow({ r: s, t, onRename, onFavourite, onRemove }: { r: SavedRecipi
           <p className="font-medium">{label}</p>
           <p className="money text-xs text-muted">
             {s.nickname ? `${s.registeredName} · ` : ""}
-            {maskedOf(s)} · {s.network}
+            {s.detail}
           </p>
         </div>
         <button

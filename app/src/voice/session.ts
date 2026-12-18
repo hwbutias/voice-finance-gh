@@ -792,6 +792,10 @@ export class VoiceSession {
       return this.pick(run, words, people);
     }
 
+    // A nickname the user gave a saved bank account ("my rent account"): the bank names the holder again.
+    const bankNick = this.recipients.bankByNickname(words);
+    if (bankNick) return this.preparePayee(run, { kind: "bank", bankCode: bankNick.bankCode, accountNumber: bankNick.accountNumber }, bankNick.registeredName);
+
     // A nickname the user gave a saved recipient ("Mummy", "my landlord").
     const nicknamed = this.recipients.byNickname(words);
     if (nicknamed) {
@@ -846,8 +850,13 @@ export class VoiceSession {
 
   /** After a successful payment: remember the person as recent; offer to save them if they aren't saved. */
   private paid(prepared: Prepared): VoiceState["saveOffer"] {
-    // Only mobile money numbers go in the recipient book for now.
-    const phone = this.draft?.payee?.kind === "phone" ? this.draft.payee.phone : null;
+    const payee = this.draft?.payee;
+    // A bank account (REC-07): offered for saving with the holder's name the bank gave.
+    if (payee?.kind === "bank") {
+      if (this.recipients.isBankSaved(payee.bankCode, payee.accountNumber)) return null;
+      return { name: prepared.recipientName, masked: `${bankNamed(payee.bankCode)?.name ?? payee.bankCode} ${maskAccount(payee.accountNumber)}`, saved: false };
+    }
+    const phone = payee?.kind === "phone" ? payee.phone : null;
     if (!phone) return null;
     this.recipients.recordPayment({ phoneE164: phone.e164, national: phone.national, registeredName: prepared.recipientName, network: prepared.network });
     return this.recipients.isSaved(phone.e164) ? null : { name: prepared.recipientName, masked: maskPhone(phone), saved: false };
@@ -855,8 +864,16 @@ export class VoiceSession {
 
   /** "Save recipient" after a successful payment, with an optional nickname ("Mummy"). */
   saveRecipient(nickname?: string): SaveError | null {
-    const phone = this.draft?.payee?.kind === "phone" ? this.draft.payee.phone : null;
+    const payee = this.draft?.payee;
     const prepared = this.state.prepared;
+    if (payee?.kind === "bank") {
+      if (this.state.phase !== "success" || !prepared || !this.state.saveOffer || this.state.saveOffer.saved) return null;
+      const saved = this.recipients.saveBank({ bankCode: payee.bankCode, accountNumber: payee.accountNumber, registeredName: prepared.recipientName, nickname: nickname ?? null });
+      if (!saved.ok) return saved.error;
+      this.set({ saveOffer: { ...this.state.saveOffer, saved: true } });
+      return null;
+    }
+    const phone = payee?.kind === "phone" ? payee.phone : null;
     if (this.state.phase !== "success" || !phone || !prepared || !this.state.saveOffer || this.state.saveOffer.saved) return null;
     const saved = this.recipients.save({ phoneE164: phone.e164, national: phone.national, registeredName: prepared.recipientName, network: prepared.network, nickname: nickname ?? null });
     if (!saved.ok) return saved.error;

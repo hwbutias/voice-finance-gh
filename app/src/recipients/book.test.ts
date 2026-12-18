@@ -61,3 +61,32 @@ describe("words", () => {
     expect(matchSavedByName("kofi", [{ ...KOFI, id: "x", nickname: null, favourite: false, savedAt: "" }])).toHaveLength(1);
   });
 });
+
+describe("saved bank accounts (REC-07)", () => {
+  const mem = () => {
+    const m = new Map<string, string>();
+    return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) };
+  };
+  const GCB = { bankCode: "gcb", accountNumber: "1021300040506", registeredName: "Kwame Boateng" };
+
+  it("saves once, finds by nickname with or without 'account', renames, favourites and removes", () => {
+    const storage = mem();
+    const book = new RecipientBook(storage);
+    const saved = book.saveBank({ ...GCB, nickname: "Rent account" });
+    expect(saved.ok).toBe(true);
+    expect(book.saveBank(GCB)).toEqual({ ok: false, error: "already_saved" });
+    for (const words of ["rent account", "my rent", "Rent's account", "my rent bank account"]) expect(book.bankByNickname(words)?.accountNumber).toBe("1021300040506");
+    expect(book.bankByNickname("school fees")).toBeNull();
+    const id = book.banks()[0]!.id;
+    expect(book.updateBank(id, { nickname: "Landlord", favourite: true })).toEqual({ ok: true });
+    expect(new RecipientBook(storage).banks()[0]).toMatchObject({ nickname: "Landlord", favourite: true }); // kept on the device
+    book.removeBank(id);
+    expect(book.banks()).toEqual([]);
+  });
+
+  it("reads lists saved before bank accounts existed", () => {
+    const storage = mem();
+    storage.setItem("recipients", JSON.stringify({ saved: [], recent: [] }));
+    expect(new RecipientBook(storage).banks()).toEqual([]);
+  });
+});

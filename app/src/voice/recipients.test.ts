@@ -121,9 +121,32 @@ describe("bank accounts (REC-07)", () => {
     expect(voice.getState().prepared).toMatchObject({ amount: 7500, recipientMasked: "••• 0506" });
     await pay();
     expect(voice.getState().phase).toBe("success");
-    // Bank accounts are not offered for the (phone-number) recipient book.
-    expect(voice.getState().saveOffer).toBeNull();
+    // Offered for saving with the holder's name the bank gave; never in the phone-number recents.
+    expect(voice.getState().saveOffer).toEqual({ name: "Kwame Boateng", masked: "GCB Bank ••• 0506", saved: false });
     expect(book.recent()).toEqual([]);
+  });
+
+  it("saves the account as 'Rent', then 'send 300 to my rent' pays it, with the bank naming the holder again", async () => {
+    const { voice, ask, pay, book } = setup({ contactsAllowed: false });
+    await ask({ type: "bank_account", bank_code: "gcb", account_number: "1021300040506" });
+    await pay();
+    expect(voice.saveRecipient("Rent")).toBeNull();
+    expect(voice.getState().saveOffer?.saved).toBe(true);
+    expect(book.banks()).toMatchObject([{ bankCode: "gcb", accountNumber: "1021300040506", registeredName: "Kwame Boateng", nickname: "Rent" }]);
+
+    await ask({ type: "contact_name", name: "my rent account" });
+    expect(voice.getState()).toMatchObject({ phase: "prepared", prepared: { recipientName: "Kwame Boateng", recipientMasked: "••• 0506", network: "GCB Bank", expectedName: null } });
+    await pay();
+    expect(voice.getState().saveOffer).toBeNull(); // already saved
+  });
+
+  it("a nickname can't name both a person and a bank account", async () => {
+    const { voice, ask, pay, book } = setup();
+    book.save({ ...AMA, nickname: "Landlord" });
+    await ask({ type: "bank_account", bank_code: "gcb", account_number: "1021300040506" });
+    await pay();
+    expect(voice.saveRecipient("my landlord")).toBe("nickname_taken");
+    expect(book.banks()).toEqual([]);
   });
 
   it("asks for a missing bank or account number instead of guessing; an unknown account fails safely", async () => {

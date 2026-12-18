@@ -9,6 +9,10 @@
  *   "Send GH₵50 to Mummy"                     a nickname
  *   "Send GH₵500 to my landlord"              a nickname ("my" is ignored)
  *   "Send money to the person I paid yesterday"   a recent recipient
+ *   "Send 300 cedis to my rent account"       a saved bank account (REC-07), by nickname
+ *
+ * A bank account is saved only after a successful payment to it, so the holder's name is the
+ * one the bank gave. The full number stays on this device; screens show the last 4 digits.
  */
 
 import { maskPhone } from "../../../src/phone.js";
@@ -25,9 +29,20 @@ export type SavedRecipient = {
   savedAt: string;
 };
 
+export type SavedBankAccount = {
+  id: string;
+  bankCode: string;
+  accountNumber: string;
+  /** The account holder's name as the bank gave it when the payment was prepared. */
+  registeredName: string;
+  nickname: string | null;
+  favourite: boolean;
+  savedAt: string;
+};
+
 export type RecentRecipient = { phoneE164: string; national: string; registeredName: string; network: string; paidAt: string };
 
-export type RecipientsState = { saved: SavedRecipient[]; recent: RecentRecipient[] };
+export type RecipientsState = { saved: SavedRecipient[]; recent: RecentRecipient[]; banks: SavedBankAccount[] };
 
 export type SaveError = "nickname_taken" | "already_saved" | "nickname_too_long";
 
@@ -129,6 +144,60 @@ export class RecipientBook {
     return this.state.saved.find((r) => r.nickname !== null && nicknameKey(r.nickname) === key) ?? null;
   }
 
+  /** Saved bank accounts: favourites first, then by name. */
+  banks(): SavedBankAccount[] {
+    return [...this.state.banks].sort((a, b) => Number(b.favourite) - Number(a.favourite) || (a.nickname ?? a.registeredName).localeCompare(b.nickname ?? b.registeredName));
+  }
+
+  /** "my rent", "my rent account", "rent's account" all find the account nicknamed "Rent account". */
+  bankByNickname(words: string): SavedBankAccount | null {
+    const bare = (w: string) => nicknameKey(w).replace(/(?:'s)?\s+(?:bank\s+)?account$/, "");
+    const key = bare(words);
+    return this.state.banks.find((b) => b.nickname !== null && bare(b.nickname) === key) ?? null;
+  }
+
+  isBankSaved(bankCode: string, accountNumber: string) {
+    return this.state.banks.some((b) => b.bankCode === bankCode && b.accountNumber === accountNumber);
+  }
+
+  /** Save a bank account the bank has named (after a successful payment to it). */
+  saveBank(input: { bankCode: string; accountNumber: string; registeredName: string; nickname?: string | null }): { ok: true; account: SavedBankAccount } | { ok: false; error: SaveError } {
+    if (this.isBankSaved(input.bankCode, input.accountNumber)) return { ok: false, error: "already_saved" };
+    const nickname = input.nickname?.trim() || null;
+    const problem = this.nicknameProblem(nickname, null);
+    if (problem) return { ok: false, error: problem };
+    const account: SavedBankAccount = {
+      id: `b-${this.now().getTime().toString(36)}-${this.state.banks.length}`,
+      bankCode: input.bankCode,
+      accountNumber: input.accountNumber,
+      registeredName: input.registeredName,
+      nickname,
+      favourite: false,
+      savedAt: this.now().toISOString(),
+    };
+    this.write({ ...this.state, banks: [...this.state.banks, account] });
+    return { ok: true, account };
+  }
+
+  updateBank(id: string, change: { nickname?: string | null; favourite?: boolean }): { ok: true } | { ok: false; error: SaveError } {
+    const current = this.state.banks.find((b) => b.id === id);
+    if (!current) return { ok: true };
+    const next = { ...current };
+    if (change.nickname !== undefined) {
+      const nickname = change.nickname?.trim() || null;
+      const problem = this.nicknameProblem(nickname, id);
+      if (problem) return { ok: false, error: problem };
+      next.nickname = nickname;
+    }
+    if (change.favourite !== undefined) next.favourite = change.favourite;
+    this.write({ ...this.state, banks: this.state.banks.map((b) => (b.id === id ? next : b)) });
+    return { ok: true };
+  }
+
+  removeBank(id: string) {
+    this.write({ ...this.state, banks: this.state.banks.filter((b) => b.id !== id) });
+  }
+
   isSaved(phoneE164: string) {
     return this.state.saved.some((r) => r.phoneE164 === phoneE164);
   }
@@ -186,15 +255,21 @@ export class RecipientBook {
     if (nickname === null) return null;
     if (nickname.length > MAX_NICKNAME) return "nickname_too_long";
     const key = nicknameKey(nickname);
-    return this.state.saved.some((r) => r.id !== ignoreId && r.nickname !== null && nicknameKey(r.nickname) === key) ? "nickname_taken" : null;
+    // Nicknames are unique across people and bank accounts: "my landlord" must mean one payee.
+    const taken = [...this.state.saved, ...this.state.banks].some((r) => r.id !== ignoreId && r.nickname !== null && nicknameKey(r.nickname) === key);
+    return taken ? "nickname_taken" : null;
   }
 
   private read(): RecipientsState {
     try {
       const parsed = JSON.parse(this.storage.getItem(KEY) ?? "null") as Partial<RecipientsState> | null;
-      return { saved: Array.isArray(parsed?.saved) ? parsed.saved : [], recent: Array.isArray(parsed?.recent) ? parsed.recent : [] };
+      return {
+        saved: Array.isArray(parsed?.saved) ? parsed.saved : [],
+        recent: Array.isArray(parsed?.recent) ? parsed.recent : [],
+        banks: Array.isArray(parsed?.banks) ? parsed.banks : [],
+      };
     } catch {
-      return { saved: [], recent: [] };
+      return { saved: [], recent: [], banks: [] };
     }
   }
 

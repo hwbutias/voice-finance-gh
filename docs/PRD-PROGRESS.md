@@ -82,7 +82,17 @@ people, not code. We keep the open decisions listed at the end.
   the last 4 digits are ever shown. A missing bank or account number is asked for, never
   guessed. Demo banks are real names (GCB, Ecobank, CalBank, Fidelity, Stanbic); every
   account number and holder is made up. Real bank lookups come from the payment partner
-  (⛔ not chosen). Bank accounts aren't yet kept in the saved recipients list.
+  (⛔ not chosen).
+- ✅ **Saved bank accounts (REC-07 with REC-06):**
+  - After a successful payment to a bank account, the app offers to save it with a nickname
+    ("Rent"). The holder's name is the one the bank gave.
+  - "Send 30 cedis to my rent" (or "my rent account") pays it. The bank names the holder again
+    on every payment.
+  - Kept on the phone like other saved recipients; screens show only the last 4 digits.
+  - Profile → Recipients has a "Bank accounts" section: rename, favourite, remove.
+  - Nicknames are unique across people and bank accounts.
+  - Not yet: adding a bank account by hand. There is no separate bank lookup before a payment
+    until a payment partner is chosen.
 - ✅ **Receipts** for successful payments (TXN-07, BILL-05, §41 "Successful payment →
   generate receipt"): issued once, only after the provider confirms success (also when a
   pending payment settles later), numbered (RC-20261216-000001) and never changed. Shows
