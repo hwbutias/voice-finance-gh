@@ -233,6 +233,35 @@ Swahili, so a missing entry is a real "not listed", not a page that failed to lo
 - **What it unlocks:** real sign-in codes by SMS, and SMS alerts.
 - **What's in the app now:** codes shown on screen, labelled "demo". Codes and sessions are
   stored only as hashes, with lockouts already in place.
+- **Why it matters more now:** the Bank of Ghana asks licensees for at least two-factor
+  sign-in (`docs/LICENCE.md`).
+
+### SMS comparison (read 18 Dec 2026)
+
+**How this was read.** Arkesel's and Twilio's own pages were read directly. Hubtel's
+developer site blocks automated readers, and mNotify's site shows no prices, so their rows
+come from search results and other companies' comparisons: confirm with them.
+
+| | Arkesel | Hubtel | mNotify | Twilio |
+|---|---|---|---|---|
+| Price per SMS in Ghana | GH₵0.022–0.031 (bundles); OTP product GH₵0.035 | about GH₵0.033 (a comparison, not Hubtel) | about GH₵0.027–0.035 (directories) | US$0.3741 (about 10× the others) |
+| Sign-in codes | OTP product (SMS or USSD), or send our own code by SMS | SMS API (not read) | SMS API (not read) | Verify product, or SMS |
+| Delivery reports | Yes, webhooks | Not checked | Not checked | Yes |
+| Trying it out | Free sign-up, free test credits, no card | Merchant account | Not checked | Trial credit |
+| Sender ID | Registered in the dashboard | Registered with them | Registered with them | Pre-registered, 2–3 weeks |
+| Other | Simple API (`api-key` header) | Same company as our payment partner | ISO 27001, Data Protection Commission registered | Global, priced in dollars |
+
+**Rules every provider must follow:** MTN blocks unregistered sender IDs since 8 July 2026
+(Twilio's Ghana guidelines), so register a sender ID (e.g. the product name) early; it takes
+about 2 weeks. Promotional content can't be registered on a sender ID.
+
+**What this means for us.** We already make, hash and lock out codes ourselves, so we only
+need a cheap, reliable "send this text" service. Sending our own code by plain SMS keeps our
+lockouts and audit, and costs about GH₵0.03 per sign-in.
+
+**Sources:** https://arkesel.com/pricing/ ; https://arkesel.com/developer-api/sms-api/ ;
+https://www.twilio.com/en-us/sms/pricing/gh ; https://www.twilio.com/en-us/guidelines/gh/sms ;
+https://www.mnotify.com/ ; Hubtel: search results only.
 
 ## 7. Push notifications: ✅ decided: web push (built)
 
