@@ -226,6 +226,11 @@ needs credentials from a Kowri rep.
   to the home screen. **Deployed** to Render (free plan) at
   https://voice-finance-test.onrender.com and checked there the same way, plus a typed
   request answered by the server. Its database resets when the free plan sleeps or redeploys.
+  MTN's sandbox is connected there too (the subscription keys and the sandbox API users are
+  set in Render's settings, so a restart makes no new API users). Checked on the live site:
+  added the MTN sandbox account (MTN found the number), then "Send 5 cedis to 0558800487
+  from MTN MoMo sandbox" → confirm → approve → "The provider has confirmed it". Test money
+  (EUR in MTN's sandbox) only.
 - ✅ **Bill reminders** (AUTO "recurring bills"): on a saved biller, "due on day D of each
   month, remind me N days before" (days 1-28, so no month is skipped). One "Bill due"
   notification per due date, created when notifications load (no scheduler needed);

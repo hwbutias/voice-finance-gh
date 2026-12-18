@@ -140,6 +140,7 @@ The rest can follow in any order.
   the Render dashboard under the service's Environment settings (`SITE_PASSWORD`). The free
   plan sleeps after a while without visits (the first visit after takes a minute) and keeps
   no files, so the test database starts fresh after each sleep or deploy.
+  MTN's sandbox is connected on it (test money only); the other providers are simulated.
 
 - **What the PRD says:** "AWS, Google Cloud or equivalent". Production cloud provider: "Not
   selected."

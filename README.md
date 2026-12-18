@@ -44,7 +44,9 @@ start without `SITE_PASSWORD` (12+ characters): every page and API call sits beh
 shared password, then the usual phone sign-in (the code is shown on screen, labelled demo,
 because no SMS provider is chosen). Other settings: `PORT`, `VF_DB` (database file),
 `VAPID_PUBLIC_KEY`/`VAPID_PRIVATE_KEY` (keep push working across restarts), `PUBLIC_URL`.
-It is a prototype host, not production: simulated providers unless MTN sandbox keys are set.
+It is a prototype host, not production: simulated providers unless MTN sandbox keys are set
+(set all six `MOMO_*` values from `.env.momo` on a host without lasting files, so a restart
+doesn't make new sandbox API users).
 
 Twi review: `npm run twi:export` writes `docs/twi-review/twi-review.csv` for a native speaker;
 `npm run twi:check -- returned.csv --write` brings their corrections back (see
