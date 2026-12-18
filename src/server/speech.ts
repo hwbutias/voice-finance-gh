@@ -1,7 +1,8 @@
 /**
- * Speech through our server (decision 3: Khaya AI for Twi).
+ * Speech through our server (decision 3: Khaya AI for Twi; Abena AI's Ghanaian English and
+ * Twi voices when ABENA_API_KEY is set).
  *
- *   GET  /speech/status                    → { twi, twiVoice }   (no sign-in needed)
+ *   GET  /speech/status                    → { twi, twiVoice, englishVoice }   (no sign-in needed)
  *   POST /speech/transcribe?language=twi   raw audio (e.g. audio/wav) → { text }   (signed in)
  *   POST /speech/say  { text, language }   → { audio (base64), type }   (see below)
  *
@@ -48,8 +49,9 @@ export function createSpeechApi(deps: { authenticate: Authenticate; transcriber:
   /** Recently said sentences (oldest first), so repeats cost nothing. */
   const said = new Map<string, Extract<Synthesis, { ok: true }>>();
   const auth = signedIn(deps.authenticate);
+  const speaks = (language: SpeechLanguage) => synthesizer !== null && (synthesizer.speaks ?? ["twi"]).includes(language);
   return new Router()
-    .add("GET", "/speech/status", async () => json(200, { twi: deps.transcriber !== null, twiVoice: synthesizer !== null }))
+    .add("GET", "/speech/status", async () => json(200, { twi: deps.transcriber !== null, twiVoice: speaks("twi"), englishVoice: speaks("eng") }))
     .add(
       "POST",
       "/speech/transcribe",
@@ -76,11 +78,11 @@ export function createSpeechApi(deps: { authenticate: Authenticate; transcriber:
       }),
     )
     .add("POST", "/speech/say", async (request) => {
-      if (!synthesizer) return problem(503, "voice_not_configured", "The Twi voice isn't switched on for this server.");
       const body = (request.body ?? {}) as { text?: unknown; language?: unknown };
       const text = typeof body.text === "string" ? body.text.trim() : "";
       const language = body.language as SpeechLanguage;
       if (!LANGUAGES.includes(language)) return problem(400, "invalid_language", "Choose language twi or eng.");
+      if (!synthesizer || !speaks(language)) return problem(503, "voice_not_configured", "This voice isn't switched on for this server.");
       if (text === "" || text.length > SAY_MAX_CHARS) return problem(400, "invalid_text", `Send between 1 and ${SAY_MAX_CHARS} characters.`);
       const key = `${language}:${text}`;
       let audio = said.get(key);

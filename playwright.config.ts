@@ -22,7 +22,7 @@ export const LIVE_SITE = "http://localhost:4310";
 
 const run = `${Date.now()}`;
 // No MTN keys: everything is simulated. No AI key: the free keyword rules understand requests.
-const offline = { MOMO_COLLECTION_KEY: "", MOMO_DISBURSEMENT_KEY: "", ANTHROPIC_API_KEY: "", KHAYA_API_KEY: "" };
+const offline = { MOMO_COLLECTION_KEY: "", MOMO_DISBURSEMENT_KEY: "", ANTHROPIC_API_KEY: "", KHAYA_API_KEY: "", ABENA_API_KEY: "" };
 /** The stand-in for Khaya AI's speech API (Twi speech): the real one is never called. */
 export const FAKE_KHAYA = "http://127.0.0.1:8798";
 

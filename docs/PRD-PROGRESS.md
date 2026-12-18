@@ -790,6 +790,20 @@ Taken from the phone-assistant video the user shared (for everyone, not only bli
   - reading banknotes with the camera is for blind users.
 - Checks: 1,309 unit tests (tests added for the rules, server, MTN, Hubtel and the question). The real-mode browser test now answers the question, sees the one-sentence card, and types "yes".
 
+## 18 Dec 2026 (last): natural Ghanaian voices with Abena AI (built, off until a key is added)
+
+PRD LANG-02 (Ghanaian English), BILL-07 (read the confirmation aloud), and the addendum's "evaluated multilingual speech services". The product owner chose to build it, with Akua (female) for English and Abena (female, Medium) for Twi.
+
+- `src/speech/abena.ts`, built from Abena's own reference (abena.mobobi.com/playground/sdk/docs): `POST /tts/synthesize/` with `{text, voice, speed}`, Bearer key, a new Idempotency-Key for each sentence. The WAV comes back as base64. 429, 402 and 503 lead to replies shown on screen.
+- Order: Abena first. If Abena fails, Khaya reads Twi. English falls back to the phone's own voice in the app. `GET /speech/status` now also says `englishVoice`.
+- **Off until `ABENA_API_KEY` is set on the server.** Until then nothing is sent to Abena. When on, each spoken sentence (names and amounts included) goes to Abena and uses prepaid credits: Medium costs 0.04 credits a character. The 400-character limit and the cache (no paying twice for the same sentence) still apply.
+- Before real customers: read Abena's privacy page and commercial terms, and ask where text is processed (GO-LIVE.md).
+- Not built from Abena's app:
+  - the "Abena" wake word, hands-free use and the offline voice need a native Android app;
+  - airtime, data and bills wait on Hubtel;
+  - networks don't share airtime balance.
+- Checks: new tests for Abena's request and errors, the voice order, the status, and the app's English fallback.
+
 ## Open decisions (not settled in code)
 Still open:
 - 4, the native Twi reviewer;

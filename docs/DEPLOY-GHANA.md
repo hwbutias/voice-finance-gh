@@ -87,7 +87,8 @@ VF_BACKUP_KEY=
 VF_BACKUP_HOUR=1
 VF_BACKUP_KEEP=30
 # Optional: MOMO_COLLECTION_KEY, MOMO_DISBURSEMENT_KEY (MTN sandbox), KHAYA_API_KEY (Twi speech;
-# see the cross-border note under decision 8 before using it with real customers).
+# see the cross-border note under decision 8 before using it with real customers), ABENA_API_KEY
+# (Abena AI's Ghanaian English and Twi voices for spoken replies; uses prepaid Abena credits).
 ```
 
 ```bash

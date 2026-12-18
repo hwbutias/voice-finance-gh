@@ -28,7 +28,9 @@ On start it checks, and lists anything missing:
 Keys and passwords go into the server's secret settings, never into the code or a chat.
 
 Optional: `SITE_PASSWORD` (12+ characters) keeps the whole site behind a shared password as
-well. `KHAYA_API_KEY` turns on Twi speech. `ANTHROPIC_API_KEY` uses Claude for the assistant
+well. `KHAYA_API_KEY` turns on Twi speech.
+`ABENA_API_KEY` reads replies aloud with Abena AI's Ghanaian English (Akua) and Twi (Abena)
+voices; without it English uses the phone's own voice. `ANTHROPIC_API_KEY` uses Claude for the assistant
 (paid); without it the assistant uses the free keyword rules (decision 5).
 
 ## Before launch (VF_PRELAUNCH=1)

@@ -95,8 +95,8 @@ describe("/speech endpoints", () => {
     const off = createSpeechApi({ authenticate: signedIn, transcriber: null });
     const on = createSpeechApi({ authenticate: signedIn, transcriber: fixed({ ok: true, text: "x" }) });
     const status = (h: typeof off) => h({ method: "GET", path: "/speech/status", query: {}, headers: { authorization: "user-1" }, body: undefined });
-    expect((await status(off)).body).toEqual({ twi: false, twiVoice: false });
-    expect((await status(on)).body).toEqual({ twi: true, twiVoice: false });
+    expect((await status(off)).body).toEqual({ twi: false, twiVoice: false, englishVoice: false });
+    expect((await status(on)).body).toEqual({ twi: true, twiVoice: false, englishVoice: false });
   });
 
   it("returns only the text, for signed-in users", async () => {
@@ -198,7 +198,7 @@ describe("/speech/say", () => {
     const voice = counting();
     const handler = createSpeechApi({ authenticate: signedIn, transcriber: null, synthesizer: voice });
     expect(await say(handler, "Wo sika: sidi 1250.")).toEqual({ status: 200, body: { audio: "AQID", type: "audio/mpeg" } });
-    expect((await handler({ method: "GET", path: "/speech/status", query: {}, headers: {}, body: undefined })).body).toEqual({ twi: false, twiVoice: true });
+    expect((await handler({ method: "GET", path: "/speech/status", query: {}, headers: {}, body: undefined })).body).toEqual({ twi: false, twiVoice: true, englishVoice: false });
     expect((await say(createSpeechApi({ authenticate: signedIn, transcriber: null }), "Yoo")).body.error).toBe("voice_not_configured");
   });
 

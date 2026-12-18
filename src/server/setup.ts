@@ -11,6 +11,7 @@ import type { Authenticate } from "./http.js";
 import { momoConfigForDev } from "../provider/momo-sandbox.js";
 import { MtnMomoProvider } from "../provider/mtn-momo.js";
 import { sqliteMomoPaymentStore } from "../provider/momo-store.js";
+import { abenaVoiceFromEnv, firstVoice } from "../speech/abena.js";
 import { khayaFromEnv, khayaVoiceFromEnv } from "../speech/khaya.js";
 import { scheduleRetention } from "../db/retention.js";
 
@@ -21,7 +22,8 @@ export function assistantAndSpeech(env: NodeJS.ProcessEnv) {
   const interpreter = claudeInterpreterFromEnv(env) ?? (env.VF_ASSISTANT === "off" ? undefined : createDemoInterpreter());
   // Twi speech (decision 3): Khaya AI, only when its key is set. Each request uses Khaya credits.
   const transcriber = khayaFromEnv(env);
-  const synthesizer = khayaVoiceFromEnv(env);
+  // Abena first (Ghanaian English and Twi), then Khaya for Twi if Abena can't answer.
+  const synthesizer = firstVoice([abenaVoiceFromEnv(env), khayaVoiceFromEnv(env)]);
   const status = [
     !interpreter
       ? "Text assistant: off (VF_ASSISTANT=off)."
@@ -29,6 +31,9 @@ export function assistantAndSpeech(env: NodeJS.ProcessEnv) {
         ? "Text assistant: Claude (uses API credits; refusal fallbacks on)."
         : "Text assistant: keyword rules (no AI, no cost). Set ANTHROPIC_API_KEY to use Claude.",
     transcriber ? "Twi speech and voice: Khaya AI (uses Khaya credits)." : "Twi speech: off (set KHAYA_API_KEY to use Khaya AI).",
+    env.ABENA_API_KEY?.trim()
+      ? "Spoken replies: Abena AI's Ghanaian English (Akua) and Twi (Abena) voices (uses Abena credits)."
+      : "Spoken replies: the phone's own voice for English (set ABENA_API_KEY for Abena AI's Ghanaian voices).",
   ];
   return { interpreter, transcriber, synthesizer, status };
 }

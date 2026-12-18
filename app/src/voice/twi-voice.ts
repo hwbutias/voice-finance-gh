@@ -1,10 +1,12 @@
 /**
- * Spoken Twi (decision 3: Khaya AI's voice), through our server: the phone sends the sentence to
- * POST /api/speech/say and plays the audio that comes back. The phone never holds a Khaya key.
+ * Spoken replies through our server: the phone sends the sentence to POST /api/speech/say and
+ * plays the audio that comes back. The phone never holds a speech key.
  *
- * AppVoice is the one voice the app uses: English with the phone's own voice (free), Twi with
- * Khaya's voice when the server has it switched on, otherwise the phone's Twi voice if it has
- * one. Twi is never read with an English voice.
+ * AppVoice is the one voice the app uses:
+ * - English: Abena AI's Ghanaian English voice when the server has it on, otherwise (or if it
+ *   fails) the phone's own voice.
+ * - Twi: Abena's or Khaya's Twi voice when the server has one on, otherwise the phone's Twi voice
+ *   if it has one. Twi is never read with an English voice.
  */
 
 import type { Language } from "../i18n";
@@ -26,7 +28,7 @@ export function sayMoneyTw(text: string): string {
 }
 
 /** Asks our server to say a sentence; null when it can't (then nothing is played). */
-export type Say = (text: string, language: "twi") => Promise<{ audio: string; type: string } | null>;
+export type Say = (text: string, language: "twi" | "eng") => Promise<{ audio: string; type: string } | null>;
 /** Plays one clip; the handle stops it. */
 export type Play = (src: string) => { stop(): void };
 
@@ -55,6 +57,7 @@ const playInBrowser: Play = (src) => {
 
 const CACHE = 30;
 
+/** One server voice (Twi by default). Kept under its first name; it also reads English. */
 export class TwiVoice {
   /** Recent sentences already fetched, so replaying one costs nothing. */
   private readonly clips = new Map<string, string>();
@@ -64,17 +67,24 @@ export class TwiVoice {
   constructor(
     private readonly say: Say = serverSay(),
     private readonly play: Play = playInBrowser,
+    private readonly language: "twi" | "eng" = "twi",
   ) {}
 
-  /** Say `text` (Twi). Stops anything already playing; a newer sentence wins over an older one still loading. */
-  speak(text: string): void {
+  /**
+   * Say `text`. Stops anything already playing; a newer sentence wins over an older one still
+   * loading. `onFail` runs when the server couldn't say it (and nothing newer was asked).
+   */
+  speak(text: string, onFail?: () => void): void {
     this.stop();
     const id = ++this.latest;
-    const words = sayMoneyTw(text).slice(0, 400);
+    const words = (this.language === "twi" ? sayMoneyTw(text) : text).slice(0, 400);
     const cached = this.clips.get(words);
     if (cached) return void (this.playing = this.play(cached));
-    void this.say(words, "twi").then((clip) => {
-      if (!clip) return;
+    void this.say(words, this.language).then((clip) => {
+      if (!clip) {
+        if (id === this.latest) onFail?.();
+        return;
+      }
       const src = `data:${clip.type};base64,${clip.audio}`;
       if (this.clips.size >= CACHE) this.clips.delete(this.clips.keys().next().value!);
       this.clips.set(words, src);
@@ -90,40 +100,53 @@ export class TwiVoice {
 }
 
 export class AppVoice implements SpeechOutput {
-  /** True when the server says Khaya's Twi voice is on (GET /speech/status). */
+  /** True when the server has a Twi voice on (GET /speech/status twiVoice). */
   twiOn = false;
+  /** True when the server has Abena's Ghanaian English voice on (GET /speech/status englishVoice). */
+  englishOn = false;
 
   constructor(
     private readonly browser: BrowserVoice = new BrowserVoice(),
     private readonly twi: TwiVoice = new TwiVoice(),
+    private readonly english: TwiVoice = new TwiVoice(serverSay(), playInBrowser, "eng"),
   ) {}
 
   get available(): boolean {
-    return this.browser.available || this.twiOn;
+    return this.browser.available || this.twiOn || this.englishOn;
   }
 
-  /** English replies, with the phone's voice. */
+  /** English replies: the Ghanaian English voice when on, else (or if it fails) the phone's. */
   speak(text: string): void {
     this.twi.stop();
+    this.browser.stop();
+    if (this.englishOn) return this.english.speak(text, () => this.browser.speak(text));
+    this.english.stop();
     this.browser.speak(text);
   }
 
   canSpeak(language: Language): boolean {
-    return (language === "tw" && this.twiOn) || this.browser.canSpeak(language);
+    return (language === "tw" && this.twiOn) || (language === "en" && this.englishOn) || this.browser.canSpeak(language);
   }
 
   speakIn(text: string, language: Language): boolean {
     if (language === "tw" && this.twiOn) {
       this.browser.stop();
+      this.english.stop();
       this.twi.speak(text);
       return true;
     }
+    if (language === "en" && this.englishOn) {
+      this.speak(text);
+      return true;
+    }
     this.twi.stop();
+    this.english.stop();
     return this.browser.speakIn(text, language);
   }
 
   stop(): void {
     this.browser.stop();
     this.twi.stop();
+    this.english.stop();
   }
 }

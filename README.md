@@ -16,7 +16,9 @@ the **MTN MoMo sandbox** (test money only): set `MOMO_COLLECTION_KEY` and
 [docs/MTN-MOMO.md](docs/MTN-MOMO.md). Twi speech (decision 3) uses **Khaya AI** when `KHAYA_API_KEY` is
 set on the server, both for listening and for spoken Twi replies (each request uses Khaya
 credits; the key never reaches the phone); without it, the microphone and spoken replies are
-English only. Data retention (decision 12) follows [docs/RETENTION.md](docs/RETENTION.md): the
+English only. Spoken replies use **Abena AI**'s natural Ghanaian voices (Akua for English, Abena
+for Twi) when `ABENA_API_KEY` is set (prepaid Abena credits; each spoken sentence is sent to Abena;
+Khaya stays the Twi backup); without it English is read by the phone's own voice. Data retention (decision 12) follows [docs/RETENTION.md](docs/RETENTION.md): the
 server deletes expired sign-in codes, old sessions, notices and assistant figures once a day
 (`VF_RETENTION=off` turns it off); money records are kept for 5 years. A customer signed in with
 their number can close their account in Profile. Live (real-money) integrations are enabled only after

@@ -428,11 +428,12 @@ export function App() {
       if (ok && sessionToken() && deviceAlertsOn()) void refreshPush(new ApiClient(), language, hidden);
       if (ok)
         void new ApiClient()
-          .call<{ twi: boolean; twiVoice?: boolean }>("GET", "/speech/status")
+          .call<{ twi: boolean; twiVoice?: boolean; englishVoice?: boolean }>("GET", "/speech/status")
           .then((answer) => {
             if (!live) return;
             setTwiSpeechOn(answer.ok && answer.body.twi === true);
             voiceOut.twiOn = answer.ok && answer.body.twiVoice === true;
+            voiceOut.englishOn = answer.ok && answer.body.englishVoice === true;
             setTwiVoiceOn(voiceOut.twiOn);
           })
           .catch(() => {});

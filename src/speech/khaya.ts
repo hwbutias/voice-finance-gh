@@ -113,6 +113,8 @@ export const KHAYA_TTS_URL = "https://api.khaya.ai/tts/v1";
 export type Synthesis = { ok: true; audio: Uint8Array; contentType: string } | { ok: false; error: TranscribeError; code: string | null };
 
 export interface Synthesizer {
+  /** The languages this voice reads; Twi only when not given. */
+  readonly speaks?: readonly SpeechLanguage[];
   synthesize(text: string, language: SpeechLanguage): Promise<Synthesis>;
 }
 
@@ -122,6 +124,8 @@ export function khayaSynthesizer(options: { apiKey: string; fetch?: Fetch; baseU
   const timeoutMs = options.timeoutMs ?? 20_000;
   const log = options.log ?? ((line: string) => console.error(line));
   return {
+    // Twi only: English replies use Abena's Ghanaian English voice or the phone's own.
+    speaks: ["twi"],
     async synthesize(text, language) {
       let res: Response;
       try {

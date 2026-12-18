@@ -96,6 +96,45 @@ describe("AppVoice", () => {
     voice.speak("Welcome");
     expect(phone.said).toEqual(["en:Welcome"]);
   });
+
+  it("speaks English with the Ghanaian English voice when the server has it on", async () => {
+    const twi = fakes();
+    const english = fakes({ audio: "UklG", type: "audio/wav" });
+    const phone = new EnglishPhone();
+    const voice = new AppVoice(phone, new TwiVoice(twi.say, twi.play), new TwiVoice(english.say, english.play, "eng"));
+    voice.englishOn = true;
+    expect(voice.speakIn("You have 1,250 cedis.", "en")).toBe(true);
+    await tick();
+    // English amounts are already words (sayMoney); the Twi wording is not applied.
+    expect(english.asked).toEqual(["You have 1,250 cedis."]);
+    expect(english.played).toEqual(["data:audio/wav;base64,UklG"]);
+    expect(phone.said).toEqual([]);
+    expect(twi.asked).toEqual([]);
+  });
+
+  it("falls back to the phone's voice when the Ghanaian English voice fails", async () => {
+    const english = fakes(null);
+    const phone = new EnglishPhone();
+    const voice = new AppVoice(phone, new TwiVoice(fakes().say, fakes().play), new TwiVoice(english.say, english.play, "eng"));
+    voice.englishOn = true;
+    voice.speak("Welcome");
+    await tick();
+    expect(english.asked).toEqual(["Welcome"]);
+    expect(phone.said).toEqual(["en:Welcome"]);
+  });
+
+  it("doesn't fall back for a sentence that was replaced by a newer one", async () => {
+    const english = fakes(null);
+    english.holdNext();
+    const phone = new EnglishPhone();
+    const voice = new AppVoice(phone, new TwiVoice(fakes().say, fakes().play), new TwiVoice(english.say, english.play, "eng"));
+    voice.englishOn = true;
+    voice.speak("First");
+    voice.stop();
+    english.release();
+    await tick();
+    expect(phone.said).toEqual([]);
+  });
 });
 
 describe("spoken Twi replies", () => {

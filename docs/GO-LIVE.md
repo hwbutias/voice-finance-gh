@@ -107,6 +107,9 @@ Notes:
   If set, Hubtel's results still reach the server: the callback address is exempt.
 - `KHAYA_API_KEY` (Twi speech) sends voice outside Ghana: leave it unset for real customers until
   the lawyer and the Bank of Ghana have cleared it (DEPLOY-GHANA.md checklist).
+- `ABENA_API_KEY` (Abena AI's Ghanaian English and Twi voices) sends each spoken reply's text,
+  including names and amounts, to Abena AI (Mobobi). Read Abena's privacy page and commercial
+  terms, and ask where the text is processed, before using it with real customers.
 - Leave `ANTHROPIC_API_KEY` unset: the assistant uses the free keyword rules (decision 5).
 
 ## 4. Let only Hubtel reach the callback address (Caddy)
