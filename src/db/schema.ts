@@ -847,4 +847,61 @@ export const MIGRATIONS: readonly string[] = [
     created_at     TEXT NOT NULL
   ) STRICT;
   `,
+  // 25. "Approve each time" automation, for providers with no standing approvals (MTN MoMo
+  // here): an active rule needs a mandate, or approval = 'each_time' (each transfer waits for
+  // the user's confirmation and the provider's prompt). A new notice says a transfer is ready.
+  // SQLite cannot change a CHECK, so both tables are rebuilt (nothing references either).
+  `
+  CREATE TABLE automation_rules_v25 (
+    id                     TEXT PRIMARY KEY,
+    user_id                TEXT NOT NULL REFERENCES users(id),
+    kind                   TEXT NOT NULL CHECK (kind = 'balance_cap'),
+    name                   TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 60),
+    source_account_id      TEXT NOT NULL REFERENCES financial_accounts(id),
+    destination_account_id TEXT NOT NULL REFERENCES financial_accounts(id),
+    max_balance_minor      INTEGER NOT NULL CHECK (max_balance_minor >= 0),
+    min_transfer_minor     INTEGER NOT NULL CHECK (min_transfer_minor >= 0),
+    max_per_transfer_minor INTEGER CHECK (max_per_transfer_minor IS NULL OR max_per_transfer_minor > 0),
+    daily_limit_minor      INTEGER CHECK (daily_limit_minor IS NULL OR daily_limit_minor > 0),
+    fee_handling           TEXT NOT NULL CHECK (fee_handling IN ('from_transfer', 'from_source')),
+    status                 TEXT NOT NULL CHECK (status IN ('draft', 'active', 'paused', 'suspended')),
+    priority               INTEGER NOT NULL,
+    mandate_id             TEXT,
+    mandate_expires_at     TEXT,
+    approval               TEXT NOT NULL DEFAULT 'standing' CHECK (approval IN ('standing', 'each_time')),
+    position               INTEGER NOT NULL,
+    deleted_at             TEXT,
+    created_at             TEXT NOT NULL,
+    updated_at             TEXT NOT NULL,
+    CHECK (source_account_id <> destination_account_id),
+    -- An active rule runs under a provider mandate, or asks the user each time (PRD §18.3).
+    CHECK (status <> 'active' OR (mandate_expires_at IS NOT NULL AND (mandate_id IS NOT NULL OR approval = 'each_time'))),
+    -- "Each time" never carries a mandate: nothing may move money without the user's approval.
+    CHECK (approval <> 'each_time' OR mandate_id IS NULL)
+  ) STRICT;
+  INSERT INTO automation_rules_v25 (id, user_id, kind, name, source_account_id, destination_account_id, max_balance_minor, min_transfer_minor,
+      max_per_transfer_minor, daily_limit_minor, fee_handling, status, priority, mandate_id, mandate_expires_at, position, deleted_at, created_at, updated_at)
+    SELECT id, user_id, kind, name, source_account_id, destination_account_id, max_balance_minor, min_transfer_minor,
+      max_per_transfer_minor, daily_limit_minor, fee_handling, status, priority, mandate_id, mandate_expires_at, position, deleted_at, created_at, updated_at
+    FROM automation_rules;
+  DROP TABLE automation_rules;
+  ALTER TABLE automation_rules_v25 RENAME TO automation_rules;
+  CREATE INDEX automation_rules_user ON automation_rules(user_id, position);
+
+  CREATE TABLE notifications_v25 (
+    id          TEXT PRIMARY KEY,
+    user_id     TEXT NOT NULL REFERENCES users(id),
+    kind        TEXT NOT NULL CHECK (kind IN ('payment_succeeded', 'payment_failed', 'payment_delayed', 'payment_reversed',
+                  'money_received', 'rule_moved', 'rule_failed', 'rule_skipped', 'rule_suspended', 'bill_due',
+                  'security_sign_in', 'security_paused', 'rule_ready')),
+    data        TEXT NOT NULL,
+    dedupe_key  TEXT NOT NULL UNIQUE,
+    created_at  TEXT NOT NULL,
+    read_at     TEXT
+  ) STRICT;
+  INSERT INTO notifications_v25 SELECT id, user_id, kind, data, dedupe_key, created_at, read_at FROM notifications;
+  DROP TABLE notifications;
+  ALTER TABLE notifications_v25 RENAME TO notifications;
+  CREATE INDEX notifications_user ON notifications(user_id, created_at);
+  `,
 ];

@@ -99,10 +99,11 @@ export function AutomationScreen({ store, t, drafted = null, onDraftDone }: Prop
                   {rule.status === "suspended"
                     ? a.suspendedNote
                     : rule.mandateExpiresAt
-                      ? a.approvedUntil(new Date(rule.mandateExpiresAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }))
+                      ? (rule.approval === "each_time" ? a.runsUntil : a.approvedUntil)(new Date(rule.mandateExpiresAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }))
                       : a.notApproved}
                 </li>
                 {rule.mandateId && <li className="money break-all">{rule.mandateId}</li>}
+                {rule.approval === "each_time" && rule.status === "active" && <li className="font-medium text-ink">{a.eachTimeNote}</li>}
               </ul>
 
               {confirmDelete === rule.id ? (

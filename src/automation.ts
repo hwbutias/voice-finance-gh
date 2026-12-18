@@ -44,8 +44,16 @@ export type BalanceCapRule = {
   status: RuleStatus;
   /** Lower number runs first. */
   priority: number;
+  /** The provider's standing approval (mandate); null for a draft and for an "each time" rule. */
   mandateId: string | null;
+  /** When the rule's approval ends: the mandate's expiry, or the end date the user chose. */
   mandateExpiresAt: string | null;
+  /**
+   * "each_time": the provider has no standing approvals (e.g. MTN MoMo here), so each transfer
+   * is prepared and waits for the user to confirm it and approve the provider's own prompt.
+   * Absent: a standing approval (mandate) authorises each transfer up to its ceiling.
+   */
+  approval?: "each_time";
 };
 
 export type AutomationRule = BalanceCapRule;
@@ -218,7 +226,8 @@ function replaceRule(state: AutomationState, rule: AutomationRule): AutomationSt
 export type Activation = {
   /** Only "user" may activate. The assistant can draft a rule but never switch it on. */
   actor: "user" | "ai";
-  mandateId: string;
+  /** The provider's mandate reference, or null when the user approves each transfer ("each time"). */
+  mandateId: string | null;
   mandateExpiresAt: string;
   now: Date;
 };
@@ -232,7 +241,7 @@ export function activateRule(state: AutomationState, ruleId: string, activation:
   if (rule.status !== "draft" && rule.status !== "suspended") {
     return fail("not_allowed", `A ${rule.status} rule cannot be activated. Use resume for paused rules.`);
   }
-  if (activation.mandateId.trim() === "") return fail("mandate_required", "A provider mandate reference is required.");
+  if (activation.mandateId !== null && activation.mandateId.trim() === "") return fail("mandate_required", "A provider mandate reference is required.");
   if (Date.parse(activation.mandateExpiresAt) <= activation.now.getTime()) {
     return fail("mandate_expired", "The mandate has already expired.");
   }
@@ -242,6 +251,8 @@ export function activateRule(state: AutomationState, ruleId: string, activation:
     mandateId: activation.mandateId,
     mandateExpiresAt: activation.mandateExpiresAt,
   };
+  if (activation.mandateId === null) candidate.approval = "each_time";
+  else delete candidate.approval;
   const can = checkCanRun(state, candidate);
   if (!can.ok) return can;
   return { ok: true, value: replaceRule(state, candidate) };

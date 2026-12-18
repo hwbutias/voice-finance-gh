@@ -24,6 +24,8 @@ export const NOTIFICATION_KINDS = [
   /** A rule's automatic transfer went through, or failed. */
   "rule_moved",
   "rule_failed",
+  /** An "approve each time" rule prepared a transfer: it waits for the user's confirmation and the provider's prompt. */
+  "rule_ready",
   /** A rule decided not to move money this time (daily limit, fee too high). */
   "rule_skipped",
   /** A rule's standing approval expired: it stopped and needs approving again. */

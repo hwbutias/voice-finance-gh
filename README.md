@@ -84,6 +84,7 @@ From here the work follows the PRD's own release roadmap, tracked in
    - [x] 7b: automation rules, executions and agent records
    - [x] 7c: internal API for payments (`src/server/`): prepare, change, confirm, authorise, submit, cancel, status
    - [x] 7c: automation endpoints (rules, preview, activate with mandate, pause/resume/delete, pause-all)
+   - [x] Automation that asks each time for providers without standing approvals (MTN MoMo): the rule prepares the transfer, the user confirms and approves MTN's prompt
      and agent endpoints (dashboard, cash-in/out, alerts, reconcile)
    - [x] 7d: prototype reads and writes through the API
    - [x] 7e: automatic transfers are sent: each planned sweep becomes a payment

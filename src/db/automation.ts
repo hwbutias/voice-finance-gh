@@ -52,6 +52,7 @@ type RuleRow = {
   priority: number;
   mandate_id: string | null;
   mandate_expires_at: string | null;
+  approval: "standing" | "each_time";
 };
 
 type ExecutionRow = {
@@ -179,12 +180,12 @@ export class AutomationRepository {
     let position = nextPosition;
     const insert = this.db.prepare(
       `INSERT INTO automation_rules (id, user_id, kind, name, source_account_id, destination_account_id, max_balance_minor, min_transfer_minor,
-         max_per_transfer_minor, daily_limit_minor, fee_handling, status, priority, mandate_id, mandate_expires_at, position, created_at, updated_at)
-       VALUES (?, ?, 'balance_cap', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         max_per_transfer_minor, daily_limit_minor, fee_handling, status, priority, mandate_id, mandate_expires_at, approval, position, created_at, updated_at)
+       VALUES (?, ?, 'balance_cap', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     );
     const update = this.db.prepare(
       `UPDATE automation_rules SET name = ?, source_account_id = ?, destination_account_id = ?, max_balance_minor = ?, min_transfer_minor = ?,
-         max_per_transfer_minor = ?, daily_limit_minor = ?, fee_handling = ?, status = ?, priority = ?, mandate_id = ?, mandate_expires_at = ?, updated_at = ?
+         max_per_transfer_minor = ?, daily_limit_minor = ?, fee_handling = ?, status = ?, priority = ?, mandate_id = ?, mandate_expires_at = ?, approval = ?, updated_at = ?
        WHERE id = ? AND user_id = ? AND deleted_at IS NULL`,
     );
     for (const rule of after.rules) {
@@ -202,6 +203,7 @@ export class AutomationRepository {
         rule.priority,
         rule.mandateId,
         rule.mandateExpiresAt,
+        rule.approval ?? "standing",
       ] as const;
       if (!old) insert.run(rule.id, userId, ...values, position++, at, at);
       else if (JSON.stringify(old) !== JSON.stringify(rule)) {
@@ -244,6 +246,7 @@ function toRule(r: RuleRow): AutomationRule {
     priority: r.priority,
     mandateId: r.mandate_id,
     mandateExpiresAt: r.mandate_expires_at,
+    ...(r.approval === "each_time" ? { approval: "each_time" as const } : {}),
   };
 }
 

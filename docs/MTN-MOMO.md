@@ -101,6 +101,20 @@ account without authorization from the customer." It isn't built here, for three
 To ask MTN: which call debits under a pre-approval, whether an amount limit or frequency can be
 set, and how to test it. Until then, standing approvals stay simulated.
 
+## Automation that asks each time (built instead)
+
+Because pre-approval isn't usable, a rule on an MTN account uses `approval = 'each_time'`:
+
+- Switching it on calls nothing at MTN. The destination must be a mobile money number MTN can
+  pay (checked with the account-holder lookup), else `destination_not_reachable`.
+- When money arrives, the sweep prepares the transfer (recipient verified, fee quoted,
+  `awaiting_confirmation`, idempotency key `sweep-<execution>`) and sends a `rule_ready` notice.
+- The user confirms it in the app, which starts the usual request to pay; they approve on MTN's
+  prompt, then the app submits and the payout runs. Cancelling at any point moves nothing.
+- **Trigger caveat:** MTN gives no incoming-money notice and no customer balance, so the
+  rule's trigger is simulated here (`POST /dev/incoming` with `balance_after_minor`; required for
+  live provider accounts). A production trigger is an open decision.
+
 ## Before going live (open PRD decisions)
 
 - **The business role.** Collecting a customer's money and paying it out makes the business

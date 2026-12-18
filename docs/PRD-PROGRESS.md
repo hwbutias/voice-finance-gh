@@ -160,6 +160,20 @@ needs credentials from a Kowri rep.
 - ⏸ MTN standing approvals (pre-approval): MTN's documentation was checked
   (`docs/MTN-MOMO.md`). Not built: an MTN pre-approval has no amount limit, the debit call isn't
   documented, and the sandbox can't show the difference. Questions for MTN are listed there.
+- ✅ MTN automation that asks each time (instead of a standing approval). A rule on an MTN
+  account switches on without any pre-approval at MTN. When money arrives, the rule only
+  *prepares* the transfer (recipient checked, fee quoted) and sends a "Approve a transfer"
+  notice. Nothing moves until the user opens it, taps "Confirm and get the prompt" and approves
+  MTN's own prompt on their phone; "Don't move it" calls it off. An expired quote is checked
+  again and shown before re-confirming. Same request-to-pay plus payout already proven in the
+  real sandbox. Limits: MTN only pays MTN wallets, so the destination must be an MTN number
+  the source can verify. **MTN's API gives no notice when money arrives and no customer
+  balance**, so in this build the trigger is simulated (`/dev/incoming` with
+  `balance_after_minor`); a real trigger needs a source of that information (open decision).
+  Tests: `tests/automation-each-time.test.ts` (9, real MTN adapter against a fake MTN server)
+  and `app/src/activity/store.test.ts`. Checked in the browser with the MTN stand-in: rule shows
+  "Asks you each time" and "Runs until…"; notice → panel → confirm → "I've approved it" →
+  Successful with MTN's reference; a second transfer cancelled.
 - ⬜ Production: an open business decision. Collecting and paying out needs a licence or a
   licensed partner, plus MTN Ghana onboarding (GHS, IP allow-list, https callbacks) and
   agreed fees.

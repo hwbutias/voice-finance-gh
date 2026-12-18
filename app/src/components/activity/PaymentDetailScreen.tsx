@@ -1,12 +1,13 @@
-import { useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import { ArrowLeft, RefreshCw } from "lucide-react";
 import { pesewas } from "../../../../src/money.js";
-import { isInFlight, rowStatus, type ActivityBackend } from "../../activity/store";
+import { isInFlight, rowStatus, waitsForUser, type ActivityBackend } from "../../activity/store";
 import { formatTime, type Strings } from "../../i18n";
 import { ICON } from "../icon";
 import { Money } from "../Money";
 import { ReceiptButton } from "../ReceiptSheet";
 import { StatusPill } from "../StatusPill";
+import { ApproveTransferPanel } from "./ApproveTransferPanel";
 
 type Props = { store: ActivityBackend; id: string; t: Strings; hidden: boolean; onBack: () => void };
 
@@ -18,6 +19,11 @@ export function PaymentDetailScreen({ store, id, t, hidden, onBack }: Props) {
   const state = useSyncExternalStore(store.subscribe, store.getState);
   const p = state.payments[id];
   const a = t.activity;
+  // Opened from a notice: the payment may not be in the list yet (e.g. a rule's transfer waiting for approval).
+  const known = p !== undefined;
+  useEffect(() => {
+    if (!known) void store.open(id);
+  }, [store, id, known]);
 
   const row = (label: string, value: React.ReactNode) => (
     <div className="flex items-start justify-between gap-4 py-2.5">
@@ -55,6 +61,7 @@ export function PaymentDetailScreen({ store, id, t, hidden, onBack }: Props) {
               <p className="mt-1 text-sm">{t.voice.states[p.status]}</p>
             </section>
 
+            {waitsForUser(p) && <ApproveTransferPanel store={store} payment={p} t={t} />}
             {p.status === "unknown" && <p className="mt-3 rounded-xl border border-warning/40 bg-warning/[0.06] p-3 text-sm">{a.unknownHelp}</p>}
             {(p.status === "pending" || p.status === "submitted" || p.status === "processing") && (
               <p className="mt-3 rounded-xl border border-line bg-surface p-3 text-sm">{a.stillWaiting}</p>
@@ -117,6 +124,7 @@ export function PaymentDetailScreen({ store, id, t, hidden, onBack }: Props) {
               )}
               {p.recipient.phone_masked && row(a.number, p.recipient.phone_masked)}
               {p.source && row(a.from, `${p.source.name} · ${p.source.masked}`)}
+              {p.automatic && row(a.rule, p.automatic.rule_name)}
               {p.provider_reference && row(a.reference, <span className="break-all">{p.provider_reference}</span>)}
               {row(a.started, when(p.created_at))}
               {p.receipt && row(t.receipt.number, <span className="money">{p.receipt.number}</span>)}

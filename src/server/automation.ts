@@ -72,6 +72,12 @@ const PreviewBody = RuleBody.extend({
 const ActivateBody = z.strictObject({ mandate_expires_at: z.iso.datetime() });
 const EmptyBody = z.union([z.undefined(), z.strictObject({})]);
 
+/** A wallet's number in international format, from its provider reference ("233…" or "+233…"); null if it isn't one. */
+export function walletPhone(providerAccountRef: string): string | null {
+  const ref = providerAccountRef.trim();
+  return /^\+\d{8,15}$/.test(ref) ? ref : /^\d{8,15}$/.test(ref) ? `+${ref}` : null;
+}
+
 /** The PRD's worked examples: (starting balance, money arriving). */
 const DEFAULT_SCENARIOS = [
   { start_minor: cedis(0), incoming_minor: cedis(4_000) },
@@ -126,6 +132,10 @@ export function createAutomationApi(deps: AutomationDeps): { handler: Handler; r
     daily_limit_minor: r.dailyLimit,
     fee_handling: r.feeHandling,
     mandate: r.mandateId ? { id: r.mandateId, expires_at: r.mandateExpiresAt } : null,
+    /** "standing": a provider mandate sends each transfer; "each_time": the user approves every one. */
+    approval: r.approval ?? "standing",
+    /** When the rule's approval ends (the mandate's expiry, or the chosen end date). */
+    ends_at: r.mandateExpiresAt,
   });
   /** A planned transfer's payment: its status, or why it wasn't sent. */
   const transferView = (t: SweepTransfer | undefined) => {
@@ -258,6 +268,27 @@ export function createAutomationApi(deps: AutomationDeps): { handler: Handler; r
 
       const source = providerOf(userId, rule.sourceAccountId);
       if (!source?.provider) return problem(503, "provider_unavailable", "This account's provider is not available.");
+
+      // No standing approvals at this provider (MTN MoMo here): "approve each time". Nothing is
+      // created at the provider now; each transfer will wait for the user and the provider's prompt.
+      const capabilities = await source.provider.getCapabilities();
+      if (!capabilities.capabilities.includes("mandates")) {
+        if (!capabilities.capabilities.includes("authorise")) {
+          return problem(422, "unsupported_capability", "This provider doesn't support automatic transfers yet.");
+        }
+        const destination = providerOf(userId, rule.destinationAccountId);
+        const phone = destination?.account.kind === "mobile_money" ? walletPhone(destination.account.providerAccountRef) : null;
+        if (!phone) return problem(422, "destination_not_reachable", `${source.account.displayName} can only send to a mobile money wallet. Choose another account to move money to.`);
+        // The source provider must be able to pay the destination (MTN only pays MTN wallets).
+        const reachable = await source.provider.verifyRecipient({ phoneE164: phone });
+        if (!reachable.ok) {
+          return reachable.error === "provider_unavailable"
+            ? problem(503, "provider_unavailable", reachable.message)
+            : problem(422, "destination_not_reachable", `${source.account.displayName} can't send to ${destination!.account.displayName}. Choose another account to move money to.`);
+        }
+        return save(userId, (s) => activateRule(s, id!, { actor: "user", mandateId: null, mandateExpiresAt: body.data.mandate_expires_at, now: now() }));
+      }
+
       const mandate = await source.provider.createMandate({
         sourceAccountId: source.account.providerAccountRef,
         maxAmountPerDebit: ceiling,

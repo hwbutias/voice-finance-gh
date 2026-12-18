@@ -30,6 +30,7 @@ const ICONS: Record<NotificationKind, { icon: typeof CircleCheck; tone: string }
   money_received: { icon: ArrowDownLeft, tone: "text-success" },
   rule_moved: { icon: Repeat, tone: "text-brand dark:text-accent" },
   rule_failed: { icon: CircleX, tone: "text-error" },
+  rule_ready: { icon: BellRing, tone: "text-warning" },
   rule_skipped: { icon: Repeat, tone: "text-muted" },
   rule_suspended: { icon: Clock, tone: "text-error" },
   bill_due: { icon: CalendarClock, tone: "text-warning" },
@@ -49,6 +50,8 @@ export function NotificationsScreen({ store, t, en, hidden, onBack, onOpenPaymen
 
   const open = (notice: Notice) => {
     void store.markRead(notice.id);
+    // A transfer waiting for approval opens that payment, where the user confirms or cancels it.
+    if (notice.kind === "rule_ready" && notice.data.transaction_id && onOpenPayment) return onOpenPayment(notice.data.transaction_id);
     if (notice.kind.startsWith("rule_")) return onOpenRules();
     if (notice.kind.startsWith("security_")) return onOpenSafety();
     if (notice.kind === "bill_due" && notice.data.saved_biller_id) return onOpenBill(notice.data.saved_biller_id);

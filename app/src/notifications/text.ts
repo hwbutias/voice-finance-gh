@@ -51,6 +51,10 @@ export function noticeText(n: Notice, en: boolean, hideAmounts = false): NoticeT
       return en
         ? { title: `Rule didn't move money: ${d.rule_name ?? ""}`, body: `The automatic transfer of ${amt}to ${to} failed. Nothing was taken. It will try again next time money arrives.` }
         : { title: `Mmara no antumi: ${d.rule_name ?? ""}`, body: `${amt}a ɛrekɔ ${to} no ankɔ. Wɔamfa hwee. Ɛbɛsan ahwehwɛ bere a sika bɛba bio.` };
+    case "rule_ready":
+      return en
+        ? { title: `Approve a transfer: ${d.rule_name ?? "your rule"}`, body: `Your rule wants to move ${amt}to ${to}${from}. Tap to check it; it moves only after you confirm and approve the provider's prompt.` }
+        : { title: `Pene sika soma so: ${d.rule_name ?? "wo mmara"}`, body: `Wo mmara pɛ sɛ ɛde ${amt}kɔ ${to}${from}. Mia so hwɛ; ɛbɛkɔ bere a wasi so dua na woapene provider prompt no so nko ara.` };
     case "rule_skipped":
       return en
         ? { title: `Rule skipped: ${d.rule_name ?? ""}`, body: `Nothing moved this time because ${reason ?? "of its limits"}.` }

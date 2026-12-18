@@ -113,7 +113,9 @@ describe("automation API", () => {
     const telecelId = ok.body.rules.at(-1).id;
     expect((await call("POST", `/automation/rules/${telecelId}/activate`, { mandate_expires_at: "2020-01-01T00:00:00Z" })).body.error).toBe("mandate_expired");
     const r = await call("POST", `/automation/rules/${telecelId}/activate`, { mandate_expires_at: NEXT_YEAR });
-    expect(r).toMatchObject({ status: 422, body: { error: "unsupported_capability" } });
+    // No standing approvals at Telecel here: "approve each time" is offered instead, but it can only
+    // send to a mobile money wallet, and this rule moves money to a bank account.
+    expect(r).toMatchObject({ status: 422, body: { error: "destination_not_reachable" } });
   });
 
   it("a circular rule is refused and its unused mandate revoked", async () => {

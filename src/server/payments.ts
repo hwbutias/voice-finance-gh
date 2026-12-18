@@ -270,6 +270,7 @@ export function createPaymentsApi(deps: PaymentsDeps): Handler {
       ...(billView(stored, context) ?? {}),
       ...(bank ? { bank: { bank_code: bank.bankCode, bank_name: findBank(bank.bankCode)?.name ?? null, account_masked: maskAccount(bank.accountNumber) } } : {}),
       ...cashView(stored),
+      ...automaticView(tx.id),
       id: tx.id,
       status: tx.status,
       currency: "GHS",
@@ -291,6 +292,19 @@ export function createPaymentsApi(deps: PaymentsDeps): Handler {
       updated_at: stored.updatedAt,
       ...extra,
     };
+  };
+
+  /** A transfer made by one of the user's rules: which rule, and whether the user approves each one. */
+  const automaticView = (transactionId: string) => {
+    const row = deps.db
+      .prepare(
+        `SELECT r.name AS rule_name, r.approval AS approval FROM automation_transfers t
+           JOIN automation_executions e ON e.id = t.execution_id
+           JOIN automation_rules r ON r.id = e.rule_id
+         WHERE t.transaction_id = ?`,
+      )
+      .get(transactionId) as { rule_name: string; approval: "standing" | "each_time" } | undefined;
+    return row ? { automatic: { rule_name: row.rule_name, approval: row.approval } } : {};
   };
 
   /** Cash with an agent: who, where, the references to quote, and whether cash may change hands yet. */

@@ -113,3 +113,49 @@ describe("bills in activity", () => {
     expect(item).toMatchObject({ title: "ECG Prepaid", amount: -5050 });
   });
 });
+
+describe("approving a transfer step by step (automatic transfers that ask each time)", () => {
+  async function prepared(key: string): Promise<string> {
+    const r = await client.call<{ id: string }>(
+      "POST",
+      "/transactions/prepare",
+      { source_account_id: "telecel-cash-main", recipient_phone: "0558800487", amount_minor: 1000 },
+      { "Idempotency-Key": key },
+    );
+    if (!r.ok) throw new Error(r.message);
+    return r.body.id;
+  }
+
+  it("confirms, waits for the phone approval, then sends once approved", async () => {
+    const id = await prepared("approve-step-1");
+    const store = new ApiActivityStore(client);
+    await store.open(id);
+    expect(store.getState().payments[id]?.status).toBe("awaiting_confirmation");
+
+    const asked = await store.confirmTransfer(id);
+    expect(asked).toMatchObject({ ok: true });
+    expect(store.getState().payments[id]?.status).toBe("awaiting_authentication");
+
+    // Not approved on the phone yet: nothing is sent.
+    const early = await store.submitTransfer(id);
+    expect(early).toMatchObject({ ok: true, waiting: true });
+    expect(store.getState().payments[id]?.status).toBe("awaiting_authentication");
+
+    await client.call("POST", `/dev/transactions/${id}/approve`);
+    const sent = await store.submitTransfer(id);
+    expect(sent.ok).toBe(true);
+    expect(store.getState().payments[id]?.status).toBe("successful");
+  });
+
+  it("can be called off before it is sent", async () => {
+    const id = await prepared("approve-step-2");
+    const store = new ApiActivityStore(client);
+    await store.open(id);
+    expect((await store.cancelTransfer(id)).ok).toBe(true);
+    expect(store.getState().payments[id]?.status).toBe("cancelled");
+  });
+
+  it("the offline store never pretends to approve", async () => {
+    expect(await new LocalActivityStore().confirmTransfer()).toMatchObject({ ok: false, error: "not_available" });
+  });
+});

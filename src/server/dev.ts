@@ -182,12 +182,20 @@ export function createDevServer(
     .add("POST", "/dev/incoming", async (r) => {
       const userId = authenticate(r);
       if (!userId) return problem(401, "unauthenticated", "Sign in first.");
-      const body = z.strictObject({ account_id: z.string(), amount_minor: z.number().int().positive() }).safeParse(r.body);
+      const body = z
+        .strictObject({ account_id: z.string(), amount_minor: z.number().int().positive(), balance_after_minor: z.number().int().min(0).optional() })
+        .safeParse(r.body);
       if (!body.success) return badRequest(body.error.issues);
       const account = accounts.accountsOf(userId, now()).find((a) => a.id === body.data.account_id);
-      const provider = account ? providers[account.providerId] : undefined;
-      if (!account || !provider) return problem(404, "account_not_found", "No such account.");
-      const balanceAfter = provider.receive(account.providerAccountRef, pesewas(body.data.amount_minor));
+      if (account && live[account.providerId]) {
+        // A real provider (MTN's sandbox): no money is moved here. This only simulates the notice
+        // a provider would send, with the balance stated by the tester (MTN's API sends neither
+        // for a customer's wallet).
+        if (body.data.balance_after_minor === undefined) return problem(400, "balance_required", "For a real provider's account, say the balance after the money arrived (balance_after_minor).");
+      }
+      const provider = account && !live[account.providerId] ? providers[account.providerId] : undefined;
+      if (!account || (!provider && !live[account.providerId])) return problem(404, "account_not_found", "No such account.");
+      const balanceAfter = provider ? provider.receive(account.providerAccountRef, pesewas(body.data.amount_minor)) : pesewas(body.data.balance_after_minor!);
       const event = { eventId: `DEV-EVENT-${Date.now()}-${++eventCounter}`, accountId: account.id, amount: pesewas(body.data.amount_minor), balanceAfter, at: now().toISOString() };
       lastEvents.set(userId, event);
       const result = api.receiveIncoming(userId, event);

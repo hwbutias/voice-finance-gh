@@ -26,7 +26,8 @@ import { randomUUID } from "node:crypto";
 import { createTransaction, transition, type Transaction, type TransactionEvent, type TransactionStatus } from "../lifecycle.js";
 import type { Execution } from "../automation.js";
 import type { FinancialProviderAdapter } from "../provider/types.js";
-import { AccountRepository, AutomationRepository, TransactionRepository, type Database } from "../db/index.js";
+import { AccountRepository, AutomationRepository, NotificationRepository, TransactionRepository, type AccountRecord, type Database } from "../db/index.js";
+import { walletPhone } from "./automation.js";
 
 export type SweepDeps = {
   db: Database;
@@ -53,6 +54,7 @@ export function createSweepRunner(deps: SweepDeps): { run: (userId: string) => P
   const accounts = new AccountRepository(deps.db);
   const automation = new AutomationRepository(deps.db);
   const transactions = new TransactionRepository(deps.db);
+  const notices = new NotificationRepository(deps.db);
   const queues = new Map<string, Promise<unknown>>();
 
   /** Not sent at all: record why (once). */
@@ -68,6 +70,71 @@ export function createSweepRunner(deps: SweepDeps): { run: (userId: string) => P
     return { executionId: e.id, transactionId: tx.id, status: result.ok ? result.value.transaction.status : tx.status, reason };
   };
 
+  /**
+   * "Approve each time": prepare the transfer like any payment (name check and fee from the
+   * provider) and stop at "awaiting_confirmation". The user then confirms it in the app and
+   * approves the provider's own prompt (the usual confirm, authorise and submit endpoints).
+   * Nothing here can move money. Nothing is stored until the provider has answered, so a
+   * provider outage is simply tried again on the next run.
+   */
+  async function prepareForUser(
+    userId: string,
+    e: Execution,
+    ruleName: string,
+    provider: FinancialProviderAdapter,
+    source: AccountRecord,
+    destination: AccountRecord,
+  ): Promise<SweepOutcome> {
+    const phone = destination.kind === "mobile_money" ? walletPhone(destination.providerAccountRef) : null;
+    if (!phone) return notSent(userId, e, "destination_not_reachable");
+    const id = newId();
+    const refused = (error: string) =>
+      RETRYABLE.has(error) ? { executionId: e.id, transactionId: null, status: null, reason: error } : notSent(userId, e, error);
+
+    let checked: Awaited<ReturnType<FinancialProviderAdapter["verifyRecipient"]>>;
+    let quote: Awaited<ReturnType<FinancialProviderAdapter["quoteTransaction"]>>;
+    try {
+      checked = await provider.verifyRecipient({ phoneE164: phone });
+      if (!checked.ok) return refused(checked.error);
+      quote = await provider.quoteTransaction({ transactionId: id, sourceAccountId: source.providerAccountRef, amount: e.amount, recipientPhoneE164: phone });
+      if (!quote.ok) return refused(quote.error);
+    } catch {
+      return refused("provider_unavailable");
+    }
+
+    let draft = createTransaction(id, { amount: e.amount, fee: null, sourceAccountId: source.id, recipientId: phone });
+    const events: TransactionEvent[] = [{ type: "start_validation" }, { type: "recipient_verified" }, { type: "fee_quoted", fee: quote.value.fee }, { type: "request_confirmation" }];
+    for (const event of events) {
+      const next = transition(draft, event, now());
+      if (!next.ok) throw new Error(`Sweep ${e.id}: ${next.message}`);
+      draft = next.transaction;
+    }
+    const created = transactions.create(userId, draft, { now: now(), idempotencyKey: `sweep-${e.id}` });
+    if (!created.ok) throw new Error(`Sweep ${e.id}: ${created.message}`);
+    const tx = created.value.transaction;
+    transactions.setContext(
+      tx.id,
+      {
+        providerId: source.providerId,
+        recipientName: destination.displayName,
+        recipientNetwork: checked.value.network,
+        quoteId: quote.value.quoteId,
+        quoteExpiresAt: quote.value.expiresAt,
+        authorisationId: null,
+      },
+      now(),
+    );
+    automation.recordTransfer(userId, { executionId: e.id, transactionId: tx.id, reason: null }, now());
+    notices.add(
+      userId,
+      "rule_ready",
+      { transaction_id: tx.id, amount_minor: tx.details.amount, rule_id: e.ruleId, rule_name: ruleName, account_name: source.displayName, counterparty: destination.displayName },
+      `ready:${tx.id}`,
+      now(),
+    );
+    return { executionId: e.id, transactionId: tx.id, status: tx.status, reason: null };
+  }
+
   async function send(userId: string, e: Execution): Promise<SweepOutcome> {
     const rule = automation.load(userId).rules.find((r) => r.id === e.ruleId);
     const existingId = automation.transfers(userId).get(e.id)?.transactionId ?? null;
@@ -77,7 +144,7 @@ export function createSweepRunner(deps: SweepDeps): { run: (userId: string) => P
     const blocked =
       !rule ? "rule_deleted"
       : rule.status !== "active" ? "rule_not_active"
-      : !rule.mandateId ? "no_mandate"
+      : !rule.mandateId && rule.approval !== "each_time" ? "no_mandate"
       : rule.mandateExpiresAt !== null && Date.parse(rule.mandateExpiresAt) <= now().getTime() ? "mandate_expired"
       : null;
     const owned = accounts.accountsOf(userId, now());
@@ -89,6 +156,8 @@ export function createSweepRunner(deps: SweepDeps): { run: (userId: string) => P
     }
     const provider = deps.providers[source.providerId];
     if (!provider) return { executionId: e.id, transactionId: existingId, status: existing?.status ?? null, reason: "provider_unavailable" };
+
+    if (rule.approval === "each_time") return existing ? { executionId: e.id, transactionId: existing.id, status: existing.status, reason: null } : prepareForUser(userId, e, rule.name, provider, source, destination);
 
     // 1. The payment, prepared and authorised by the mandate (or the one made by an earlier run).
     let tx = existing;

@@ -38,6 +38,9 @@ type RuleView = {
   daily_limit_minor: number | null;
   fee_handling: FeeHandling;
   mandate: { id: string; expires_at: string | null } | null;
+  /** "each_time": no standing approval at the provider; the user approves every transfer. */
+  approval?: "standing" | "each_time";
+  ends_at?: string | null;
 };
 type TransferView = { transaction_id: string | null; status: string | null; reason: string | null };
 type ExecutionView = {
@@ -241,7 +244,8 @@ export class ApiAutomationStore implements AutomationBackend {
         status: r.status,
         priority: i,
         mandateId: r.mandate?.id ?? null,
-        mandateExpiresAt: r.mandate?.expires_at ?? null,
+        mandateExpiresAt: r.mandate?.expires_at ?? r.ends_at ?? null,
+        ...(r.approval === "each_time" ? { approval: "each_time" as const } : {}),
       }),
     );
     this.set({ automation: { ...this.state.automation, rules } });
