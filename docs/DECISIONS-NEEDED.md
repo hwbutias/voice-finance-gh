@@ -49,7 +49,19 @@ The rest can follow in any order.
 - **What's in the app now:** MTN MoMo sandbox (test money) plus simulated providers. The
   admin portal's compliance checklist tracks Act 987, Act 843, KYC, AML/CFT and the rest.
 
-## 2. Financial infrastructure partner
+## 2. Financial infrastructure partner: ✅ decided: Hubtel first
+
+- **Decided (18 Dec 2026):** connect to Hubtel first. It was the only candidate whose public
+  docs cover payouts to every network and to banks, bills and pre-approved wallet debits.
+  Paystack and Kowri stay as fallbacks.
+- **Next steps (for you):**
+  - Contact Hubtel's sales team. Ask: how a PSP-Standard or PSP-Medium licensee connects
+    and who carries liability; whether Direct Debit has amount and frequency limits that the
+    customer sets; fees; sandbox access.
+  - Open a Hubtel merchant account, then get API keys for the sandbox.
+- **Next steps (for the app):** once there are sandbox keys, write a Hubtel adapter from
+  Hubtel's own docs, and run it through `npm run provider:contract` before using it. Nothing
+  is built from guesses about their API.
 
 - **After decision 1 (own licence):** PSP-Standard and PSP-Medium licences "connect to an
   Enhanced PSP" (Bank of Ghana categories page, see `docs/LICENCE.md`). So this is now
