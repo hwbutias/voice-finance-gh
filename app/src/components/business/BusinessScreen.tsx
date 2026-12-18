@@ -3,7 +3,9 @@ import { ArrowDownLeft, ArrowUpRight, Info, Pencil, Users, X } from "lucide-reac
 import { inRange, PAYMENT_METHODS, periodRange, PERIODS, summarizeBusiness, type BusinessEntry, type EntryKind, type Period, type SummaryGap } from "../../../../src/business.js";
 import { formatCedis, type Pesewas } from "../../../../src/money.js";
 import type { BusinessBackend } from "../../business/store";
-import type { Strings } from "../../i18n";
+import type { Language, Strings } from "../../i18n";
+import type { SpeechInput } from "../../voice/speech";
+import type { SpeechOutput } from "../../voice/voice-out";
 import { ICON } from "../icon";
 import { Money } from "../Money";
 import { dayLabel } from "../../business/messages";
@@ -20,10 +22,20 @@ import type { ReportPeriod } from "../../../../src/business-reports.js";
 import { NewInvoiceSheet } from "./NewInvoiceSheet";
 import { StaffSheet } from "./StaffSheet";
 
-type Props = { store: BusinessBackend; t: Strings; onSwitchToPersonal: () => void; accounts: AccountsBackend; onSweep: (rule: RuleHandoff) => void };
+type Props = {
+  store: BusinessBackend;
+  t: Strings;
+  language: Language;
+  onSwitchToPersonal: () => void;
+  accounts: AccountsBackend;
+  onSweep: (rule: RuleHandoff) => void;
+  /** The app's voice and, in Twi, the Twi microphone (Khaya); defaults: the browser's. */
+  voice?: SpeechOutput;
+  speech?: SpeechInput;
+};
 
 
-export function BusinessScreen({ store, t, onSwitchToPersonal, accounts, onSweep }: Props) {
+export function BusinessScreen({ store, t, language, onSwitchToPersonal, accounts, onSweep, voice, speech }: Props) {
   const { profile, entries, loaded, error, role, self, staff } = useSyncExternalStore(store.subscribe, store.getState);
   const isOwner = role === "owner";
   const [staffOpen, setStaffOpen] = useState(false);
@@ -119,6 +131,9 @@ export function BusinessScreen({ store, t, onSwitchToPersonal, accounts, onSweep
         <BusinessAsk
           store={store}
           t={t}
+          language={language}
+          {...(voice ? { voice } : {})}
+          {...(speech ? { speech } : {})}
           onAction={(action) => {
             if (action.kind === "report") {
               setReportPeriod(action.period);
@@ -146,7 +161,7 @@ export function BusinessScreen({ store, t, onSwitchToPersonal, accounts, onSweep
         {tab === "invoices" ? (
           <InvoicesTab store={store} t={t} onNew={() => setNewInvoice(true)} onOpen={setOpenInvoice} />
         ) : tab === "report" ? (
-          <ReportTab store={store} t={t} period={reportPeriod} onPeriod={setReportPeriod} />
+          <ReportTab store={store} t={t} language={language} {...(voice ? { voice } : {})} period={reportPeriod} onPeriod={setReportPeriod} />
         ) : (
         <>
         <div role="group" aria-label={g.periodsLabel} className="flex gap-2 px-5 pt-4">

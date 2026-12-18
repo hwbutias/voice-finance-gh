@@ -118,6 +118,8 @@ export function App() {
   const [twiSpeechOn, setTwiSpeechOn] = useState(false);
   // English with the phone's voice; Twi with Khaya's voice when the server has it on (decision 3).
   const [voiceOut] = useState(() => new AppVoice());
+  // In Twi, the Insights, Business and Agent screens listen through Khaya too (when it's on).
+  const twiListen = language === "tw" && twiSpeechOn ? twiSpeech : null;
   const [, setTwiVoiceOn] = useState(false);
   const [hidden, setHidden] = useState(false);
   // Phase 5: text size and simplified mode (?text=large&simple=1 for screenshots).
@@ -500,11 +502,14 @@ export function App() {
             signIn={data === "api" && apiStatus === "connected" ? serverSignIn : localSignIn}
           />
         ) : mode === "agent" ? (
-          <AgentScreen store={agent} t={t} onSwitchToPersonal={() => setMode("personal")} />
+          <AgentScreen store={agent} t={t} language={language} voice={voiceOut} {...(twiListen ? { speech: twiListen } : {})} onSwitchToPersonal={() => setMode("personal")} />
         ) : mode === "business" ? (
           <BusinessScreen
             store={business}
             t={t}
+            language={language}
+            voice={voiceOut}
+            {...(twiListen ? { speech: twiListen } : {})}
             onSwitchToPersonal={() => setMode("personal")}
             accounts={accountsStore}
             onSweep={(rule) => {
@@ -621,6 +626,8 @@ export function App() {
             store={insights}
             t={t}
             language={language}
+            voice={voiceOut}
+            {...(twiListen ? { speech: twiListen } : {})}
             hidden={hidden}
             question={insightsQuestion}
             onBack={() => {

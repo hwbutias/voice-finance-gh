@@ -5,13 +5,14 @@ import { formatCedis, subtract, type Pesewas } from "../../../../src/money.js";
 import type { InsightsBackend, MovementRow, PeriodData } from "../../insights/store";
 import type { Language, Strings } from "../../i18n";
 import { summaryText } from "../../insights/answers";
-import { BrowserVoice, type SpeechOutput } from "../../voice/voice-out";
+import { BrowserVoice, sayIn, type SpeechOutput } from "../../voice/voice-out";
+import type { SpeechInput } from "../../voice/speech";
 import { InsightsAsk, maySpeak } from "./InsightsAsk";
 import { dayLabel } from "../../business/messages";
 import { ICON } from "../icon";
 import { Money } from "../Money";
 
-type Props = { store: InsightsBackend; t: Strings; language: Language; hidden: boolean; onBack: () => void; voice?: SpeechOutput; question?: string | null };
+type Props = { store: InsightsBackend; t: Strings; language: Language; hidden: boolean; onBack: () => void; voice?: SpeechOutput; speech?: SpeechInput; question?: string | null };
 
 /** Save one period's payments as a CSV file on this device. */
 export function downloadStatement(data: PeriodData, t: Strings): void {
@@ -28,7 +29,7 @@ export function downloadStatement(data: PeriodData, t: Strings): void {
 }
 
 /** INS-001: where the money went, from the user's own records. */
-export function InsightsScreen({ store, t, language, hidden, onBack, voice: voiceIn, question = null }: Props) {
+export function InsightsScreen({ store, t, language, hidden, onBack, voice: voiceIn, speech, question = null }: Props) {
   const [voice] = useState<SpeechOutput>(() => voiceIn ?? new BrowserVoice());
   const { period, summary, movements, loaded, error } = useSyncExternalStore(store.subscribe, store.getState);
   const s = t.insights;
@@ -66,7 +67,7 @@ export function InsightsScreen({ store, t, language, hidden, onBack, voice: voic
             </button>
           ))}
         </div>
-        <InsightsAsk store={store} t={t} language={language} hidden={hidden} voice={voice} question={question} onAction={(a) => void onAction(a)} />
+        <InsightsAsk store={store} t={t} language={language} hidden={hidden} voice={voice} {...(speech ? { speech } : {})} question={question} onAction={(a) => void onAction(a)} />
 
         {!loaded || !summary ? (
           <p className="px-5 py-8 text-center text-muted" role="status">
@@ -168,8 +169,8 @@ export function InsightsScreen({ store, t, language, hidden, onBack, voice: voic
             <p className="mx-5 mt-3 text-xs text-muted">{s.scope}</p>
 
             <div className="mx-5 mt-4 grid gap-2">
-              {maySpeak(language, hidden) && (
-                <button type="button" onClick={() => voice.speak(summaryText(summary, period, t))} className="flex min-h-12 items-center justify-center gap-2 rounded-xl border border-line bg-surface px-4 font-medium">
+              {maySpeak(language, hidden, voice) && (
+                <button type="button" onClick={() => sayIn(voice, summaryText(summary, period, t), language)} className="flex min-h-12 items-center justify-center gap-2 rounded-xl border border-line bg-surface px-4 font-medium">
                   <Volume2 {...ICON} size={18} />
                   {s.readAloud}
                 </button>

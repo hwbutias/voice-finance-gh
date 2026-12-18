@@ -158,7 +158,8 @@ What is left waits on business decisions, listed with options in
    - [x] Spoken replies (`app/src/voice/voice-out.ts`): the browser's built-in voices (free),
      behind a swappable `SpeechOutput`; amounts said as "20 cedis", "50 pesewas". Speaker
      button to mute (remembered on the device). Discreet: with "Hide balances" on, balances
-     are never read aloud. English only; in Twi replies are shown, not spoken. Stops before
+     are never read aloud. Twi replies use Khaya's voice when the server has it (all ask
+     screens: assistant, Insights, Business, Agent); otherwise they're shown, not spoken. Stops before
      the microphone listens.
    - [x] Asks which account to pay from when none was named ("Which account should I send
      GH₵100.00 from?"), with each account's balance (masked when balances are hidden);

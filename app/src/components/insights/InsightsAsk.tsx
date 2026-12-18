@@ -5,7 +5,7 @@ import { answerInsightCommand, type InsightReply } from "../../insights/answers"
 import type { InsightsBackend } from "../../insights/store";
 import type { Language, Strings } from "../../i18n";
 import { BrowserSpeech, hasVoiceConsent, MIN_CONFIDENCE, type SpeechInput } from "../../voice/speech";
-import { repliesMuted, type SpeechOutput } from "../../voice/voice-out";
+import { canSayIn, repliesMuted, sayIn, type SpeechOutput } from "../../voice/voice-out";
 import { ICON } from "../icon";
 
 type Props = {
@@ -20,8 +20,8 @@ type Props = {
   question?: string | null;
 };
 
-/** Whether an answer may be read aloud: English only (no Twi voice yet), never while balances are hidden. */
-export const maySpeak = (language: Language, hidden: boolean) => language === "en" && !hidden && !repliesMuted();
+/** Whether an answer may be read aloud: with a voice for the language (Twi: Khaya's), never while balances are hidden. */
+export const maySpeak = (language: Language, hidden: boolean, voice: SpeechOutput) => !hidden && !repliesMuted() && canSayIn(voice, language);
 
 /** While balances are hidden, amounts in an answer are masked too. */
 export const maskAmounts = (text: string) => text.replace(/GH₵\s?-?[\d,]+(\.\d+)?/g, "GH₵ ••••••");
@@ -29,7 +29,9 @@ export const maskAmounts = (text: string) => text.replace(/GH₵\s?-?[\d,]+(\.\d
 /** Ask about your money by typing or speaking (INS-001). Answers come from your own records. */
 export function InsightsAsk({ store, t, language, hidden, voice, onAction, speech: speechIn, question = null }: Props) {
   const a = t.insights.ask;
-  const [speech] = useState<SpeechInput>(() => speechIn ?? new BrowserSpeech());
+  // The given microphone can change (Twi with Khaya switches on once the server answers).
+  const [browserSpeech] = useState<SpeechInput>(() => new BrowserSpeech());
+  const speech = speechIn ?? browserSpeech;
   const [text, setText] = useState("");
   const [heard, setHeard] = useState<string | null>(null);
   const [reply, setReply] = useState<InsightReply | null>(null);
@@ -56,7 +58,7 @@ export function InsightsAsk({ store, t, language, hidden, voice, onAction, speec
     setBusy(false);
     const answer = answerInsightCommand(command, data, t);
     setReply(answer);
-    if (answer.speak && maySpeak(language, hidden)) voice.speak(answer.speak);
+    if (answer.speak && maySpeak(language, hidden, voice)) sayIn(voice, answer.speak, language);
     if (answer.action) onAction(answer.action);
   };
 

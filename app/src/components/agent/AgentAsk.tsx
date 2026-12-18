@@ -3,15 +3,17 @@ import { Mic, SendHorizontal } from "lucide-react";
 import { parseAgentCommand } from "../../../../src/agent-commands.js";
 import { answerAgentCommand, type AgentReply } from "../../agent/commands";
 import type { AgentBackend } from "../../agent/store";
-import type { Strings } from "../../i18n";
+import type { Language, Strings } from "../../i18n";
 import { BrowserSpeech, hasVoiceConsent, MIN_CONFIDENCE, type SpeechInput } from "../../voice/speech";
-import { BrowserVoice, repliesMuted, type SpeechOutput } from "../../voice/voice-out";
+import { BrowserVoice, sayIn, type SpeechOutput } from "../../voice/voice-out";
 import { ICON } from "../icon";
 
 type Props = {
   store: AgentBackend;
   t: Strings;
   discreet: boolean;
+  /** The app's language: answers are read aloud in it (Twi only with a Twi voice). */
+  language: Language;
   onAction: (action: NonNullable<AgentReply["action"]>) => void;
   /** Tests and the prototype can pass their own; default: the browser's. */
   speech?: SpeechInput;
@@ -23,9 +25,11 @@ type Props = {
  * agent's own records; nothing is sent to an AI service. In discreet mode
  * answers are text only.
  */
-export function AgentAsk({ store, t, discreet, onAction, speech: speechIn, voice: voiceIn }: Props) {
+export function AgentAsk({ store, t, discreet, language, onAction, speech: speechIn, voice: voiceIn }: Props) {
   const a = t.agent.ask;
-  const [speech] = useState<SpeechInput>(() => speechIn ?? new BrowserSpeech());
+  // The given microphone can change (Twi with Khaya switches on once the server answers).
+  const [browserSpeech] = useState<SpeechInput>(() => new BrowserSpeech());
+  const speech = speechIn ?? browserSpeech;
   const [voice] = useState<SpeechOutput>(() => voiceIn ?? new BrowserVoice());
   const [text, setText] = useState("");
   const [heard, setHeard] = useState<string | null>(null);
@@ -42,7 +46,7 @@ export function AgentAsk({ store, t, discreet, onAction, speech: speechIn, voice
     setText("");
     const answer = await answerAgentCommand(parseAgentCommand(said), store, t, { discreet, now: new Date() });
     setReply(answer);
-    if (answer.speak && !repliesMuted()) voice.speak(answer.speak);
+    if (answer.speak) sayIn(voice, answer.speak, language);
     if (answer.action) onAction(answer.action);
   };
 

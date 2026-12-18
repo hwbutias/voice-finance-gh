@@ -122,6 +122,28 @@ export function spokenReply(message: AssistantMessage, options: { language: Lang
   return sayMoney(assistantText(message, "en")).replace(/\s·\s/g, ", ");
 }
 
+/**
+ * Whether a screen can read its answers aloud in the app's language: English with the phone's
+ * voice; Twi only with a Twi voice (Khaya's, or the phone's own). Never Twi with an English voice.
+ */
+export function canSayIn(voice: SpeechOutput, language: Language): boolean {
+  return language === "en" ? voice.available : voice.canSpeak?.(language) === true;
+}
+
+/**
+ * Read a screen's answer aloud (Insights, Business, Agent): amounts become words ("GH₵12.05" →
+ * "12 cedis 5 pesewas" in English; the Twi voice does its own). Quiet when replies are muted or
+ * there's no voice for the language; returns whether it spoke.
+ */
+export function sayIn(voice: SpeechOutput, text: string, language: Language): boolean {
+  if (repliesMuted() || !canSayIn(voice, language)) return false;
+  if (language === "en") {
+    voice.speak(sayMoney(text).replace(/\s·\s/g, ", "));
+    return true;
+  }
+  return voice.speakIn?.(text, language) ?? false;
+}
+
 /** "GH₵1,250.00" → "1,250 cedis", "GH₵0.50" → "50 pesewas", "GH₵12.05" → "12 cedis 5 pesewas". */
 export function sayMoney(text: string): string {
   return text.replace(/GH₵([\d,]+)\.(\d{2})/g, (_, whole: string, fraction: string) => {

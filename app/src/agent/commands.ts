@@ -10,7 +10,6 @@ import type { AgentCommand } from "../../../src/agent-commands.js";
 import { add, formatCedis, ZERO, type Pesewas } from "../../../src/money.js";
 import { maskPhone, normalizeGhanaPhone } from "../../../src/phone.js";
 import type { Strings } from "../i18n";
-import { sayMoney } from "../voice/voice-out";
 import type { AgentBackend } from "./store";
 
 export type CashPrefill = { direction: "cash_in" | "cash_out"; network: AgentNetwork | null; phone: string | null; amount: Pesewas | null; networkGuessed: boolean };
@@ -18,7 +17,7 @@ export type CashPrefill = { direction: "cash_in" | "cash_out"; network: AgentNet
 export type AgentReply = {
   /** Shown on screen. */
   text: string;
-  /** Read aloud, or null (discreet mode, or nothing worth saying). Never holds a customer's number. */
+  /** Read aloud (amounts become words when spoken), or null (discreet mode, or nothing worth saying). Never holds a customer's number. */
   speak: string | null;
   action: { kind: "cash"; prefill: CashPrefill } | { kind: "reconcile" } | null;
 };
@@ -28,7 +27,7 @@ export async function answerAgentCommand(command: AgentCommand, store: AgentBack
   const { ledger } = store.getState();
   const reply = (text: string, action: AgentReply["action"] = null, spoken: string | null = text): AgentReply => ({
     text,
-    speak: options.discreet || spoken === null ? null : sayMoney(spoken),
+    speak: options.discreet || spoken === null ? null : spoken,
     action,
   });
 

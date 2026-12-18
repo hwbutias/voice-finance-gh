@@ -12,7 +12,7 @@ describe("answering agent commands", () => {
     const store = new AgentStore();
     const mtn = await ask(store, "How much MTN float do I have?");
     expect(mtn.text).toMatch(/^Your MTN float is GH₵[\d,]+\.\d\d\.$/);
-    expect(mtn.speak).toMatch(/cedis/);
+    expect(mtn.speak).toBe(mtn.text);
     expect((await ask(store, "What's my float?")).text).toMatch(/^Float: MTN .*Total GH₵/);
     expect((await ask(store, "How much have I earned today?")).text).toMatch(/earned GH₵|No confirmed transactions/);
   });

@@ -1,8 +1,8 @@
 /** Spoken replies: English only, money said naturally, balances kept quiet when hidden. */
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Pesewas } from "../../../src/money.js";
 import type { AssistantMessage } from "./session";
-import { sayMoney, spokenReply } from "./voice-out";
+import { canSayIn, sayIn, sayMoney, spokenReply, type SpeechOutput } from "./voice-out";
 
 const p = (n: number) => n as Pesewas;
 
@@ -29,5 +29,48 @@ describe("spokenReply", () => {
   it("reads balances, unless the user hid them", () => {
     expect(spokenReply(balances, { language: "en", hideBalances: false })).toBe("Your balances: MTN MoMo: 1,250 cedis, GCB Savings: 3,000 cedis. Total: 4,250 cedis.");
     expect(spokenReply(balances, { language: "en", hideBalances: true })).toBe("Your balances are on the screen.");
+  });
+});
+
+describe("sayIn (Insights, Business and Agent answers)", () => {
+  const fake = (twi: boolean) => {
+    const said: Array<[string, string]> = [];
+    const voice: SpeechOutput = {
+      available: true,
+      speak: (text) => said.push(["en", text]),
+      canSpeak: (language) => language === "en" || twi,
+      speakIn: (text, language) => (said.push([language, text]), true),
+      stop: () => {},
+    };
+    return { voice, said };
+  };
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("English: amounts as words, with the phone's voice", () => {
+    const { voice, said } = fake(false);
+    expect(sayIn(voice, "Sales GH₵1,250.00 · costs GH₵12.05", "en")).toBe(true);
+    expect(said).toEqual([["en", "Sales 1,250 cedis, costs 12 cedis 5 pesewas"]]);
+  });
+
+  it("Twi: with the Twi voice, which reads the amounts itself", () => {
+    const { voice, said } = fake(true);
+    expect(canSayIn(voice, "tw")).toBe(true);
+    expect(sayIn(voice, "Wo nsa aka GH₵20.00", "tw")).toBe(true);
+    expect(said).toEqual([["tw", "Wo nsa aka GH₵20.00"]]);
+  });
+
+  it("Twi without a Twi voice: quiet, never read with an English voice", () => {
+    const { voice, said } = fake(false);
+    expect(canSayIn(voice, "tw")).toBe(false);
+    expect(sayIn(voice, "Wo nsa aka GH₵20.00", "tw")).toBe(false);
+    expect(said).toEqual([]);
+  });
+
+  it("quiet when spoken replies are muted", () => {
+    vi.stubGlobal("localStorage", { getItem: () => "muted" });
+    const { voice, said } = fake(true);
+    expect(sayIn(voice, "Hello", "en")).toBe(false);
+    expect(sayIn(voice, "Agoo", "tw")).toBe(false);
+    expect(said).toEqual([]);
   });
 });

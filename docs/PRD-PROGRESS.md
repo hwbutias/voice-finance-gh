@@ -124,8 +124,12 @@ people, not code. We keep the open decisions listed at the end.
     and the phone, so repeats cost nothing. Limits: 20 sentences a minute per user, and 20 a
     minute shared by everyone not yet signed in (onboarding reads aloud before sign-in); 400
     characters each. Checked with a stand-in in the browser tests, and against the real Khaya
-    voice: the balance answer came back as a 6.7-second MP3 that Chromium played. The other
-    ask screens (insights, business, agent) still speak English only.
+    voice: the balance answer came back as a 6.7-second MP3 that Chromium played. The
+    Insights, Business and Agent ask boxes (and "Read aloud" in Insights and the business
+    report) speak Twi the same way, and their microphones listen through Khaya in Twi
+    (`sayIn` in `app/src/voice/voice-out.ts`). Without a Twi voice they stay quiet in Twi,
+    never reading Twi with an English voice; agent discreet mode and hidden balances still
+    keep answers silent. Checked in the browser tests with the stand-in.
   - ✅ Review pack (`docs/twi-review/`, `app/src/review/`). `npm run twi:export` writes a
     spreadsheet (CSV, opens in Excel or Google Sheets) of all 1,278 Twi texts beside the
     English: 1,091 to change freely, 122 with gaps the app fills ({name}, {amount}), and 65
@@ -362,8 +366,8 @@ needs credentials from a Kowri rep.
     service). Family words (mother, maame, ɛna…) match payees named that way. Answers say what
     they can't see and mention only the payments still in progress that belong to the question.
     The home assistant hands money questions over ("Open Insights" asks it there). "Read the
-    summary aloud" and spoken answers are English only and never while balances are hidden;
-    Twi answers are shown, not spoken (no Twi voice chosen). "Download statement (CSV)" for
+    summary aloud" and spoken answers are never read while balances are hidden; Twi answers
+    are read with Khaya's Twi voice when the server has it (decision 3), otherwise shown only. "Download statement (CSV)" for
     the period: oldest first, money out negative, fee, category, payee, account, status, DEMO
     marked, spreadsheet-safe. `src/insight-commands.ts`, `app/src/insights/answers.ts`.
 - ✅ **Cheapest-route payments (ROUTE-001)**, in parts:

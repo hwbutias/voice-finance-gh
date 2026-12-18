@@ -4,7 +4,9 @@ import { AGENT_NETWORKS, lowFloatAlerts, NETWORK_NAMES, summarize, type AgentTra
 import { formatCedis } from "../../../../src/money.js";
 import { formatPhone, maskPhone, normalizeGhanaPhone } from "../../../../src/phone.js";
 import type { AgentBackend } from "../../agent/store";
-import { formatTime, type Strings } from "../../i18n";
+import { formatTime, type Language, type Strings } from "../../i18n";
+import type { SpeechInput } from "../../voice/speech";
+import type { SpeechOutput } from "../../voice/voice-out";
 import { ICON } from "../icon";
 import { Money } from "../Money";
 import type { CashPrefill } from "../../agent/commands";
@@ -12,12 +14,20 @@ import { AgentAsk } from "./AgentAsk";
 import { CashSheet } from "./CashSheet";
 import { ReconcileSheet } from "./ReconcileSheet";
 
-type Props = { store: AgentBackend; t: Strings; onSwitchToPersonal: () => void };
+type Props = {
+  store: AgentBackend;
+  t: Strings;
+  language: Language;
+  onSwitchToPersonal: () => void;
+  /** The app's voice and, in Twi, the Twi microphone (Khaya); defaults: the browser's. */
+  voice?: SpeechOutput;
+  speech?: SpeechInput;
+};
 
 const REC_STYLE = { balanced: "text-success", variance: "text-error", incomplete: "text-warning", none: "text-muted" } as const;
 const TX_STYLE = { confirmed: "bg-success/10 text-success", pending: "bg-warning/[0.06] text-warning", failed: "bg-error/10 text-error" } as const;
 
-export function AgentScreen({ store, t, onSwitchToPersonal }: Props) {
+export function AgentScreen({ store, t, language, onSwitchToPersonal, voice, speech }: Props) {
   const { ledger, reconciliation } = useSyncExternalStore(store.subscribe, store.getState);
   const g = t.agent;
   const [filter, setFilter] = useState<NetworkFilter>("all");
@@ -69,6 +79,9 @@ export function AgentScreen({ store, t, onSwitchToPersonal }: Props) {
           store={store}
           t={t}
           discreet={discreet}
+          language={language}
+          {...(voice ? { voice } : {})}
+          {...(speech ? { speech } : {})}
           onAction={(action) => {
             if (action.kind === "reconcile") return setSheet("reconcile");
             if (action.prefill.network) setFilter(action.prefill.network);

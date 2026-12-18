@@ -3,23 +3,27 @@ import { Mic, SendHorizontal } from "lucide-react";
 import { parseBusinessCommand } from "../../../../src/business-commands.js";
 import { answerBusinessCommand, type BusinessReply } from "../../business/commands";
 import type { BusinessBackend } from "../../business/store";
-import type { Strings } from "../../i18n";
+import type { Language, Strings } from "../../i18n";
 import { BrowserSpeech, hasVoiceConsent, MIN_CONFIDENCE, type SpeechInput } from "../../voice/speech";
-import { BrowserVoice, repliesMuted, type SpeechOutput } from "../../voice/voice-out";
+import { BrowserVoice, sayIn, type SpeechOutput } from "../../voice/voice-out";
 import { ICON } from "../icon";
 
 type Props = {
   store: BusinessBackend;
   t: Strings;
+  /** The app's language: answers are read aloud in it (Twi only with a Twi voice). */
+  language: Language;
   onAction: (action: NonNullable<BusinessReply["action"]>) => void;
   speech?: SpeechInput;
   voice?: SpeechOutput;
 };
 
 /** Ask about the business by typing or speaking (BIZ-001 voice summaries). Answers come from the owner's own records. */
-export function BusinessAsk({ store, t, onAction, speech: speechIn, voice: voiceIn }: Props) {
+export function BusinessAsk({ store, t, language, onAction, speech: speechIn, voice: voiceIn }: Props) {
   const a = t.business.ask;
-  const [speech] = useState<SpeechInput>(() => speechIn ?? new BrowserSpeech());
+  // The given microphone can change (Twi with Khaya switches on once the server answers).
+  const [browserSpeech] = useState<SpeechInput>(() => new BrowserSpeech());
+  const speech = speechIn ?? browserSpeech;
   const [voice] = useState<SpeechOutput>(() => voiceIn ?? new BrowserVoice());
   const [text, setText] = useState("");
   const [heard, setHeard] = useState<string | null>(null);
@@ -34,7 +38,7 @@ export function BusinessAsk({ store, t, onAction, speech: speechIn, voice: voice
     setText("");
     const answer = answerBusinessCommand(parseBusinessCommand(said), store.getState(), t, new Date());
     setReply(answer);
-    if (answer.speak && !repliesMuted()) voice.speak(answer.speak);
+    if (answer.speak) sayIn(voice, answer.speak, language);
     if (answer.action) onAction(answer.action);
   };
 

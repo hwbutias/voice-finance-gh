@@ -93,3 +93,55 @@ test("onboarding in Twi can read its steps aloud before sign-in", async ({ page 
   await readToMe.click();
   await expect.poll(async () => ((await (await fetch(`${FAKE_KHAYA}/spoken`)).json()) as unknown[]).length).toBeGreaterThan(before);
 });
+
+/** Sentences "Khaya" has been asked to say so far. */
+const spokenSoFar = async () => ((await (await fetch(`${FAKE_KHAYA}/spoken`)).json()) as Array<{ text: string }>).map((s) => s.text);
+
+async function openInTwi(page: import("@playwright/test").Page, mode: "individual" | "business" | "agent") {
+  page.on("pageerror", (error) => {
+    throw error;
+  });
+  await page.addInitScript((mode) => {
+    localStorage.setItem(
+      "onboarding",
+      JSON.stringify({ phone: "+233244123456", language: "tw", mode, agreedAt: "2026-12-16T00:00:00Z", contactsAllowed: true, microphoneAllowed: true }),
+    );
+    localStorage.setItem("voiceConsent", "2026-12-16T00:00:00Z");
+  }, mode);
+  await page.goto(`/?data=api&lang=tw&mode=${mode}`);
+  await expect(page.getByText("connected", { exact: false }).first()).toBeVisible();
+}
+
+/** Ask in the screen's own ask box; the Twi answer must be read with the Twi voice, amounts as words. */
+async function askAndHear(page: import("@playwright/test").Page, label: string, question: string) {
+  const before = (await spokenSoFar()).length;
+  const box = page.getByRole("textbox", { name: label });
+  await box.fill(question);
+  await box.press("Enter");
+  await expect.poll(async () => (await spokenSoFar()).length, { timeout: 10_000 }).toBeGreaterThan(before);
+  const said = (await spokenSoFar()).at(-1)!;
+  expect(said).not.toContain("GH₵");
+  return said;
+}
+
+test("Insights in Twi: answers are read with the Twi voice, and the microphone goes through Khaya", async ({ page }) => {
+  await openInTwi(page, "individual");
+  await page.getByRole("button", { name: /Baabi a wo sika kɔeɛ/ }).click();
+  const said = await askAndHear(page, "Bisa wo sika ho asɛm", "Sika sɛn na mede maa me maame bosome a atwam?");
+  expect(said).toMatch(/sidi|pesewa|maame/i);
+
+  // The microphone in the ask box listens in Twi through our server (the stand-in hears "Me sika sɛn?").
+  await page.getByRole("button", { name: "Ka wo asɛmmisa" }).click();
+  await expect(page.getByText("Me sika sɛn?")).toBeVisible({ timeout: 20_000 });
+});
+
+test("Business in Twi: the answer is read with the Twi voice", async ({ page }) => {
+  await openInTwi(page, "business");
+  await askAndHear(page, "Bisa w'adwuma ho asɛm", "Nnawɔtwe yi metɔn sɛn?");
+});
+
+test("Agent in Twi: the answer is read with the Twi voice", async ({ page }) => {
+  await openInTwi(page, "agent");
+  const said = await askAndHear(page, "Bisa anaa ka deɛ wopɛ", "MTN float sɛn na mewɔ?");
+  expect(said).toMatch(/MTN.*sidi \d+/);
+});

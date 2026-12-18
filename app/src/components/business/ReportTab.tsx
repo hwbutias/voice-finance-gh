@@ -4,14 +4,14 @@ import { businessReport, entriesCsv, REPORT_PERIODS, reportRange, type ReportPer
 import { formatCedis, type Pesewas } from "../../../../src/money.js";
 import { dayLabel } from "../../business/messages";
 import type { BusinessBackend } from "../../business/store";
-import type { Strings } from "../../i18n";
-import { BrowserVoice, type SpeechOutput } from "../../voice/voice-out";
+import type { Language, Strings } from "../../i18n";
+import { BrowserVoice, canSayIn, sayIn, type SpeechOutput } from "../../voice/voice-out";
 import { ICON } from "../icon";
 
-type Props = { store: BusinessBackend; t: Strings; period: ReportPeriod; onPeriod: (p: ReportPeriod) => void; voice?: SpeechOutput };
+type Props = { store: BusinessBackend; t: Strings; language: Language; period: ReportPeriod; onPeriod: (p: ReportPeriod) => void; voice?: SpeechOutput };
 
 /** A report for a period, compared with the one before, and the records to download. */
-export function ReportTab({ store, t, period, onPeriod, voice: voiceIn }: Props) {
+export function ReportTab({ store, t, language, period, onPeriod, voice: voiceIn }: Props) {
   const { profile, entries, invoices, customers } = useSyncExternalStore(store.subscribe, store.getState);
   const [voice] = useState<SpeechOutput>(() => voiceIn ?? new BrowserVoice());
   const r = t.business.report;
@@ -112,14 +112,16 @@ export function ReportTab({ store, t, period, onPeriod, voice: voiceIn }: Props)
           {r.download}
         </button>
         <p className="text-xs text-muted">{r.downloadHint}</p>
-        <button
-          type="button"
-          onClick={() => voice.speak(r.spoken(t.business.ask.periods[period], formatCedis(s.sales), formatCedis(s.expenses), formatCedis(s.net)))}
-          className="flex min-h-12 items-center justify-center gap-2 rounded-xl border border-line font-medium"
-        >
-          <Volume2 {...ICON} size={18} />
-          {r.readAloud}
-        </button>
+        {canSayIn(voice, language) && (
+          <button
+            type="button"
+            onClick={() => sayIn(voice, r.spoken(t.business.ask.periods[period], formatCedis(s.sales), formatCedis(s.expenses), formatCedis(s.net)), language)}
+            className="flex min-h-12 items-center justify-center gap-2 rounded-xl border border-line font-medium"
+          >
+            <Volume2 {...ICON} size={18} />
+            {r.readAloud}
+          </button>
+        )}
       </div>
     </>
   );
