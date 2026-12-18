@@ -223,7 +223,9 @@ needs credentials from a Kowri rep.
   folder, long caching only for hashed assets. Phones that had alerts on sign up again on
   opening (the free host's database can reset). Tests: `tests/site.test.ts` (6). Checked
   locally in a browser: password page, wrong password, then sign-in with the on-screen code
-  to the home screen.
+  to the home screen. **Deployed** to Render (free plan) at
+  https://voice-finance-test.onrender.com and checked there the same way, plus a typed
+  request answered by the server. Its database resets when the free plan sleeps or redeploys.
 - ✅ **Bill reminders** (AUTO "recurring bills"): on a saved biller, "due on day D of each
   month, remind me N days before" (days 1-28, so no month is skipped). One "Bill due"
   notification per due date, created when notifications load (no scheduler needed);

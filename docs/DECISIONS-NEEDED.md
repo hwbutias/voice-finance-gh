@@ -135,6 +135,11 @@ The rest can follow in any order.
   app and the API, behind a shared password (`SITE_PASSWORD`) and the phone sign-in. Still
   test money and simulated providers; it can be deleted at any time. The production host
   below is still open.
+- **Deployed:** https://voice-finance-test.onrender.com (Render free plan, Frankfurt, the
+  region nearest Ghana; it redeploys on each push to this branch). The site password is in
+  the Render dashboard under the service's Environment settings (`SITE_PASSWORD`). The free
+  plan sleeps after a while without visits (the first visit after takes a minute) and keeps
+  no files, so the test database starts fresh after each sleep or deploy.
 
 - **What the PRD says:** "AWS, Google Cloud or equivalent". Production cloud provider: "Not
   selected."
