@@ -18,6 +18,8 @@ import { createPaymentsApi, type PaymentsDeps } from "./payments.js";
 import { createSafetyApi } from "./safety.js";
 import { createSweepRunner } from "./sweeps.js";
 import { createPushApi, type PushSender } from "./push.js";
+import { createSpeechApi } from "./speech.js";
+import type { Transcriber } from "../speech/khaya.js";
 import { onNewNotification } from "../db/index.js";
 
 export type ApiDeps = PaymentsDeps & {
@@ -32,6 +34,8 @@ export type ApiDeps = PaymentsDeps & {
   pushSender?: PushSender;
   /** Where push keys come from (VAPID_*); defaults to process.env. */
   env?: NodeJS.ProcessEnv;
+  /** Twi speech to text (decision 3: Khaya AI); absent means /speech/transcribe answers 503. */
+  transcriber?: Transcriber | null;
 };
 
 export function createApi(deps: ApiDeps) {
@@ -58,6 +62,7 @@ export function createApi(deps: ApiDeps) {
   const admin = createAdminApi({ db: deps.db, ...(deps.now ? { now: deps.now } : {}), ...(deps.newCode ? { newCode: deps.newCode } : {}), revealCode: deps.revealCode ?? false });
   // ADMIN-001 part 3b: features staff have switched off. Nothing already sent is affected.
   const flags = new FeatureFlags(deps.db);
+  const speech = createSpeechApi({ authenticate: deps.authenticate, transcriber: deps.transcriber ?? null, ...(deps.now ? { now: deps.now } : {}) });
   const switchedOff = (request: ApiRequest): ApiResponse | null => {
     if (request.path.startsWith("/assistant/") && !flags.isOn("assistant"))
       return request.method === "GET" && request.path === "/assistant/status"
@@ -78,6 +83,8 @@ export function createApi(deps: ApiDeps) {
       ? admin(request)
       : request.path.startsWith("/auth/")
       ? auth(request)
+      : request.path.startsWith("/speech/")
+        ? speech(request)
       : request.path.startsWith("/push/")
         ? push.handler(request)
       : request.path === "/notifications" || request.path.startsWith("/notifications/")

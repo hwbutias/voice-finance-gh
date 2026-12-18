@@ -5,7 +5,8 @@
  *  - the dev API (8797) on a fresh, temporary database, with simulated providers only
  *    (MTN sandbox keys are blanked: no outside service is called, no cost);
  *  - the prototype app (5179), signed in to that API through the dev proxy;
- *  - the hosted test site (4309) as `npm start` runs it, behind a site password.
+ *  - the hosted test site (4309) as `npm start` runs it, behind a site password;
+ *  - a stand-in for Khaya AI's speech API (8798), so Twi speech is tested without calling Khaya.
  * `npm run e2e` compiles the server first. First time on a new machine: `npx playwright install chromium`.
  */
 import { tmpdir } from "node:os";
@@ -18,7 +19,9 @@ export const SITE_PASSWORD = "e2e-site-password-123";
 
 const run = `${Date.now()}`;
 // No MTN keys: everything is simulated. No AI key: the free keyword rules understand requests.
-const offline = { MOMO_COLLECTION_KEY: "", MOMO_DISBURSEMENT_KEY: "", ANTHROPIC_API_KEY: "" };
+const offline = { MOMO_COLLECTION_KEY: "", MOMO_DISBURSEMENT_KEY: "", ANTHROPIC_API_KEY: "", KHAYA_API_KEY: "" };
+/** The stand-in for Khaya AI's speech API (Twi speech): the real one is never called. */
+export const FAKE_KHAYA = "http://127.0.0.1:8798";
 
 export default defineConfig({
   testDir: "e2e",
@@ -36,9 +39,16 @@ export default defineConfig({
   ],
   webServer: [
     {
+      command: "node e2e/fake-khaya.mjs",
+      url: `${FAKE_KHAYA}/healthz`,
+      env: { PORT: "8798", KHAYA_TEXT: "Me sika sɛn?" },
+      timeout: 30_000,
+      reuseExistingServer: false,
+    },
+    {
       command: "node dist/src/server/main.js",
       url: `${API}/assistant/status`,
-      env: { ...offline, PORT: "8797", VF_DB: join(tmpdir(), `vf-e2e-api-${run}.db`), VF_DEV_TOKEN: DEV_TOKEN },
+      env: { ...offline, PORT: "8797", VF_DB: join(tmpdir(), `vf-e2e-api-${run}.db`), VF_DEV_TOKEN: DEV_TOKEN, KHAYA_API_KEY: "e2e-khaya-key", KHAYA_ASR_URL: `${FAKE_KHAYA}/asr/v1` },
       // 401 without a token still counts as "up" for Playwright.
       timeout: 120_000,
       reuseExistingServer: false,

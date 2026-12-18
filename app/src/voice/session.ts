@@ -495,6 +495,11 @@ export class VoiceSession {
     return this.speech?.available === true && this.assistant !== undefined;
   }
 
+  /** True when the microphone listens in Twi (Khaya AI through our server). */
+  get listensInTwi(): boolean {
+    return this.speech?.language === "twi";
+  }
+
   /**
    * Real microphone: listen for one request, show the words as they come,
    * then treat them exactly like a typed request. The app asks for consent

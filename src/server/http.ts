@@ -18,6 +18,9 @@ export type ApiResponse = { status: number; body: unknown };
 export type Handler = (request: ApiRequest) => Promise<ApiResponse>;
 
 export const MAX_BODY_BYTES = 16 * 1024;
+/** Voice recordings (POST /speech/transcribe): about 30 seconds of 16 kHz mono WAV. */
+export const MAX_AUDIO_BYTES = 1024 * 1024;
+const AUDIO_PATH = "/speech/transcribe";
 
 export const json = (status: number, body: unknown): ApiResponse => ({ status, body });
 export const problem = (status: number, error: string, message: string, extra: Record<string, unknown> = {}): ApiResponse =>
@@ -84,13 +87,15 @@ export function serve(handler: Handler, port: number, host = "127.0.0.1"): Promi
 export async function respond(handler: Handler, req: IncomingMessage, res: ServerResponse, prefix = ""): Promise<void> {
   let response: ApiResponse;
   try {
-    const body = await readBody(req);
-    if (body === TOO_LARGE) response = problem(413, "body_too_large", `Requests are limited to ${MAX_BODY_BYTES} bytes.`);
+    const url = new URL(req.url ?? "/", "http://localhost");
+    const path = prefix && url.pathname.startsWith(prefix) ? url.pathname.slice(prefix.length) || "/" : url.pathname;
+    // Only the speech endpoint takes a raw recording; everything else is small JSON.
+    const audio = path === AUDIO_PATH && (req.headers["content-type"] ?? "").toLowerCase().startsWith("audio/");
+    const body = await readBody(req, audio);
+    if (body === TOO_LARGE) response = problem(413, "body_too_large", `Requests are limited to ${audio ? MAX_AUDIO_BYTES : MAX_BODY_BYTES} bytes.`);
     else if (body === NOT_JSON) response = problem(400, "invalid_json", "The request body must be JSON (Content-Type: application/json).");
     else {
-      const url = new URL(req.url ?? "/", "http://localhost");
       const headers = Object.fromEntries(Object.entries(req.headers).map(([k, v]) => [k.toLowerCase(), Array.isArray(v) ? v[0] : v]));
-      const path = prefix && url.pathname.startsWith(prefix) ? url.pathname.slice(prefix.length) || "/" : url.pathname;
       response = await handler({ method: req.method ?? "GET", path, query: Object.fromEntries(url.searchParams), headers, body });
     }
   } catch (error) {
@@ -111,14 +116,16 @@ export async function respond(handler: Handler, req: IncomingMessage, res: Serve
 const TOO_LARGE = Symbol("too_large");
 const NOT_JSON = Symbol("not_json");
 
-async function readBody(req: IncomingMessage): Promise<unknown> {
+async function readBody(req: IncomingMessage, audio = false): Promise<unknown> {
   const chunks: Buffer[] = [];
   let size = 0;
+  const limit = audio ? MAX_AUDIO_BYTES : MAX_BODY_BYTES;
   for await (const chunk of req) {
     size += (chunk as Buffer).length;
-    if (size > MAX_BODY_BYTES) return TOO_LARGE;
+    if (size > limit) return TOO_LARGE;
     chunks.push(chunk as Buffer);
   }
+  if (audio) return new Uint8Array(Buffer.concat(chunks));
   if (size === 0) return undefined;
   if (!(req.headers["content-type"] ?? "").toLowerCase().startsWith("application/json")) return NOT_JSON;
   try {

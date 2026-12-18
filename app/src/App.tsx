@@ -42,6 +42,7 @@ import { ApiGateway, LocalGateway, type PaymentGateway } from "./voice/gateway";
 import { RecipientBook } from "./recipients/book";
 import { ApiTextAssistant } from "./voice/assistant";
 import { BrowserSpeech } from "./voice/speech";
+import { BrowserRecorder, ServerSpeech, serverTranscribe } from "./voice/server-speech";
 import { BrowserVoice } from "./voice/voice-out";
 import { ICON } from "./components/icon";
 import { STRINGS, type Language } from "./i18n";
@@ -112,6 +113,9 @@ export function App() {
   const [apiStatus, setApiStatus] = useState<ApiStatus>("checking");
   const [apiAssistant] = useState(() => new ApiTextAssistant());
   const [speech] = useState(() => new BrowserSpeech());
+  // Decision 3: Twi speech through our server and Khaya AI, when the server has it switched on.
+  const [twiSpeech] = useState(() => new ServerSpeech(new BrowserRecorder(), serverTranscribe()));
+  const [twiSpeechOn, setTwiSpeechOn] = useState(false);
   const [voiceOut] = useState(() => new BrowserVoice());
   const [hidden, setHidden] = useState(false);
   // Phase 5: text size and simplified mode (?text=large&simple=1 for screenshots).
@@ -176,7 +180,7 @@ export function App() {
     const defaultAccountId = accountsStore.getState().accounts.find((a) => a.isDefault && a.status === "connected")?.id ?? null;
     return new VoiceSession(
       data === "api"
-        ? { gateway: withConnectivity(apiGateway, isOnline), assistant: apiAssistant, speech, contactsAllowed, defaultAccountId, ownPhone, recipients: recipientBook }
+        ? { gateway: withConnectivity(apiGateway, isOnline), assistant: apiAssistant, speech: language === "tw" && twiSpeechOn ? twiSpeech : speech, contactsAllowed, defaultAccountId, ownPhone, recipients: recipientBook }
         : { gateway: withConnectivity(localGateway, isOnline), contactsAllowed, defaultAccountId, ownPhone, recipients: recipientBook },
     );
   };
@@ -358,6 +362,11 @@ export function App() {
       // Opening the app also checks payments that were still in progress (PRD §36.1).
       if (ok) reloadApi();
       if (ok && sessionToken() && deviceAlertsOn()) void refreshPush(new ApiClient(), language, hidden);
+      if (ok)
+        void new ApiClient()
+          .call<{ twi: boolean }>("GET", "/speech/status")
+          .then((answer) => live && setTwiSpeechOn(answer.ok && answer.body.twi === true))
+          .catch(() => {});
     });
     return () => {
       live = false;

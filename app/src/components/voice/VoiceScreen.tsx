@@ -414,7 +414,7 @@ export function VoiceScreen({ session, t, language, onClose, startTyping = false
         />
         {showSamples && (
           <p className="mt-2 text-center text-xs text-muted">
-            {realMic ? t.voice.micReal : t.voice.micScripted}
+            {realMic ? (session.listensInTwi ? t.voice.micRealTwi : t.voice.micReal) : t.voice.micScripted}
             {realMic && consented && (
               <>
                 {" · "}

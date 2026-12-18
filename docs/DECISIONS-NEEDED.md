@@ -132,11 +132,20 @@ That is weaker evidence: confirm every row with the provider before signing.
   connect it, and measure it with the `eval/` kit. Move to the Standard plan when the app
   should also speak Twi aloud.
 - **Next steps (for you):** sign up at app.khaya.ai on the free plan, create an API key, and
-  save it through the secure form when asked (never in chat). Email info@khaya.ai with the
-  questions below (commercial terms, audio storage and training, where audio is processed).
-- **Next steps (for the app):** read Khaya's API reference, then add a Khaya speech
-  recogniser behind `app/src/voice/speech.ts`, routed through our server so the key never
-  reaches the phone. Built only from Khaya's own docs.
+  save it through the secure form when asked (never in chat). Khaya's terms answer the
+  training, storage and location questions (below); move to a paid plan before real customers.
+- **Built (18 Dec 2026):** Twi speech to text through our server (`src/speech/khaya.ts`,
+  `src/server/speech.ts`, `app/src/voice/server-speech.ts`), from Khaya's reference at
+  docs.khaya.ai. On when `KHAYA_API_KEY` is set. Tested with a stand-in; not yet with a real key.
+- **What Khaya's docs and terms say (read 18 Dec 2026):**
+  - Free Developer plan: 50,000 credits a month, 10 requests a minute. Speech costs 5
+    credits a second, so about 2.8 hours of audio. All three APIs are on every plan.
+  - **Commercial use needs a paid plan** (terms §5.1(B)); the free plan is for building and
+    testing.
+  - API audio is never used for training, on any plan, and is deleted within 30 days
+    (terms §6.8). It may be processed in the US and EU (§6.11). Data processing terms apply
+    automatically on paid plans (§6.12).
+  - Our own terms must pass on Khaya's use restrictions to our users (§5.6).
 
 - **What the PRD says:** "GhanaNLP or evaluated Twi ASR/TTS". "Benchmark English and Twi
   speech recognition, including code-switching, local pronunciation and spoken numbers."

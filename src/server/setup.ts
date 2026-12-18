@@ -10,6 +10,7 @@ import type { Authenticate } from "./http.js";
 import { momoConfigForDev } from "../provider/momo-sandbox.js";
 import { MtnMomoProvider } from "../provider/mtn-momo.js";
 import { sqliteMomoPaymentStore } from "../provider/momo-store.js";
+import { khayaFromEnv } from "../speech/khaya.js";
 
 export async function demoApi(db: Database, authenticate: Authenticate, env: NodeJS.ProcessEnv = process.env) {
   // Claude only when a key is set (this uses API credits). Otherwise the free keyword
@@ -27,13 +28,16 @@ export async function demoApi(db: Database, authenticate: Authenticate, env: Nod
     console.error(`MTN MoMo sandbox not connected: ${error instanceof Error ? error.message : String(error)}`);
   }
   const live = momo ? { [(await momo.getCapabilities()).providerId]: momo } : {};
-  const { handler } = createDevServer(db, authenticate, { interpreter, live, env });
+  // Twi speech (decision 3): Khaya AI, only when its key is set. Each request uses Khaya credits.
+  const transcriber = khayaFromEnv(env);
+  const { handler } = createDevServer(db, authenticate, { interpreter, live, env, transcriber });
   const status = [
     !interpreter
       ? "Text assistant: off (VF_ASSISTANT=off)."
       : interpreter.kind === "ai"
         ? "Text assistant: Claude (uses API credits; refusal fallbacks on)."
         : "Text assistant: demo keyword rules (no AI, no cost). Set ANTHROPIC_API_KEY to use Claude.",
+    transcriber ? "Twi speech: Khaya AI (uses Khaya credits)." : "Twi speech: off (set KHAYA_API_KEY to use Khaya AI).",
     momo ? "MTN MoMo sandbox: connected (test money only; add it under Accounts)." : "MTN MoMo sandbox: not set up (set MOMO_COLLECTION_KEY and MOMO_DISBURSEMENT_KEY).",
   ];
   return { handler, status };

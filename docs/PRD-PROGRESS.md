@@ -103,7 +103,17 @@ people, not code. We keep the open decisions listed at the end.
   real agent registers come from the networks (⛔ no partner chosen). Not yet linked to
   the Agent mode ledger (that's the agent's own side).
 - 🟡 **Twi:** screen text drafted and the mixed-language demo works. Native-speaker
-  review is still needed. Twi speech needs a speech service (⛔ not chosen).
+  review is still needed.
+  - ✅ Twi speech to text (decision 3: Khaya AI). In Twi, the microphone records on the phone
+    (16 kHz mono WAV, Khaya's recommended format, ends by itself after a 1.2 s pause or 15 s),
+    sends it to our server (`POST /speech/transcribe?language=twi`, signed in, 10 a minute per
+    user, 1 MB cap), which calls Khaya with its key (`src/speech/khaya.ts`, built from
+    docs.khaya.ai) and returns only the text. Nothing is stored or logged. Only on when
+    `KHAYA_API_KEY` is set; `/speech/status` tells the app. The consent sheet says where Twi
+    recordings go. Checked in a browser with Chromium's fake microphone and a stand-in Khaya
+    (`e2e/twi-speech.spec.ts`): the 16 kHz WAV reached it with the server's key, and the Twi
+    text was answered. Not yet: spoken Twi replies (Khaya TTS) and the `eval/` benchmark with
+    real speakers.
   - ✅ Review pack (`docs/twi-review/`, `app/src/review/`). `npm run twi:export` writes a
     spreadsheet (CSV, opens in Excel or Google Sheets) of all 1,278 Twi texts beside the
     English: 1,091 to change freely, 122 with gaps the app fills ({name}, {amount}), and 65
@@ -551,7 +561,7 @@ needs credentials from a Kowri rep.
     intents found, but never the words; the page shows results over 7/30/90 days by
     language, assistant and day, plus spending categories customers corrected (technical,
     operations, super admin, auditor). No speech service is chosen, so there are no speech
-    recognition figures yet. System health: database and schema version, server uptime and
+    recognition figures yet (Khaya is connected now; figures need the benchmark). System health: database and schema version, server uptime and
     memory, open cases, and per provider the payments in 24 hours, success rate, payments
     not final and last provider update, with "needs a look" under 80% success or more than 3
     not final (placeholder thresholds; providers are simulated). Real alerting comes with
@@ -593,7 +603,7 @@ needs credentials from a Kowri rep.
 
 ## Open decisions (not settled in code)
 Product name, partners and sandbox, cloud provider, real sign-in provider,
-speech/Twi service, AI provider for production, commission rates, pricing,
+AI provider for production, commission rates, pricing,
 native Twi reviewer. Each one, with options and what it unlocks: `docs/DECISIONS-NEEDED.md`.
 
 ## Order we follow from here

@@ -7,14 +7,20 @@
  * free, English only here. In Chrome the audio is sent to Google to be turned
  * into text, which is why the app asks for consent first. We never receive or
  * keep the audio, only the text.
+ *
+ * ServerSpeech (server-speech.ts) is the Twi option (decision 3: Khaya AI): the
+ * recording goes through our server to Khaya, and only the text comes back.
  */
 
-export type HeardError = "not_allowed" | "no_speech" | "unsupported" | "failed" | "aborted";
+/** busy: too many voice requests just now; service: the Twi speech service isn't working. */
+export type HeardError = "not_allowed" | "no_speech" | "unsupported" | "failed" | "aborted" | "busy" | "service";
 export type Heard = { ok: true; text: string; confidence: number | null } | { ok: false; error: HeardError };
 
 export interface SpeechInput {
   /** False when this browser has no speech recognition. */
   readonly available: boolean;
+  /** Set when this input listens in Twi (Khaya); absent for the browser's English recognition. */
+  readonly language?: "twi" | "eng";
   /** Listen for one request. onPartial receives the words so far. */
   listen(onPartial: (text: string) => void): Promise<Heard>;
   /** Stop listening now (cancel, or authentication starting). */

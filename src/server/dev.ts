@@ -6,6 +6,7 @@
  * NOT FOR PRODUCTION.
  */
 
+import type { Transcriber } from "../speech/khaya.js";
 import type { PushSender } from "./push.js";
 import { z } from "zod";
 import type { IncomingEvent } from "../automation.js";
@@ -97,6 +98,8 @@ export function createDevServer(
     /** Delivers web push messages (tests use a stand-in). */
     pushSender?: PushSender;
     env?: NodeJS.ProcessEnv;
+    /** Twi speech to text (Khaya), when KHAYA_API_KEY is set. */
+    transcriber?: Transcriber | null;
   } = {},
 ) {
   const accounts = new AccountRepository(db);
@@ -118,6 +121,7 @@ export function createDevServer(
     ...(options.newCode ? { newCode: options.newCode } : {}),
     ...(options.pushSender ? { pushSender: options.pushSender } : {}),
     ...(options.env ? { env: options.env } : {}),
+    transcriber: options.transcriber ?? null,
     transferFee: (providerId, amount) => {
       // The MTN sandbox reports no fee (its quotes say 0); real fees come from the agreement with the provider.
       if (live[providerId]) return pesewas(0);
