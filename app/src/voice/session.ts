@@ -90,7 +90,12 @@ export type AssistantMessage =
   /** Typed request: what is still needed before a payment can be prepared. */
   | { kind: "need_details"; missing: Array<"amount" | "recipient" | "bank" | "account_number"> }
   /** Typed request for something other than sending money (not handled here yet). */
-  | { kind: "only_transfers" }
+  /** limited: real mode before partners, so only sending, balances and spending questions work. */
+  | { kind: "only_transfers"; limited?: boolean }
+  /** An answer about the user's own spending, worked out from their records (already in their language). */
+  | { kind: "insight_answer"; text: string }
+  /** Asked for balances with no account connected. */
+  | { kind: "no_accounts" }
   | { kind: "dispute_handoff" }
   /** Several requests in one message (PRD §10.4): done one at a time, each approved on its own. */
   | { kind: "plan"; items: RequestSummary[] }
@@ -282,6 +287,8 @@ export type SessionOptions = {
   recipients?: RecipientBook;
   /** Features that aren't available here (real mode, until a partner): the assistant says so instead of handing off. */
   unavailable?: ReadonlyArray<"bills" | "cash" | "rules" | "bank">;
+  /** Answers spending questions from the user's own records, in the chat. Absent: hand off to the Insights screen. */
+  insights?: (question: string) => Promise<string | null>;
 };
 
 /** The demo's usual source account (Telecel Cash, as in the spec's confirm card); used by "jump to state". */
@@ -414,7 +421,9 @@ export class VoiceSession {
     this.ownPhone = options.ownPhone ?? null;
     this.recipients = options.recipients ?? new RecipientBook();
     this.unavailable = new Set(options.unavailable ?? []);
+    this.insights = options.insights;
   }
+  private readonly insights: SessionOptions["insights"];
   private readonly unavailable: ReadonlySet<"bills" | "cash" | "rules" | "bank">;
 
   // ---- subscription (for React's useSyncExternalStore) ------------------------
@@ -634,7 +643,13 @@ export class VoiceSession {
       return this.speak(run, { kind: "rule_handoff", rule }, "ready", { ruleHandoff: rule });
     }
     if (intent.intent === "balance_enquiry") return this.answerBalance(run, intent.sourceAccountId);
-    if (intent.intent === "financial_summary") return this.speak(run, { kind: "insights_handoff" }, "ready", { insightsHandoff: { question: this.lastWords } });
+    if (intent.intent === "financial_summary") {
+      const question = this.lastWords;
+      const answer = this.insights ? await this.insights(question).catch(() => null) : null;
+      this.check(run);
+      if (answer) return this.speak(run, { kind: "insight_answer", text: answer }, "ready", { insightsHandoff: { question } });
+      return this.speak(run, { kind: "insights_handoff" }, "ready", { insightsHandoff: { question } });
+    }
     if (intent.intent === "fraud_report") return this.speak(run, { kind: "safety_handoff" }, "ready", { safetyHandoff: { report: true } });
     // "I sent money to the wrong number": only the network or bank can try to recover it.
     if (intent.intent === "transaction_dispute") return this.speak(run, { kind: "dispute_handoff" }, "ready", { safetyHandoff: { report: true } });
@@ -648,7 +663,7 @@ export class VoiceSession {
       if (this.unavailable.has("bills")) return this.speak(run, { kind: "not_available_yet", feature: "bills" }, "ready");
       return this.speak(run, { kind: "bill_handoff", item: summarise(intent) }, "ready", { handoff: this.handoffFor(intent) });
     }
-    if (intent.intent !== "money_transfer") return this.speak(run, { kind: "only_transfers" }, "ready");
+    if (intent.intent !== "money_transfer") return this.speak(run, { kind: "only_transfers", limited: this.unavailable.has("bills") }, "ready");
     const missing: Array<"amount" | "recipient" | "bank" | "account_number"> = [];
     if (intent.amountMinor === null) missing.push("amount");
     if (intent.recipient === null) missing.push("recipient");
@@ -712,6 +727,7 @@ export class VoiceSession {
     this.check(run);
     const named = accountId ? all.filter((b) => b.accountId === accountId) : [];
     const lines = (named.length > 0 ? named : all).map((b) => ({ name: b.name, available: b.available }));
+    if (lines.length === 0) return this.speak(run, { kind: "no_accounts" }, "ready");
     const known = lines.flatMap((l) => (l.available === null ? [] : [l.available]));
     const total = lines.length > 1 && known.length > 0 ? known.reduce((a, b) => add(a, b)) : null;
     await this.speak(run, { kind: "balances", lines, total }, "ready");
@@ -726,6 +742,7 @@ export class VoiceSession {
     if (intent.sourcePreference === "cheapest") {
       const balances = await this.gateway.balances();
       this.check(run);
+      if (balances.length === 0) return this.speak(run, { kind: "no_accounts" }, "ready");
       this.lookupAccountId = balances[0]?.accountId ?? null;
       return this.findRecipient(run, intent, null, "cheapest");
     }
@@ -734,6 +751,8 @@ export class VoiceSession {
     // recipient is known, with each account's fee (ROUTE-001). Never pick one silently.
     const balances = await this.gateway.balances();
     this.check(run);
+    // Nothing to send from yet: say how to add an account, not "the provider is unavailable".
+    if (balances.length === 0) return this.speak(run, { kind: "no_accounts" }, "ready");
     this.lookupAccountId = balances[0]?.accountId ?? null;
     if (this.defaultAccountId && balances.some((b) => b.accountId === this.defaultAccountId)) {
       return this.findRecipient(run, intent, this.defaultAccountId, "default");

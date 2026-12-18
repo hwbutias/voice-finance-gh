@@ -760,6 +760,21 @@ needs credentials from a Kowri rep.
 - Next: a paid voice service for one consistent natural English voice (the owner listens and
   chooses), Khaya for Twi speech, and the keys listed in LAUNCH-READINESS.
 
+## 18 Dec 2026 (later): the chat is home (done)
+
+The user's reference was Lebe (uselebe.com), a money assistant you chat with on WhatsApp. Ours is the app itself.
+
+- In real mode, the first screen after sign-in is the conversation. It greets you and offers suggestions that only include what works today: send money, show my balance, how much did I spend this week, what can you do.
+- Type in the box, or tap the mic in the bar to speak. The confirm card, the approval on the phone and the result all appear in the chat.
+- The bar reads Chat, Activity, mic, Money, Profile. Money is the old home: accounts, balance and recent activity.
+- Spending questions are answered in the chat from your own records, the same answers as the Insights screen. "Open Insights" is still there for the details.
+- Fixed:
+  - "What can you do?" no longer lists airtime, bills or cash while those need partners;
+  - "What is my balance?" with no account said "Your balances: ." and now says to add an account;
+  - sending with no account said "The provider is unavailable" and now says to add an account;
+  - "you spent GH₵0.00, in 0 payments" now says nothing has been spent yet.
+- Checks: 4 new unit tests (1,298 in all), and the real-mode browser test now starts from the chat home. All 27 browser tests passed.
+
 ## Open decisions (not settled in code)
 Still open:
 - 4, the native Twi reviewer;

@@ -1,12 +1,12 @@
-import { House, ListOrdered, Mic, UserRound, Workflow } from "lucide-react";
+import { House, ListOrdered, MessageCircle, Mic, UserRound, Wallet, Workflow } from "lucide-react";
 import type { Strings } from "../i18n";
 import { ICON } from "./icon";
 
-export type Tab = "home" | "activity" | "voice" | "automation" | "profile";
+export type Tab = "home" | "activity" | "voice" | "automation" | "profile" | "money";
 
 /** In simplified mode the Automation tab is left out (it's still in the app; switch modes in Profile). */
-export function BottomNav({ active, t, onVoice, onTab, simple = false, noRules = false }: { active: Tab; t: Strings; onVoice: () => void; onTab?: (tab: Tab) => void; simple?: boolean; /** Real mode: smart rules aren't available yet. */ noRules?: boolean }) {
-  const side = (tab: Exclude<Tab, "voice">, Icon: typeof House) => (
+export function BottomNav({ active, t, onVoice, onTab, simple = false, noRules = false, chatHome = false }: { active: Tab; t: Strings; onVoice: () => void; onTab?: (tab: Tab) => void; simple?: boolean; /** Real mode: smart rules aren't available yet. */ noRules?: boolean; /** The conversation is home; the money overview gets its own tab. */ chatHome?: boolean }) {
+  const side = (tab: Exclude<Tab, "voice">, Icon: typeof House, label: string = t.nav[tab]) => (
     <button
       type="button"
       onClick={() => onTab?.(tab)}
@@ -16,14 +16,14 @@ export function BottomNav({ active, t, onVoice, onTab, simple = false, noRules =
       }`}
     >
       <Icon {...ICON} size={22} />
-      {t.nav[tab]}
+      {label}
     </button>
   );
 
   return (
     <nav aria-label="Main" className="sticky bottom-0 z-10 mx-3 mb-2 rounded-3xl glass/85 px-2 pb-[max(env(safe-area-inset-bottom),4px)] shadow-[0_0_30px_-10px_rgba(23,107,255,0.45)] backdrop-blur-xl">
       <div className="flex items-end">
-        {side("home", House)}
+        {chatHome ? side("home", MessageCircle, t.nav.chat) : side("home", House)}
         {side("activity", ListOrdered)}
         <div className="flex flex-1 justify-center">
           {/* The companion orb opens the assistant from every screen. */}
@@ -36,7 +36,7 @@ export function BottomNav({ active, t, onVoice, onTab, simple = false, noRules =
             <Mic {...ICON} size={28} strokeWidth={2} />
           </button>
         </div>
-        {!simple && !noRules && side("automation", Workflow)}
+        {chatHome ? side("money", Wallet) : !simple && !noRules && side("automation", Workflow)}
         {side("profile", UserRound)}
       </div>
     </nav>

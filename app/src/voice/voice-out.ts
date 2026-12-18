@@ -135,10 +135,11 @@ const NOVELTY = /albert|bad news|bahh|bells|boing|bubbles|cellos|good news|jeste
 export function spokenReply(message: AssistantMessage, options: { language: Language; hideBalances: boolean; twi?: boolean }): string | null {
   if (options.language === "tw") {
     if (!options.twi) return null;
-    if (message.kind === "balances" && options.hideBalances) return "Wo sika wɔ screen no so.";
+    if ((message.kind === "balances" || message.kind === "insight_answer") && options.hideBalances) return "Wo sika wɔ screen no so.";
     return assistantText(message, "tw");
   }
   if (message.kind === "balances" && options.hideBalances) return "Your balances are on the screen.";
+  if (message.kind === "insight_answer" && options.hideBalances) return "The answer is on the screen.";
   return sayMoney(assistantText(message, "en")).replace(/\s·\s/g, ", ");
 }
 

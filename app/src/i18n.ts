@@ -201,7 +201,7 @@ const en = {
   pending: "Pending",
   failed: "Failed",
   cancelled: "Cancelled",
-  nav: { home: "Home", activity: "Activity", voice: "Voice", automation: "Automation", profile: "Profile" },
+  nav: { home: "Home", activity: "Activity", voice: "Voice", automation: "Automation", profile: "Profile", chat: "Chat", money: "Money" },
   voicePrompt: "What would you like to do today?",
   typeEntry: "Type a request instead",
   offline: {
@@ -775,7 +775,9 @@ const en = {
       paidToNone: (who: string, when: string) => `I found no completed payments to “${who}” ${when}. I can only see payments made with this app and on your linked accounts.`,
       pendingTo: (count: number, amount: string) => (count === 1 ? `Another payment of ${amount} is still in progress.` : `${count} more payments (${amount}) are still in progress.`),
       spent: (when: string, amount: string, count: number, on: string | null) =>
-        `${cap(when)} you spent ${amount}${on ? ` on ${on}` : ""}${count === 1 ? ", in 1 payment." : `, in ${count} payments.`}${on ? "" : " Money moved between your own accounts isn't counted."}`,
+        count === 0
+          ? `${cap(when)} you haven't spent anything${on ? ` on ${on}` : ""} through this app yet. I can only see payments made with this app and on your linked accounts.`
+          : `${cap(when)} you spent ${amount}${on ? ` on ${on}` : ""}${count === 1 ? ", in 1 payment." : `, in ${count} payments.`}${on ? "" : " Money moved between your own accounts isn't counted."}`,
       received: (when: string, amount: string, count: number) => `${cap(when)} ${amount} came in${count === 1 ? ", in 1 payment." : `, in ${count} payments.`}`,
       receivedScope: "That's money your linked accounts reported receiving; cash in hand isn't seen.",
       fees: (when: string, amount: string) => `${cap(when)} you paid ${amount} in fees.`,
@@ -1398,6 +1400,17 @@ const en = {
     tryPhrase: "Try saying",
     tapToSpeak: "Tap to speak",
     homeAsk: "How can I help you today?",
+    chat: {
+      intro: "I'm your money assistant. Type or speak, in English or Twi, and I'll get it ready. Nothing moves until you approve it on your phone.",
+      suggestions: "Try",
+      help: "What can you do?",
+      balance: "Show my balance",
+      spent: "How much did I spend this week?",
+      send: "Send money",
+      sendPrefill: "Send 10 cedis to ",
+      newChat: "New chat",
+      title: "Assistant",
+    },
     homeAskHint: "Tap and speak in English or Twi",
     listening: "Listening…",
     processing: "Working on it…",
@@ -1647,7 +1660,7 @@ const tw: Strings = {
   pending: "Ɛretwɛn",
   failed: "Ɛankɔ yie",
   cancelled: "Wɔagyae",
-  nav: { home: "Fie", activity: "Nea woayɛ", voice: "Kasa", automation: "Mmara", profile: "Wo ho" },
+  nav: { home: "Fie", activity: "Nea woayɛ", voice: "Kasa", automation: "Mmara", profile: "Wo ho", chat: "Nkɔmmɔ", money: "Sika" },
   voicePrompt: "Dɛn na wopɛ sɛ woyɛ nnɛ?",
   typeEntry: "Kyerɛw deɛ wopɛ mmom",
   offline: {
@@ -2841,6 +2854,17 @@ const tw: Strings = {
     tryPhrase: "Ka sɛ",
     tapToSpeak: "Mia na kasa",
     homeAsk: "Wo pɛ sɛ meboa wo dɛn?",
+    chat: {
+      intro: "Mene wo sika ho boafoɔ. Kyerɛw anaa kasa, Borɔfo anaa Twi mu, na mɛsiesie ama wo. Biribiara nkɔ kosi sɛ wobɛpene so wɔ wo fon so.",
+      suggestions: "Sɔ hwɛ",
+      help: "Dɛn na wobɛtumi ayɛ?",
+      balance: "Kyerɛ me sika dodoɔ",
+      spent: "Sɛn na mesɛee nnawɔtwe yi?",
+      send: "Soma sika",
+      sendPrefill: "Fa sidi 10 kɔma ",
+      newChat: "Nkɔmmɔ foforɔ",
+      title: "Ɔboafoɔ",
+    },
     homeAskHint: "Mia na kasa wɔ Borɔfo anaa Twi mu",
     listening: "Meretie…",
     processing: "Meyɛ ho adwuma…",
@@ -3021,6 +3045,10 @@ export function assistantText(message: AssistantMessage, language: Language): st
       return en ? "Who should I send it to? Please type the request again with a name or number." : "Hwan na memfa nkɔma no? Kyerɛw bio na fa din anaa nɔma ka ho.";
     }
     case "only_transfers":
+      if (message.limited)
+        return en
+          ? "I can send money to any mobile money number in Ghana, tell you how much you've spent, and show your connected accounts. Try “Send 20 cedis to 024 123 4567” or “How much did I spend this week?”. Airtime, data, bills and cash need partners we're still connecting."
+          : "Metumi de sika akɔma mobile money nɔma biara wɔ Ghana, aka deɛ woasɛe akyerɛ wo, na makyerɛ wo akawnt a woaka abom. Sɛ nhwɛsoɔ: “Fa sidi 20 kɔma 024 123 4567” anaa “Sɛn na mesɛee nnawɔtwe yi?”. Airtime, data, bills ne sika yiyi hia nnamfo a yɛda so reka wɔn abom.";
       return en
         ? "By typing, I can send money, buy airtime and data, pay bills, withdraw or deposit cash at an agent, draft an automatic rule, and check balances for now. Other tasks are on the Home screen."
         : "Seesei de, sɛ wokyerɛw a, metumi asoma sika, atɔ airtime ne data, atua ka, ayi anaa de sika agu mu wɔ agent hɔ, yɛ mmara a ɛyɛ ne ho adwuma ho draft, na mahwɛ wo sika dodoɔ. Nneɛma foforɔ wɔ Home so.";
@@ -3079,6 +3107,12 @@ export function assistantText(message: AssistantMessage, language: Language): st
       return en
         ? "I'm sorry. A payment can't be taken back in this app: only your network or bank can try to recover it, so call them soon with the payment's reference from Activity. You can also report it on the Safety screen. Tap “Open Safety”."
         : "Kafra. App yi ntumi nsan mfa sika a woasoma mma: wo network anaa bank nko ara na ɛbɛtumi abɔ mmɔden de asan aba, enti frɛ wɔn ntɛm na fa reference a ɛwɔ Activity so ka ho. Wobɛtumi nso abɔ ho amanneɛ wɔ Ahobammɔ screen no so. Mia “Bue Ahobammɔ”.";
+    case "insight_answer":
+      return message.text;
+    case "no_accounts":
+      return en
+        ? "You haven't connected an account yet. Open Money below and add your mobile money number. Then I can send from it."
+        : "Wonnya nkaa akawnt biara ho. Bue Sika wɔ aseɛ hɔ na fa wo mobile money nɔma ka ho. Ɛno akyi metumi de afi so asoma sika.";
     case "insights_handoff":
       return en
         ? "I'll answer that from your records on the Insights screen. Tap “Open Insights”."
@@ -3146,11 +3180,11 @@ export function assistantText(message: AssistantMessage, language: Language): st
       return en ? pair[0] : pair[1];
     }
     case "balances": {
-      const shown = (a: Pesewas | null) => (a === null ? (en ? "couldn't reach it" : "yɛantumi anhu") : formatCedis(a));
+      const shown = (a: Pesewas | null) => (a === null ? (en ? "balance not available" : "yɛnnya sika dodoɔ no") : formatCedis(a));
       const list = message.lines.map((l) => `${l.name}: ${shown(l.available)}`).join(" · ");
       const missing = message.lines.some((l) => l.available === null);
       if (message.lines.length === 1) return `${list}.`;
-      const total = message.total === null ? "" : en ? ` Total: ${formatCedis(message.total)}${missing ? " (not counting the account I couldn't reach)" : ""}.` : ` Ne nyinaa: ${formatCedis(message.total)}${missing ? " (akawnt a yɛantumi anhu no nka ho)" : ""}.`;
+      const total = message.total === null ? "" : en ? ` Total: ${formatCedis(message.total)}${missing ? " (not counting accounts whose balance isn't available)" : ""}.` : ` Ne nyinaa: ${formatCedis(message.total)}${missing ? " (akawnt a yɛantumi anhu no nka ho)" : ""}.`;
       return `${en ? "Your balances" : "Wo sika"}: ${list}.${total}`;
     }
   }

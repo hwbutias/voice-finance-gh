@@ -55,7 +55,16 @@ test("real mode: invite-only SMS sign-in, connect a real account, pay with appro
   await page.getByRole("button", { name: "Finish" }).click();
   await page.getByRole("button", { name: "Open the app" }).click();
 
-  // Home: Live, nothing made up, and only what works in real mode.
+  // The chat is home: a greeting, and suggestions that only offer what works.
+  await expect(page.getByText("How can I help you today?")).toBeVisible();
+  await page.getByRole("button", { name: "What can you do?" }).click();
+  await expect(page.getByText(/I can send money to any mobile money number in Ghana/)).toBeVisible();
+  await page.getByRole("button", { name: "Show my balance" }).first().click();
+  await expect(page.getByText(/You haven't connected an account yet/).last()).toBeVisible();
+  await noDemoAnywhere(page);
+
+  // Money: Live, nothing made up, and only what works in real mode.
+  await page.getByRole("button", { name: "Money", exact: true }).click();
   await expect(page.getByTestId("live-badge")).toHaveText("Live");
   await expect(page.getByText("GH₵0.00")).toBeVisible();
   await expect(page.getByText("No accounts connected yet. Tap to add your Mobile Money or bank account.")).toBeVisible();
@@ -89,7 +98,7 @@ test("real mode: invite-only SMS sign-in, connect a real account, pay with appro
   await expect(page.getByRole("button", { name: "Switch to business mode" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Switch to agent mode" })).toHaveCount(0);
   await noDemoAnywhere(page);
-  await page.getByRole("button", { name: "Home" }).click();
+  await page.getByRole("button", { name: "Money", exact: true }).click();
 
   // Pay. With one account there is nothing to choose, so the assistant doesn't ask.
   await page.getByRole("button", { name: "Send", exact: true }).click();

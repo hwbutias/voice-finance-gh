@@ -1,7 +1,7 @@
 import { LIVE } from "../../live";
 import { DemoBadge } from "../DemoBadge";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { SendHorizontal, Volume2, VolumeX, X } from "lucide-react";
+import { MessageCirclePlus, SendHorizontal, Volume2, VolumeX, X } from "lucide-react";
 import { formatCedis } from "../../../../src/money.js";
 import { SAMPLES } from "../../voice/samples";
 import type { AssistantKind } from "../../voice/assistant";
@@ -37,9 +37,11 @@ type Props = {
   onOpenRule?: (rule: NonNullable<VoiceState["ruleHandoff"]>) => void;
   /** A rule that exists: the Automation screen asks the user to confirm the change. */
   onOpenRuleControl?: (control: NonNullable<VoiceState["ruleControl"]>) => void;
+  /** The conversation is the home screen: no close button, a greeting with suggestions, and the bar's mic listens here. */
+  home?: { onNewChat: () => void; listenNow: boolean; onListened: () => void };
 };
 
-export function VoiceScreen({ session, t, language, onClose, startTyping = false, voiceOut, hideBalances = false, onOpenBills, onOpenCash, onOpenRule, onOpenRuleControl, onOpenInsights, onOpenSafety }: Props) {
+export function VoiceScreen({ session, t, language, onClose, startTyping = false, voiceOut, hideBalances = false, onOpenBills, onOpenCash, onOpenRule, onOpenRuleControl, onOpenInsights, onOpenSafety, home }: Props) {
   const state = useSyncExternalStore(session.subscribe, session.getState);
   const { phase } = state;
   const scroller = useRef<HTMLDivElement>(null);
@@ -91,6 +93,39 @@ export function VoiceScreen({ session, t, language, onClose, startTyping = false
   useEffect(() => {
     if (startTyping && canType) input.current?.focus();
   }, [startTyping, canType]);
+  // The bar's mic on the chat home: listen here instead of opening another screen.
+  const listenNow = home?.listenNow === true;
+  const tapMicRef = useRef(tapMic);
+  tapMicRef.current = tapMic;
+  const onListened = home?.onListened;
+  useEffect(() => {
+    if (!listenNow) return;
+    onListened?.();
+    tapMicRef.current();
+  }, [listenNow, onListened]);
+  const c = t.voice.chat;
+  const suggest = (text: string) => {
+    if (!canType) return;
+    voiceOut?.stop();
+    void session.ask(text);
+  };
+  const prefillSend = () => {
+    setTyped(c.sendPrefill);
+    requestAnimationFrame(() => {
+      const box = input.current;
+      if (!box) return;
+      box.focus();
+      box.setSelectionRange(box.value.length, box.value.length);
+    });
+  };
+  const chips = canType
+    ? [
+        { label: c.send, onClick: prefillSend },
+        { label: c.balance, onClick: () => suggest(c.balance) },
+        { label: c.spent, onClick: () => suggest(c.spent) },
+        { label: c.help, onClick: () => suggest(c.help) },
+      ]
+    : [];
   const dossier = dossierOpen ? (state.dispute ? { ok: true as const, dossier: state.dispute.dossier } : session.buildDossier()) : null;
   const lastMessage = useRef<HTMLLIElement>(null);
 
@@ -117,15 +152,30 @@ export function VoiceScreen({ session, t, language, onClose, startTyping = false
   return (
     <div className="relative flex h-full flex-col bg-canvas">
       <header className="flex items-center gap-2 px-3 pt-3 pb-2">
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label={t.voice.close}
-          className="grid size-12 place-items-center rounded-full hover:bg-line/60 focus-visible:outline-2 focus-visible:outline-accent"
-        >
-          <X {...ICON} size={22} />
-        </button>
-        <h1 className="flex-1 text-center text-base font-semibold">{t.voice.title}</h1>
+        {home ? (
+          <span className="size-12" aria-hidden="true" />
+        ) : (
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label={t.voice.close}
+            className="grid size-12 place-items-center rounded-full hover:bg-line/60 focus-visible:outline-2 focus-visible:outline-accent"
+          >
+            <X {...ICON} size={22} />
+          </button>
+        )}
+        <h1 className="flex-1 text-center text-base font-semibold">{home ? c.title : t.voice.title}</h1>
+        {home && state.messages.length > 0 && idle && (
+          <button
+            type="button"
+            onClick={home.onNewChat}
+            aria-label={c.newChat}
+            title={c.newChat}
+            className="grid size-12 place-items-center rounded-full hover:bg-line/60 focus-visible:outline-2 focus-visible:outline-accent"
+          >
+            <MessageCirclePlus {...ICON} size={22} />
+          </button>
+        )}
         {canSpeak && (
           <button
             type="button"
@@ -150,8 +200,37 @@ export function VoiceScreen({ session, t, language, onClose, startTyping = false
       )}
 
       <div ref={scroller} className="relative flex-1 space-y-3 overflow-y-auto px-5 py-4">
-        {state.messages.length === 0 && !live && (
+        {state.messages.length === 0 && !live && !home && (
           <p className="pt-10 text-center text-2xl font-semibold tracking-[-0.02em]">{t.voicePrompt}</p>
+        )}
+
+        {home && state.messages.length === 0 && !live && (
+          <section aria-label={t.voice.homeAsk} className="pt-4">
+            <div className="flex items-start gap-3">
+              <span className="companion mt-1 size-9 shrink-0 rounded-full" aria-hidden="true" />
+              <div className="max-w-[85%] rounded-2xl rounded-tl-md glass px-4 py-3 leading-[1.45]">
+                <p className="font-semibold">{t.voice.homeAsk}</p>
+                <p className="mt-1 text-sm text-muted">{c.intro}</p>
+              </div>
+            </div>
+            {chips.length > 0 && (
+              <div className="mt-4 pl-12">
+                <p className="mb-2 text-xs text-muted">{c.suggestions}</p>
+                <div className="flex flex-wrap gap-2">
+                  {chips.map((chip) => (
+                    <button
+                      key={chip.label}
+                      type="button"
+                      onClick={chip.onClick}
+                      className="min-h-10 rounded-full border border-line bg-surface px-3.5 text-sm hover:border-accent focus-visible:outline-2 focus-visible:outline-accent"
+                    >
+                      {chip.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </section>
         )}
 
         <ul className="space-y-3" aria-live="polite">
@@ -346,10 +425,24 @@ export function VoiceScreen({ session, t, language, onClose, startTyping = false
         )}
       </div>
 
-      <div className="border-t border-line bg-surface px-5 pt-3 pb-[max(env(safe-area-inset-bottom),16px)]">
+      <div className={`border-t border-line bg-surface px-5 pt-3 ${home ? "pb-3" : "pb-[max(env(safe-area-inset-bottom),16px)]"}`}>
+        {home && idle && state.messages.length > 0 && chips.length > 0 && (
+          <div className="-mx-5 mb-2 flex gap-2 overflow-x-auto px-5 pb-1 [scrollbar-width:none]">
+            {chips.map((chip) => (
+              <button
+                key={chip.label}
+                type="button"
+                onClick={chip.onClick}
+                className="min-h-9 shrink-0 rounded-full border border-line px-3 text-sm whitespace-nowrap hover:border-accent focus-visible:outline-2 focus-visible:outline-accent"
+              >
+                {chip.label}
+              </button>
+            ))}
+          </div>
+        )}
         {(idle || correcting) && (
           <form
-            className="mb-3"
+            className={home ? "" : "mb-3"}
             onSubmit={(e) => {
               e.preventDefault();
               if (!boxEnabled || typed.trim() === "") return;
@@ -357,7 +450,7 @@ export function VoiceScreen({ session, t, language, onClose, startTyping = false
               setTyped("");
             }}
           >
-            <label htmlFor="assistant-text" className="text-xs text-muted">
+            <label htmlFor="assistant-text" className={home && !correcting ? "sr-only" : "text-xs text-muted"}>
               {correcting ? t.voice.correctLabel : t.voice.typeLabel}
             </label>
             <div className="mt-1 flex gap-2">
@@ -382,7 +475,7 @@ export function VoiceScreen({ session, t, language, onClose, startTyping = false
                 <SendHorizontal {...ICON} size={20} />
               </button>
             </div>
-            <p id="assistant-text-hint" className="mt-1 text-xs text-muted">
+            <p id="assistant-text-hint" className={home && canType && !correcting ? "sr-only" : "mt-1 text-xs text-muted"}>
               {correcting
                 ? t.voice.correctHint
                 : !canType
@@ -410,14 +503,17 @@ export function VoiceScreen({ session, t, language, onClose, startTyping = false
             </div>
           </div>
         )}
-        <Orb
-          phase={phase}
-          t={t}
-          onTap={tapMic}
-          onCancel={() => session.cancel()}
-          compact={hasCard}
-        />
-        {idle && (!LIVE || realMic) && (
+        {/* On the chat home the bar's mic starts listening; the orb shows only while it listens or works. */}
+        {(!home || !(idle || phase === "prepared" || phase === "clarification")) && (
+          <Orb
+            phase={phase}
+            t={t}
+            onTap={tapMic}
+            onCancel={() => session.cancel()}
+            compact={hasCard || home !== undefined}
+          />
+        )}
+        {idle && !home && (!LIVE || realMic) && (
           <p className="mt-2 text-center text-xs text-muted">
             {realMic ? (session.listensInTwi ? t.voice.micRealTwi : t.voice.micReal) : t.voice.micScripted}
             {realMic && consented && (

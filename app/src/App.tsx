@@ -21,6 +21,8 @@ import {
 import { Moon, Sun } from "lucide-react";
 import { BottomNav } from "./components/BottomNav";
 import { ApiInsights, LocalInsights, type InsightsBackend } from "./insights/store";
+import { answerInsightCommand } from "./insights/answers";
+import { parseInsightCommand } from "../../src/insight-commands.js";
 import { ApiSafety, LocalSafety, type SafetyBackend } from "./safety/store";
 import { deviceAlerter, deviceAlertsOn } from "./notifications/device";
 import { refreshPush } from "./notifications/push";
@@ -181,6 +183,16 @@ export function App() {
   /** A rule the assistant drafted, waiting for the user to review it on the Rules tab. */
   const [draftedRule, setDraftedRule] = useState<RuleHandoff | null>(null);
   const [ruleControl, setRuleControl] = useState<RuleControl | null>(null);
+  const [localInsights] = useState(() => new LocalInsights());
+  const [apiInsights] = useState(() => new ApiInsights());
+  const insights: InsightsBackend = data === "api" ? apiInsights : localInsights;
+  /** Spending questions answered in the chat, from the user's own records (the same answers as the Insights screen). */
+  const answerInsight = async (question: string): Promise<string | null> => {
+    const command = parseInsightCommand(question);
+    if (command.kind === "unknown" || command.kind === "statement") return null;
+    const result = await insights.periodData(command.period);
+    return result ? answerInsightCommand(command, result, t).text : null;
+  };
   const newSession = () => {
     const contactsAllowed = loadProfile()?.contactsAllowed ?? true;
     const own = normalizeGhanaPhone(loadProfile()?.phone ?? "");
@@ -188,7 +200,7 @@ export function App() {
     const defaultAccountId = accountsStore.getState().accounts.find((a) => a.isDefault && a.status === "connected")?.id ?? null;
     return new VoiceSession(
       data === "api"
-        ? { gateway: withConnectivity(apiGateway, isOnline), assistant: apiAssistant, speech: language === "tw" && twiSpeechOn ? twiSpeech : speech, contactsAllowed, defaultAccountId, ownPhone, recipients: recipientBook, ...(LIVE ? { unavailable: ["bills", "cash", "rules", "bank"] as const } : {}) }
+        ? { gateway: withConnectivity(apiGateway, isOnline), assistant: apiAssistant, speech: language === "tw" && twiSpeechOn ? twiSpeech : speech, contactsAllowed, defaultAccountId, ownPhone, recipients: recipientBook, insights: answerInsight, ...(LIVE ? { unavailable: ["bills", "cash", "rules", "bank"] as const } : {}) }
         : { gateway: withConnectivity(localGateway, isOnline), contactsAllowed, defaultAccountId, ownPhone, recipients: recipientBook },
     );
   };
@@ -215,7 +227,11 @@ export function App() {
   const [localBusiness] = useState(() => new LocalBusiness());
   const [apiBusiness] = useState(() => new ApiBusiness());
   // Real mode has no smart rules yet (no wallet balances or standing approvals from the provider).
-  const [tab, setTab] = useState<"home" | "activity" | "automation" | "profile">(() => fromQuery("screen", LIVE ? (["activity", "profile"] as const) : (["automation", "activity", "profile"] as const)) ?? "home");
+  const [tab, setTab] = useState<"home" | "activity" | "automation" | "profile" | "money">(() => fromQuery("screen", LIVE ? (["activity", "profile", "money"] as const) : (["automation", "activity", "profile"] as const)) ?? "home");
+  /** Real mode: the conversation is home (type or speak, like a chat); the money overview is its own tab. */
+  const chatHome = LIVE;
+  /** The bar's mic was tapped: the chat listens once it's on screen. */
+  const [listenNow, setListenNow] = useState(false);
   const [voiceConsent, setVoiceConsent] = useState(hasVoiceConsent);
   type Device = { id: string; device: string; current: boolean; lastSeenAt: string };
   const [devices, setDevices] = useState<Device[] | null>(null);
@@ -247,7 +263,8 @@ export function App() {
       setSpokenReplies(!repliesMuted());
       void loadDevices();
     }
-    if (next === "home" || next === "activity" || (next === "automation" && !LIVE) || next === "profile") setTab(next);
+    if (next === "home" || next === "activity" || (next === "automation" && !LIVE) || next === "profile" || (next === "money" && chatHome)) setTab(next);
+    if (next === "home") setVoiceAway(false);
   };
   const [localAutomation] = useState(() => new AutomationStore());
   const [localNotices] = useState(() => new LocalNotifications());
@@ -255,15 +272,12 @@ export function App() {
   const notices: NotificationsBackend = data === "api" ? apiNotices : localNotices;
   const noticesState = useSyncExternalStore(notices.subscribe, notices.getState);
   const [showNotifications, setShowNotifications] = useState(() => fromQuery("screen", ["notifications"] as const) !== null);
-  const [localInsights] = useState(() => new LocalInsights());
-  const [apiInsights] = useState(() => new ApiInsights());
-  const insights: InsightsBackend = data === "api" ? apiInsights : localInsights;
   const [showInsights, setShowInsights] = useState(() => fromQuery("screen", ["insights"] as const) !== null);
   /** A question from the assistant, asked again on the Insights screen. */
   const [insightsQuestion, setInsightsQuestion] = useState<string | null>(null);
   // Decision 11: free during the pilot; count which areas are used (counts only), when signed in to the server.
   const usageKey = data === "api" && apiStatus === "connected" && profile
-    ? featureAreas({ mode, tab, voice: voice !== null, language, bills: showBills, insights: showInsights, cash: showCash, scan: showScan }).join(",")
+    ? featureAreas({ mode, tab: tab === "money" ? "home" : tab, voice: voice !== null && !voiceAway && (!chatHome || tab === "home"), language, bills: showBills, insights: showInsights, cash: showCash, scan: showScan }).join(",")
     : "";
   useEffect(() => {
     if (!usageKey) return;
@@ -363,6 +377,37 @@ export function App() {
     session.setNextOutcome(outcome);
     setVoice(session);
   };
+  /** The mic in the bar: on the chat home, listen in the conversation; otherwise open the assistant. */
+  const barMic = () => {
+    if (!chatHome) return openVoice();
+    setTab("home");
+    setVoiceAway(false);
+    setListenNow(true);
+  };
+  /** Back to the chat, ready to type. */
+  const chatTyping = () => {
+    if (!chatHome) return openVoice(true);
+    setTab("home");
+    setVoiceAway(false);
+    setTyping(true);
+  };
+  const newChat = () => {
+    afterMoneyMoved(); // a payment may have been made
+    void notices.load();
+    const session = newSession();
+    session.setNextOutcome(outcome);
+    setTyping(false);
+    setVoice(session);
+  };
+  // The chat home always has a conversation ready.
+  useEffect(() => {
+    if (chatHome && !onboarding && mode === "personal" && tab === "home" && !voice) {
+      const session = newSession();
+      setVoice(session);
+    }
+    // newSession reads the latest settings each time; only these decide whether a chat is needed.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chatHome, onboarding, mode, tab, voice]);
   const jumpTo = (phase: Phase) => void sessionAt(phase, outcome, data === "api" ? apiGateway : undefined, data === "api" ? apiAssistant : undefined).then(setVoice);
   const changeData = (next: DataSource) => {
     setData(next);
@@ -546,7 +591,9 @@ export function App() {
                   },
                 })}
           />
-        ) : voice && !voiceAway ? (
+        ) : voice && !voiceAway && (!chatHome || tab === "home") ? (
+          <>
+          <div className="min-h-0 flex-1">
           <VoiceScreen
             session={voice}
             t={t}
@@ -588,7 +635,13 @@ export function App() {
               setVoiceAway(true);
               setShowSafety(report ? "report" : "screen");
             }}
+            {...(chatHome ? { home: { onNewChat: newChat, listenNow, onListened: () => setListenNow(false) } } : {})}
           />
+          </div>
+          {chatHome && <BottomNav active="home" t={t} onVoice={barMic} onTab={changeTab} simple={simpleMode} noRules={LIVE} chatHome />}
+          </>
+        ) : chatHome && tab === "home" && mode === "personal" && !voiceAway ? (
+          <ScreenLoading label={t.screenLoad.loading} />
         ) : showRecipients ? (
           <RecipientsScreen
             book={recipientBook}
@@ -718,7 +771,7 @@ export function App() {
             <div className="min-h-0 flex-1">
               <ActivityScreen store={activity} load={activityReuse.load} onRefresh={lowData ? () => void activityReuse.refresh() : undefined} t={t} hidden={hidden} onOpen={setDetail} openable={canOpenActivity} />
             </div>
-            <BottomNav active="activity" t={t} onVoice={() => openVoice()} onTab={changeTab} simple={simpleMode} noRules={LIVE} />
+            <BottomNav active="activity" t={t} onVoice={barMic} onTab={changeTab} simple={simpleMode} noRules={LIVE} chatHome={chatHome} />
           </>
         ) : tab === "profile" ? (
           <>
@@ -799,7 +852,7 @@ export function App() {
                 }}
               />
             </div>
-            <BottomNav active="profile" t={t} onVoice={() => openVoice()} onTab={changeTab} simple={simpleMode} noRules={LIVE} />
+            <BottomNav active="profile" t={t} onVoice={barMic} onTab={changeTab} simple={simpleMode} noRules={LIVE} chatHome={chatHome} />
           </>
         ) : tab === "automation" ? (
           <>
@@ -821,7 +874,7 @@ export function App() {
                 }}
               />
             </div>
-            <BottomNav active="automation" t={t} onVoice={() => openVoice()} onTab={changeTab} simple={simpleMode} noRules={LIVE} />
+            <BottomNav active="automation" t={t} onVoice={barMic} onTab={changeTab} simple={simpleMode} noRules={LIVE} chatHome={chatHome} />
           </>
         ) : (
           <>
@@ -839,7 +892,7 @@ export function App() {
                 unread={noticesState.unread}
                 onOpenNotifications={() => setShowNotifications(true)}
                 onOpenInsights={() => setShowInsights(true)}
-                onType={() => openVoice(true)}
+                onType={chatTyping}
                 hidden={hidden}
                 onToggleHidden={() => setHidden(!hidden)}
                 loadAccounts={loadHomeAccounts}
@@ -857,10 +910,10 @@ export function App() {
                 onRefreshBalances={refreshBalances}
                 {...(LIVE ? {} : { onScan: () => setShowScan(true) })}
                 simple={simpleMode}
-                onSpeak={() => openVoice()}
+                onSpeak={barMic}
               />
             </main>
-            <BottomNav active="home" t={t} onVoice={() => openVoice()} onTab={changeTab} simple={simpleMode} noRules={LIVE} />
+            <BottomNav active={chatHome ? "money" : "home"} t={t} onVoice={barMic} onTab={changeTab} simple={simpleMode} noRules={LIVE} chatHome={chatHome} />
           </>
         )}
         </Suspense>

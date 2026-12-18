@@ -78,7 +78,7 @@ describe("VoiceSession.ask()", () => {
   it("says what typing can do for now", async () => {
     const { voice } = session({ ok: true, draft: draft({ intent: "own_account_transfer", recipient: { type: "own_account", account_id: "gcb-savings" } }) });
     await voice.ask("Move 50 cedis to my GCB");
-    expect(last(voice)).toEqual({ kind: "only_transfers" });
+    expect(last(voice)).toEqual({ kind: "only_transfers", limited: false });
     expect(voice.getState().phase).toBe("ready");
   });
 
@@ -330,7 +330,7 @@ describe("balance questions by typing (read-only)", () => {
 
   it("says plainly when a provider could not be reached, and leaves it out of the total", () => {
     const text = assistantText({ kind: "balances", lines: [{ name: "MTN MoMo", available: 100 as never }, { name: "AT Money", available: null }], total: 100 as never }, "en");
-    expect(text).toBe("Your balances: MTN MoMo: GH₵1.00 · AT Money: couldn't reach it. Total: GH₵1.00 (not counting the account I couldn't reach).");
+    expect(text).toBe("Your balances: MTN MoMo: GH₵1.00 · AT Money: balance not available. Total: GH₵1.00 (not counting accounts whose balance isn't available).");
   });
 });
 
@@ -547,5 +547,48 @@ describe("safety (FRAUD-001 part 2)", () => {
     expect(safety.activePause()).not.toBeNull();
     now = new Date("2026-12-16T11:00:01Z");
     expect(safety.activePause()).toBeNull();
+  });
+});
+
+describe("the chat home (real mode)", () => {
+  const withOptions = (answer: TextAnswer, options: ConstructorParameters<typeof VoiceSession>[0]) => {
+    const assistant = new Fake(answer);
+    return new VoiceSession({ delay: async () => {}, assistant, ...options });
+  };
+  const noAccounts = Object.assign(new LocalGateway(), { balances: async () => [] });
+
+  it("answers a spending question in the chat, from the records it was given", async () => {
+    const asked: string[] = [];
+    const voice = withOptions({ ok: true, draft: draft({ intent: "financial_summary", amount_minor: null, recipient: null }) }, {
+      insights: async (q) => (asked.push(q), "This week you spent GH₵12.00, in 2 payments."),
+    });
+    await voice.ask("How much did I spend this week?");
+    expect(asked).toEqual(["How much did I spend this week?"]);
+    expect(last(voice)).toEqual({ kind: "insight_answer", text: "This week you spent GH₵12.00, in 2 payments." });
+  });
+
+  it("hands off to Insights when there's no answer from the records", async () => {
+    const voice = withOptions({ ok: true, draft: draft({ intent: "financial_summary", amount_minor: null, recipient: null }) }, { insights: async () => null });
+    await voice.ask("How much did I spend this week?");
+    expect(last(voice)).toEqual({ kind: "insights_handoff" });
+  });
+
+  it("says to add an account, never 'provider unavailable', when there is none", async () => {
+    const send = withOptions({ ok: true, draft: draft({ source_account_id: null }) }, { gateway: noAccounts });
+    await send.ask("Send 20 cedis to 055 880 0487");
+    expect(last(send)).toEqual({ kind: "no_accounts" });
+    const balance = withOptions({ ok: true, draft: draft({ intent: "balance_enquiry", amount_minor: null, recipient: null }) }, { gateway: noAccounts });
+    await balance.ask("What is my balance?");
+    expect(last(balance)).toEqual({ kind: "no_accounts" });
+  });
+
+  it("only promises what works when partners aren't connected", async () => {
+    const voice = withOptions({ ok: true, draft: draft({ intent: "help_request", amount_minor: null, recipient: null }) }, { unavailable: ["bills", "cash", "rules", "bank"] });
+    await voice.ask("What can you do?");
+    const message = last(voice)!;
+    expect(message).toEqual({ kind: "only_transfers", limited: true });
+    const text = assistantText(message, "en");
+    expect(text).toMatch(/send money to any mobile money number/);
+    expect(text).not.toMatch(/I can .*(?:buy airtime|pay bills|withdraw)/);
   });
 });
