@@ -126,7 +126,17 @@ That is weaker evidence: confirm every row with the provider before signing.
   https://paystack.com/docs/v2/gh/payments/channels/mobile-money ; https://paystack.com/docs/api/charge/
 - Kowri: https://www.kowri.app/ ; `docs/PROVIDER-CONTRACT.md` (WebPOS)
 
-## 3. Twi speech service
+## 3. Twi speech service: ✅ decided: Khaya AI, free plan first
+
+- **Decided (18 Dec 2026):** use Khaya AI (GhanaNLP). Start on the free Developer plan,
+  connect it, and measure it with the `eval/` kit. Move to the Standard plan when the app
+  should also speak Twi aloud.
+- **Next steps (for you):** sign up at app.khaya.ai on the free plan, create an API key, and
+  save it through the secure form when asked (never in chat). Email info@khaya.ai with the
+  questions below (commercial terms, audio storage and training, where audio is processed).
+- **Next steps (for the app):** read Khaya's API reference, then add a Khaya speech
+  recogniser behind `app/src/voice/speech.ts`, routed through our server so the key never
+  reaches the phone. Built only from Khaya's own docs.
 
 - **What the PRD says:** "GhanaNLP or evaluated Twi ASR/TTS". "Benchmark English and Twi
   speech recognition, including code-switching, local pronunciation and spoken numbers."
