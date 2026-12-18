@@ -1,5 +1,6 @@
 [Unit]
 Description=Weekly restore drill
+OnFailure=voice-finance-alert@%N.service
 
 [Service]
 Type=oneshot

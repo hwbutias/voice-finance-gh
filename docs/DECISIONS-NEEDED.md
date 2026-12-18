@@ -207,13 +207,59 @@ Swahili, so a missing entry is a real "not listed", not a page that failed to lo
 - AWS: https://docs.aws.amazon.com/transcribe/latest/dg/supported-languages.html
 - Meta MMS: https://huggingface.co/facebook/mms-1b-all ; https://huggingface.co/facebook/mms-tts-aka
 
-## 4. Native Twi reviewer
+## 4. Native Twi reviewer (open: who does it)
 
-- **What the PRD says:** native-speaker review is required. The decision is who does it.
-- **Options:** a paid professional translator, a university linguistics department, or
-  trusted native speakers among the co-builders or pilot users.
-- **What it unlocks:** Twi that is ready to release. The 1434-row review sheet is ready
-  (`docs/twi-review/twi-review.csv`, `npm run twi:export`); reviewed so far: 0.
+**The requirement (from the original PRDs, quoted):**
+
+- "Native speakers must validate terminology, pronunciation and translations. Financial detail
+  accuracy takes priority over conversational fluency. Low-confidence amounts, numbers and
+  recipients must be repeated or confirmed." (main PRD, §11 English and Twi Language System,
+  LANG-001)
+- "Validate with native speakers and test critical amounts, account numbers and recipient names
+  separately. Ask for repetition when uncertain." (Conversational Finance PRD, LANG)
+- "Benchmark English and Twi speech recognition, including code-switching, local pronunciation
+  and spoken numbers." (main PRD, §8.1) "Twi and English performance should be measured
+  separately." (main PRD, success measures)
+- Risks: "Inaccurate Twi recognition | Native-speaker testing and financial language datasets";
+  "Twi accuracy → native-speaker testing".
+- Acceptance: "Languages | English and Twi pass acceptance testing"; targets "Voice intent
+  recognition | At least 95% on supported benchmark commands" and "Critical financial detail
+  accuracy | 100% validated before submission"; Phase 1B gate "Voice accuracy validation";
+  "Additional languages | After English and Twi validation."
+
+The PRDs require native-speaker validation; they don't say who, how many, or how they are paid.
+That is this decision.
+
+**What the reviewer is asked to do** (each part maps to a requirement above):
+
+| Work | Ready in the repository | Requirement |
+|---|---|---|
+| Check and correct every Twi text the app shows: 1,434 rows, safety and payment wording first | `docs/twi-review/twi-review.csv`, instructions in `docs/twi-review/README.md` | terminology, translations, localised errors/onboarding/summaries (LANG-08) |
+| Check the Twi words and sentences the app listens for, and add the ways people really say them: 74 rows | `docs/twi-review/twi-listening.csv` | local financial terms (LANG-06), mixed-language amounts (LANG-07), code-switching (LANG-04) |
+| Record the test sentences, so Twi speech can be measured on its own | `eval/recording-script.md`, then `npm run eval:understanding` | benchmark Twi speech separately; 95% intent target |
+| Listen to the Twi voice replies (Khaya) and say where pronunciation is wrong | the app with `KHAYA_API_KEY` set | "validate … pronunciation" (LANG-03) |
+
+Amounts, account numbers and names are checked separately by the app (it confirms them every
+time and asks again when unsure); the reviewer's sentences feed the tests for those.
+
+**How answers come back:** the reviewer returns the CSV files (UTF-8); `npm run twi:check` and
+`npm run twi:listening-check` report what can be applied, what needs a second look, and the
+reviewer's questions, before anything is saved (`--write`). Every change is tested before release.
+
+**What the reviewer gets:** the two sheets and the recording script. They hold app text and test
+sentences only, never customer data, so no customer data leaves the team.
+
+**Done when** (from the acceptance criteria): every shown row is `OK` or `Changed` (none
+unreviewed, no open `Question`); the listening sheet is reviewed and the understanding score is
+measured on the reviewed and recorded sentences, Twi separately from English, against the 95%
+target; and the reviewer has listened to the voice replies. Until then, Twi stays marked as a
+draft.
+
+**Options for who** (unchanged): a paid professional translator; a university linguistics
+department; trusted native speakers among the co-builders or pilot users. The PRD's
+"financial language datasets" suggests more than one speaker for the listening sentences.
+
+**OWNER ACTION:** choose who (and how many), the budget and the date. Nothing else blocks it.
 
 ## 5. Production AI provider (understanding requests): ✅ decided (18 Dec 2026): free rules for the pilot, AI tested before launch
 

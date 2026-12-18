@@ -86,3 +86,24 @@ These can't be settled in code alone. Each should be closed before real customer
 8. **Logging.** Unhandled errors are logged with their details on the server (never sent to
    the client). Production logging should be checked for personal data.
 9. **Independent assessment.** A professional penetration test and code review (PRD §44, §46).
+
+## Real mode with Hubtel (18 Dec 2026)
+
+Checked: the Hubtel connection, its callbacks, the server finishing approved payments, the daily
+review, settings and the production start-up.
+
+| # | Finding | Result | Test |
+|---|---|---|---|
+| 6 | **Cancel during a payout.** "Cancel" and "report as scam" could mark a payment cancelled while the server (or a second tap) was paying it out: the money would move, the app would say cancelled, and the review skipped it. More likely once the server finishes approved payments by itself. | Fixed: cancel answers "being sent right now" while a send runs; a scam report is always kept but doesn't mark such a payment stopped. The daily review also flags any payout asked of Hubtel for a payment that ended in the app (`payout_after_end`). | ✅ `tests/api-payments.test.ts`, `tests/hubtel.test.ts` |
+| 7 | **Approved, app closed.** A payment the sender approved stayed unpaid until they reopened the app, then could end as a refund case. | Fixed: Hubtel's callback starts a status check at once; approvals waiting over five minutes are checked every minute for a day. The status check decides. | ✅ |
+| 8 | Callbacks | Accepted only from Hubtel's documented address (403 otherwise, checked on a running real-mode server), recorded as received, never decide anything; unknown references listed by the daily review. | ✅ |
+| 9 | Secrets | No secret in the repository or its history (scanned); only `.env.example` is tracked, with names only; `hubtel:check` and the alerts print no keys; alert texts hold no customer data. | ✅ |
+| 10 | Dependencies | `npm audit`: 0 vulnerabilities (all and production). | ✅ |
+| 11 | Start-up gate | Real mode refuses to start and names what's missing (invite list, SMS, provider, backups, `PUBLIC_URL`, demo data, the real-mode app); with every setting it starts, `/healthz` answers 200, and features not live answer 503. | ✅ (run by hand) |
+
+Open item 4 above is closed: the site sends `Strict-Transport-Security`,
+`frame-ancestors 'none'`, `nosniff` and `no-referrer` itself (`src/server/site.ts`). Open item 1
+is half closed: customer sign-in codes go by Hubtel SMS to invited numbers only (staff
+sign-in is still off in real mode). Open item 2 (limits by network address) remains for the
+server: in the pilot only invited numbers can get a code, which limits SMS abuse; add a
+firewall or gateway limit before opening sign-up.

@@ -12,6 +12,7 @@ identical to the guide, so follow the guide and copy from here.
 | `voice-finance-offsite.service`, `.timer` | `/etc/systemd/system/` | DEPLOY-GHANA §7 |
 | `voice-finance-restore-check.service` | `/etc/systemd/system/` | DEPLOY-GHANA §8 |
 | `voice-finance-hubtel-review.service`, `.timer` | `/etc/systemd/system/` | GO-LIVE §7 |
+| `voice-finance-alert@.service` (texts the team when a timed job fails) | `/etc/systemd/system/` | GO-LIVE §7 |
 
 Replace `app.example.com.gh` with the real domain. Secrets go only into `/etc/voice-finance/env`
 on the server, never into this repository.

@@ -69,6 +69,8 @@ VF_BACKUP_DIR=/var/backups/voice-finance
 VF_BACKUP_KEY=
 VF_BACKUP_HOUR=1
 VF_BACKUP_KEEP=30
+# The team's phones for server alerts (timed jobs that fail), comma-separated.
+VF_ALERT_PHONES=
 # Hubtel payments
 HUBTEL_API_ID=
 HUBTEL_API_KEY=
@@ -201,6 +203,7 @@ The daily review runs by itself at 07:00 with a timer:
 ```ini
 [Unit]
 Description=Daily Hubtel review (payments the team must handle)
+OnFailure=voice-finance-alert@%N.service
 
 [Service]
 Type=oneshot
@@ -229,8 +232,54 @@ sudo systemctl daemon-reload && sudo systemctl enable --now voice-finance-hubtel
 journalctl -u voice-finance-hubtel-review -n 50     # this morning's review
 ```
 
-It exits with code 2 when anything needs the team, so `systemctl --failed` shows it until the
-next clean run. It never refunds or changes anything itself: the team decides.
+It never refunds or changes anything itself: the team decides. Its exit code says what happened:
+
+| Code | Meaning | Do |
+|---|---|---|
+| 0 | Nothing to do | Nothing. |
+| 2 | Payments need the team (lists in the log) | Handle each one today (below), then run it again by hand to confirm it's clean. |
+| 3 | Some payments couldn't be checked with Hubtel (Hubtel unreachable, or the server not allow-listed) | Run `npm run hubtel:check`; once it passes, run the review again. |
+| 1 | The review itself failed (a crash: no database, unreadable settings) | Read the log; fix; run it again. |
+
+**Alerts.** Any code but 0 counts as a failure, and systemd then texts the team
+(`VF_ALERT_PHONES`) with Hubtel SMS: the job, what the code means, and where to look. Never
+customer data. The same alert covers the restore drill and the off-site copy (DEPLOY-GHANA §7, §8).
+
+`/etc/systemd/system/voice-finance-alert@.service`:
+
+```ini
+[Unit]
+Description=Text the team that %i failed
+
+[Service]
+Type=oneshot
+User=voicefinance
+WorkingDirectory=/srv/voice-finance/app
+EnvironmentFile=/etc/voice-finance/env
+ExecStart=/usr/bin/node dist/src/server/alert-cli.js %i
+```
+
+```bash
+sudo systemctl daemon-reload
+# Test the alert once (sends one real SMS to VF_ALERT_PHONES):
+sudo systemctl start voice-finance-alert@voice-finance-hubtel-review.service
+journalctl -u voice-finance-alert@voice-finance-hubtel-review.service -n 20
+```
+
+If an alert can't be sent (no phones set, SMS settings incomplete, Hubtel refused it), the alert
+job fails too: `systemctl --failed` lists it, and the reason is in its log. That's why the
+outside uptime check (DEPLOY-GHANA §10) should also watch the server: alerts need the server and
+Hubtel SMS to be up.
+
+**Recovery.**
+
+- *A missed run* (server off at 07:00): `Persistent=true` runs it at the next start. Check with
+  `systemctl list-timers voice-finance-hubtel-review.timer`.
+- *Run it by hand:* `sudo systemctl start voice-finance-hubtel-review.service`, then read the log.
+- *Clear the failed mark* once handled: `sudo systemctl reset-failed voice-finance-hubtel-review.service`.
+- *The timer stopped:* `sudo systemctl enable --now voice-finance-hubtel-review.timer`.
+- *Hubtel down for a day or more:* payments waiting for approval over a day are no longer
+  checked automatically; the review lists them (code 2). Check each in Hubtel's dashboard.
 
 - `npm run -s hubtel:review` (as in step 6.7) every morning, or read the timer's output above. It first asks Hubtel about payments
   that ended in the app without a payout in the last 14 days (cancelled, declined, expired), in

@@ -113,7 +113,8 @@ people, not code. We keep the open decisions listed at the end.
   real agent registers come from the networks (⛔ no partner chosen). Not yet linked to
   the Agent mode ledger (that's the agent's own side).
 - 🟡 **Twi:** screen text drafted and the mixed-language demo works. Native-speaker
-  review is still needed.
+  review is still needed (decision 4: requirement, work and "done when" in
+  `docs/DECISIONS-NEEDED.md` §4; who does it is open).
   - ✅ Twi speech to text (decision 3: Khaya AI). In Twi, the microphone records on the phone
     (16 kHz mono WAV, Khaya's recommended format, ends by itself after a 1.2 s pause or 15 s),
     sends it to our server (`POST /speech/transcribe?language=twi`, signed in, 10 a minute per
@@ -296,6 +297,13 @@ needs credentials from a Kowri rep.
     at 07:00 (timer) and exits 2 when the team must act; `deploy/` holds the Accra server files,
     kept identical to the guides by a test. Tried: 1,261 unit tests, 27 browser tests and both
     real-mode browser tests passed (the fake Hubtel now sends its callback; one payout).
+  - Daily review alerts and recovery: the review's exit code says what happened (0 nothing, 2
+    the team must act, 3 Hubtel couldn't be reached for some, 1 failed); any failure texts the
+    team (`VF_ALERT_PHONES`, Hubtel SMS, no customer data), also for the restore drill and the
+    off-site copy; recovery steps in GO-LIVE §7. Fixed: cancel or a scam report could mark a
+    payment cancelled while it was being paid out. Settings templates now match GO-LIVE step 3,
+    and a test fails if any names a setting the code doesn't read. Decision 4's record written
+    from the PRDs. Security addendum in `docs/SECURITY-REVIEW.md` (npm audit 0, no secrets).
   - Next (needs the user and Hubtel): merchant account and keys, the server on Hubtel's
     allow-list, an approved SMS sender name, a funded disbursement account, and written
     confirmation from Hubtel and the lawyer that collect-then-pay-out is allowed.

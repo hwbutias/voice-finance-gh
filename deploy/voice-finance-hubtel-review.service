@@ -1,5 +1,6 @@
 [Unit]
 Description=Daily Hubtel review (payments the team must handle)
+OnFailure=voice-finance-alert@%N.service
 
 [Service]
 Type=oneshot

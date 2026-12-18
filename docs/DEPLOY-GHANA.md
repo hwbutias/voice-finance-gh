@@ -182,6 +182,7 @@ the second site (`backup@backup.example.gh` here):
 ```ini
 [Unit]
 Description=Copy encrypted backups to the second site
+OnFailure=voice-finance-alert@%N.service
 
 [Service]
 Type=oneshot
@@ -221,6 +222,7 @@ the second site never sees the key.
 ```ini
 [Unit]
 Description=Weekly restore drill
+OnFailure=voice-finance-alert@%N.service
 
 [Service]
 Type=oneshot

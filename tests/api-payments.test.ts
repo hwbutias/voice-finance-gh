@@ -423,3 +423,30 @@ describe("the server finishes approved payments itself (reconcileApprovals)", ()
     expect(status(p.body.id)).not.toBe("successful");
   });
 });
+
+describe("a payment being sent can't be marked cancelled at the same moment", () => {
+  it("cancel and scam report wait for the send: the payment ends as sent, the report is kept", async () => {
+    const id = await readyToSubmit();
+    const mock = providers["telecel-cash"]!;
+    mock.approveAuthorisation(authorisationId(id));
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const real = mock.submitTransaction.bind(mock);
+    mock.submitTransaction = async (...args) => {
+      await gate;
+      return real(...args);
+    };
+    const sending = api.reconcileApprovals({ transactionId: id });
+    await new Promise((r) => setTimeout(r, 10));
+
+    const cancel = await call("POST", `/transactions/${id}/cancel`);
+    expect(cancel).toMatchObject({ status: 409, body: { error: "in_progress" } });
+    const scam = await call("POST", `/transactions/${id}/report-scam`, { body: { reason: "pressured" } });
+    expect(scam.status).toBe(201);
+    expect(scam.body.stopped).toBe(false);
+
+    release();
+    expect(await sending).toEqual({ checked: 1, results: [{ id, status: "successful" }] });
+    expect(await telecelBalance()).toBe(cedis(600 - 101));
+  });
+});

@@ -7,7 +7,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { openDatabase, type Database } from "../src/db/index.js";
 import { pesewas } from "../src/money.js";
 import { HubtelProvider, hubtelReference, hubtelSms, fromHubtelAmount, toHubtelAmount } from "../src/provider/hubtel.js";
-import { hubtelEndedWithoutPayout, hubtelPaymentsToReview, hubtelStillAwaitingApproval, hubtelUnmatchedCallbacks, recordHubtelCallback, sqliteHubtelPaymentStore } from "../src/provider/hubtel-store.js";
+import { hubtelEndedWithoutPayout, hubtelPaymentsToReview, hubtelPayoutAfterEnd, hubtelStillAwaitingApproval, hubtelUnmatchedCallbacks, recordHubtelCallback, sqliteHubtelPaymentStore } from "../src/provider/hubtel-store.js";
 import { DEMO_USER, seedDemoData } from "../src/server/dev.js";
 import { sessionAuthenticator } from "../src/server/auth.js";
 import type { ApiRequest } from "../src/server/http.js";
@@ -293,6 +293,20 @@ describe("a payment: collect, then pay out", () => {
       { kind: "receive", clientReference: "vfcnotours", responseCode: "0000", receivedAt: at.toISOString() },
       { kind: "send", clientReference: null, responseCode: "0000", receivedAt: at.toISOString() },
     ]);
+  });
+
+  it("the daily review finds a payout asked of Hubtel for a payment that ended in the app (records disagree)", async () => {
+    seedDemoData(db, new Date("2026-12-18T09:00:00Z"));
+    const account = (db.prepare("SELECT id FROM financial_accounts WHERE user_id = ? LIMIT 1").get(DEMO_USER) as { id: string }).id;
+    db.prepare("INSERT INTO transactions (id, user_id, status, amount_minor, source_account_id, recipient_id, created_at, updated_at) VALUES (?, ?, 'cancelled', 500, ?, 'r', 'x', 'x')").run(TX, DEMO_USER, account);
+    await started();
+    expect(hubtelPayoutAfterEnd(db)).toEqual([]);
+    const store = sqliteHubtelPaymentStore(db);
+    store.save({ ...store.get(TX)!, payoutRequested: true });
+    expect(hubtelPayoutAfterEnd(db)).toEqual([TX]);
+    expect(hubtelEndedWithoutPayout(db, new Date("2000-01-01"))).toEqual([]);
+    store.flag(TX, "payout_after_end");
+    expect(hubtelPayoutAfterEnd(db)).toEqual([]);
   });
 
   it("treats a refunded collection as declined (nothing sent)", async () => {

@@ -17,10 +17,11 @@ been sent, and no Hubtel credentials exist yet.
 | Command | Result |
 |---|---|
 | `npm run typecheck` | exit 0 |
-| `npx vitest run` | 112 files, 1,261 tests passed |
+| `npx vitest run` | 114 files, 1,274 tests passed |
 | `npm run build` | exit 0 |
 | `npm run e2e` (browser tests) | 27 passed |
 | `npm run build:live` then `npx playwright test --project=live` | 2 passed |
+| `npm audit` | 0 vulnerabilities |
 
 There is no lint script in this project; TypeScript runs in strict mode.
 
@@ -30,7 +31,7 @@ There is no lint script in this project; TypeScript runs in strict mode.
 |---|---|
 | `docs/HUBTEL.md`, `.env.example`, `docs/GO-LIVE.md` exist | Yes |
 | Commit `076d33c` (declines, daily review) | Yes: "Go-live guide; Hubtel declines and the daily review" |
-| 1,241 unit tests | That was the count at `076d33c`; now 1,261 (tests added since) |
+| 1,241 unit tests | That was the count at `076d33c`; now 1,274 (tests added since) |
 | Collection statuses only `Paid`, `Unpaid`, `Refunded`; no invented `Failed` | Yes (`src/provider/hubtel.ts`, `collectionStatus`) |
 | `2001` callback + `Unpaid` → declined; never overrides `Paid` | Yes; tests "a decline…" and "a 2001 callback never overrides a Paid collection" (`tests/hubtel.test.ts`) |
 | `npm run hubtel:review` checks 14 days for late collections | Yes; now also lists approvals waiting over a day and callbacks matching no payment |
@@ -49,6 +50,7 @@ There is no lint script in this project; TypeScript runs in strict mode.
 | Amount mismatch → never paid out, flagged | tests "stops if Hubtel would ask… a different amount", "never pays out when the collected amount differs" |
 | Late approval after a cancel → flagged, never refunded automatically | daily review (`collected_after_end`) |
 | Unknown-reference callback → audited | **New:** listed by the daily review |
+| Cancel or scam report can't mark a payment cancelled mid-payout; a payout for an ended payment is flagged | **New:** `tests/api-payments.test.ts`, `tests/hubtel.test.ts` (SECURITY-REVIEW #6) |
 | Keys never in logs, the app or the repository | settings named, never printed; `npm run hubtel:check` prints none |
 | Read-only key check before go-live | `npm run hubtel:check` (GO-LIVE step 5) |
 
@@ -66,7 +68,15 @@ before looking at keys.
 
 Ready to copy: [deploy/](../deploy/README.md) (service, Caddy with TLS 1.3 and the callback
 IP rule, settings template without values, backups, restore drill, the daily Hubtel review
-timer). Steps: [DEPLOY-GHANA.md](DEPLOY-GHANA.md) then [GO-LIVE.md](GO-LIVE.md).
+timer, and the alert that texts the team when any timed job fails). Steps:
+[DEPLOY-GHANA.md](DEPLOY-GHANA.md) then [GO-LIVE.md](GO-LIVE.md) (§7: review exit codes, alerts
+and recovery). The unit files pass `systemd-analyze verify` (systemd 255). Tests keep the
+files, the guides and the settings templates in step, and every setting named in them is one the
+code reads.
+
+Start-up checked by hand: with no settings, real mode refuses and names each missing piece; with
+placeholder settings it starts, `/healthz` answers 200, a callback from another address gets
+403, and smart rules answer 503.
 
 ## OWNER ACTION
 
@@ -78,8 +88,10 @@ timer). Steps: [DEPLOY-GHANA.md](DEPLOY-GHANA.md) then [GO-LIVE.md](GO-LIVE.md).
 5. Written confirmation from your lawyer that collect-then-pay-out is allowed under the
    licence path (decision 1); the Bank of Ghana licence or a licensed partner.
 6. Choose the backup key holders and the second backup site (DEPLOY-GHANA §7).
-7. Decision 4: who reviews the Twi (1,434 rows in `docs/twi-review/twi-review.csv`; 0 reviewed).
-8. The invited phone numbers for the pilot (`VF_INVITED_PHONES`).
+7. Decision 4: who reviews the Twi, how many people, budget and date. The requirement, the
+   work and "done when" are written from the PRDs in DECISIONS-NEEDED.md §4.
+8. The invited phone numbers for the pilot (`VF_INVITED_PHONES`), and the team's phones for
+   server alerts (`VF_ALERT_PHONES`).
 9. An outside uptime check on `/healthz` and who it alerts.
 10. Approve the first GH₵1 payment between two of the team's own phones (GO-LIVE §6), and
     approve the one test SMS (`hubtel:check --sms`).

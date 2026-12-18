@@ -104,3 +104,18 @@ export function hubtelStillAwaitingApproval(db: Database, before: Date): { trans
       .all(before.toISOString()) as { transaction_id: string; created_at: string }[]
   ).map((r) => ({ transactionId: r.transaction_id, since: r.created_at }));
 }
+
+/**
+ * Payments whose payout was asked of Hubtel although the payment ended in the app (cancelled,
+ * failed, expired): the app and Hubtel disagree. Not yet flagged. The daily review flags them
+ * for the team ("payout_after_end").
+ */
+export function hubtelPayoutAfterEnd(db: Database): string[] {
+  const rows = db
+    .prepare(
+      `SELECT h.transaction_id, h.payment_json FROM hubtel_payments h JOIN transactions t ON t.id = h.transaction_id
+       WHERE t.status IN ('cancelled', 'failed', 'expired') AND h.needs_review IS NULL`,
+    )
+    .all() as { transaction_id: string; payment_json: string }[];
+  return rows.filter((r) => (JSON.parse(r.payment_json) as { payoutRequested?: boolean }).payoutRequested === true).map((r) => r.transaction_id);
+}

@@ -961,6 +961,9 @@ export function createPaymentsApi(deps: PaymentsDeps): PaymentsApi {
     withUser(async (request, { id }, { userId }) => {
       if (!EmptyBody.safeParse(request.body).success) return problem(400, "invalid_request", "This request takes no body.");
       if (!ownTransaction(userId, id!)) return problem(404, "not_found", "No such transaction.");
+      // Being sent right now (by the app or the server's own check): never mark it cancelled while
+      // the provider may be paying it out. The status shows the outcome in a moment.
+      if (busy.has(id!)) return problem(409, "in_progress", "This payment is being sent right now. Check its status in a moment.");
       const cancelled = apply(id!, { type: "cancel" });
       if (!cancelled.ok) {
         return problem(409, cancelled.error, "This payment can no longer be cancelled here: it was already sent or finished.");
@@ -979,7 +982,8 @@ export function createPaymentsApi(deps: PaymentsDeps): PaymentsApi {
       if (!body.success) return badRequest(body.error.issues);
       const stored = ownTransaction(userId, id!);
       if (!stored) return problem(404, "not_found", "No such transaction.");
-      const cancelled = apply(id!, { type: "cancel" });
+      // The report is always kept; a payment being sent right now isn't marked stopped (it may be paid out).
+      const cancelled: RepoResult<Stored> = busy.has(id!) ? { ok: false, error: "event_not_allowed", message: "Being sent right now." } : apply(id!, { type: "cancel" });
       const report = risks.report(userId, { id: `FR-${randomUUID()}`, transactionId: id!, reason: body.data.reason }, now());
       const latest = cancelled.ok ? cancelled.value : transactions.get(id!)!;
       return json(201, {
