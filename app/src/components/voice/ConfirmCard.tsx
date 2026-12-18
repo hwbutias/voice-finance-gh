@@ -57,7 +57,7 @@ export function ConfirmCard({ prepared, changed, t, onConfirm, onReportScam, onC
   ];
 
   return (
-    <section aria-labelledby="confirm-title" className="rounded-[20px] border border-line bg-surface p-5">
+    <section aria-labelledby="confirm-title" className="rounded-[20px] glass p-5">
       <h2 id="confirm-title" className="text-lg font-semibold">
         {t.voice.confirmTitle}
       </h2>

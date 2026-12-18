@@ -36,7 +36,7 @@ export function BusinessAccounts({ accounts, t, onSweep }: Props) {
   const bank = business.find((a) => a.kind === "bank") ?? connected.find((a) => a.kind === "bank");
 
   return (
-    <section aria-label={g.title} className="mx-5 mt-4 rounded-2xl border border-line bg-surface p-4">
+    <section aria-label={g.title} className="mx-5 mt-4 rounded-2xl glass p-4">
       <div className="flex items-start justify-between gap-2">
         <h2 className="font-semibold">{g.title}</h2>
         <button type="button" onClick={() => setChoosing(!choosing)} className="min-h-9 text-sm font-medium underline">

@@ -54,9 +54,9 @@ const STEP_ICON: Record<Step, LucideIcon> = {
 const COUNTED: readonly Step[] = ["language", "phone", "code", "mode", "privacy", "permissions"];
 
 const primary =
-  "min-h-12 w-full rounded-2xl bg-brand text-base font-medium text-hero-text hover:opacity-90 disabled:opacity-40 dark:bg-accent dark:text-[#171C46] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
+  "min-h-12 w-full rounded-2xl bg-brand text-base font-medium text-hero-text hover:opacity-90 disabled:opacity-40 dark:bg-[linear-gradient(90deg,#1463f3,#853bff)] dark:text-white dark:shadow-[0_0_22px_-4px_rgba(23,107,255,0.7)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
 const field =
-  "mt-1 min-h-12 w-full rounded-2xl border border-line bg-surface px-4 text-base focus-visible:outline-2 focus-visible:outline-accent";
+  "mt-1 min-h-12 w-full rounded-2xl glass px-4 text-base focus-visible:outline-2 focus-visible:outline-accent";
 
 export function Onboarding({ t, language, onLanguageChange, onDone, signIn: given, voice, onLook }: Props) {
   const [fallback] = useState(() => new LocalSignIn());
@@ -190,7 +190,7 @@ export function Onboarding({ t, language, onLanguageChange, onDone, signIn: give
                   }}
                   className={`mt-4 flex min-h-16 w-full items-center gap-3 rounded-2xl border-2 px-4 py-3 text-left ${readAloud ? "border-accent bg-accent/15" : "border-line bg-surface"}`}
                 >
-                  <span aria-hidden="true" className="grid size-11 shrink-0 place-items-center rounded-full bg-brand text-hero-text dark:bg-accent dark:text-[#171C46]">
+                  <span aria-hidden="true" className="grid size-11 shrink-0 place-items-center rounded-full bg-brand text-hero-text dark:bg-[linear-gradient(90deg,#1463f3,#853bff)] dark:text-white dark:shadow-[0_0_22px_-4px_rgba(23,107,255,0.7)]">
                     <Volume2 {...ICON} size={24} />
                   </span>
                   <span className="flex-1">
@@ -200,7 +200,7 @@ export function Onboarding({ t, language, onLanguageChange, onDone, signIn: give
                   {readAloud && <Check {...ICON} size={22} />}
                 </button>
               ) : (
-                <p className="mt-4 rounded-2xl border border-line bg-surface p-3 text-sm text-muted">{o.cantSpeak}</p>
+                <p className="mt-4 rounded-2xl glass p-3 text-sm text-muted">{o.cantSpeak}</p>
               ))}
             <p className="mt-4 text-base leading-[1.5] text-muted">{LIVE ? o.welcomeBodyLive : o.welcomeBody}</p>
             <ul className="mt-6 space-y-3">
@@ -489,7 +489,7 @@ export function Onboarding({ t, language, onLanguageChange, onDone, signIn: give
 function Permission(props: { icon: React.ReactNode; title: string; body: string; value: boolean | null; t: Strings; onChange: (allow: boolean) => void }) {
   const o = props.t.onboarding;
   return (
-    <section className="mt-5 rounded-2xl border border-line bg-surface p-4">
+    <section className="mt-5 rounded-2xl glass p-4">
       <h2 className="flex items-center gap-2 font-semibold">
         {props.icon}
         {props.title}

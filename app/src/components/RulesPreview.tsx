@@ -15,10 +15,10 @@ export function RulesPreview({ rules, hidden, t, onSeeAll }: { rules: readonly D
           {t.seeAll}
         </button>
       </div>
-      {rules.length === 0 && <p className="mt-3 rounded-2xl border border-line bg-surface p-4 text-sm text-muted">{t.automation.empty}</p>}
+      {rules.length === 0 && <p className="mt-3 rounded-2xl glass p-4 text-sm text-muted">{t.automation.empty}</p>}
       <ul className="mt-3 space-y-3">
         {rules.map((rule) => (
-          <li key={rule.id} className="rounded-2xl border border-line bg-surface p-4">
+          <li key={rule.id} className="rounded-2xl glass p-4">
             <div className="flex items-center gap-3">
               <span className="grid size-10 place-items-center rounded-full bg-accent text-[#171C46]">
                 <ShieldCheck {...ICON} size={20} />

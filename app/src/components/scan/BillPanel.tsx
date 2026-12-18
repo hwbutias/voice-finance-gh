@@ -98,7 +98,7 @@ export function BillPanel({ t, Reader, onQr, onPay }: Props) {
       ? BILLERS.filter((b) => found.billerOptions.includes(b.id))
       : BILLERS;
   const button =
-    "flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl border border-line bg-surface px-4 text-sm font-medium hover:border-accent focus-visible:outline-2 focus-visible:outline-accent";
+    "flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl glass px-4 text-sm font-medium hover:border-accent focus-visible:outline-2 focus-visible:outline-accent";
   const input =
     "mt-1 min-h-12 w-full rounded-xl border bg-surface px-3 text-base";
 

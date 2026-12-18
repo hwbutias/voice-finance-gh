@@ -194,7 +194,7 @@ export function ScanScreen({ t, onBack, onPay, onPayBill }: Props) {
     });
 
   const button =
-    "flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl border border-line bg-surface px-4 text-sm font-medium hover:border-accent focus-visible:outline-2 focus-visible:outline-accent";
+    "flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl glass px-4 text-sm font-medium hover:border-accent focus-visible:outline-2 focus-visible:outline-accent";
 
   return (
     <div className="flex h-full flex-col bg-canvas">

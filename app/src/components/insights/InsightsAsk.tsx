@@ -71,7 +71,7 @@ export function InsightsAsk({ store, t, language, hidden, voice, onAction, speec
   };
 
   return (
-    <section aria-label={a.label} className="mx-5 mt-3 rounded-2xl border border-line bg-surface p-3">
+    <section aria-label={a.label} className="mx-5 mt-3 rounded-2xl glass p-3">
       <form
         className="flex items-center gap-2"
         onSubmit={(e) => {
@@ -92,7 +92,7 @@ export function InsightsAsk({ store, t, language, hidden, voice, onAction, speec
             <Mic {...ICON} size={18} />
           </button>
         )}
-        <button type="submit" aria-label={a.send} disabled={busy} className="grid size-11 shrink-0 place-items-center rounded-full bg-brand text-white disabled:opacity-50 dark:bg-accent dark:text-[#171C46]">
+        <button type="submit" aria-label={a.send} disabled={busy} className="grid size-11 shrink-0 place-items-center rounded-full bg-brand text-white disabled:opacity-50 dark:bg-[linear-gradient(90deg,#1463f3,#853bff)] dark:text-white dark:shadow-[0_0_22px_-4px_rgba(23,107,255,0.7)]">
           <SendHorizontal {...ICON} size={18} />
         </button>
       </form>

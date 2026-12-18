@@ -54,14 +54,14 @@ export function ReportTab({ store, t, language, period, onPeriod, voice: voiceIn
             type="button"
             aria-pressed={period === k}
             onClick={() => onPeriod(k)}
-            className={`min-h-10 shrink-0 rounded-full px-4 text-sm font-medium ${period === k ? "bg-brand text-white dark:bg-accent dark:text-[#171C46]" : "border border-line bg-surface text-ink"}`}
+            className={`min-h-10 shrink-0 rounded-full px-4 text-sm font-medium ${period === k ? "bg-brand text-white dark:bg-[linear-gradient(90deg,#1463f3,#853bff)] dark:text-white dark:shadow-[0_0_22px_-4px_rgba(23,107,255,0.7)]" : "border border-line bg-surface text-ink"}`}
           >
             {r.periods[k]}
           </button>
         ))}
       </div>
 
-      <section aria-label={r.tab} className="mx-5 mt-4 rounded-2xl border border-line bg-surface p-4">
+      <section aria-label={r.tab} className="mx-5 mt-4 rounded-2xl glass p-4">
         <p className="text-sm font-medium">{range(report.range)}</p>
         <p className="text-xs text-muted">{prevEmpty ? r.noPrevious : r.compared(range(p.range))}</p>
         <dl className="mt-3 text-sm">
@@ -107,7 +107,7 @@ export function ReportTab({ store, t, language, period, onPeriod, voice: voiceIn
       </section>
 
       <div className="mt-4 grid gap-2 px-5">
-        <button type="button" onClick={download} className="flex min-h-12 items-center justify-center gap-2 rounded-xl bg-brand px-4 font-medium text-white dark:bg-accent dark:text-[#171C46]">
+        <button type="button" onClick={download} className="flex min-h-12 items-center justify-center gap-2 rounded-xl bg-brand px-4 font-medium text-white dark:bg-[linear-gradient(90deg,#1463f3,#853bff)] dark:text-white dark:shadow-[0_0_22px_-4px_rgba(23,107,255,0.7)]">
           <Download {...ICON} size={18} />
           {r.download}
         </button>

@@ -527,7 +527,7 @@ function Audit({ api }: { api: AdminApi }) {
       </h1>
       <p className="mt-1 text-sm text-muted">Everything staff open or decide, refusals and failed sign-ins. Entries can't be changed or deleted. Reading this log is recorded too.</p>
       <Problem text={error} />
-      <div className="mt-4 overflow-x-auto rounded-2xl border border-line bg-surface">
+      <div className="mt-4 overflow-x-auto rounded-2xl glass">
         <table className="w-full text-left text-sm">
           <thead className="text-xs text-muted">
             <tr>

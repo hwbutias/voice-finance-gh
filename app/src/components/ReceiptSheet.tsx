@@ -77,7 +77,7 @@ export function ReceiptSheet({ receipt, t, hidden = false, onClose }: Props) {
   };
 
   const button =
-    "flex min-h-12 flex-1 items-center justify-center gap-2 rounded-2xl border border-line bg-surface px-4 font-medium hover:border-accent focus-visible:outline-2 focus-visible:outline-accent";
+    "flex min-h-12 flex-1 items-center justify-center gap-2 rounded-2xl glass px-4 font-medium hover:border-accent focus-visible:outline-2 focus-visible:outline-accent";
 
   return (
     <div className="absolute inset-0 z-30 flex items-end bg-black/40" role="dialog" aria-modal="true" aria-labelledby="receipt-title">
@@ -130,7 +130,7 @@ export function ReceiptSheet({ receipt, t, hidden = false, onClose }: Props) {
               {x.download}
             </button>
           </div>
-          <button type="button" onClick={onClose} className="min-h-12 w-full rounded-2xl bg-brand font-medium text-white dark:bg-accent dark:text-[#171C46]">
+          <button type="button" onClick={onClose} className="min-h-12 w-full rounded-2xl bg-brand font-medium text-white dark:bg-[linear-gradient(90deg,#1463f3,#853bff)] dark:text-white dark:shadow-[0_0_22px_-4px_rgba(23,107,255,0.7)]">
             {x.close}
           </button>
         </div>
@@ -157,7 +157,7 @@ export function ReceiptButton({ load, t, hidden = false, className }: { load: ()
         onClick={() => void open()}
         className={
           className ??
-          "flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl border border-line bg-surface px-4 font-medium hover:border-accent focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50"
+          "flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl glass px-4 font-medium hover:border-accent focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50"
         }
       >
         <ReceiptText {...ICON} size={18} />

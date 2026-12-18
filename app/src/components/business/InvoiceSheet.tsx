@@ -12,7 +12,7 @@ import { Money } from "../Money";
 type Props = { store: BusinessBackend; t: Strings; invoiceId: string; onClose: () => void };
 type View = { kind: "detail" } | { kind: "pay" } | { kind: "request" } | { kind: "receipt"; entryId: string } | { kind: "cancel" };
 
-const chip = (on: boolean) => `min-h-10 rounded-xl px-3 text-sm font-medium ${on ? "bg-brand text-white dark:bg-accent dark:text-[#171C46]" : "border border-line bg-canvas"}`;
+const chip = (on: boolean) => `min-h-10 rounded-xl px-3 text-sm font-medium ${on ? "bg-brand text-white dark:bg-[linear-gradient(90deg,#1463f3,#853bff)] dark:text-white dark:shadow-[0_0_22px_-4px_rgba(23,107,255,0.7)]" : "border border-line bg-canvas"}`;
 
 export function InvoiceSheet({ store, t, invoiceId, onClose }: Props) {
   const g = t.business.inv;
@@ -112,7 +112,7 @@ export function InvoiceSheet({ store, t, invoiceId, onClose }: Props) {
 
             <div className="mt-4 grid gap-2">
               {open && (
-                <button type="button" onClick={() => setView({ kind: "pay" })} className="min-h-12 rounded-xl bg-brand px-4 font-medium text-white dark:bg-accent dark:text-[#171C46]">
+                <button type="button" onClick={() => setView({ kind: "pay" })} className="min-h-12 rounded-xl bg-brand px-4 font-medium text-white dark:bg-[linear-gradient(90deg,#1463f3,#853bff)] dark:text-white dark:shadow-[0_0_22px_-4px_rgba(23,107,255,0.7)]">
                   {g.recordPayment}
                 </button>
               )}
@@ -204,7 +204,7 @@ function PaymentForm({ store, t, invoiceId, owed, issuedOn, onDone }: { store: B
         type="button"
         disabled={amount === null || amount > owed || busy}
         onClick={() => void save()}
-        className="mt-4 min-h-12 w-full rounded-xl bg-brand px-4 font-medium text-white disabled:opacity-50 dark:bg-accent dark:text-[#171C46]"
+        className="mt-4 min-h-12 w-full rounded-xl bg-brand px-4 font-medium text-white disabled:opacity-50 dark:bg-[linear-gradient(90deg,#1463f3,#853bff)] dark:text-white dark:shadow-[0_0_22px_-4px_rgba(23,107,255,0.7)]"
       >
         {g.savePayment}
       </button>
@@ -233,7 +233,7 @@ function ShareText({ t, text, title, smsTo, hint }: { t: Strings; text: string; 
       </pre>
       <div className="mt-3 grid gap-2">
         {canShare && (
-          <button type="button" onClick={() => void navigator.share({ title, text }).catch(() => undefined)} className="min-h-12 rounded-xl bg-brand px-4 font-medium text-white dark:bg-accent dark:text-[#171C46]">
+          <button type="button" onClick={() => void navigator.share({ title, text }).catch(() => undefined)} className="min-h-12 rounded-xl bg-brand px-4 font-medium text-white dark:bg-[linear-gradient(90deg,#1463f3,#853bff)] dark:text-white dark:shadow-[0_0_22px_-4px_rgba(23,107,255,0.7)]">
             {g.share}
           </button>
         )}

@@ -16,7 +16,7 @@ export const ROLE_LABEL: Record<StaffRole, string> = {
 export const when = (iso: string | null | undefined) =>
   iso ? new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Africa/Accra" }) : "—";
 
-export const card = "rounded-2xl border border-line bg-surface p-5";
+export const card = "rounded-2xl glass p-5";
 export const btn = "min-h-11 rounded-xl border border-line bg-surface px-4 text-sm font-medium hover:border-accent focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50";
 export const primary = "min-h-11 rounded-xl bg-brand px-4 text-sm font-semibold text-white hover:opacity-90 focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50";
 

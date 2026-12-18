@@ -50,7 +50,7 @@ export function PaymentDetailScreen({ store, id, t, hidden, onBack }: Props) {
           <p className="mt-6 text-center text-sm text-muted">{a.notFound}</p>
         ) : (
           <>
-            <section className="rounded-2xl border border-line bg-surface p-5 text-center">
+            <section className="rounded-2xl glass p-5 text-center">
               <p className="text-sm text-muted">{p.bill?.biller_name ?? p.recipient.name ?? p.recipient.phone_masked}</p>
               <p className="mt-1 text-3xl font-semibold">
                 <Money amount={pesewas(p.amount_minor)} hidden={hidden} />
@@ -77,7 +77,7 @@ export function PaymentDetailScreen({ store, id, t, hidden, onBack }: Props) {
                 type="button"
                 disabled={state.checking}
                 onClick={() => void store.checkStatus(p.id)}
-                className="mt-3 flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-brand px-4 font-medium text-white disabled:opacity-50 dark:bg-accent dark:text-[#171C46]"
+                className="mt-3 flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-brand px-4 font-medium text-white disabled:opacity-50 dark:bg-[linear-gradient(90deg,#1463f3,#853bff)] dark:text-white dark:shadow-[0_0_22px_-4px_rgba(23,107,255,0.7)]"
               >
                 <RefreshCw {...ICON} size={18} />
                 {a.checkStatus}
@@ -90,7 +90,7 @@ export function PaymentDetailScreen({ store, id, t, hidden, onBack }: Props) {
               </div>
             )}
 
-            <dl className="mt-4 divide-y divide-line rounded-2xl border border-line bg-surface px-4">
+            <dl className="mt-4 divide-y divide-line rounded-2xl glass px-4">
               {row(a.amount, <Money amount={pesewas(p.amount_minor)} hidden={hidden} />)}
               {p.fee_minor !== null && row(a.fee, <Money amount={pesewas(p.fee_minor)} hidden={hidden} />)}
               {p.total_minor !== null && row(a.total, <Money amount={pesewas(p.total_minor)} hidden={hidden} />)}

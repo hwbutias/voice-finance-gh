@@ -2,25 +2,31 @@
 
 ## Current: the "glowing night" look (approved and built, 18 Dec 2026)
 
-Dark first, glowing, premium; light mode kept. Built in `app/src/styles.css` and
-`app/src/components/voice/Orb.tsx`; approved from a 10-screen preview.
+Dark first, glowing, premium; light mode kept (Profile → Appearance). Approved from a
+10-screen preview; built in `app/src/styles.css`, with `.glass` cards and `.glow-button` on
+every screen, and the companion orb in `app/src/components/voice/Orb.tsx`.
 
 | Token | HEX | Use |
 |---|---|---|
-| Indigo | `#171C46` | Brand, hero (balance) card, light-mode buttons |
+| Indigo | `#171C46` | Brand, hero (balance) card |
 | Night | `#080D25` | Dark background (`--bg-canvas`) |
-| Blue | `#176BFF` | Active tab, language switch, glow |
-| Cyan | `#00D9FF` | Accent: main buttons in dark mode, focus rings; always with Indigo text |
-| Mint | `#34D6A0` | Success |
-| Violet | `#853BFF` | Glow, the "processing" orb |
+| Blue | `#176BFF` | Glow, glowing buttons (with Violet) |
+| Cyan | `#00D9FF` | Glow, the listening ring and voice waves |
+| Mint | `#34D6A0` | Accent and success; always with Indigo text |
+| Violet | `#853BFF` | Glow, glowing buttons |
 | Light | `#F7F8FA` | Light-mode background |
 
-Contrast (WCAG 2.2 AA): body text #EEF4FF on Night 17:1; muted #9FB3D9 on Night 9.1:1 and
-on the card colour #10163A 8.3:1; Indigo on Cyan 9.6:1; white on Blue 4.6:1
-(used only for short bold labels); light-mode muted #5B6478 on #F7F8FA 5.6:1.
+Contrast (WCAG 2.2 AA, computed): body text #EEF4FF on Night 17.4:1; muted #A3B2D6 on Night
+9.0:1 and on the card colour #0F1638 8.3:1; Indigo on Mint 8.7:1; white on Blue 4.6:1 (short
+bold labels only); light-mode muted #667085 on #F7F8FA 4.7:1.
 
-The orb has one look per assistant state; its caption always names the state, so colour is
-never the only signal. Headings use Sora; body text Inter. Low-data mode uses the phone's own
+**The orb has one look per assistant state** (`ORB_LOOK`): ready (blue sphere that breathes),
+listening (spinning light ring and cyan waves), processing (violet pulse), speaking (waves),
+needs a detail (amber, question mark), prepared (cyan, shield), approve on phone (indigo,
+lock), done (mint, tick), didn't go through (rose, warning). The caption or card always names
+the state too, so colour is never the only signal. Motion stops under "reduce motion".
+
+Headings use Sora (self-hosted, pinned); body text Inter. Low-data mode uses the phone's own
 font for both.
 
 The rest of this file is the earlier proposal (mint and indigo, light first), kept for its

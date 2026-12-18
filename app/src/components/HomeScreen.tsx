@@ -7,7 +7,6 @@ import { AccountsStrip } from "./AccountsStrip";
 import { BalanceCard } from "./BalanceCard";
 import { Header } from "./Header";
 import { ICON } from "./icon";
-import { OrbSphere } from "./voice/Orb";
 import { QuickActions } from "./QuickActions";
 import { RecentActivity } from "./RecentActivity";
 import { RulesPreview } from "./RulesPreview";
@@ -72,7 +71,7 @@ function BigAction({ Icon, label, hint, onClick }: { Icon: typeof Mic; label: st
     <button
       type="button"
       onClick={onClick}
-      className="flex min-h-20 w-full items-center gap-4 rounded-2xl border border-line bg-surface p-4 text-left hover:border-accent focus-visible:outline-2 focus-visible:outline-accent"
+      className="flex min-h-20 w-full items-center gap-4 rounded-2xl glass p-4 text-left hover:border-accent focus-visible:outline-2 focus-visible:outline-accent"
     >
       <span className="grid size-12 shrink-0 place-items-center rounded-full bg-accent text-[#171C46]">
         <Icon {...ICON} size={24} />
@@ -124,20 +123,6 @@ export function HomeScreen({ t, language, onLanguageChange, now, onOpenActivity,
         {...(onOpenNotifications ? { onOpenNotifications } : {})}
         now={now}
       />
-      {!simple && onSpeak && (
-        // The assistant first: the glowing orb, the question, and one tap to speak.
-        <section aria-label={t.nav.voice} className="flex flex-col items-center px-5 pt-3 pb-1 text-center">
-          <button
-            type="button"
-            onClick={onSpeak}
-            className="group flex flex-col items-center gap-3 rounded-3xl p-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-          >
-            <OrbSphere phase="ready" size={112} />
-            <span className="text-sm font-medium text-muted group-hover:text-ink">{t.voice.tapToSpeak}</span>
-          </button>
-          <h2 className="mt-1 font-display text-[1.625rem] leading-tight font-medium tracking-[-0.02em]">{t.voicePrompt}</h2>
-        </section>
-      )}
       {waitingDrafts > 0 && onOpenDrafts && (
         <button
           type="button"
@@ -148,6 +133,17 @@ export function HomeScreen({ t, language, onLanguageChange, now, onOpenActivity,
           <span className="flex-1">{t.offline.homeRow(waitingDrafts)}</span>
           <ChevronRight {...ICON} size={18} className="text-muted" />
         </button>
+      )}
+      {onSpeak && !simple && (
+        // The AI companion: the heart of the app. Tapping it opens the assistant, listening.
+        <div className="relative flex flex-col items-center px-5 pt-4 pb-5 text-center">
+          <span aria-hidden="true" className="breathe pointer-events-none absolute top-2 size-36 rounded-full bg-[radial-gradient(circle,rgba(47,140,255,0.45)_0%,rgba(133,59,255,0.22)_55%,transparent_72%)]" />
+          <button type="button" onClick={onSpeak} aria-label={t.voice.tapToSpeak} className="companion relative grid size-24 place-items-center rounded-full text-white focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent">
+            <Mic {...ICON} size={30} strokeWidth={2} />
+          </button>
+          <h2 className="mt-5 text-[1.625rem] leading-tight font-semibold">{t.voice.homeAsk}</h2>
+          <p className="mt-1 text-sm text-muted">{t.voice.homeAskHint}</p>
+        </div>
       )}
       {accounts && summary ? (
         <>
@@ -186,9 +182,9 @@ export function HomeScreen({ t, language, onLanguageChange, now, onOpenActivity,
                   <button
                     type="button"
                     onClick={onType}
-                    className="vf-glow-bar flex min-h-14 w-full items-center gap-3 rounded-full border border-blue/40 bg-surface px-5 text-left text-muted hover:border-accent focus-visible:outline-2 focus-visible:outline-accent dark:border-accent/35"
+                    className="flex min-h-12 w-full items-center gap-3 rounded-2xl glass px-4 text-left text-muted hover:border-accent focus-visible:outline-2 focus-visible:outline-accent"
                   >
-                    <Keyboard {...ICON} size={20} className="text-blue dark:text-accent" />
+                    <Keyboard {...ICON} size={20} />
                     <span>{t.typeEntry}</span>
                   </button>
                 </div>
@@ -198,7 +194,7 @@ export function HomeScreen({ t, language, onLanguageChange, now, onOpenActivity,
                 <button
                   type="button"
                   onClick={onScan}
-                  className="mx-5 mt-3 flex min-h-12 w-[calc(100%-2.5rem)] items-center gap-3 rounded-2xl border border-line bg-surface px-4 text-left text-sm font-medium hover:border-accent focus-visible:outline-2 focus-visible:outline-accent"
+                  className="mx-5 mt-3 flex min-h-12 w-[calc(100%-2.5rem)] items-center gap-3 rounded-2xl glass px-4 text-left text-sm font-medium hover:border-accent focus-visible:outline-2 focus-visible:outline-accent"
                 >
                   <QrCode {...ICON} size={20} /> {t.scan.open}
                 </button>
@@ -214,7 +210,7 @@ export function HomeScreen({ t, language, onLanguageChange, now, onOpenActivity,
                 <button
                   type="button"
                   onClick={onOpenInsights}
-                  className="mx-5 mt-4 flex w-[calc(100%-2.5rem)] items-center gap-3 rounded-2xl border border-line bg-surface p-4 text-left hover:border-accent focus-visible:outline-2 focus-visible:outline-accent"
+                  className="mx-5 mt-4 flex w-[calc(100%-2.5rem)] items-center gap-3 rounded-2xl glass p-4 text-left hover:border-accent focus-visible:outline-2 focus-visible:outline-accent"
                 >
                   <span className="grid size-10 shrink-0 place-items-center rounded-full bg-accent text-[#171C46]">
                     <ChartBar {...ICON} size={20} />

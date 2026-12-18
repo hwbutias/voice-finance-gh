@@ -16,7 +16,7 @@ export function BalanceCard({ summary, accounts, hidden, t }: Props) {
   const unreachable = summary.unavailable.filter((name) => !notShared.includes(name));
 
   return (
-    <section aria-label={t.totalBalance} className="vf-hero @container mx-5 rounded-[24px] p-5 text-hero-text">
+    <section aria-label={t.totalBalance} className="@container mx-5 rounded-3xl border border-[rgba(127,216,255,0.28)] bg-[linear-gradient(135deg,#1a3a9e_0%,#171c46_55%,#2a1660_100%)] p-5 text-hero-text shadow-[0_0_34px_-8px_rgba(23,107,255,0.55)]">
       <div className="flex items-center justify-between gap-2">
         <p className="text-sm text-hero-muted">{t.totalBalance}</p>
         {LIVE ? (
@@ -34,7 +34,7 @@ export function BalanceCard({ summary, accounts, hidden, t }: Props) {
       </div>
 
       {/* Never wider than the card: with large text the amount is capped by the card's width. */}
-      <p className="mt-2 font-display text-[min(2.25rem,13cqi)] leading-tight font-semibold tracking-[-0.02em] whitespace-nowrap">
+      <p className="mt-2 text-[min(2.25rem,13cqi)] leading-tight font-bold tracking-[-0.02em] whitespace-nowrap">
         {accounts.length > 0 && notShared.length === accounts.length ? <span className="text-[min(1.5rem,9cqi)]">{t.balanceNotShared}</span> : <Money amount={summary.total} hidden={hidden} />}
       </p>
 

@@ -83,7 +83,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   return (
     <section className="mt-5">
       <h2 className="px-1 text-xs font-semibold tracking-wide text-muted uppercase">{title}</h2>
-      <div className="mt-2 divide-y divide-line rounded-2xl border border-line bg-surface px-4">{children}</div>
+      <div className="mt-2 divide-y divide-line rounded-2xl glass px-4">{children}</div>
     </section>
   );
 }
@@ -116,7 +116,7 @@ export function ProfileScreen(props: Props) {
             role="radio"
             aria-checked={value === v}
             onClick={() => onChange(v)}
-            className={`min-h-9 rounded-full px-3 text-sm font-medium ${value === v ? "bg-brand text-white dark:bg-accent dark:text-[#171C46]" : "text-muted"}`}
+            className={`min-h-9 rounded-full px-3 text-sm font-medium ${value === v ? "bg-brand text-white dark:bg-[linear-gradient(90deg,#1463f3,#853bff)] dark:text-white dark:shadow-[0_0_22px_-4px_rgba(23,107,255,0.7)]" : "text-muted"}`}
           >
             {text}
           </button>
@@ -132,7 +132,7 @@ export function ProfileScreen(props: Props) {
         <DemoBadge label={t.demoMode} />
       </header>
       <main className="flex-1 overflow-y-auto px-5 pb-8">
-        <div className="flex items-center gap-3 rounded-2xl border border-line bg-surface p-4">
+        <div className="flex items-center gap-3 rounded-2xl glass p-4">
           <span className="grid size-12 place-items-center rounded-full bg-brand/10 dark:bg-white/10">
             <UserRound {...ICON} size={22} />
           </span>
@@ -169,7 +169,7 @@ export function ProfileScreen(props: Props) {
                   aria-checked={settings.textSize === size}
                   onClick={() => props.onTextSize(size)}
                   className={`flex min-h-14 flex-col items-center justify-center rounded-xl border px-1 font-medium ${
-                    settings.textSize === size ? "border-brand bg-brand text-white dark:border-accent dark:bg-accent dark:text-[#171C46]" : "border-line"
+                    settings.textSize === size ? "border-brand bg-brand text-white dark:border-accent dark:bg-[linear-gradient(90deg,#1463f3,#853bff)] dark:text-white dark:shadow-[0_0_22px_-4px_rgba(23,107,255,0.7)]" : "border-line"
                   }`}
                 >
                   <span aria-hidden="true" className={["text-base", "text-lg", "text-xl"][i]}>

@@ -45,7 +45,7 @@ export function ReconcileSheet({ store, t, onClose }: Props) {
           type="button"
           disabled={!parsed.ok}
           onClick={() => void (parsed.ok && store.runReconciliation(parsed.pesewas).then(setResult))}
-          className="mt-3 min-h-12 w-full rounded-xl bg-brand px-4 font-medium text-white disabled:opacity-50 dark:bg-accent dark:text-[#171C46]"
+          className="mt-3 min-h-12 w-full rounded-xl bg-brand px-4 font-medium text-white disabled:opacity-50 dark:bg-[linear-gradient(90deg,#1463f3,#853bff)] dark:text-white dark:shadow-[0_0_22px_-4px_rgba(23,107,255,0.7)]"
         >
           {r.run}
         </button>

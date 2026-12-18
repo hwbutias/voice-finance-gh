@@ -45,9 +45,9 @@ export function RecentActivity({ items, hidden, t, openable = [], onOpen, onSeeA
 
 /** The rows themselves, shared by Home and the Activity tab. */
 export function ActivityRows({ items, hidden, t, openable = [], onOpen }: Omit<Props, "onSeeAll">) {
-  if (items.length === 0) return <p className="mt-3 rounded-2xl border border-line bg-surface p-4 text-sm text-muted">{t.activity.empty}</p>;
+  if (items.length === 0) return <p className="mt-3 rounded-2xl glass p-4 text-sm text-muted">{t.activity.empty}</p>;
   return (
-      <ul className="mt-3 divide-y divide-line rounded-2xl border border-line bg-surface">
+      <ul className="mt-3 divide-y divide-line rounded-2xl glass">
         {items.map((item) => {
           const Icon = KIND_ICON[item.kind];
           const canOpen = openable.includes(item.id) && onOpen;

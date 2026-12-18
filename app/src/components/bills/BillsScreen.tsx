@@ -15,7 +15,7 @@ import { ReceiptButton } from "../ReceiptSheet";
 const CATEGORY_ICON: Record<BillCategory, LucideIcon> = { electricity: Zap, water: Droplet, tv: Tv, internet: Wifi, airtime: Smartphone, data: Smartphone, merchant: Store };
 
 const primary =
-  "flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-brand px-4 font-medium text-white disabled:opacity-50 dark:bg-accent dark:text-[#171C46] focus-visible:outline-2 focus-visible:outline-accent";
+  "flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-brand px-4 font-medium text-white disabled:opacity-50 dark:bg-[linear-gradient(90deg,#1463f3,#853bff)] dark:text-white dark:shadow-[0_0_22px_-4px_rgba(23,107,255,0.7)] focus-visible:outline-2 focus-visible:outline-accent";
 const secondary = "flex min-h-11 w-full items-center justify-center rounded-xl border border-line bg-surface px-4 font-medium hover:border-accent focus-visible:outline-2 focus-visible:outline-accent";
 
 type Props = { flow: BillsFlow; t: Strings; hidden: boolean; onBack: () => void };
@@ -90,7 +90,7 @@ function Choose({ flow, t }: { flow: BillsFlow; t: Strings }) {
           <h2 id="saved-billers" className="mb-2 text-sm font-semibold">
             {b.saved}
           </h2>
-          <ul className="divide-y divide-line rounded-2xl border border-line bg-surface">
+          <ul className="divide-y divide-line rounded-2xl glass">
             {state.saved.map((s) => (
               <li key={s.id} className="flex flex-wrap items-center gap-x-1 pr-2">
                 <button type="button" onClick={() => void flow.chooseSaved(s.id)} className="flex min-h-14 flex-1 items-center gap-3 px-4 text-left focus-visible:outline-2 focus-visible:outline-accent">
@@ -226,7 +226,7 @@ function Details({ flow, t, hidden }: { flow: BillsFlow; t: Strings; hidden: boo
               className="min-h-12 flex-1 rounded-xl border border-line bg-surface px-3 text-base focus-visible:outline-2 focus-visible:outline-accent"
             />
             {!checked && (
-              <button type="submit" disabled={state.busy || state.reference.trim() === ""} className="min-h-12 rounded-xl bg-brand px-4 font-medium text-white disabled:opacity-50 dark:bg-accent dark:text-[#171C46]">
+              <button type="submit" disabled={state.busy || state.reference.trim() === ""} className="min-h-12 rounded-xl bg-brand px-4 font-medium text-white disabled:opacity-50 dark:bg-[linear-gradient(90deg,#1463f3,#853bff)] dark:text-white dark:shadow-[0_0_22px_-4px_rgba(23,107,255,0.7)]">
                 {b.check}
               </button>
             )}
@@ -256,7 +256,7 @@ function Details({ flow, t, hidden }: { flow: BillsFlow; t: Strings; hidden: boo
 
       {state.lookup && (
         <>
-          <dl role="status" className="divide-y divide-line rounded-2xl border border-line bg-surface px-4">
+          <dl role="status" className="divide-y divide-line rounded-2xl glass px-4">
             <div className="flex justify-between gap-4 py-2.5 text-sm">
               <dt className="text-muted">{b.reference}</dt>
               <dd className="font-medium">{state.lookup.referenceMasked}</dd>
@@ -404,7 +404,7 @@ function Summary({ flow, t, hidden }: { flow: BillsFlow; t: Strings; hidden: boo
     </div>
   );
   return (
-    <dl className="divide-y divide-line rounded-2xl border border-line bg-surface px-4">
+    <dl className="divide-y divide-line rounded-2xl glass px-4">
       {row(b.biller, p.billerName)}
       {row(b.reference, p.referenceMasked)}
       {p.customerName && row(b.customer, p.customerName)}
@@ -476,7 +476,7 @@ function Done({ flow, t, hidden, onHome }: { flow: BillsFlow; t: Strings; hidden
   const p = state.payment!;
   return (
     <div className="mt-4 space-y-3">
-      <section className="rounded-2xl border border-line bg-surface p-5 text-center">
+      <section className="rounded-2xl glass p-5 text-center">
         <h2 className="text-sm text-muted">{b.doneTitle}</h2>
         <p className="mt-1 text-3xl font-semibold">
           <Money amount={p.amount} hidden={hidden} />
@@ -562,7 +562,7 @@ function ReminderForm({ saved, flow, t, onDone }: { saved: SavedBiller; flow: Bi
         </label>
       </div>
       <div className="mt-3 flex gap-2">
-        <button type="submit" disabled={busy} className="min-h-11 flex-1 rounded-xl bg-brand px-4 font-medium text-white disabled:opacity-50 dark:bg-accent dark:text-[#171C46]">
+        <button type="submit" disabled={busy} className="min-h-11 flex-1 rounded-xl bg-brand px-4 font-medium text-white disabled:opacity-50 dark:bg-[linear-gradient(90deg,#1463f3,#853bff)] dark:text-white dark:shadow-[0_0_22px_-4px_rgba(23,107,255,0.7)]">
           {r.save}
         </button>
         {saved.reminder ? (

@@ -47,7 +47,7 @@ function Heading({ id, title, intro }: { id: string; title: string; intro: strin
 function PaymentTable({ items, onOpen }: { items: Payment[]; onOpen?: (id: string) => void }) {
   if (items.length === 0) return <p className="mt-3 text-sm text-muted">No payments to show.</p>;
   return (
-    <div className="mt-3 overflow-x-auto rounded-2xl border border-line bg-surface">
+    <div className="mt-3 overflow-x-auto rounded-2xl glass">
       <table className="w-full text-left text-sm">
         <thead className="text-xs text-muted">
           <tr>
@@ -227,7 +227,7 @@ export function Reconciliation({ api }: { api: AdminApi }) {
       <Problem text={error} />
       {r && (
         <>
-          <div className="mt-4 overflow-x-auto rounded-2xl border border-line bg-surface">
+          <div className="mt-4 overflow-x-auto rounded-2xl glass">
             <table className="w-full text-left text-sm">
               <thead className="text-xs text-muted">
                 <tr>

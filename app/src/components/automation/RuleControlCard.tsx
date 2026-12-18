@@ -52,7 +52,7 @@ export function RuleControlCard({ store, t, control, onChange, onDone }: Props) 
     setDone(control.action === "pause" || control.action === "resume" ? c.done[control.action](rule?.name ?? "") : c.done.stop_all());
   };
   const label = control.action === "stop_all" ? c.stopAll : c[control.action];
-  const primary = "min-h-11 flex-1 rounded-xl bg-brand px-3 text-sm font-medium text-white disabled:opacity-50 dark:bg-accent dark:text-[#171C46]";
+  const primary = "min-h-11 flex-1 rounded-xl bg-brand px-3 text-sm font-medium text-white disabled:opacity-50 dark:bg-[linear-gradient(90deg,#1463f3,#853bff)] dark:text-white dark:shadow-[0_0_22px_-4px_rgba(23,107,255,0.7)]";
   const secondary = "min-h-11 flex-1 rounded-xl border border-line bg-surface px-3 text-sm font-medium";
 
   return (
@@ -91,7 +91,7 @@ export function RuleControlCard({ store, t, control, onChange, onDone }: Props) 
                     {store.accountName(rule.sourceAccountId)} → {store.accountName(rule.destinationAccountId)}
                   </span>
                 </span>
-                <button type="button" disabled={busy} onClick={() => void act(rule)} className="min-h-10 rounded-lg bg-brand px-3 text-sm font-medium text-white disabled:opacity-50 dark:bg-accent dark:text-[#171C46]">
+                <button type="button" disabled={busy} onClick={() => void act(rule)} className="min-h-10 rounded-lg bg-brand px-3 text-sm font-medium text-white disabled:opacity-50 dark:bg-[linear-gradient(90deg,#1463f3,#853bff)] dark:text-white dark:shadow-[0_0_22px_-4px_rgba(23,107,255,0.7)]">
                   {label}
                 </button>
               </li>

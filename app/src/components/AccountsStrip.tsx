@@ -26,7 +26,7 @@ export function AccountsStrip({ accounts, hidden, t, onManage }: { accounts: Dem
           return (
             <li
               key={account.accountId}
-              className="w-40 shrink-0 snap-start rounded-2xl border border-line bg-surface p-4"
+              className="w-40 shrink-0 snap-start rounded-2xl glass p-4"
             >
               <div className="flex items-center justify-between">
                 <span className="grid size-9 place-items-center rounded-full bg-brand/10 text-ink dark:bg-white/10">

@@ -732,21 +732,18 @@ needs credentials from a Kowri rep.
 ### Redesign: the "glowing night" look (done, 18 Dec 2026)
 - Approved preview (10 screens, every orb state, light mode): the "Voice Finance new look"
   design canvas in Claude.
-- Dark first (light mode still in Profile → Appearance); new colour tokens in
-  `app/src/styles.css`; Sora for headings (self-hosted, `@fontsource-variable/sora`, pinned);
-  a soft night glow behind every screen; glass cards; Indigo-glass balance card.
-- The assistant orb (`app/src/components/voice/Orb.tsx`): one look per state (ready,
-  listening, processing, speaking, needs a detail, prepared, approve on phone, done, failed);
-  the caption always says the state too, so colour is never the only signal. Motion stops
-  under "reduce motion".
-- Home opens with the orb and "What would you like to do today?"; the bottom bar is a floating
-  glass bar with the orb as the assistant button.
-- Only real data: no sample people or balances were added. The real app's browser tab now says
-  "Voice Finance", not "Prototype (Demo)" (it did before: found and fixed in this step).
-- Checks: unit tests (`app/src/components/voice/orb-look.test.ts`), the full suite, all 27
-  browser tests (the real-mode test now also checks the tab title and dark start), and
-  screenshots of the real-mode app: sign-up, Home, assistant, confirm, approve on phone,
-  success, Insights, Profile, in dark and light.
+- Two sessions built it in parallel; the branch combines both: night tokens, `.glass` cards
+  and `.glow-button` across the app, the companion orb on Home and in the assistant, Sora
+  headings and a matching password page (63f3af2); plus a look for every assistant state
+  (`ORB_LOOK`: needs a detail, prepared, approve on phone, done, didn't go through), the real
+  app's tab title, a dark start with no white flash, and no Sora download in low-data mode.
+- Dark first (light mode still in Profile → Appearance).
+- Only real data: no sample people or balances were added. The real app's browser tab said
+  "Voice Finance — Prototype (Demo)"; it now says "Voice Finance" (`LIVE_TITLE`,
+  `app/vite.config.ts`).
+- Checks: `app/src/components/voice/orb-look.test.ts`, the full suite, all browser tests (the
+  real-mode test also checks the tab title and the dark start), and screenshots of the
+  real-mode app from sign-up through a payment, in dark and light.
 
 ## Open decisions (not settled in code)
 Still open:
