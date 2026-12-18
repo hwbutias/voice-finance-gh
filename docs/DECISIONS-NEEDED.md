@@ -316,6 +316,60 @@ https://www.mnotify.com/ ; Hubtel: search results only.
   backups.
 - **What it unlocks:** a real deployment, monitoring and backups (PRD launch checks).
 
+### Production hosting: what the rules say (read 18 Dec 2026)
+
+**Bank of Ghana Cyber and Information Security Directive (CISD), March 2026.** It applies to
+institutions licensed under the Payment Systems and Services Act, 2019 (Act 987), which is us
+under decision 1 (s.2(d)). Read from the directive itself:
+
+- Moving to the cloud needs **Bank of Ghana approval** (s.82(5)), board approval and a cloud
+  policy that covers data sovereignty (s.82(1)–(2)).
+- Data at rest at a cloud provider is encrypted, and **the encryption keys stay with us**, not
+  the provider (s.83(8)–(9), s.88(6)); data in transit uses TLS 1.3 or higher (s.88(5)).
+- The contract must allow audits by us and Bank of Ghana, an exit with all data moved and
+  deleted with a certificate (s.84); outsourced security data "must remain within jurisdictions
+  approved by the Bank of Ghana" (s.57(5)(d)); cross-border transfers need approval (Annexure F).
+- The Governor's launch speech (March 2026) is plainer: "the physical location of databases
+  containing personal and financial information must remain within the territorial boundaries
+  of Ghana. Only non-sensitive, front-end services may be hosted in the cloud", citing the
+  Cybersecurity Act, 2020 (Act 1038) and Act 843.
+
+Sources: https://www.bog.gov.gh/wp-content/uploads/2020/06/Cyber-Information-Security-Directive-2026.pdf ;
+https://www.bog.gov.gh/wp-content/uploads/2026/03/SPEECH-BY-GOVERNOR-DR.-JOHNSON-PANDIT-ASIAMA-AT-THE-LAUNCH-OF-THE-CYBER-AND-INFORMATION-SECURITY-DIRECTIVE-2.pdf
+
+**So the production database and the server that handles customer data must be in Ghana.**
+AWS, Google Cloud and Azure have no cloud region in Ghana (nearest: AWS Cape Town, Google
+Johannesburg; from search results, not their own region lists), and Render runs in Europe and
+the US. They can only host non-sensitive parts (such as the app's static files), with approval.
+The Render test site is fine for test money and test data only, never real customers.
+
+**Also affected:** Twi speech goes to Khaya AI, which may process in the US or EU (their terms
+§6.11). Recordings are personal data, so this is a cross-border transfer that needs the lawyer's
+view and probably Bank of Ghana approval before launch (or a Ghana-hosted Twi model later).
+
+### Production hosting: options in Ghana
+
+From search results and the providers' own pages; prices and certificates must be confirmed
+with each provider in writing.
+
+| Option | What it is | Fits the app | Work for us |
+|---|---|---|---|
+| **A. Managed servers in an Accra data centre** *(recommended)* | Virtual or dedicated servers rented from a Ghana provider in a Tier III Accra facility, e.g. Hodi (VPS from about US$119/month), Web4Africa, ConnectGH; or the government's NITA National Data Centre cloud | Yes: the app is one Node server and one database file | Low: provider runs the hardware; we run the app, backups (to a second site in Ghana), monitoring |
+| **B. Our own servers in colocation** | Our hardware in Equinix AC1 (MainOne, Appolonia, Tier III), Digital Realty ACR2 (1.7 MW, opened late 2025) or Onix Accra 1 (Tier IV, Amrahia) | Yes | High: buy, ship and run servers; needs ops staff |
+| **C. A plus a global CDN for the app's files** | A for the server and data; the web app's static files (no customer data) on a CDN | Yes, faster first load | Low, but needs Bank of Ghana approval for the cloud part |
+| **D. Big cloud outside Ghana** (AWS Cape Town, Europe) | Not allowed for the database under the CISD, as the Governor explained it | No | n/a |
+
+Sources: https://hodi.host/gh/ ; https://www.pulse.com.gh/articles/business/domestic/best-hosting-in-ghana-8-promises-web4africa-makes-to-ghanaian-businesses-2024072413401274225 ; https://connectgh.org/ ;
+https://www.datacenters.com/nita-ghana-primary-ghana-national-accra ;
+https://www.equinix.com/data-centers/europe-colocation/ghana-colocation/accra-data-centers ;
+https://www.intelligentcio.com/africa/2025/12/08/digital-realty-expands-presence-in-west-africa-with-first-data-centre-in-ghana/ ;
+https://datacenterdynamics.com/en/news/ghanas-vice-president-opens-onix-tier-iv-data-center
+
+**What to ask each provider:** Tier III certificate (Uptime Institute), ISO 27001 and SOC 2 or
+similar, a second Ghana site for backups and disaster recovery, a contract with the audit, exit
+and deletion clauses of CISD s.84, encryption with our own keys, and whether other Bank of
+Ghana licensed institutions host with them.
+
 ## 9. Real trigger for automatic rules: ✅ decided (for now): "Check now"
 
 - **Decided (Dec 2026):** a "Check now" button. The user types the balance their phone shows
