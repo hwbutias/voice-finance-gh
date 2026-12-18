@@ -1,3 +1,5 @@
+import { LIVE } from "../../live";
+import { DemoBadge } from "../DemoBadge";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { ArrowLeft, CircleAlert, CircleCheck, Landmark, Plus, Smartphone, Star } from "lucide-react";
 import { ALL_DEMO_PROVIDERS } from "../../../../src/provider/demo-data.js";
@@ -39,11 +41,11 @@ export function AccountsScreen({ store, t, onBack }: Props) {
           <ArrowLeft {...ICON} size={22} />
         </button>
         <h1 className="flex-1 text-base font-semibold">{a.title}</h1>
-        <span className="mr-2 rounded-full border border-warning/40 px-2 py-0.5 text-[0.6875rem] font-semibold text-warning uppercase">{t.demoMode}</span>
+        <DemoBadge label={t.demoMode} className="mr-2" />
       </header>
 
       <main className="flex-1 overflow-y-auto px-5 pt-1 pb-8">
-        <p className="text-xs text-muted">{a.demo}</p>
+        {!LIVE && <p className="text-xs text-muted">{a.demo}</p>}
 
         {state.notice && (
           <p role="status" className="mt-3 flex items-start gap-2 rounded-xl border border-success/30 bg-success/5 p-3 text-sm text-success">
@@ -227,7 +229,7 @@ function AddForm({ store, t, onCancel, onStarted }: { store: AccountsBackend; t:
         <input className={input} inputMode="numeric" autoComplete="off" value={number} onChange={(e) => setNumber(e.target.value)} maxLength={30} />
       </label>
       <p className="text-xs text-muted">{a.numberHint}</p>
-      {demo && (
+      {demo && !LIVE && (
         <button type="button" className="self-start text-xs font-medium text-ink underline" onClick={() => setNumber(demo)}>
           {a.demoNumber(demo)}
         </button>

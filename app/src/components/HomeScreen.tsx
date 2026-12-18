@@ -176,7 +176,7 @@ export function HomeScreen({ t, language, onLanguageChange, now, onOpenActivity,
                   </button>
                 </div>
               )}
-              <QuickActions t={t} {...(onPayBills ? { onPayBills } : {})} {...(onWithdraw ? { onWithdraw } : {})} />
+              <QuickActions t={t} {...(onSpeak ? { onSend: onSpeak } : {})} {...(onPayBills ? { onPayBills } : {})} {...(onWithdraw ? { onWithdraw } : {})} />
               {onScan && (
                 <button
                   type="button"

@@ -1,3 +1,5 @@
+import { LIVE } from "../../live";
+import { DemoBadge } from "../DemoBadge";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { SendHorizontal, Volume2, VolumeX, X } from "lucide-react";
 import { formatCedis } from "../../../../src/money.js";
@@ -104,7 +106,9 @@ export function VoiceScreen({ session, t, language, onClose, startTyping = false
     box.scrollTo({ top, behavior: "smooth" });
   }, [state.messages.length, phase, hasCard]);
 
-  const showSamples = phase === "ready" || phase === "success" || phase === "failure";
+  // Scripted sample phrases are a demo tool: never in real mode, where only the real microphone and typing are used.
+  const idle = phase === "ready" || phase === "success" || phase === "failure";
+  const showSamples = !LIVE && idle;
   /** With the card showing, the box takes a new amount (read on the device, no assistant needed). */
   const correcting = phase === "prepared";
   const boxEnabled = correcting || canType;
@@ -134,9 +138,7 @@ export function VoiceScreen({ session, t, language, onClose, startTyping = false
             {muted ? <VolumeX {...ICON} size={22} /> : <Volume2 {...ICON} size={22} />}
           </button>
         )}
-        <span className="mr-2 rounded-full border border-warning/40 px-2 py-0.5 text-[0.6875rem] font-semibold text-warning uppercase">
-          {t.demoMode}
-        </span>
+        <DemoBadge label={t.demoMode} className="mr-2" />
       </header>
 
       {state.language && (
@@ -345,7 +347,7 @@ export function VoiceScreen({ session, t, language, onClose, startTyping = false
       </div>
 
       <div className="border-t border-line bg-surface px-5 pt-3 pb-[max(env(safe-area-inset-bottom),16px)]">
-        {(showSamples || correcting) && (
+        {(idle || correcting) && (
           <form
             className="mb-3"
             onSubmit={(e) => {
@@ -386,7 +388,7 @@ export function VoiceScreen({ session, t, language, onClose, startTyping = false
                 : !canType
                   ? t.voice.typeNeedsApi
                   : kind === "demo_rules"
-                    ? `${t.voice.typeDemoRules} ${t.voice.typeHint}`
+                    ? `${LIVE ? t.voice.typeRules : t.voice.typeDemoRules} ${t.voice.typeHint}`
                     : t.voice.typeHint}
             </p>
           </form>
@@ -415,7 +417,7 @@ export function VoiceScreen({ session, t, language, onClose, startTyping = false
           onCancel={() => session.cancel()}
           compact={hasCard}
         />
-        {showSamples && (
+        {idle && (!LIVE || realMic) && (
           <p className="mt-2 text-center text-xs text-muted">
             {realMic ? (session.listensInTwi ? t.voice.micRealTwi : t.voice.micReal) : t.voice.micScripted}
             {realMic && consented && (

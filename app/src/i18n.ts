@@ -170,6 +170,17 @@ const en = {
     spokenOn: "New alerts will be read aloud.",
   },
   demoMode: "Demo Mode",
+  /** Real mode: everything shown is from real providers. */
+  liveMode: "Live",
+  /** Real mode: features that still need a partner. */
+  notLiveYet: {
+    back: "Back",
+    title: "Not available yet",
+    bills: "Paying bills, airtime and data needs a billing partner. It will come in a later update.",
+    cash: "Cash deposits and withdrawals with agents need the agent network. They will come in a later update.",
+    scan: "Paying a shop by scanning its code needs a payment partner. It will come in a later update.",
+    agent: "Agent mode needs the mobile money networks' agent service. It will come in a later update.",
+  },
   lastSynced: "Last synced",
   showBreakdown: "Show breakdown",
   hideBreakdown: "Hide breakdown",
@@ -536,6 +547,8 @@ const en = {
     codeTitle: "Enter the code",
     codeBody: (phone: string) => `We sent a 6-digit code to ${phone}.`,
     codeDemo: (code: string) => `Demo: no SMS is sent. Your code is ${code}.`,
+    notInvited: "This number isn't on the invite list yet. Ask the team to add it.",
+    smsFailed: "We couldn't send the code just now. Please try again in a minute.",
     codeNote: "This code only signs you in to this app. It is never your Mobile Money PIN or a bank code.",
     codeLabel: "6-digit code",
     codeWrong: "That code isn't right. Please check and try again.",
@@ -1305,6 +1318,7 @@ const en = {
     typeHint: "The assistant prepares it; you still check and confirm.",
     typeNeedsApi: "Typing needs the Dev API server with the assistant switched on.",
     typeDemoRules: "Demo understanding: simple keyword rules, not AI. Amounts as digits.",
+    typeRules: "Understands short, simple sentences (not AI). Write amounts as digits.",
     micReal: "Real microphone · English only for now.",
     micRealTwi: "Real microphone · Twi, through Khaya AI.",
     micScripted: "The microphone plays demo phrases here.",
@@ -1599,6 +1613,15 @@ const tw: Strings = {
     spokenOn: "Yɛbɛkenkan nkra foforɔ dennen.",
   },
   demoMode: "Demo Mode",
+  liveMode: "Live",
+  notLiveYet: {
+    back: "San w'akyi",
+    title: "Ɛnnya mmaeɛ",
+    bills: "Sɛ wobɛtua bills, airtime ne data a, ɛhia ɔfekuo a wɔboa wɔ bills tua mu. Ɛbɛba akyiri yi.",
+    cash: "Sika a wode bɛto mu anaa wobɛyi afiri agents nkyɛn no hia agents nkitahodie no. Ɛbɛba akyiri yi.",
+    scan: "Sɛ wobɛtua sotɔɔ bi denam ne code a wobɛ scan so a, ɛhia ɔfekuo a ɔboa wɔ sika tua mu. Ɛbɛba akyiri yi.",
+    agent: "Agent mode hia mobile money networks no agent dwumadie. Ɛbɛba akyiri yi.",
+  },
   lastSynced: "Ɛberɛ a yɛhwɛɛ",
   showBreakdown: "Kyerɛ mu nsɛm",
   hideBreakdown: "Fa mu nsɛm sie",
@@ -1964,6 +1987,8 @@ const tw: Strings = {
     codeTitle: "Kyerɛw code no",
     codeBody: (phone: string) => `Yɛasoma code a ɛwɔ nɔma 6 akɔ ${phone}.`,
     codeDemo: (code: string) => `Nhwɛsoɔ: yɛnsomaa SMS. Wo code ne ${code}.`,
+    notInvited: "Nɔma yi nni wɔn a yɛato wɔn nsa frɛ wɔn no mu. Ka kyerɛ kuo no na wɔmfa nka ho.",
+    smsFailed: "Yɛantumi ansoma code no seesei. Yɛsrɛ wo, san bɔ mmɔden wɔ simma baako mu.",
     codeNote: "Code yi de wo kɔ app yi mu nko ara. Ɛnyɛ wo Mobile Money PIN anaa bank code da.",
     codeLabel: "Code a ɛwɔ nɔma 6",
     codeWrong: "Code no nteɛ. Hwɛ na san yɛ bio.",
@@ -2731,6 +2756,7 @@ const tw: Strings = {
     typeHint: "Ɔboafoɔ no bɛsiesie; wo ara na wobɛhwɛ na woasi so dua.",
     typeNeedsApi: "Kyerɛw hia Dev API server a ɔboafoɔ no wɔ so.",
     typeDemoRules: "Nhwɛsoɔ: nsɛmfua kakra na ɛte aseɛ, ɛnyɛ AI. Kyerɛw sika dodoɔ no wɔ nɔma mu.",
+    typeRules: "Ɛte nkyerɛmu tiatia a ɛnyɛ den ase (ɛnyɛ AI). Kyerɛw sika dodoɔ no wɔ nɔma mu.",
     micReal: "Microphone ankasa · Borɔfo nko ara seesei.",
     micRealTwi: "Microphone ankasa · Twi, ɛfa Khaya AI so.",
     micScripted: "Microphone no bɔ nhwɛsoɔ kasasin wɔ ha.",
@@ -2925,8 +2951,20 @@ export function assistantText(message: AssistantMessage, language: Language): st
         : `Pene so wɔ ${message.providerName} prompt no so. Mayi microphone no adum.`;
     case "success":
       return en
-        ? `Done. ${formatCedis(message.total)} paid to ${message.recipientName}. The provider has confirmed it.`
-        : `Ɛkɔɔ yie. Wɔde ${formatCedis(message.total)} akɔma ${message.recipientName}. Provider no asi so dua.`;
+        ? message.total > message.amount
+          ? `Done. ${formatCedis(message.amount)} sent to ${message.recipientName} (${formatCedis(message.total)} with the fee). The provider has confirmed it.`
+          : `Done. ${formatCedis(message.amount)} sent to ${message.recipientName}. The provider has confirmed it.`
+        : message.total > message.amount
+          ? `Ɛkɔɔ yie. Wɔde ${formatCedis(message.amount)} akɔma ${message.recipientName} (${formatCedis(message.total)} ka fee no ho). Provider no asi so dua.`
+          : `Ɛkɔɔ yie. Wɔde ${formatCedis(message.amount)} akɔma ${message.recipientName}. Provider no asi so dua.`;
+    case "not_available_yet":
+      return en
+        ? message.feature === "bills"
+          ? "Paying bills, airtime and data isn't available yet: it needs a billing partner. I can send money to a person's number or bank account."
+          : "Cash deposits and withdrawals with agents aren't available yet: they need the agent network. I can send money to a person's number or bank account."
+        : message.feature === "bills"
+          ? "Bills, airtime ne data tua nnya mmaeɛ: ɛhia ɔfekuo a ɔboa wɔ bills tua mu. Metumi de sika akɔma obi wɔ ne nɔma anaa ne bank akawnt so."
+          : "Sika a wode bɛto mu anaa wobɛyi afiri agents nkyɛn nnya mmaeɛ: ɛhia agents nkitahodie no. Metumi de sika akɔma obi wɔ ne nɔma anaa ne bank akawnt so.";
     case "delayed":
       return en
         ? "The money left your account but hasn't arrived yet. I'm tracking it with a reference number. Please don't send it again."

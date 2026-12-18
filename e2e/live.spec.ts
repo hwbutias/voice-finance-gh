@@ -1,0 +1,116 @@
+/**
+ * Real mode in the browser: the real-mode app (VITE_LIVE=1) on the real-mode API (e2e/live-server.mjs).
+ * Only the SMS service and one provider are test stand-ins; the test reads the SMS and answers the
+ * provider's "approve on your phone" prompts, as the person would on their own phone.
+ */
+import { expect, test, type Page } from "@playwright/test";
+import { LIVE_SITE } from "../playwright.config.js";
+
+const PHONE = "0244001250";
+
+async function smsCode(): Promise<string> {
+  const r = (await (await fetch(`${LIVE_SITE}/__test/sms?to=%2B233244001250`)).json()) as { text: string | null };
+  expect(r.text).toMatch(/^Your Voice Finance code is \d{6}\./);
+  return /(\d{6})/.exec(r.text!)![1]!;
+}
+
+const answerPrompt = async (what: "link" | "payment") => expect((await fetch(`${LIVE_SITE}/__test/approve-${what}`, { method: "POST" })).status).toBe(200);
+
+async function noDemoAnywhere(page: Page) {
+  await expect(page.locator("body")).not.toContainText(/demo|simulat|prototype/i);
+}
+
+test("real mode: invite-only SMS sign-in, connect a real account, pay with approval on the phone, no demo anywhere", async ({ page }) => {
+  page.on("pageerror", (error) => {
+    throw error;
+  });
+  await page.goto("/");
+  // No site password, no prototype controls, no data-source switch.
+  await expect(page.getByRole("button", { name: "Get started" })).toBeVisible();
+  await expect(page.getByLabel("Data source")).toHaveCount(0);
+  await noDemoAnywhere(page);
+
+  await page.getByRole("button", { name: "Get started" }).click();
+  await page.getByRole("button", { name: "Continue" }).click(); // English
+  // A number that isn't invited is refused (and gets no SMS).
+  await page.locator("input[type=tel]").fill("0201234567");
+  await page.getByRole("button", { name: "Send code" }).click();
+  await expect(page.getByText("This number isn't on the invite list yet. Ask the team to add it.")).toBeVisible();
+
+  await page.locator("input[type=tel]").fill(PHONE);
+  await page.getByRole("button", { name: "Send code" }).click();
+  await expect(page.getByText("We sent a 6-digit code to 024 400 1250.")).toBeVisible();
+  // The code is never on the screen: it came by SMS.
+  await expect(page.getByText(/Your code is/)).toHaveCount(0);
+  await page.locator("#app-frame input:visible").first().fill(await smsCode());
+  await page.getByRole("button", { name: "Verify" }).click();
+  await page.getByRole("radio", { name: /^Personal/ }).check();
+  await page.getByRole("button", { name: "Continue" }).click();
+  await page.locator("#app-frame input[type=checkbox]").check();
+  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByRole("button", { name: "Finish" }).click();
+  await page.getByRole("button", { name: "Open the app" }).click();
+
+  // Home: Live, nothing made up, and only what works in real mode.
+  await expect(page.getByTestId("live-badge")).toHaveText("Live");
+  await expect(page.getByText("GH₵0.00")).toBeVisible();
+  await expect(page.getByText("No accounts connected yet. Tap to add your Mobile Money or bank account.")).toBeVisible();
+  await expect(page.getByText("No rules yet.")).toBeVisible();
+  for (const name of ["Withdraw", "Pay Bills", "Request"]) await expect(page.getByRole("button", { name, exact: true })).toHaveCount(0);
+  await noDemoAnywhere(page);
+
+  // Connect an account: the provider asks the person to approve it on their phone.
+  await page.getByText("No accounts connected yet").click();
+  await page.getByRole("button", { name: "Add an account" }).click();
+  await expect(page.getByText(/Demo number/)).toHaveCount(0);
+  await page.locator("#app-frame input[inputmode=numeric]").fill("024 400 1250");
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(page.getByText("Approve on your provider's prompt")).toBeVisible();
+  await noDemoAnywhere(page);
+  await answerPrompt("link");
+  await page.getByRole("button", { name: "I've approved it" }).click();
+  await page.getByRole("button", { name: "Connect account" }).click();
+  await expect(page.getByText("MTN MoMo is connected.")).toBeVisible();
+  await noDemoAnywhere(page);
+  await page.getByRole("button", { name: "Back" }).first().click();
+
+  // Profile: business mode is there; agent mode isn't (it needs the networks' agent service).
+  await page.getByRole("button", { name: "Profile" }).click();
+  await expect(page.getByRole("button", { name: "Switch to business mode" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Switch to agent mode" })).toHaveCount(0);
+  await noDemoAnywhere(page);
+  await page.getByRole("button", { name: "Home" }).click();
+
+  // Pay. With one account there is nothing to choose, so the assistant doesn't ask.
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  await page.locator("#assistant-text").fill("Send 5 cedis to 0558800487");
+  await page.keyboard.press("Enter");
+  await expect(page.getByText(/Send GH₵5\.00 to Ama Mensah on MTN\?/)).toBeVisible();
+  await expect(page.getByText(/Which account should I send/)).toHaveCount(0);
+  await page.getByRole("button", { name: "Confirm and authorise" }).click();
+  // Approval happens on the provider's prompt on the phone: no stand-in buttons here.
+  await expect(page.getByText("On your phone", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Simulate/ })).toHaveCount(0);
+  await noDemoAnywhere(page);
+  await answerPrompt("payment");
+  await page.getByRole("button", { name: "I've approved it" }).click();
+  await expect(page.getByText("Done. GH₵5.00 sent to Ama Mensah (GH₵5.50 with the fee). The provider has confirmed it.")).toBeVisible();
+
+  // No scripted sample phrases, and airtime says plainly it isn't available yet instead of opening a screen.
+  await expect(page.getByText(/tap a phrase/i)).toHaveCount(0);
+  await page.locator("#assistant-text").fill("Buy 5 cedis airtime for me");
+  await page.keyboard.press("Enter");
+  await expect(page.getByText(/aren't available yet|isn't available yet|not available yet/i).last()).toBeVisible();
+  await expect(page.getByTestId("not-live-yet")).toHaveCount(0);
+  await noDemoAnywhere(page);
+});
+
+test("real mode: features still on sample data say they aren't available yet, and serve nothing made up", async ({ request }) => {
+  for (const path of ["/api/bills/billers", "/api/cash/agents", "/api/agent/dashboard", "/api/admin/me"]) {
+    const r = await request.get(path);
+    expect(r.status(), path).toBe(503);
+    expect(await r.json()).toMatchObject({ error: "not_live_yet" });
+  }
+  // No test controls in real mode.
+  expect((await request.post("/api/dev/incoming", { data: {} })).status()).toBe(404);
+});

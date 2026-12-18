@@ -4,6 +4,7 @@ import type { BalanceSummary } from "../../../src/balances.js";
 import { balanceNotShared, type DemoAccount } from "../demo";
 import { formatTime, type Strings } from "../i18n";
 import { ICON } from "./icon";
+import { LIVE } from "../live";
 import { Money } from "./Money";
 
 type Props = { summary: BalanceSummary; accounts: DemoAccount[]; hidden: boolean; t: Strings };
@@ -18,10 +19,18 @@ export function BalanceCard({ summary, accounts, hidden, t }: Props) {
     <section aria-label={t.totalBalance} className="@container mx-5 rounded-[20px] bg-brand p-5 text-hero-text shadow-[0_8px_24px_-12px_rgba(23,28,70,0.6)]">
       <div className="flex items-center justify-between gap-2">
         <p className="text-sm text-hero-muted">{t.totalBalance}</p>
-        {/* Amber on Indigo: uses the bright amber (#FBBF24, 9.74:1), not #B45309 (3.24:1). */}
-        <span className="rounded-full border border-hero-warning/50 px-2 py-0.5 text-[0.6875rem] font-semibold tracking-wide text-hero-warning uppercase">
-          {t.demoMode}
-        </span>
+        {LIVE ? (
+          // Real mode: mint on Indigo (well above 4.5:1).
+          <span className="flex items-center gap-1.5 rounded-full border border-accent/50 px-2 py-0.5 text-[0.6875rem] font-semibold tracking-wide text-accent uppercase" data-testid="live-badge">
+            <span aria-hidden="true" className="size-1.5 rounded-full bg-accent" />
+            {t.liveMode}
+          </span>
+        ) : (
+          // Amber on Indigo: uses the bright amber (#FBBF24, 9.74:1), not #B45309 (3.24:1).
+          <span className="rounded-full border border-hero-warning/50 px-2 py-0.5 text-[0.6875rem] font-semibold tracking-wide text-hero-warning uppercase">
+            {t.demoMode}
+          </span>
+        )}
       </div>
 
       {/* Never wider than the card: with large text the amount is capped by the card's width. */}

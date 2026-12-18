@@ -1,3 +1,4 @@
+import { DemoBadge } from "./DemoBadge";
 import { useState } from "react";
 import { ArrowLeft } from "lucide-react";
 import { buildDisputeDossier } from "../../../src/dispute.js";
@@ -44,9 +45,7 @@ export function TransactionDetailScreen({ item, t, onBack }: Props) {
           <ArrowLeft {...ICON} size={22} />
         </button>
         <h1 className="flex-1 text-base font-semibold">{t.dispute.detailsTitle}</h1>
-        <span className="mr-2 rounded-full border border-warning/40 px-2 py-0.5 text-[0.6875rem] font-semibold text-warning uppercase">
-          {t.demoMode}
-        </span>
+        <DemoBadge label={t.demoMode} className="mr-2" />
       </header>
       <main className="flex-1 overflow-y-auto px-5 pt-2 pb-6">
         <ResultCard

@@ -1,3 +1,4 @@
+import { DemoBadge } from "./DemoBadge";
 import { useEffect, useRef, useState } from "react";
 import { CircleCheck, Copy, Download, FileText } from "lucide-react";
 import { dossierToText, type DisputeDossier } from "../../../src/dispute.js";
@@ -64,9 +65,7 @@ export function DossierSheet({ dossier, caseId, t, onSubmit, onClose }: Props) {
           <h2 id="dossier-title" className="flex-1 text-lg font-semibold">
             {t.dispute.title}
           </h2>
-          <span className="rounded-full border border-warning/40 px-2 py-0.5 text-[0.6875rem] font-semibold text-warning uppercase">
-            {t.demoMode}
-          </span>
+          <DemoBadge label={t.demoMode} />
         </div>
 
         <div ref={body} className="flex-1 overflow-y-auto px-5 pt-3 pb-4">

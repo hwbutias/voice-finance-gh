@@ -1,3 +1,4 @@
+import { DemoBadge } from "../DemoBadge";
 import { ShieldCheck, Smartphone } from "lucide-react";
 import { formatCedis } from "../../../../src/money.js";
 import type { Prepared } from "../../voice/session";
@@ -29,9 +30,7 @@ export function ApprovalSheet({ providerName, prepared, t, onApprove, onDecline,
           <h2 id="approval-title" className="text-lg font-semibold">
             {t.voice.approvalTitle}
           </h2>
-          <span className="rounded-full border border-warning/40 px-2 py-0.5 text-[0.6875rem] font-semibold text-warning uppercase">
-            {t.demoMode}
-          </span>
+          <DemoBadge label={t.demoMode} />
         </div>
 
         <div className={`mt-4 rounded-2xl border bg-canvas p-4 ${real ? "border-line" : "border-dashed border-line"}`}>

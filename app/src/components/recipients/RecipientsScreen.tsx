@@ -1,3 +1,4 @@
+import { LIVE } from "../../live";
 import { useState, useSyncExternalStore } from "react";
 import { ArrowLeft, Star, Trash2 } from "lucide-react";
 import { maskPhone, normalizeGhanaPhone } from "../../../../src/phone.js";
@@ -286,7 +287,7 @@ function AddForm({ t, verify, onSave }: { t: Strings; verify: Props["verify"]; o
           <p id="add-number-help" className={`mt-1 text-xs ${problem ? "text-error" : "text-muted"}`}>
             {problem ?? r.numberHelp}
           </p>
-          {!found && (
+          {!found && !LIVE && (
             <button type="button" onClick={() => setNumber("024 999 8877")} className="mt-1 text-xs font-medium underline underline-offset-2">
               {r.tryDemo("024 999 8877")}
             </button>

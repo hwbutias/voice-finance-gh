@@ -155,6 +155,15 @@ describe("VoiceSession.ask()", () => {
     expect(assistantText(last(voice)!, "en")).toMatch(/GH₵5\.00 airtime for you/);
   });
 
+  it("says plainly when airtime and cash aren't available yet (real mode), and hands nothing over", async () => {
+    const assistant = new Fake({ ok: true, draft: draft({ intent: "airtime_purchase", amount_minor: 500, recipient: { type: "self" } }) });
+    const voice = new VoiceSession({ delay: async () => {}, assistant, ownPhone: "0244123456", unavailable: ["bills", "cash"] });
+    await voice.ask("Buy 5 cedis airtime for me");
+    expect(last(voice)).toEqual({ kind: "not_available_yet", feature: "bills" });
+    expect(voice.getState().handoff).toBeNull();
+    expect(assistantText(last(voice)!, "en")).not.toMatch(/demo|simulat/i);
+  });
+
   it("asks which account when none was named, then carries on", async () => {
     const { voice } = session({ ok: true, draft: draft({ source_account_id: null }) });
     await voice.ask("Send 20 cedis to 055 880 0487");

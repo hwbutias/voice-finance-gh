@@ -237,16 +237,31 @@ needs credentials from a Kowri rep.
   `docs/DECISIONS-NEEDED.md`); decision 3 made (Khaya AI for Twi speech, free plan first); decision 6 made (Hubtel SMS for sign-in codes); decision 8 made (production on managed servers in an Accra data centre, as the Bank of Ghana CISD 2026 keeps customer databases in Ghana; Render for testing only; encrypted nightly backups, restore drills and the server guide `docs/DEPLOY-GHANA.md` are built); decision 12 made (data retention periods, `docs/RETENTION.md`, lawyer to confirm; the daily clean-up job, the privacy-screen periods and account closure are built); the category, the Hubtel agreement and documents are still to do. Collecting and paying out needs a licence or a
   licensed partner, plus MTN Ghana onboarding (GHS, IP allow-list, https callbacks) and
   agreed fees.
-- 🟡 Real mode, step 1 of 3 (`VF_MODE=live`, `src/server/live.ts`, guide `docs/REAL-MODE.md`):
-  the server with real providers only. No demo data, no stand-ins, no test routes; sign-in
-  codes by SMS only, to an invite list (`VF_INVITED_PHONES`), withdrawn if the SMS fails; fees
-  only from provider agreements; bills, cash agents and the staff portal answer "not
-  available yet" instead of sample data. It refuses to start until the SMS service, a real
-  payment provider, backups, the https address and a clean database are all there, and lists
-  what's missing. Tests: `tests/live.test.ts`. Tried: real mode refused to start and named
-  all five missing pieces; the test site started as before. Next: step 2, the Hubtel
-  connection (SMS and Mobile Money, from Hubtel's documentation; needs a Hubtel merchant
-  account with API keys); step 3, the app without demo labels (as in the preview).
+- 🟡 Real mode, steps 1 and 3 of 3 done (`VF_MODE=live`, `src/server/live.ts`, guide `docs/REAL-MODE.md`):
+  - Step 1, the server with real providers only. No demo data, no stand-ins, no test routes;
+    sign-in codes by SMS only, to an invite list (`VF_INVITED_PHONES`), withdrawn if the SMS
+    fails; fees only from provider agreements; bills, cash agents, agent mode and the staff
+    portal answer "not available yet" instead of sample data; providers that only simulate the
+    approval prompt are refused. It refuses to start until the SMS service, a real payment
+    provider, backups, the https address, the real-mode app and a clean database are all
+    there, and lists what's missing.
+  - Step 3, the app in real mode (`npm run build:live`, built with `VITE_LIVE=1` into
+    `app/dist-live`), as in the preview: a green Live badge instead of Demo; no prototype
+    strip, data-source switch, demo labels, demo numbers, sample names or scripted sample
+    phrases; buttons only for what works (Send; no Withdraw, Pay Bills or Request, no agent
+    mode); the sign-in code comes by SMS and is never shown; uninvited numbers and SMS failures
+    get a clear message; with one account the assistant doesn't ask which; the success message
+    gives the amount and the total with the fee; asked for airtime, bills or cash, the
+    assistant says plainly it isn't available yet. New Twi strings are unreviewed drafts.
+  - Tests: `tests/live.test.ts`, sign-in and assistant unit tests, and the browser test
+    `e2e/live.spec.ts` (the real-mode app on the real-mode API, with only the SMS service and
+    one provider as test stand-ins): invite-only SMS sign-in, an empty start, connecting an
+    account with approval on the phone, paying 5 cedis with approval on the phone, and no
+    "demo", "simulated" or "prototype" anywhere on screen. Tried: 1,211 unit tests and 27
+    browser tests passed; real mode refused to start and named all six missing pieces.
+  - Next: step 2, the Hubtel connection (SMS and Mobile Money). Hubtel's documentation sites
+    refuse automated readers here (a bot check), so it waits for the documentation pages
+    from Hubtel (or saved from a browser) and a Hubtel merchant account with API keys.
 
 ## Phase 2A: connected dashboard and automation simulator
 - ✅ Unified balance with "couldn't reach" disclosure (UNI-001)

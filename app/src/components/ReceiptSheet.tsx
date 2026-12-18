@@ -1,3 +1,5 @@
+import { LIVE } from "../live";
+import { DemoBadge } from "./DemoBadge";
 import { useState } from "react";
 import { createPortal } from "react-dom";
 import { CircleCheck, Download, ReceiptText, Share2 } from "lucide-react";
@@ -37,8 +39,10 @@ export function receiptLines(r: Receipt, t: Strings): [string, string][] {
   return lines.filter((l): l is [string, string] => typeof l[1] === "string" && l[1] !== "");
 }
 
-export function receiptText(r: Receipt, t: Strings): string {
-  return [`${t.receipt.title} · DEMO`, t.receipt.paid, "", ...receiptLines(r, t).map(([k, v]) => `${k}: ${v}`), "", t.receipt.demoNote, t.receipt.pinNote].join("\n");
+export function receiptText(r: Receipt, t: Strings, live: boolean = LIVE): string {
+  // Real mode: a real receipt, with no demo marks.
+  const title = live ? t.receipt.title : `${t.receipt.title} · DEMO`;
+  return [title, t.receipt.paid, "", ...receiptLines(r, t).map(([k, v]) => `${k}: ${v}`), "", ...(live ? [] : [t.receipt.demoNote]), t.receipt.pinNote].join("\n");
 }
 
 type Props = { receipt: Receipt; t: Strings; hidden?: boolean; onClose: () => void };
@@ -83,7 +87,7 @@ export function ReceiptSheet({ receipt, t, hidden = false, onClose }: Props) {
           <h2 id="receipt-title" className="flex-1 text-lg font-semibold">
             {x.title}
           </h2>
-          <span className="rounded-full border border-warning/40 px-2 py-0.5 text-[0.6875rem] font-semibold text-warning uppercase">{t.demoMode}</span>
+          <DemoBadge label={t.demoMode} />
         </div>
 
         <div className="flex-1 overflow-y-auto px-5 pt-3 pb-4">
@@ -106,8 +110,8 @@ export function ReceiptSheet({ receipt, t, hidden = false, onClose }: Props) {
               </div>
             ))}
           </dl>
-          <p className="mt-3 text-xs text-muted">{x.demoNote}</p>
-          <p className="mt-1 text-xs text-muted">{x.pinNote}</p>
+          {!LIVE && <p className="mt-3 text-xs text-muted">{x.demoNote}</p>}
+          <p className={`${LIVE ? "mt-3" : "mt-1"} text-xs text-muted`}>{x.pinNote}</p>
           {notice && (
             <p role="status" className="mt-3 text-sm">
               {notice}

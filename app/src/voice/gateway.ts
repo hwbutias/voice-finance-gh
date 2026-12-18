@@ -12,6 +12,7 @@
  * the network. A real app never calls them.
  */
 
+import { LIVE } from "../live";
 import { LocalSafety } from "../safety/store";
 import { bankRecipientId, maskAccount } from "../../../src/banks.js";
 import { createTransaction, transition, type ProviderStatus, type Transaction, type TransactionEvent, type TransactionStatus } from "../../../src/lifecycle.js";
@@ -450,7 +451,7 @@ export class ApiGateway implements PaymentGateway {
     const auth = await this.call<TxView & { instructions: string | null; simulated_prompt?: boolean }>("POST", `/transactions/${tx.id}/authorise`);
     if (!auth.ok) return this.failure(auth, toTransaction(confirmed.body));
     // Older servers don't say: their providers were all simulated.
-    return { ok: true, transaction: toTransaction(auth.body), instructions: auth.body.instructions ?? "", simulatedPrompt: auth.body.simulated_prompt ?? true };
+    return { ok: true, transaction: toTransaction(auth.body), instructions: auth.body.instructions ?? "", simulatedPrompt: LIVE ? false : (auth.body.simulated_prompt ?? true) };
   }
 
   async submit(tx: Transaction): Promise<GatewayResult<{ transaction: Transaction; status: ProviderStatus | "declined" }>> {

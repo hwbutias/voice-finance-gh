@@ -81,7 +81,7 @@ export type AssistantMessage =
   /** After "Report a scam": whether the payment was stopped. */
   | { kind: "scam_reported"; stopped: boolean }
   | { kind: "auth_started"; providerName: string }
-  | { kind: "success"; total: Pesewas; recipientName: string }
+  | { kind: "success"; amount: Pesewas; total: Pesewas; recipientName: string }
   | { kind: "failed"; reason: FailureReason }
   | { kind: "delayed" }
   | { kind: "still_pending" }
@@ -98,6 +98,7 @@ export type AssistantMessage =
   | { kind: "bill_handoff"; item: RequestSummary }
   /** Cash with an agent is finished on the Cash screen (CASH-001), filled in from the request. */
   | { kind: "cash_handoff"; item: RequestSummary }
+  | { kind: "not_available_yet"; feature: "bills" | "cash" }
   /** A question about past spending is answered on the Insights screen (INS-001). */
   | { kind: "insights_handoff" }
   /** FRAUD-001: "I've been scammed" → the Safety screen, where a report is made and sending can be paused. */
@@ -279,6 +280,8 @@ export type SessionOptions = {
   ownPhone?: string | null;
   /** Saved and recent recipients on this device. Default: this browser's storage. */
   recipients?: RecipientBook;
+  /** Features that aren't available here (real mode, until a partner): the assistant says so instead of handing off. */
+  unavailable?: ReadonlyArray<"bills" | "cash">;
 };
 
 /** The demo's usual source account (Telecel Cash, as in the spec's confirm card); used by "jump to state". */
@@ -408,7 +411,9 @@ export class VoiceSession {
     this.defaultAccountId = options.defaultAccountId ?? null;
     this.ownPhone = options.ownPhone ?? null;
     this.recipients = options.recipients ?? new RecipientBook();
+    this.unavailable = new Set(options.unavailable ?? []);
   }
+  private readonly unavailable: ReadonlySet<"bills" | "cash">;
 
   // ---- subscription (for React's useSyncExternalStore) ------------------------
 
@@ -625,9 +630,11 @@ export class VoiceSession {
     // "Cancel that": stop, nothing is sent.
     if (intent.intent === "cancel_action") return this.cancel();
     if (intent.intent === "cash_out" || intent.intent === "cash_in") {
+      if (this.unavailable.has("cash")) return this.speak(run, { kind: "not_available_yet", feature: "cash" }, "ready");
       return this.speak(run, { kind: "cash_handoff", item: summarise(intent) }, "ready", { cashHandoff: { kind: intent.intent, amount: intent.amountMinor } });
     }
     if (intent.intent === "airtime_purchase" || intent.intent === "data_purchase" || intent.intent === "bill_payment") {
+      if (this.unavailable.has("bills")) return this.speak(run, { kind: "not_available_yet", feature: "bills" }, "ready");
       return this.speak(run, { kind: "bill_handoff", item: summarise(intent) }, "ready", { handoff: this.handoffFor(intent) });
     }
     if (intent.intent !== "money_transfer") return this.speak(run, { kind: "only_transfers" }, "ready");
@@ -995,7 +1002,7 @@ export class VoiceSession {
         retryAllowed: isSafeToRetry(current),
       };
       if (status === "successful" && prepared) {
-        return this.speak(run, { kind: "success", total: prepared.total, recipientName: prepared.recipientName }, "success", {
+        return this.speak(run, { kind: "success", amount: prepared.amount, total: prepared.total, recipientName: prepared.recipientName }, "success", {
           transaction: current,
           result,
           saveOffer: this.paid(prepared),
@@ -1053,7 +1060,7 @@ export class VoiceSession {
       };
       const prepared = this.state.prepared;
       if (current.status === "successful" && prepared) {
-        return this.speak(run, { kind: "success", total: prepared.total, recipientName: prepared.recipientName }, "success", {
+        return this.speak(run, { kind: "success", amount: prepared.amount, total: prepared.total, recipientName: prepared.recipientName }, "success", {
           transaction: current,
           result,
           saveOffer: this.paid(prepared),
@@ -1192,6 +1199,10 @@ export class VoiceSession {
       // None can pay: show them all, with why.
       if (best) this.draft = { ...this.draft, sourceAccountId: best.accountId };
       else this.draft = { ...this.draft, how: "chosen" };
+    }
+    // Only one account, and it can pay this: there's nothing to choose, so don't ask.
+    if (this.draft.sourceAccountId === null && this.routes.length === 1 && this.routes[0]!.status === "ok") {
+      this.draft = { ...this.draft, sourceAccountId: this.routes[0]!.accountId, how: "chosen" };
     }
     const source = this.draft.sourceAccountId;
     if (source === null) {

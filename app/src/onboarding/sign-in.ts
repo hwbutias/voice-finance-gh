@@ -2,8 +2,8 @@
  * How onboarding signs you in. Same screens, two backends:
  *  - LocalSignIn: the in-browser demo (code made and checked on this device).
  *  - ServerSignIn: the dev API server (POST /auth/register, /auth/verify), which
- *    returns a session for this device. The code is shown on screen because there
- *    is no SMS provider yet.
+ *    returns a session for this device. The test servers return the code to show on
+ *    screen; the real-mode server sends it by SMS only (demoCode is then null).
  *
  * The session token is kept in this browser's storage. Fine for a prototype; a
  * real app keeps it in the phone's secure storage.
@@ -13,7 +13,7 @@ import type { GhanaPhone } from "../../../src/phone.js";
 import { ApiClient } from "../api/client";
 import { checkCode, issueCode, type CodeCheck, type PendingCode } from "./flow";
 
-export type CodeSent = { ok: true; demoCode: string } | { ok: false; message: string };
+export type CodeSent = { ok: true; demoCode: string | null } | { ok: false; message: string; error?: string };
 export type Verified = { ok: true } | { ok: false; result: Exclude<CodeCheck, "ok"> | "failed"; message?: string };
 
 export interface SignInBackend {
@@ -57,8 +57,8 @@ export class ServerSignIn implements SignInBackend {
 
   async sendCode(phone: GhanaPhone): Promise<CodeSent> {
     const r = await this.client.call<{ demo_code?: string }>("POST", "/auth/register", { phone: phone.e164 });
-    if (!r.ok) return { ok: false, message: r.message };
-    return r.body.demo_code ? { ok: true, demoCode: r.body.demo_code } : { ok: false, message: "No code was returned." };
+    if (!r.ok) return { ok: false, message: r.message, error: r.error };
+    return { ok: true, demoCode: r.body.demo_code ?? null };
   }
 
   async verify(phone: GhanaPhone, code: string, language: "en" | "tw"): Promise<Verified> {

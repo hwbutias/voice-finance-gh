@@ -1,3 +1,5 @@
+import { DemoBadge } from "../DemoBadge";
+import { LIVE } from "../../live";
 import { useEffect, useState } from "react";
 import { ArrowLeft, Check, CircleCheck, Contact, HandHeart, Languages, LayoutGrid, MessageSquareText, Mic, ShieldCheck, Smartphone, Square, Users, Volume2, type LucideIcon } from "lucide-react";
 import { formatPhone, type GhanaPhone } from "../../../../src/phone.js";
@@ -63,8 +65,8 @@ export function Onboarding({ t, language, onLanguageChange, onDone, signIn: give
   const [step, setStep] = useState<Step>("welcome");
   const [phoneInput, setPhoneInput] = useState("");
   const [phoneError, setPhoneError] = useState(false);
-  /** The code to show (demo: no SMS) once one was sent. */
-  const [pending, setPending] = useState<{ code: string } | null>(null);
+  /** Once a code was sent: the code to show (test servers only), or null when it went by SMS. */
+  const [pending, setPending] = useState<{ code: string | null } | null>(null);
   const [busy, setBusy] = useState(false);
   const [phone, setPhone] = useState<GhanaPhone | null>(null);
   const [codeInput, setCodeInput] = useState("");
@@ -106,7 +108,7 @@ export function Onboarding({ t, language, onLanguageChange, onDone, signIn: give
     setBusy(true);
     const sent = await signIn.sendCode(parsed);
     setBusy(false);
-    if (!sent.ok) return setCodeError(sent.message);
+    if (!sent.ok) return setCodeError(sent.error === "not_invited" ? o.notInvited : sent.error === "sms_failed" ? o.smsFailed : sent.message);
     setPhone(parsed);
     setPending({ code: sent.demoCode });
     setCodeInput("");
@@ -165,7 +167,7 @@ export function Onboarding({ t, language, onLanguageChange, onDone, signIn: give
             </>
           )}
         </div>
-        <span className="mr-2 rounded-full border border-warning/40 px-2 py-0.5 text-[0.6875rem] font-semibold text-warning uppercase">{t.demoMode}</span>
+        <DemoBadge label={t.demoMode} className="mr-2" />
       </header>
 
       <main className="flex flex-1 flex-col overflow-y-auto px-6 pt-4 pb-6">
@@ -209,7 +211,7 @@ export function Onboarding({ t, language, onLanguageChange, onDone, signIn: give
                 </li>
               ))}
             </ul>
-            <p className="mt-6 text-xs text-muted">{o.demo}</p>
+            {!LIVE && <p className="mt-6 text-xs text-muted">{o.demo}</p>}
             <div className="mt-auto pt-6">
               <button type="button" className={primary} onClick={() => go("language")}>
                 {o.start}
@@ -303,9 +305,11 @@ export function Onboarding({ t, language, onLanguageChange, onDone, signIn: give
             <h1 className="text-2xl font-semibold">{o.codeTitle}</h1>
             {listen}
             <p className="mt-2 text-muted">{o.codeBody(formatPhone(phone))}</p>
-            <p className="mt-4 rounded-2xl border border-dashed border-warning/50 bg-warning/5 p-3 text-sm" role="status">
-              {o.codeDemo(pending.code)}
-            </p>
+            {pending.code !== null && (
+              <p className="mt-4 rounded-2xl border border-dashed border-warning/50 bg-warning/5 p-3 text-sm" role="status">
+                {o.codeDemo(pending.code)}
+              </p>
+            )}
             <label htmlFor="onboarding-code" className="mt-6 block text-sm font-medium">
               {o.codeLabel}
             </label>

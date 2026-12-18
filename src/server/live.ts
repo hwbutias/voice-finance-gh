@@ -6,7 +6,8 @@
  * that quietly fell back to pretend data would be worse than one that doesn't start.
  *
  * Features that still run on sample data (bill payers, cash agents, merchant QR codes) answer
- * "not available yet" here until a real partner supplies them. Staff sign-in needs an email
+ * "not available yet" here until a real partner supplies them. Agent mode too: agent cash-in and
+ * cash-out need the networks to confirm them. Staff sign-in needs an email
  * service, which isn't chosen, so the admin portal is off too.
  */
 import type { Database } from "../db/index.js";
@@ -61,6 +62,15 @@ export function liveProblems(env: NodeJS.ProcessEnv, services: LiveServices): st
   return out;
 }
 
+/** A provider whose approval prompt is simulated is a stand-in: real mode refuses it. */
+export async function liveProviderProblems(services: LiveServices): Promise<string[]> {
+  const out: string[] = [];
+  for (const [id, p] of Object.entries(services.providers)) {
+    if ((await p.adapter.getCapabilities()).simulatedPrompt === true) out.push(`Provider ${id} is a stand-in (its approval prompt is simulated), not a real provider.`);
+  }
+  return out;
+}
+
 /** True if this database holds the development demo data: real mode must not use it. */
 export function hasDemoData(db: Database): boolean {
   return db.prepare("SELECT 1 FROM users WHERE id = 'demo-user' UNION SELECT 1 FROM staff WHERE email LIKE '%@staff.demo' LIMIT 1").get() !== undefined;
@@ -70,6 +80,7 @@ export function hasDemoData(db: Database): boolean {
 const NOT_LIVE_YET: ReadonlyArray<{ prefix: string; message: string }> = [
   { prefix: "/bills/", message: "Bill, airtime and data payments aren't available yet. They need a billing partner." },
   { prefix: "/cash/", message: "Cash deposits and withdrawals with agents aren't available yet. They need the agent network." },
+  { prefix: "/agent/", message: "Agent mode isn't available yet. It needs the mobile money networks' agent service." },
   { prefix: "/admin/", message: "The staff portal is off in real mode until staff sign-in has an email service." },
 ];
 

@@ -1,3 +1,5 @@
+import { LIVE } from "../../live";
+import { DemoBadge } from "../DemoBadge";
 import { useState, useSyncExternalStore } from "react";
 import { ChevronRight, CircleX, LogOut, ShieldCheck, Trash2, UserRound } from "lucide-react";
 import { maskPhone, normalizeGhanaPhone } from "../../../../src/phone.js";
@@ -36,7 +38,8 @@ type Props = {
   onRecipients: () => void;
   /** FRAUD-001: Safety and scams. */
   onSafety: () => void;
-  onAgentMode: () => void;
+  /** Absent in real mode (agent mode needs the networks' agent service). */
+  onAgentMode?: () => void;
   onBusinessMode: () => void;
   onSignOut: () => void;
   onDeleteData: () => void;
@@ -126,7 +129,7 @@ export function ProfileScreen(props: Props) {
     <div className="flex h-full flex-col bg-canvas">
       <header className="flex items-center gap-2 px-5 pt-5 pb-2">
         <h1 className="flex-1 text-xl font-semibold">{p.title}</h1>
-        <span className="rounded-full border border-warning/40 px-2 py-0.5 text-[0.6875rem] font-semibold text-warning uppercase">{t.demoMode}</span>
+        <DemoBadge label={t.demoMode} />
       </header>
       <main className="flex-1 overflow-y-auto px-5 pb-8">
         <div className="flex items-center gap-3 rounded-2xl border border-line bg-surface p-4">
@@ -140,7 +143,7 @@ export function ProfileScreen(props: Props) {
                 {phone?.ok ? maskPhone(phone.phone) : "—"} · {p.mode[profile.mode]}
               </p>
             )}
-            <p className="text-xs text-muted">{p.demo}</p>
+            {!LIVE && <p className="text-xs text-muted">{p.demo}</p>}
           </div>
         </div>
 
@@ -243,11 +246,13 @@ export function ProfileScreen(props: Props) {
         </Section>
 
         <Section title={p.sections.modeTitle}>
-          <button type="button" onClick={props.onAgentMode} className="flex min-h-14 w-full items-center justify-between py-3 text-left font-medium">
-            {p.switchToAgent}
-            <ChevronRight {...ICON} size={18} className="text-muted" />
-          </button>
-          <button type="button" onClick={props.onBusinessMode} className="flex min-h-14 w-full items-center justify-between border-t border-line py-3 text-left font-medium">
+          {props.onAgentMode && (
+            <button type="button" onClick={props.onAgentMode} className="flex min-h-14 w-full items-center justify-between border-b border-line py-3 text-left font-medium">
+              {p.switchToAgent}
+              <ChevronRight {...ICON} size={18} className="text-muted" />
+            </button>
+          )}
+          <button type="button" onClick={props.onBusinessMode} className="flex min-h-14 w-full items-center justify-between py-3 text-left font-medium">
             {p.switchToBusiness}
             <ChevronRight {...ICON} size={18} className="text-muted" />
           </button>

@@ -23,7 +23,7 @@ import { seedDemoData } from "./dev.js";
 import type { Handler } from "./http.js";
 import { respond } from "./http.js";
 import { assistantAndSpeech, demoApi } from "./setup.js";
-import { createLiveApi, hasDemoData, invitedPhones, liveProblems, liveServicesFromEnv } from "./live.js";
+import { createLiveApi, hasDemoData, invitedPhones, liveProblems, liveProviderProblems, liveServicesFromEnv } from "./live.js";
 import { scheduleRetention } from "../db/retention.js";
 import { backupKey, keyFingerprint, scheduleBackups } from "../db/backup.js";
 
@@ -184,7 +184,9 @@ async function main() {
   let status: string[];
   if (live) {
     const services = await liveServicesFromEnv(process.env);
-    const problems = liveProblems(process.env, services);
+    const problems = [...liveProblems(process.env, services), ...(await liveProviderProblems(services))];
+    const liveDist = resolve(process.env.VF_DIST ?? "app/dist-live");
+    if (!existsLiveApp(liveDist)) problems.push(`${liveDist} has no real-mode app. Build it with: npm run build:live`);
     if (hasDemoData(db)) problems.push(`${dbPath} holds development demo data. Real mode needs its own database (VF_DB).`);
     if (problems.length) {
       console.error("Refusing to start in real mode. Still needed:");
@@ -220,7 +222,8 @@ async function main() {
   } else {
     status.push("Backups: off (set VF_BACKUP_DIR and VF_BACKUP_KEY; see docs/DEPLOY-GHANA.md).");
   }
-  const distDir = resolve(process.env.VF_DIST ?? "app/dist");
+  // Real mode serves its own build of the app (VITE_LIVE=1): no demo controls, labels or sample data.
+  const distDir = resolve(process.env.VF_DIST ?? (live ? "app/dist-live" : "app/dist"));
   const site = createSite({ password: live && password === "" ? null : password, distDir, handler });
   const port = Number(process.env.PORT ?? 10000);
   createServer((req, res) => void site(req, res)).listen(port, "0.0.0.0", () => {
@@ -228,6 +231,15 @@ async function main() {
     for (const line of status) console.log(line);
     console.log(live ? "Real mode: real providers and real money. No demo data." : "Prototype: simulated providers, test money only, behind SITE_PASSWORD.");
   });
+}
+
+/** True if dir holds a built app (its index.html). */
+function existsLiveApp(dir: string): boolean {
+  try {
+    return statSync(join(dir, "index.html")).isFile();
+  } catch {
+    return false;
+  }
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === resolve(new URL(import.meta.url).pathname)) void main();

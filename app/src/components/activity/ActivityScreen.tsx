@@ -1,3 +1,4 @@
+import { DemoBadge } from "../DemoBadge";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { CircleCheck, Clock } from "lucide-react";
 import type { ActivityBackend } from "../../activity/store";
@@ -35,7 +36,7 @@ export function ActivityScreen({ store, t, hidden, onOpen, openable, load, onRef
       <header className="flex items-center gap-2 px-5 pt-5 pb-2">
         <h1 className="flex-1 text-xl font-semibold">{a.title}</h1>
         {state.source === "demo" && (
-          <span className="rounded-full border border-warning/40 px-2 py-0.5 text-[0.6875rem] font-semibold text-warning uppercase">{t.demoMode}</span>
+          <DemoBadge label={t.demoMode} />
         )}
       </header>
       <main className="flex-1 overflow-y-auto px-5 pb-6">

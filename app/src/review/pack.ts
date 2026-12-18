@@ -33,7 +33,10 @@ export const ASSISTANT_SAMPLES: { [K in AssistantMessage["kind"]]: Array<Extract
     { kind: "scam_reported", stopped: false },
   ],
   auth_started: [{ kind: "auth_started", providerName: "MTN MoMo" }],
-  success: [{ kind: "success", total: p(50.5), recipientName: "Ama Mensah" }],
+  success: [
+    { kind: "success", amount: p(50), total: p(50.5), recipientName: "Ama Mensah" },
+    { kind: "success", amount: p(50), total: p(50), recipientName: "Ama Mensah" },
+  ],
   failed: (["declined", "failed", "refunded", "not_understood", "no_contact", "sending_paused", "offline"] as const).map((reason) => ({ kind: "failed" as const, reason })),
   delayed: [{ kind: "delayed" }],
   still_pending: [{ kind: "still_pending" }],
@@ -50,6 +53,10 @@ export const ASSISTANT_SAMPLES: { [K in AssistantMessage["kind"]]: Array<Extract
   plan: [{ kind: "plan", items: [ITEM, { kind: "airtime", amount: p(20), who: null, biller: null }] }],
   bill_handoff: [{ kind: "bill_handoff", item: { kind: "bill", amount: p(80), who: null, biller: "ECG" } }],
   cash_handoff: [{ kind: "cash_handoff", item: { kind: "cash_out", amount: p(100), who: null, biller: null } }],
+  not_available_yet: [
+    { kind: "not_available_yet", feature: "bills" },
+    { kind: "not_available_yet", feature: "cash" },
+  ],
   insights_handoff: [{ kind: "insights_handoff" }],
   safety_handoff: [{ kind: "safety_handoff" }],
   rule_handoff: [{ kind: "rule_handoff", rule: RULE }],

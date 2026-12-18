@@ -35,6 +35,8 @@ import { ApiBusiness, LocalBusiness, type BusinessBackend } from "./business/sto
 import { cedis, formatCedis, type Pesewas } from "../../src/money.js";
 import { HomeScreen } from "./components/HomeScreen";
 import { DEMO_DELAYED, DEMO_DELAYED_ACTIVITY_ID } from "./demo";
+import { LIVE } from "./live";
+import { NotLiveYet } from "./components/NotLiveYet";
 import { VoiceScreen } from "./components/voice/VoiceScreen";
 import type { MockOutcome } from "../../src/provider/mock.js";
 import { PHASES, sessionAt, VoiceSession, type Phase, type RuleControl, type RuleHandoff } from "./voice/session";
@@ -74,7 +76,7 @@ type Theme = "light" | "dark";
 /** Where voice payments and automation rules live: the in-browser mock, or the local dev API server (npm run dev:full). */
 type DataSource = "local" | "api";
 /** The hosted test site is built with VITE_DEFAULT_DATA=api, so phones start on the real server. */
-const HOSTED = import.meta.env.VITE_DEFAULT_DATA === "api";
+const HOSTED = import.meta.env.VITE_DEFAULT_DATA === "api" || LIVE;
 const DEFAULT_DATA: DataSource = HOSTED ? "api" : "local";
 type ApiStatus = "checking" | "connected" | "unreachable";
 
@@ -98,7 +100,8 @@ export function App() {
   );
   const t = STRINGS[language];
   const [data, setData] = useState<DataSource>(
-    () => fromQuery("data", ["local", "api"] as const) ?? stored("data", ["local", "api"] as const, DEFAULT_DATA),
+    // Real mode: always the real server; the in-browser demo isn't there.
+    () => (LIVE ? "api" : (fromQuery("data", ["local", "api"] as const) ?? stored("data", ["local", "api"] as const, DEFAULT_DATA))),
   );
   // Phase 5: online or not (?offline=1 starts offline, for screenshots). While offline nothing is
   // quoted, confirmed or sent, in the in-browser demo too; payments can be kept as drafts.
@@ -185,7 +188,7 @@ export function App() {
     const defaultAccountId = accountsStore.getState().accounts.find((a) => a.isDefault && a.status === "connected")?.id ?? null;
     return new VoiceSession(
       data === "api"
-        ? { gateway: withConnectivity(apiGateway, isOnline), assistant: apiAssistant, speech: language === "tw" && twiSpeechOn ? twiSpeech : speech, contactsAllowed, defaultAccountId, ownPhone, recipients: recipientBook }
+        ? { gateway: withConnectivity(apiGateway, isOnline), assistant: apiAssistant, speech: language === "tw" && twiSpeechOn ? twiSpeech : speech, contactsAllowed, defaultAccountId, ownPhone, recipients: recipientBook, ...(LIVE ? { unavailable: ["bills", "cash"] as const } : {}) }
         : { gateway: withConnectivity(localGateway, isOnline), contactsAllowed, defaultAccountId, ownPhone, recipients: recipientBook },
     );
   };
@@ -374,7 +377,8 @@ export function App() {
       if (!live) return;
       setApiStatus(ok ? "connected" : "unreachable");
       // Opening the app also checks payments that were still in progress (PRD §36.1).
-      if (ok) reloadApi();
+      // Real mode: nothing to fetch until someone has signed in (sign-in reloads).
+      if (ok && (!LIVE || sessionToken())) reloadApi();
       if (ok && sessionToken() && deviceAlertsOn()) void refreshPush(new ApiClient(), language, hidden);
       if (ok)
         void new ApiClient()
@@ -393,7 +397,8 @@ export function App() {
   }, [data, apiGateway, apiAutomation, apiAgent, apiAccounts, apiActivity]);
   /** Everything from the server again (after signing in or out, the user may be someone else). */
   function reloadApi() {
-    void Promise.all([apiAutomation.load(), apiAgent.load(), apiBusiness.load(), apiAccounts.load(), activity === apiActivity ? activityReuse.refresh() : apiActivity.load(), apiNotices.load()]);
+    // Real mode has no agent mode yet (it needs the networks' agent service), so nothing to load.
+    void Promise.all([apiAutomation.load(), ...(LIVE ? [] : [apiAgent.load()]), apiBusiness.load(), apiAccounts.load(), activity === apiActivity ? activityReuse.refresh() : apiActivity.load(), apiNotices.load()]);
   }
   const changeOutcome = (next: MockOutcome) => {
     setOutcome(next);
@@ -447,7 +452,9 @@ export function App() {
   }, []);
   return (
     <div className="flex h-full flex-col items-center sm:h-auto sm:min-h-full sm:py-6">
-      {/* Prototype controls: outside the "phone", not part of the product. */}
+      {/* Prototype controls: outside the "phone", not part of the product. None in real mode. */}
+      {!LIVE && (
+      <>
       <div className="flex w-full max-w-[390px] flex-wrap items-center justify-between gap-y-1 px-4 py-2 text-xs text-muted sm:px-0">
         <span className="flex flex-wrap items-center gap-2">
           Prototype · simulated data only
@@ -492,6 +499,8 @@ export function App() {
       {showAccounts && !voice && mode === "personal" && <AccountsControls store={accountsStore} />}
       {mode === "agent" && <AgentControls store={agent} />}
       {voice && !voiceAway && <VoiceControls session={voice} outcome={outcome} onJump={jumpTo} onOutcome={changeOutcome} />}
+      </>
+      )}
 
       <div id="app-frame" className="relative flex min-h-0 w-full max-w-[390px] flex-1 flex-col overflow-hidden bg-canvas sm:h-[844px] sm:flex-none sm:rounded-[44px] sm:border sm:border-line sm:shadow-2xl">
         {!onboarding && (
@@ -509,8 +518,11 @@ export function App() {
             onDone={finishOnboarding}
             voice={voiceOut}
             onLook={setSimpleMode}
-            signIn={data === "api" && apiStatus === "connected" ? serverSignIn : localSignIn}
+            // Real mode: always the server, even when it can't be reached (then sending the code fails and says so).
+            signIn={LIVE || (data === "api" && apiStatus === "connected") ? serverSignIn : localSignIn}
           />
+        ) : mode === "agent" && LIVE ? (
+          <NotLiveYet t={t} feature="agent" onBack={() => setMode("personal")} />
         ) : mode === "agent" ? (
           <AgentScreen store={agent} t={t} language={language} voice={voiceOut} {...(twiListen ? { speech: twiListen } : {})} onSwitchToPersonal={() => setMode("personal")} />
         ) : mode === "business" ? (
@@ -586,6 +598,12 @@ export function App() {
           />
         ) : showAccounts ? (
           <AccountsScreen store={accountsStore} t={t} onBack={() => setShowAccounts(false)} />
+        ) : showScan && LIVE ? (
+          <NotLiveYet t={t} feature="scan" onBack={() => setShowScan(false)} />
+        ) : showBills && LIVE ? (
+          <NotLiveYet t={t} feature="bills" onBack={() => { setShowBills(false); setVoiceAway(false); }} />
+        ) : showCash && LIVE ? (
+          <NotLiveYet t={t} feature="cash" onBack={() => { setShowCash(false); setVoiceAway(false); }} />
         ) : showScan ? (
           <ScanScreen
             t={t}
@@ -729,7 +747,7 @@ export function App() {
                 onSafety={() => setShowSafety("screen")}
                 devices={devices}
                 onSignOutDevice={(id) => void new ApiClient().call("DELETE", `/auth/sessions/${id}`).then(loadDevices)}
-                onAgentMode={() => setMode("agent")}
+                {...(LIVE ? {} : { onAgentMode: () => setMode("agent") })}
                 onBusinessMode={() => setMode("business")}
                 onSignOut={() => {
                   if (sessionToken()) void new ApiClient().call("POST", "/auth/sign-out").finally(() => {
@@ -810,7 +828,7 @@ export function App() {
                 now={new Date()}
                 onOpenActivity={setDetail}
                 {...(data === "api" || automationState.automation.rules.length > 0 ? { rules: homeRules } : {})}
-                name={data === "local" || !sessionToken() || profile?.phone === DEMO_PHONE ? "Akua" : ""}
+                name={!LIVE && (data === "local" || !sessionToken() || profile?.phone === DEMO_PHONE) ? "Akua" : ""}
                 onOpenRules={() => setTab("automation")}
                 unread={noticesState.unread}
                 onOpenNotifications={() => setShowNotifications(true)}
@@ -824,15 +842,14 @@ export function App() {
                 activity={activityState.items.slice(0, 5)}
                 openableActivity={activityState.items.filter((i) => canOpenActivity(i.id)).map((i) => i.id)}
                 onSeeAllActivity={() => setTab("activity")}
-                onPayBills={needsConnection(() => setShowBills(true))}
-                onWithdraw={needsConnection(() => setShowCash(true))}
+                {...(LIVE ? {} : { onPayBills: needsConnection(() => setShowBills(true)), onWithdraw: needsConnection(() => setShowCash(true)) })}
                 waitingDrafts={draftList.length}
                 onOpenDrafts={() => setShowDrafts("open")}
                 online={online}
                 balancesKey={balancesKey}
                 lowData={lowData}
                 onRefreshBalances={refreshBalances}
-                onScan={() => setShowScan(true)}
+                {...(LIVE ? {} : { onScan: () => setShowScan(true) })}
                 simple={simpleMode}
                 onSpeak={() => openVoice()}
               />

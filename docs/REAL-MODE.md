@@ -4,9 +4,12 @@ Real mode runs the app with real providers and real money. It has no demo data, 
 and no test routes. Sign-in codes go by SMS only, and only to invited phone numbers.
 
 ```sh
-npm run build:site
+npm run build:live      # the server, and the app built for real mode (app/dist-live)
 VF_MODE=live npm start
 ```
+
+The real-mode app is a separate build: it has no demo controls, no "Demo" labels, no sample
+phrases and no buttons for features that aren't live. It shows a green **Live** badge.
 
 ## It won't start until everything real is there
 
@@ -19,6 +22,7 @@ On start it checks, and lists anything missing:
 | A real payment provider | Real accounts, balances and payments | Hubtel (next step) |
 | Backups | Real money records must never be lost | `VF_BACKUP_DIR`, `VF_BACKUP_KEY` ([DEPLOY-GHANA.md](DEPLOY-GHANA.md)) |
 | The site's https address | Providers send payment results there | `PUBLIC_URL` |
+| The real-mode app | The test-site app has demo controls | `npm run build:live` (or `VF_DIST`) |
 | A clean database | The demo database must never be used for real money | `VF_DB` (default `data/live.db`) |
 
 Keys and passwords go into the server's secret settings, never into the code or a chat.

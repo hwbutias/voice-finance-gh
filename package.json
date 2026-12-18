@@ -16,6 +16,7 @@
     "dev": "vite app",
     "build:app": "vite build app",
     "build:site": "tsc -p tsconfig.json && VITE_DEFAULT_DATA=api vite build app",
+    "build:live": "tsc -p tsconfig.json && VITE_LIVE=1 vite build app --outDir dist-live",
     "start": "node dist/src/server/site.js",
     "preview": "vite preview app",
     "api": "tsc -p tsconfig.json && node dist/src/server/main.js",

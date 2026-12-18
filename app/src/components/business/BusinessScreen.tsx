@@ -1,3 +1,4 @@
+import { LIVE } from "../../live";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { ArrowDownLeft, ArrowUpRight, Info, Pencil, Users, X } from "lucide-react";
 import { inRange, PAYMENT_METHODS, periodRange, PERIODS, summarizeBusiness, type BusinessEntry, type EntryKind, type Period, type SummaryGap } from "../../../../src/business.js";
@@ -237,7 +238,7 @@ export function BusinessScreen({ store, t, language, onSwitchToPersonal, account
         <RecordList entries={shown} t={t} names={names} empty={g.noRecords} onCancel={setCancelling} />
         </>
         )}
-        <p className="mt-4 px-5 text-xs text-muted">{store.mode === "api" ? g.demoServer : g.demoLocal}</p>
+        {!LIVE && <p className="mt-4 px-5 text-xs text-muted">{store.mode === "api" ? g.demoServer : g.demoLocal}</p>}
         {error && !sheet && !cancelling && !newInvoice && !openInvoice && !staffOpen && (
           <p role="alert" className="mx-5 mt-3 rounded-xl border border-error/30 bg-error/5 p-3 text-sm text-error">
             {error}

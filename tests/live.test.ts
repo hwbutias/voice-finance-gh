@@ -7,7 +7,7 @@ import { MockProvider } from "../src/provider/mock.js";
 import { sessionAuthenticator } from "../src/server/auth.js";
 import { seedDemoData } from "../src/server/dev.js";
 import type { ApiRequest, Handler } from "../src/server/http.js";
-import { createLiveApi, hasDemoData, invitedPhones, liveProblems, liveServicesFromEnv, signInText, type LiveServices, type SmsSender } from "../src/server/live.js";
+import { createLiveApi, hasDemoData, invitedPhones, liveProblems, liveProviderProblems, liveServicesFromEnv, signInText, type LiveServices, type SmsSender } from "../src/server/live.js";
 
 const INVITED = "0558800487";
 const READY_ENV = { VF_INVITED_PHONES: `${INVITED}, 024 412 3456`, VF_BACKUP_DIR: "/backups", VF_BACKUP_KEY: "k", PUBLIC_URL: "https://pay.example.com" };
@@ -65,6 +65,12 @@ describe("what real mode needs before it starts", () => {
     ]);
   });
 
+  it("refuses a stand-in provider whose approval prompt is simulated", async () => {
+    expect(await liveProviderProblems({ sms, providers: { "demo-mtn": provider() } })).toEqual([
+      "Provider demo-mtn is a stand-in (its approval prompt is simulated), not a real provider.",
+    ]);
+  });
+
   it("spots a database with development demo data", () => {
     expect(hasDemoData(db)).toBe(false);
     seedDemoData(db, clock);
@@ -117,7 +123,7 @@ describe("nothing simulated", () => {
 
   it("features still on sample data say they aren't available yet", async () => {
     const s = await signIn();
-    for (const path of ["/bills/billers", "/cash/agents", "/admin/me"]) {
+    for (const path of ["/bills/billers", "/cash/agents", "/admin/me", "/agent/reconciliations"]) {
       const r = await call("GET", path, undefined, s);
       expect(r, path).toMatchObject({ status: 503, body: { error: "not_live_yet" } });
     }

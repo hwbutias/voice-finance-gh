@@ -6,7 +6,8 @@
  *    (MTN sandbox keys are blanked: no outside service is called, no cost);
  *  - the prototype app (5179), signed in to that API through the dev proxy;
  *  - the hosted test site (4309) as `npm start` runs it, behind a site password;
- *  - a stand-in for Khaya AI's speech API (8798), so Twi speech is tested without calling Khaya.
+ *  - a stand-in for Khaya AI's speech API (8798), so Twi speech is tested without calling Khaya;
+ *  - real mode (4310): the real-mode API and app, with stand-ins only for SMS and one provider.
  * `npm run e2e` compiles the server first. First time on a new machine: `npx playwright install chromium`.
  */
 import { tmpdir } from "node:os";
@@ -16,6 +17,8 @@ import { defineConfig, devices } from "@playwright/test";
 export const API = "http://127.0.0.1:8797";
 export const DEV_TOKEN = "e2e-dev-token-0123456789abcdef01234567";
 export const SITE_PASSWORD = "e2e-site-password-123";
+/** Real mode: the real-mode API and app, with stand-ins only for SMS and one provider (e2e/live-server.mjs). */
+export const LIVE_SITE = "http://localhost:4310";
 
 const run = `${Date.now()}`;
 // No MTN keys: everything is simulated. No AI key: the free keyword rules understand requests.
@@ -34,8 +37,9 @@ export default defineConfig({
   reporter: [["list"]],
   use: { ...devices["Desktop Chrome"], viewport: { width: 420, height: 900 }, trace: "off" },
   projects: [
-    { name: "app", testIgnore: /site\.spec\.ts/, use: { baseURL: "http://localhost:5179" } },
+    { name: "app", testIgnore: /(site|live)\.spec\.ts/, use: { baseURL: "http://localhost:5179" } },
     { name: "site", testMatch: /site\.spec\.ts/, use: { baseURL: "http://localhost:4309" } },
+    { name: "live", testMatch: /live\.spec\.ts/, use: { baseURL: LIVE_SITE } },
   ],
   webServer: [
     {
@@ -65,6 +69,14 @@ export default defineConfig({
       command: "VITE_DEFAULT_DATA=api node_modules/.bin/vite build app --logLevel warn && node dist/src/server/site.js",
       url: "http://localhost:4309/healthz",
       env: { ...offline, PORT: "4309", SITE_PASSWORD, VF_DB: join(tmpdir(), `vf-e2e-site-${run}.db`) },
+      timeout: 180_000,
+      reuseExistingServer: false,
+    },
+    {
+      // Real mode: the app built with VITE_LIVE=1 into its own folder, so the test site's build is untouched.
+      command: "VITE_LIVE=1 node_modules/.bin/vite build app --outDir dist-live --logLevel warn && node e2e/live-server.mjs",
+      url: `${LIVE_SITE}/healthz`,
+      env: { ...offline, PORT: "4310" },
       timeout: 180_000,
       reuseExistingServer: false,
     },
