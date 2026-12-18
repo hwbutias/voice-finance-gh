@@ -8,8 +8,8 @@
  *   POST   /auth/sign-out          sign this device out
  *   POST   /auth/close-account     { confirm: "close_my_account" }: close the account (can't be undone)
  *
- * There is no SMS provider yet (not decided), so in development the code comes
- * back in the response as `demo_code` and the app shows it, clearly labelled.
+ * In development the code comes back in the response as `demo_code` and the app shows it,
+ * clearly labelled. In real mode (live.ts) it goes by SMS only, to invited numbers only.
  *
  * Safety:
  *  - These are APP credentials only. Financial approval still happens on the
@@ -46,6 +46,10 @@ export type AuthDeps = {
   newCode?: () => string;
   /** Development only: return the code in the response (no SMS provider yet). */
   revealCode?: boolean;
+  /** Real mode: send the code by SMS. If sending fails, the code is withdrawn and the app is told. */
+  sendCode?: (e164: string, code: string) => Promise<void>;
+  /** Real mode: only these numbers may sign in (the invite list for the first trial). */
+  allowPhone?: (e164: string) => boolean;
 };
 
 const sha256 = (value: string) => createHash("sha256").update(value).digest("hex");
@@ -111,6 +115,7 @@ export function createAuthApi(deps: AuthDeps, authenticate: Authenticate): Handl
     const e164 = phone.phone.e164;
     const at = now();
 
+    if (deps.allowPhone && !deps.allowPhone(e164)) return problem(403, "not_invited", "This number isn't on the invite list yet. Ask the team to add it.");
     if (locked(e164, at)) return LOCKED();
     const sentToday = (db.prepare("SELECT COUNT(*) AS n FROM sign_in_code_sends WHERE phone_e164 = ? AND at > ?").get(e164, since(at, 24 * 60 * 60_000)) as { n: number }).n;
     if (sentToday >= MAX_CODES_PER_DAY) return problem(429, "too_many_codes", "Too many codes for this number today. Try again tomorrow.");
@@ -125,6 +130,16 @@ export function createAuthApi(deps: AuthDeps, authenticate: Authenticate): Handl
        ON CONFLICT(phone_e164) DO UPDATE SET code_hash = excluded.code_hash, sent_at = excluded.sent_at, expires_at = excluded.expires_at, attempts = 0`,
     ).run(e164, sha256(`${e164}:${code}`), at.toISOString(), expiresAt);
     db.prepare("INSERT INTO sign_in_code_sends (phone_e164, at) VALUES (?, ?)").run(e164, at.toISOString());
+    if (deps.sendCode) {
+      try {
+        await deps.sendCode(e164, code);
+      } catch {
+        // Not sent: withdraw it, so a code nobody received can't be guessed. The send still counts
+        // towards the day's limit, so failures can't be used to send without limit.
+        db.prepare("DELETE FROM sign_in_codes WHERE phone_e164 = ?").run(e164);
+        return problem(502, "sms_failed", "We couldn't send the code just now. Please try again in a minute.");
+      }
+    }
     return json(202, { phone_masked: maskPhone(phone.phone), expires_at: expiresAt, ...(deps.revealCode ? { demo_code: code } : {}) });
   });
 

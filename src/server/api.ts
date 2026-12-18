@@ -31,6 +31,9 @@ export type ApiDeps = PaymentsDeps & {
   /** Development only: sign-in codes come back in the response (no SMS provider yet). */
   revealCode?: boolean;
   newCode?: () => string;
+  /** Real mode: sign-in codes go by SMS, to invited numbers only (see auth.ts). */
+  sendCode?: (e164: string, code: string) => Promise<void>;
+  allowPhone?: (e164: string) => boolean;
   /** Delivers web push messages (tests use a stand-in). */
   pushSender?: PushSender;
   /** Where push keys come from (VAPID_*); defaults to process.env. */
@@ -58,7 +61,10 @@ export function createApi(deps: ApiDeps) {
   const push = createPushApi({ db: deps.db, authenticate: deps.authenticate, ...(deps.now ? { now: deps.now } : {}), ...(deps.pushSender ? { sender: deps.pushSender } : {}), ...(deps.env ? { env: deps.env } : {}) });
   onNewNotification(deps.db, (userId, notice) => void push.notify(userId, notice));
   const auth = createAuthApi(
-    { db: deps.db, ...(deps.now ? { now: deps.now } : {}), ...(deps.newCode ? { newCode: deps.newCode } : {}), revealCode: deps.revealCode ?? false },
+    { db: deps.db, ...(deps.now ? { now: deps.now } : {}), ...(deps.newCode ? { newCode: deps.newCode } : {}), revealCode: deps.revealCode ?? false,
+      ...(deps.sendCode ? { sendCode: deps.sendCode } : {}),
+      ...(deps.allowPhone ? { allowPhone: deps.allowPhone } : {}),
+    },
     deps.authenticate,
   );
   // "/accounts" alone is the payments list; anything under it is account management.

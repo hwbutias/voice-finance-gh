@@ -22,7 +22,9 @@ import { sessionAuthenticator } from "./auth.js";
 import { seedDemoData } from "./dev.js";
 import type { Handler } from "./http.js";
 import { respond } from "./http.js";
-import { demoApi } from "./setup.js";
+import { assistantAndSpeech, demoApi } from "./setup.js";
+import { createLiveApi, hasDemoData, invitedPhones, liveProblems, liveServicesFromEnv } from "./live.js";
+import { scheduleRetention } from "../db/retention.js";
 import { backupKey, keyFingerprint, scheduleBackups } from "../db/backup.js";
 
 const TYPES: Record<string, string> = {
@@ -49,7 +51,8 @@ const COOKIE = "site_access";
 const WINDOW_MS = 60_000;
 const TRIES_PER_WINDOW = 10;
 
-export type SiteOptions = { password: string; distDir: string; handler: Handler; now?: () => number };
+/** password null: no shared-password gate (real mode, where sign-in is limited to invited numbers). */
+export type SiteOptions = { password: string | null; distDir: string; handler: Handler; now?: () => number };
 
 /** The cookie value that proves the password was given (changes if the password changes). */
 export const accessToken = (password: string) => createHmac("sha256", password).update("site-access-v1").digest("base64url");
@@ -98,7 +101,7 @@ export function fileFor(distDir: string, pathname: string): string | null {
 
 export function createSite(options: SiteOptions) {
   const now = options.now ?? Date.now;
-  const token = accessToken(options.password);
+  const token = options.password === null ? null : accessToken(options.password);
   const tries = new Map<string, { count: number; since: number }>();
 
   const send = (res: ServerResponse, status: number, type: string, body: string | Buffer, extra: Record<string, string> = {}) => {
@@ -119,7 +122,7 @@ export function createSite(options: SiteOptions) {
       if (body.length > 1000) return send(res, 413, "text/plain; charset=utf-8", "Too long.");
     }
     const given = new URLSearchParams(body).get("password") ?? "";
-    if (!same(given, options.password)) {
+    if (options.password === null || !same(given, options.password)) {
       tries.set(ip, { count: recent.count + 1, since: recent.since });
       return send(res, 401, "text/html; charset=utf-8", GATE_PAGE(true), { "Cache-Control": "no-store" });
     }
@@ -150,8 +153,8 @@ export function createSite(options: SiteOptions) {
   return async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
     const url = new URL(req.url ?? "/", "http://localhost");
     if (url.pathname === "/healthz") return send(res, 200, "text/plain; charset=utf-8", "ok");
-    if (url.pathname === "/__access" && req.method === "POST") return gate(req, res);
-    const allowed = same(cookie(req, COOKIE) ?? "", token);
+    if (url.pathname === "/__access" && req.method === "POST" && token !== null) return gate(req, res);
+    const allowed = token === null || same(cookie(req, COOKIE) ?? "", token);
     if (!allowed) {
       if (url.pathname.startsWith("/api/")) return send(res, 401, "application/json; charset=utf-8", JSON.stringify({ error: "site_locked", message: "Open the site and enter its password first." }));
       return send(res, 401, "text/html; charset=utf-8", GATE_PAGE(false), { "Cache-Control": "no-store" });
@@ -163,17 +166,43 @@ export function createSite(options: SiteOptions) {
 }
 
 async function main() {
+  // VF_MODE=live: real providers only (live.ts). Anything else: the password-protected test site.
+  const live = process.env.VF_MODE === "live";
   const password = process.env.SITE_PASSWORD ?? "";
-  if (password.length < 12) {
+  if (!live && password.length < 12) {
     console.error("Refusing to start: set SITE_PASSWORD (at least 12 characters). This prototype must not be open to everyone.");
     process.exit(1);
   }
-  const dbPath = process.env.VF_DB ?? "data/site.db";
+  if (live && password !== "" && password.length < 12) {
+    console.error("Refusing to start: SITE_PASSWORD is optional in real mode, but if set it needs at least 12 characters.");
+    process.exit(1);
+  }
+  const dbPath = process.env.VF_DB ?? (live ? "data/live.db" : "data/site.db");
   mkdirSync(dirname(dbPath), { recursive: true });
   const db: Database = openDatabase(dbPath);
-  seedDemoData(db, new Date());
-  // Signed-in sessions only (phone + code); no demo token on a hosted site.
-  const { handler, status } = await demoApi(db, sessionAuthenticator(db));
+  let handler: Handler;
+  let status: string[];
+  if (live) {
+    const services = await liveServicesFromEnv(process.env);
+    const problems = liveProblems(process.env, services);
+    if (hasDemoData(db)) problems.push(`${dbPath} holds development demo data. Real mode needs its own database (VF_DB).`);
+    if (problems.length) {
+      console.error("Refusing to start in real mode. Still needed:");
+      for (const p of problems) console.error(`  - ${p}`);
+      process.exit(1);
+    }
+    const shared = assistantAndSpeech(process.env);
+    handler = createLiveApi(db, sessionAuthenticator(db), services, { env: process.env, ...shared }).handler;
+    if (process.env.VF_RETENTION !== "off") scheduleRetention(db);
+    status = [
+      `Real mode: SMS by ${services.sms!.name}; providers ${Object.keys(services.providers).join(", ")}; ${invitedPhones(process.env.VF_INVITED_PHONES).phones.size} invited numbers.`,
+      ...shared.status,
+    ];
+  } else {
+    seedDemoData(db, new Date());
+    // Signed-in sessions only (phone + code); no demo token on a hosted site.
+    ({ handler, status } = await demoApi(db, sessionAuthenticator(db)));
+  }
   // Encrypted daily backups, when a backup folder is set. A folder without a valid key stops the
   // start: a server that silently isn't backing up is worse than one that won't start.
   const backupDir = process.env.VF_BACKUP_DIR;
@@ -192,12 +221,12 @@ async function main() {
     status.push("Backups: off (set VF_BACKUP_DIR and VF_BACKUP_KEY; see docs/DEPLOY-GHANA.md).");
   }
   const distDir = resolve(process.env.VF_DIST ?? "app/dist");
-  const site = createSite({ password, distDir, handler });
+  const site = createSite({ password: live && password === "" ? null : password, distDir, handler });
   const port = Number(process.env.PORT ?? 10000);
   createServer((req, res) => void site(req, res)).listen(port, "0.0.0.0", () => {
-    console.log(`Test site on port ${port} (database: ${dbPath}, app: ${distDir})`);
+    console.log(`${live ? "Real-mode site" : "Test site"} on port ${port} (database: ${dbPath}, app: ${distDir})`);
     for (const line of status) console.log(line);
-    console.log("Prototype: simulated providers, test money only, behind SITE_PASSWORD.");
+    console.log(live ? "Real mode: real providers and real money. No demo data." : "Prototype: simulated providers, test money only, behind SITE_PASSWORD.");
   });
 }
 

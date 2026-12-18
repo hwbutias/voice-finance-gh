@@ -1,0 +1,47 @@
+# Real mode
+
+Real mode runs the app with real providers and real money. It has no demo data, no stand-ins
+and no test routes. Sign-in codes go by SMS only, and only to invited phone numbers.
+
+```sh
+npm run build:site
+VF_MODE=live npm start
+```
+
+## It won't start until everything real is there
+
+On start it checks, and lists anything missing:
+
+| Needed | Why | Setting |
+|---|---|---|
+| Invite list | Only these numbers can sign in during the first trial | `VF_INVITED_PHONES` (Ghana numbers, comma-separated) |
+| An SMS service | Sign-in codes are sent by SMS, never shown on screen | Hubtel SMS (next step) |
+| A real payment provider | Real accounts, balances and payments | Hubtel (next step) |
+| Backups | Real money records must never be lost | `VF_BACKUP_DIR`, `VF_BACKUP_KEY` ([DEPLOY-GHANA.md](DEPLOY-GHANA.md)) |
+| The site's https address | Providers send payment results there | `PUBLIC_URL` |
+| A clean database | The demo database must never be used for real money | `VF_DB` (default `data/live.db`) |
+
+Keys and passwords go into the server's secret settings, never into the code or a chat.
+
+Optional: `SITE_PASSWORD` (12+ characters) keeps the whole site behind a shared password as
+well. `KHAYA_API_KEY` turns on Twi speech. `ANTHROPIC_API_KEY` uses Claude for the assistant
+(paid); without it the assistant uses the free keyword rules (decision 5).
+
+## What's different from the test site
+
+- **No demo data:** a new person starts with no accounts, activity or rules.
+- **Sign-in:** the code goes by SMS and never appears in the app. Numbers not on the invite
+  list are refused and get nothing. If the SMS can't be sent, the app is told and the code is
+  withdrawn.
+- **Fees** come only from the agreement with each provider; a payment at a provider without an
+  agreed fee is refused, never guessed.
+- **Not available yet** (the app is told "not available yet", nothing made up is shown):
+  - bill, airtime and data payments (need a billing partner);
+  - cash deposits and withdrawals with agents (need the agent network);
+  - the staff portal (staff sign-in needs an email service, not chosen yet).
+- Agent float checks report "no figure from the network" until a network reports floats.
+
+## Status
+
+Built and tested (`tests/live.test.ts`). It can't run for real yet: the Hubtel connection
+(SMS and payments) is the next step, and needs a Hubtel merchant account with API keys.

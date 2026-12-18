@@ -1,6 +1,7 @@
 /**
  * What the development API (main.ts) and the hosted test site (site.ts) share: the assistant,
  * the optional MTN MoMo sandbox, and the simulated providers. Neither is for production.
+ * assistantAndSpeech is also used by real mode (live.ts).
  */
 import type { Database } from "../db/index.js";
 import { claudeInterpreterFromEnv } from "./claude-interpreter.js";
@@ -13,10 +14,27 @@ import { sqliteMomoPaymentStore } from "../provider/momo-store.js";
 import { khayaFromEnv, khayaVoiceFromEnv } from "../speech/khaya.js";
 import { scheduleRetention } from "../db/retention.js";
 
-export async function demoApi(db: Database, authenticate: Authenticate, env: NodeJS.ProcessEnv = process.env) {
-  // Claude only when a key is set (this uses API credits). Otherwise the free keyword
-  // stand-in, unless VF_ASSISTANT=off. The keyword rules never call any service.
+/** The assistant and Twi speech, the same in real mode and on the test site. */
+export function assistantAndSpeech(env: NodeJS.ProcessEnv) {
+  // Claude only when a key is set (this uses API credits). Otherwise the free keyword rules
+  // (decision 5: the pilot's choice), unless VF_ASSISTANT=off. The rules never call any service.
   const interpreter = claudeInterpreterFromEnv(env) ?? (env.VF_ASSISTANT === "off" ? undefined : createDemoInterpreter());
+  // Twi speech (decision 3): Khaya AI, only when its key is set. Each request uses Khaya credits.
+  const transcriber = khayaFromEnv(env);
+  const synthesizer = khayaVoiceFromEnv(env);
+  const status = [
+    !interpreter
+      ? "Text assistant: off (VF_ASSISTANT=off)."
+      : interpreter.kind === "ai"
+        ? "Text assistant: Claude (uses API credits; refusal fallbacks on)."
+        : "Text assistant: keyword rules (no AI, no cost). Set ANTHROPIC_API_KEY to use Claude.",
+    transcriber ? "Twi speech and voice: Khaya AI (uses Khaya credits)." : "Twi speech: off (set KHAYA_API_KEY to use Khaya AI).",
+  ];
+  return { interpreter, transcriber, synthesizer, status };
+}
+
+export async function demoApi(db: Database, authenticate: Authenticate, env: NodeJS.ProcessEnv = process.env) {
+  const { interpreter, transcriber, synthesizer, status: shared } = assistantAndSpeech(env);
   // MTN MoMo sandbox, only when its subscription keys are set (MOMO_COLLECTION_KEY, MOMO_DISBURSEMENT_KEY).
   // Sandbox money is test money; production needs MTN onboarding and server secrets.
   let momo: MtnMomoProvider | null = null;
@@ -29,19 +47,11 @@ export async function demoApi(db: Database, authenticate: Authenticate, env: Nod
     console.error(`MTN MoMo sandbox not connected: ${error instanceof Error ? error.message : String(error)}`);
   }
   const live = momo ? { [(await momo.getCapabilities()).providerId]: momo } : {};
-  // Twi speech (decision 3): Khaya AI, only when its key is set. Each request uses Khaya credits.
-  const transcriber = khayaFromEnv(env);
-  const synthesizer = khayaVoiceFromEnv(env);
   const { handler } = createDevServer(db, authenticate, { interpreter, live, env, transcriber, synthesizer });
   // Data retention (decision 12, docs/RETENTION.md): delete expired short-lived records now, then daily.
   if (env.VF_RETENTION !== "off") scheduleRetention(db);
   const status = [
-    !interpreter
-      ? "Text assistant: off (VF_ASSISTANT=off)."
-      : interpreter.kind === "ai"
-        ? "Text assistant: Claude (uses API credits; refusal fallbacks on)."
-        : "Text assistant: demo keyword rules (no AI, no cost). Set ANTHROPIC_API_KEY to use Claude.",
-    transcriber ? "Twi speech and voice: Khaya AI (uses Khaya credits)." : "Twi speech: off (set KHAYA_API_KEY to use Khaya AI).",
+    ...shared,
     momo ? "MTN MoMo sandbox: connected (test money only; add it under Accounts)." : "MTN MoMo sandbox: not set up (set MOMO_COLLECTION_KEY and MOMO_DISBURSEMENT_KEY).",
   ];
   return { handler, status };

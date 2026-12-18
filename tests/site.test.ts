@@ -108,3 +108,20 @@ describe("hosted test site", () => {
     expect(accessToken(PASSWORD)).not.toBe(accessToken("another-password-here"));
   });
 });
+
+describe("real mode without a shared password", () => {
+  it("serves the app and the API with no password page; sign-in is the only gate", async () => {
+    const open = createSite({ password: null, distDir: dist, handler });
+    const s = createServer((req, res) => void open(req, res));
+    await new Promise<void>((done) => s.listen(0, "127.0.0.1", done));
+    const at = `http://127.0.0.1:${(s.address() as AddressInfo).port}`;
+    try {
+      expect(await (await fetch(`${at}/`)).text()).toContain("app");
+      expect((await fetch(`${at}/api/accounts`)).status).toBe(200);
+      // There is no password to give, so the password form isn't there.
+      expect((await fetch(`${at}/__access`, { method: "POST", body: "password=x" })).status).toBe(405);
+    } finally {
+      await new Promise<void>((done) => s.close(() => done()));
+    }
+  });
+});

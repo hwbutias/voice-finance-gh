@@ -237,6 +237,16 @@ needs credentials from a Kowri rep.
   `docs/DECISIONS-NEEDED.md`); decision 3 made (Khaya AI for Twi speech, free plan first); decision 6 made (Hubtel SMS for sign-in codes); decision 8 made (production on managed servers in an Accra data centre, as the Bank of Ghana CISD 2026 keeps customer databases in Ghana; Render for testing only; encrypted nightly backups, restore drills and the server guide `docs/DEPLOY-GHANA.md` are built); decision 12 made (data retention periods, `docs/RETENTION.md`, lawyer to confirm; the daily clean-up job, the privacy-screen periods and account closure are built); the category, the Hubtel agreement and documents are still to do. Collecting and paying out needs a licence or a
   licensed partner, plus MTN Ghana onboarding (GHS, IP allow-list, https callbacks) and
   agreed fees.
+- 🟡 Real mode, step 1 of 3 (`VF_MODE=live`, `src/server/live.ts`, guide `docs/REAL-MODE.md`):
+  the server with real providers only. No demo data, no stand-ins, no test routes; sign-in
+  codes by SMS only, to an invite list (`VF_INVITED_PHONES`), withdrawn if the SMS fails; fees
+  only from provider agreements; bills, cash agents and the staff portal answer "not
+  available yet" instead of sample data. It refuses to start until the SMS service, a real
+  payment provider, backups, the https address and a clean database are all there, and lists
+  what's missing. Tests: `tests/live.test.ts`. Tried: real mode refused to start and named
+  all five missing pieces; the test site started as before. Next: step 2, the Hubtel
+  connection (SMS and Mobile Money, from Hubtel's documentation; needs a Hubtel merchant
+  account with API keys); step 3, the app without demo labels (as in the preview).
 
 ## Phase 2A: connected dashboard and automation simulator
 - ✅ Unified balance with "couldn't reach" disclosure (UNI-001)
