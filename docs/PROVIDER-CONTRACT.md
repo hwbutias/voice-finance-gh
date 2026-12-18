@@ -45,24 +45,56 @@ Some sandboxes decide the outcome by test number instead of offering a control (
 For those, the fixture names an account whose prompt is never answered, one that always
 declines, and a recipient a payment to always fails. The same checks then run unchanged.
 
-## What to ask Kowri for during onboarding (deferred)
+## Kowri WebPOS: what its API offers (read from Kowri's documentation, December 2026)
 
-Running these checks against Kowri's test environment (UAT) needs:
+Source: Kowri's "WebPOS Merchant APIs" Postman documentation
+(documenter.getpostman.com/view/8139575/TVYJ6HHZ). UAT: `https://kbposapi.mykowri.com/`,
+live: `https://posapi.kowri.app/`.
 
-1. **UAT credentials.** They are entered in a secure form, never pasted in chat.
-2. **The API documentation:** a PDF, Postman collection or OpenAPI file. Their site is behind a
-   browser check that automated tools can't pass.
-3. **Test numbers or controls** for each outcome:
-   - a wallet that approves the payment prompt;
-   - one that declines it;
-   - one that stays pending and then settles;
-   - one that fails.
-   Without these, checks C09 to C14 are skipped and must be checked by hand on a test phone.
-4. **A name check (name enquiry)** for mobile money numbers and bank accounts, returning the
-   registered name.
-5. **How repeats are handled:** whether our reference (one per payment) is used as an
-   idempotency key, so a repeated request never charges twice (C10, C11).
-6. **Fees:** whether fees can be quoted before the customer approves (C06).
-7. **Callbacks:** their format, and how they are signed, so the server can trust them.
-8. **Standing approvals (direct debit mandates):** whether they are offered (C15). The PRD
-   addendum lists this as something to verify.
+**What it is:** a merchant *collection* API. Money moves one way, from a customer's wallet or
+card into the merchant account that owns the credentials (that would be the business running
+this app).
+
+| Endpoint | What it does |
+|---|---|
+| `POST /webpos/listPayOptions` | Payment methods mapped to the merchant (MTN_MONEY, VODAFONE_CASH, AIRTELTIGO_MONEY, CARD), with the text to show before and during the prompt |
+| `POST /webpos/createInvoice` | Creates an order (our `merchantOrderId`) with an amount, fees and grand total |
+| `POST /webpos/processPayment` | Sends the wallet prompt for an OPEN order; the customer approves on their phone |
+| `POST /webpos/payNow` | Creates the order and sends the prompt in one call |
+| `POST /webpos/checkPaymentStatus` | Status by our `transactionId` (wait about 30 seconds, then poll every minute) |
+| `POST /webpos/getInvoice`, `getInvoiceSummary`, `cancelInvoice` | Read or cancel an order |
+| Callback (POST) | `FULFILLED` or `UNFULFILLED_ERROR`; set per payment with `webhookUrl` |
+
+**Authentication:** an `appId` header, and `appReference` and `secret` inside every JSON body.
+The secure credential form only adds a header, so the two body values must be saved as
+environment variables (`KOWRI_APP_ID`, `KOWRI_APP_REFERENCE`, `KOWRI_SECRET`) in the
+environment's settings.
+
+**Against the contract:**
+
+| Contract need | Kowri WebPOS |
+|---|---|
+| Approval on the provider's own prompt (C07, C08) | ✅ processPayment / payNow |
+| Fee known before approval (C06) | ✅ createInvoice returns fees and grand total before the prompt |
+| Status and delayed settlement (C12, C13) | ✅ checkPaymentStatus |
+| No repeat charge (C10, C11) | ⚠️ `transactionId` and `merchantOrderId` are ours, but the docs don't say a repeat is refused; "Only OPEN orders can be paid for" helps |
+| Pay another person or a biller | ❌ not in this API: money can only go to our own merchant account |
+| Registered name check (C03) | ❌ none |
+| Balance | ❌ none |
+| Refund after a failure | ❌ none |
+| Signed callbacks | ❌ not documented; always re-check with checkPaymentStatus |
+| Test numbers for each outcome | ❓ not documented; ask Kowri |
+| Standing approvals (C15) | ❌ none |
+
+So WebPOS alone can't carry the app's payments (send to a person, pay ECG or DStv). Kowri
+would need to provide, or confirm, a payout or bill-payment API, a name check and a refund, or
+WebPOS would be paired with another provider for the payout leg.
+
+### Still to ask Kowri
+
+1. **UAT credentials** (appId, appReference, secret), from a Kowri Merchant Acquiring rep.
+2. **A payout, transfer or bill-payment API**, with a name check, if they have one.
+3. **Test numbers** for approve, decline, pending-then-settles and fail.
+4. **Whether a repeated `transactionId` is refused**, so a repeat never charges twice.
+5. **How callbacks are signed.**
+6. **Refunds:** how a collected payment is returned if the payout leg fails.

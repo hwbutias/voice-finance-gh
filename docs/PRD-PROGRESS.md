@@ -117,8 +117,10 @@ people, not code. We keep the open decisions listed at the end.
 
 ## Phase 1C: provider sandbox integrations
 First sandbox: **MTN MoMo Open API** (momodeveloper.mtn.com, self-serve and free). Kowri UAT
-(the addendum's first choice) is ⏸ deferred: onboarding isn't available to us, and its site is
-behind a browser check automated tools can't pass. Kowri is still a possible partner.
+(the addendum's first choice) is ⏸ deferred. Its WebPOS documentation is now read
+(`docs/PROVIDER-CONTRACT.md`): it only collects into our own merchant account, with no payout,
+bill payment, name check or refund, so on its own it can't carry the app's payments. It also
+needs credentials from a Kowri rep.
 - ✅ Provider contract (`src/provider/contract.ts`, `docs/PROVIDER-CONTRACT.md`): 15 checks every
   provider must pass before the app may use it (no invented names, amount + fee = total,
   approval on the provider's prompt and never a PIN here, nothing sent before approval or
