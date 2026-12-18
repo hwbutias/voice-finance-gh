@@ -206,7 +206,11 @@ needs credentials from a Kowri rep.
   its reminder. Migration 12.
 
 ## Phase 2B: authorised automation integrations
-⛔ Needs real providers and mandates.
+- 🟡 MTN MoMo (sandbox): rules that ask each time, with the user approving every transfer on
+  MTN's prompt (see Phase 1C). Not unattended: no provider here offers a usable standing
+  approval with limits, and MTN gives no incoming-money notices or balances, so the trigger
+  is simulated.
+- ⛔ Unattended transfers need a provider with real mandates (limits, expiry, revocation).
 
 ## Phase 3A: agent and business dashboards
 - ✅ Agent dashboard: float, cash, cash-in/out, commissions, alerts, reconciliation
