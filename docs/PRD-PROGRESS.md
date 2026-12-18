@@ -775,6 +775,21 @@ The user's reference was Lebe (uselebe.com), a money assistant you chat with on 
   - "you spent GH₵0.00, in 0 payments" now says nothing has been spent yet.
 - Checks: 4 new unit tests (1,298 in all), and the real-mode browser test now starts from the chat home. All 27 browser tests passed.
 
+## 18 Dec 2026 (later still): confirm like a person would (done)
+
+Taken from the phone-assistant video the user shared (for everyone, not only blind users):
+
+- **One plain sentence on the chat's confirm card:** "Send GH₵2.00 to Zelia Awini, ending 3690, on MTN Mobile Money? From … Fee …, total …. Reference: “Buy food”." It has two buttons, Cancel and "Send to Zelia", and the full table sits behind "Show details". Scam warnings and the name check always show.
+- **Saying or typing "yes" or "no" works like the buttons,** in English and Twi (aane / daabi). A serious scam warning still needs its box ticked; a spoken "yes" isn't enough.
+- **One optional question asks for the reference** ("transport", "school fees"), with quick picks, Skip and Cancel. It's asked before anything goes to the provider, and skipped when the request already said ("… for food", "… reference rent").
+- **The reference is saved with the payment** (migration 33, plain words, at most 40 characters, never a long number). It goes to MTN in requesttopay's payerMessage and the transfer's payeeNote, and to Hubtel in the Description of both Receive Money and Send Money.
+- **"Listening…" / "Understanding…" bar with Stop** at the top of the chat.
+- **"Your network will ask for your PIN on your phone. I never see it."** That's the same rule as before: the PIN is only ever typed on the network's own prompt.
+- Not taken from the video:
+  - the floating bubble over other apps, and driving the USSD menu, need an Android app with accessibility permissions, not a website;
+  - reading banknotes with the camera is for blind users.
+- Checks: 1,309 unit tests (tests added for the rules, server, MTN, Hubtel and the question). The real-mode browser test now answers the question, sees the one-sentence card, and types "yes".
+
 ## Open decisions (not settled in code)
 Still open:
 - 4, the native Twi reviewer;

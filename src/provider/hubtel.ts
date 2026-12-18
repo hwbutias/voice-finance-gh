@@ -106,6 +106,8 @@ export type HubtelPayment = {
   payoutRef: string;
   /** Set once Send Money has been called (so it is never called again). */
   payoutRequested?: boolean;
+  /** The user's reference ("Buy food"), in Hubtel's Description. */
+  note?: string;
 };
 
 export interface HubtelPaymentStore {
@@ -412,6 +414,7 @@ export class HubtelProvider implements FinancialProviderAdapter {
       payeeMsisdn,
       payeeChannel: payee.value.channel,
       payeeName: payee.value.name,
+      ...(request.note ? { note: request.note } : {}),
     });
     return ok(quote);
   }
@@ -439,7 +442,7 @@ export class HubtelProvider implements FinancialProviderAdapter {
       Channel: payment.payerChannel,
       Amount: toHubtelAmount(payment.quote.total),
       PrimaryCallbackUrl: this.callbackUrl("receive"),
-      Description: `Payment to ${payment.payeeName}`.slice(0, 100),
+      Description: `${payment.note ? `${payment.note}: ` : ""}Payment to ${payment.payeeName}`.slice(0, 100),
       ClientReference: payment.collectRef,
     });
     const code = "networkError" in r ? null : codeOf(r.body);
@@ -520,7 +523,7 @@ export class HubtelProvider implements FinancialProviderAdapter {
       Channel: payment.payeeChannel,
       Amount: toHubtelAmount(payment.quote.amount),
       PrimaryCallbackURL: this.callbackUrl("send"),
-      Description: "Voice Finance payment".slice(0, 100),
+      Description: (payment.note ? `${payment.note}: Voice Finance payment` : "Voice Finance payment").slice(0, 100),
       ClientReference: payment.payoutRef,
     });
     if ("networkError" in sent || sent.status >= 500) {

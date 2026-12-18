@@ -82,6 +82,15 @@ const PrepareBody = z
     recipient_bank: BankBody.optional(),
     amount_minor: amountMinor,
     risk_hints: RiskHintsBody.optional(),
+    /** The user's reference ("Buy food"). Plain words only: never a PIN or code (no long runs of digits). */
+    note: z
+      .string()
+      .trim()
+      .min(1)
+      .max(40)
+      .regex(/^[\p{L}\p{N} .,'&()\-]+$/u)
+      .refine((n) => !/\d{4,}/.test(n), "A reference can't contain a long number.")
+      .optional(),
   })
   .refine((b) => (b.recipient_phone === undefined) !== (b.recipient_bank === undefined), "Send recipient_phone or recipient_bank (one of them).");
 const RoutesBody = z
@@ -180,6 +189,7 @@ export function createPaymentsApi(deps: PaymentsDeps): PaymentsApi {
     return {
       ...base,
       receipt: receipt ? { number: receipt.number, issued_at: receipt.issued_at } : null,
+      note: transactions.noteOf(stored.transaction.id),
       risk: risk ? { level: risk.level, signals: risk.signals, acknowledged: risk.acknowledgedAt !== null } : null,
     };
   };
@@ -477,6 +487,7 @@ export function createPaymentsApi(deps: PaymentsDeps): PaymentsApi {
 
     const verified = apply(tx.id, { type: "recipient_verified" });
     if (!verified.ok) return fromRepo(verified);
+    const note = transactions.noteOf(tx.id);
 
     const quote = await provider.quoteTransaction({
       transactionId: tx.id,
@@ -486,6 +497,7 @@ export function createPaymentsApi(deps: PaymentsDeps): PaymentsApi {
       ...(bill ? { biller: bill } : {}),
       ...(cash ? { cashAgent: { agentCode: cash.agentCode } } : {}),
       ...(bank ? { bankAccount: bank } : {}),
+      ...(note ? { note } : {}),
     });
     const base: ProviderContext = {
       providerId: account.providerId,
@@ -727,6 +739,7 @@ export function createPaymentsApi(deps: PaymentsDeps): PaymentsApi {
       const created = transactions.create(userId, draft, { now: now(), idempotencyKey: key });
       if (!created.ok) return fromRepo(created);
       if (!created.value.created) return json(200, view(created.value, { replayed: true }));
+      if (body.data.note) transactions.setNote(created.value.transaction.id, body.data.note);
 
       const prepared = await prepareWithProvider(created.value, account);
       if (prepared.status !== 200) return prepared;

@@ -191,6 +191,21 @@ export function VoiceScreen({ session, t, language, onClose, startTyping = false
         <DemoBadge label={t.demoMode} className="mr-2" />
       </header>
 
+      {/* The chat home: what the assistant is doing right now, with a way to stop it. */}
+      {home && (phase === "listening" || phase === "processing") && (
+        <div role="status" className="mx-auto mb-1 flex items-center gap-3 rounded-full glass py-1.5 pr-1.5 pl-4 text-sm">
+          <span className={`size-2 rounded-full ${phase === "listening" ? "bg-glow-cyan" : "bg-glow-violet"} animate-pulse`} aria-hidden="true" />
+          <span className="font-medium">{phase === "listening" ? t.voice.listening : t.voice.understanding}</span>
+          <button
+            type="button"
+            onClick={() => session.cancel()}
+            className="min-h-8 rounded-full border border-line px-3 text-xs font-medium hover:border-error hover:text-error focus-visible:outline-2 focus-visible:outline-accent"
+          >
+            {t.voice.stop}
+          </button>
+        </div>
+      )}
+
       {state.language && (
         <p className="text-center">
           <span className="rounded-full bg-brand/10 px-2.5 py-1 text-xs font-medium text-ink dark:bg-white/10">
@@ -323,7 +338,37 @@ export function VoiceScreen({ session, t, language, onClose, startTyping = false
             onChangeAmount={() => input.current?.focus()}
             onUseCheaper={() => void session.useCheaperRoute()}
             onCancel={() => session.cancel()}
+            plain={home !== undefined}
           />
+        )}
+
+        {phase === "ready" && state.noteQuestion && (
+          <div className="flex flex-wrap gap-2" role="group" aria-label={t.voice.plain.noteBox}>
+            {t.voice.plain.notes.map((note) => (
+              <button
+                key={note}
+                type="button"
+                onClick={() => void session.ask(note)}
+                className="min-h-10 rounded-full border border-line bg-surface px-3.5 text-sm hover:border-accent focus-visible:outline-2 focus-visible:outline-accent"
+              >
+                {note}
+              </button>
+            ))}
+            <button
+              type="button"
+              onClick={() => void session.skipNote()}
+              className="min-h-10 rounded-full border border-accent px-3.5 text-sm font-medium hover:bg-accent/10 focus-visible:outline-2 focus-visible:outline-accent"
+            >
+              {t.voice.plain.skip}
+            </button>
+            <button
+              type="button"
+              onClick={() => session.cancel()}
+              className="min-h-10 rounded-full border border-line px-3.5 text-sm hover:border-error hover:text-error focus-visible:outline-2 focus-visible:outline-accent"
+            >
+              {t.voice.cancel}
+            </button>
+          </div>
         )}
 
         {phase === "ready" && state.handoff && onOpenBills && (
@@ -426,7 +471,7 @@ export function VoiceScreen({ session, t, language, onClose, startTyping = false
       </div>
 
       <div className={`border-t border-line bg-surface px-5 pt-3 ${home ? "pb-3" : "pb-[max(env(safe-area-inset-bottom),16px)]"}`}>
-        {home && idle && state.messages.length > 0 && chips.length > 0 && (
+        {home && idle && !state.noteQuestion && state.messages.length > 0 && chips.length > 0 && (
           <div className="-mx-5 mb-2 flex gap-2 overflow-x-auto px-5 pb-1 [scrollbar-width:none]">
             {chips.map((chip) => (
               <button
@@ -450,7 +495,7 @@ export function VoiceScreen({ session, t, language, onClose, startTyping = false
               setTyped("");
             }}
           >
-            <label htmlFor="assistant-text" className={home && !correcting ? "sr-only" : "text-xs text-muted"}>
+            <label htmlFor="assistant-text" className={home ? "sr-only" : "text-xs text-muted"}>
               {correcting ? t.voice.correctLabel : t.voice.typeLabel}
             </label>
             <div className="mt-1 flex gap-2">
@@ -462,7 +507,7 @@ export function VoiceScreen({ session, t, language, onClose, startTyping = false
                 maxLength={500}
                 disabled={!boxEnabled}
                 autoComplete="off"
-                placeholder={correcting ? t.voice.correctPlaceholder : t.voice.typePlaceholder}
+                placeholder={correcting ? (home ? t.voice.plain.box : t.voice.correctPlaceholder) : state.noteQuestion ? t.voice.plain.noteBox : t.voice.typePlaceholder}
                 aria-describedby="assistant-text-hint"
                 className="min-h-12 w-0 min-w-0 flex-1 rounded-2xl border border-line bg-canvas px-4 text-base disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-accent"
               />
@@ -475,7 +520,7 @@ export function VoiceScreen({ session, t, language, onClose, startTyping = false
                 <SendHorizontal {...ICON} size={20} />
               </button>
             </div>
-            <p id="assistant-text-hint" className={home && canType && !correcting ? "sr-only" : "mt-1 text-xs text-muted"}>
+            <p id="assistant-text-hint" className={home && (canType || correcting) ? "sr-only" : "mt-1 text-xs text-muted"}>
               {correcting
                 ? t.voice.correctHint
                 : !canType

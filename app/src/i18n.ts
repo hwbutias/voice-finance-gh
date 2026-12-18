@@ -1407,13 +1407,15 @@ const en = {
       balance: "Show my balance",
       spent: "How much did I spend this week?",
       send: "Send money",
-      sendPrefill: "Send 10 cedis to ",
+      sendPrefill: "Send ",
       newChat: "New chat",
       title: "Assistant",
     },
     homeAskHint: "Tap and speak in English or Twi",
     listening: "Listening…",
     processing: "Working on it…",
+    understanding: "Understanding…",
+    stop: "Stop",
     speaking: "Speaking…",
     micOff: "Microphone off during approval",
     cancel: "Cancel",
@@ -1431,6 +1433,21 @@ const en = {
     fee: "Transaction fee",
     total: "Total payable",
     confirmAndAuthorise: "Confirm and authorise",
+    plain: {
+      title: "Please confirm",
+      sentence: (amount: string, name: string, ending: string, network: string, bank: boolean) =>
+        bank ? `Send ${amount} to ${name}, account ending ${ending} at ${network}?` : `Send ${amount} to ${name}, ending ${ending}, on ${network} Mobile Money?`,
+      costs: (from: string, fee: string, total: string) => `From ${from}. Fee ${fee}, total ${total}.`,
+      reference: (note: string) => `Reference: “${note}”.`,
+      pin: "Your network will ask for your PIN on your phone. I never see it.",
+      send: (name: string) => `Send to ${name}`,
+      details: "Show details",
+      sayYesNo: "Say or type yes or no, or tap.",
+      box: "Yes, no, or a new amount",
+      notes: ["Food", "Transport", "School fees", "Rent", "Gift"],
+      skip: "Skip",
+      noteBox: "Type the reference",
+    },
     changeAmount: "Change amount",
     changedNotice: "Details changed. Please review and confirm again.",
     approvalTitle: "Provider approval",
@@ -2861,13 +2878,15 @@ const tw: Strings = {
       balance: "Kyerɛ me sika dodoɔ",
       spent: "Sɛn na mesɛee nnawɔtwe yi?",
       send: "Soma sika",
-      sendPrefill: "Fa sidi 10 kɔma ",
+      sendPrefill: "Fa sidi ",
       newChat: "Nkɔmmɔ foforɔ",
       title: "Ɔboafoɔ",
     },
     homeAskHint: "Mia na kasa wɔ Borɔfo anaa Twi mu",
     listening: "Meretie…",
     processing: "Meyɛ ho adwuma…",
+    understanding: "Merete aseɛ…",
+    stop: "Gyae",
     speaking: "Merekasa…",
     micOff: "Microphone no adum berɛ a worepene so",
     cancel: "Gyae",
@@ -2885,6 +2904,21 @@ const tw: Strings = {
     fee: "Ka a wobɛtua",
     total: "Ne nyinaa",
     confirmAndAuthorise: "Si so dua na pene so",
+    plain: {
+      title: "Mesrɛ wo, si so dua",
+      sentence: (amount: string, name: string, ending: string, network: string, bank: boolean) =>
+        bank ? `Memfa ${amount} nkɔma ${name}, akawnt a n'awieeɛ yɛ ${ending} wɔ ${network}?` : `Memfa ${amount} nkɔma ${name}, nɔma a n'awieeɛ yɛ ${ending}, wɔ ${network} Mobile Money so?`,
+      costs: (from: string, fee: string, total: string) => `Ɛfiri ${from}. Ka ${fee}, ne nyinaa ${total}.`,
+      reference: (note: string) => `Nkyerɛkyerɛmu: “${note}”.`,
+      pin: "Wo network bɛbisa wo PIN wɔ wo fon so. Menhunu da.",
+      send: (name: string) => `Fa kɔma ${name}`,
+      details: "Kyerɛ nsɛm no nyinaa",
+      sayYesNo: "Ka anaa kyerɛw aane anaa daabi, anaa mia so.",
+      box: "Aane, daabi, anaa sika dodoɔ foforɔ",
+      notes: ["Aduane", "Lɔre ka", "Sukuu ka", "Dan ka", "Akyɛdeɛ"],
+      skip: "Gyae",
+      noteBox: "Kyerɛw nkyerɛkyerɛmu no",
+    },
     changeAmount: "Sesa sika dodoɔ",
     changedNotice: "Nsɛm no asesa. Hwɛ bio na si so dua.",
     approvalTitle: "Pene so wɔ provider no hɔ",
@@ -3109,6 +3143,16 @@ export function assistantText(message: AssistantMessage, language: Language): st
         : "Kafra. App yi ntumi nsan mfa sika a woasoma mma: wo network anaa bank nko ara na ɛbɛtumi abɔ mmɔden de asan aba, enti frɛ wɔn ntɛm na fa reference a ɛwɔ Activity so ka ho. Wobɛtumi nso abɔ ho amanneɛ wɔ Ahobammɔ screen no so. Mia “Bue Ahobammɔ”.";
     case "insight_answer":
       return message.text;
+    case "ask_reference":
+      return en
+        ? "One question: what should the reference say? For example “transport” or “school fees”. Or tap Skip."
+        : "Asɛmmisa baako: dɛn na nkyerɛkyerɛmu no nka? Sɛ nhwɛsoɔ “lɔre ka” anaa “sukuu ka”. Anaa mia Gyae.";
+    case "reference_unclear":
+      return en ? "Please give the reference in a few words, without numbers. Or tap Skip." : "Mesrɛ wo, ka nkyerɛkyerɛmu no wɔ nsɛm kakra mu, a nɔma nnim. Anaa mia Gyae.";
+    case "tick_first":
+      return en
+        ? "There's a serious warning on this payment. Please read it and tick the box under it first, then say yes or tap Send."
+        : "Kɔkɔbɔ kɛseɛ bi wɔ sika soma yi ho. Mesrɛ wo, kenkan na fa nsɛnkyerɛnne hyɛ adaka a ɛwɔ aseɛ hɔ no mu kane, ansa na woaka aane anaa woamia Soma.";
     case "no_accounts":
       return en
         ? "You haven't connected an account yet. Open Money below and add your mobile money number. Then I can send from it."

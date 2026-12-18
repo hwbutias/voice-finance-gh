@@ -208,3 +208,14 @@ describe("MTN MoMo helpers", () => {
     expect(calls).toEqual(["POST /v1_0/apiuser sub", "POST /v1_0/apiuser/11111111-1111-4111-8111-111111111111/apikey sub"]);
   });
 });
+
+describe("the user's reference (\"Buy food\")", () => {
+  it("goes in front of MTN's payer message and payee note", async () => {
+    const { mtn, momo } = setup();
+    const q = await momo.quoteTransaction({ transactionId: "tx-note", sourceAccountId: "233244001250", amount: cedis(5), recipientPhoneE164: "+233558800487", note: "Buy food" });
+    if (!q.ok) throw new Error(q.message);
+    await momo.initiateAuthorisation({ transactionId: "tx-note", quoteId: q.value.quoteId });
+    const collect = mtn.requests.find((r) => r.path.endsWith("/requesttopay"));
+    expect(JSON.parse(collect!.body)).toMatchObject({ payerMessage: "Buy food: Send 5 to 233558800487" });
+  });
+});

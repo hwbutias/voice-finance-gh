@@ -41,6 +41,8 @@ export type Quote = {
   bank?: true;
   /** FRAUD-001: the check on this payment; null if none was made. acknowledged: the user said they checked. */
   risk: PaymentRisk | null;
+  /** The reference the provider was given ("Buy food"), or null. */
+  note?: string | null;
 };
 
 export type PaymentRisk = RiskAssessment & { acknowledged: boolean };
@@ -73,7 +75,7 @@ export interface PaymentGateway {
    */
   routes(payee: Payee, amount: Pesewas, defaultAccountId: string | null): Promise<Route[]>;
   /** Verify the recipient, get the fee, check for scam signs (FRAUD-001), ask to confirm. */
-  prepare(input: { sourceAccountId: string; payee: Payee; amount: Pesewas; riskHints?: RiskHints }): Promise<GatewayResult<Quote>>;
+  prepare(input: { sourceAccountId: string; payee: Payee; amount: Pesewas; riskHints?: RiskHints; note?: string }): Promise<GatewayResult<Quote>>;
   /** Change the amount: voids the confirmation and re-quotes. */
   changeAmount(tx: Transaction, amount: Pesewas, payee: Payee): Promise<GatewayResult<Quote>>;
   /**
@@ -181,7 +183,7 @@ export class LocalGateway implements PaymentGateway {
     return compareRoutes(inputs, amount);
   }
 
-  async prepare(input: { sourceAccountId: string; payee: Payee; amount: Pesewas; riskHints?: RiskHints }): Promise<GatewayResult<Quote>> {
+  async prepare(input: { sourceAccountId: string; payee: Payee; amount: Pesewas; riskHints?: RiskHints; note?: string }): Promise<GatewayResult<Quote>> {
     if (this.safety.activePause()) return { ok: false, reason: "sending_paused" };
     this.counter += 1;
     const p = input.payee;
@@ -363,6 +365,8 @@ function apply(tx: Transaction, event: TransactionEvent): Transaction {
 // ---------------------------------------------------------------------------
 
 type TxView = {
+  /** The reference the provider was given, if any. */
+  note?: string | null;
   id: string;
   status: TransactionStatus;
   amount_minor: number;
@@ -424,14 +428,14 @@ export class ApiGateway implements PaymentGateway {
     return r.ok ? r.body.routes.map(toRoute) : [];
   }
 
-  async prepare(input: { sourceAccountId: string; payee: Payee; amount: Pesewas; riskHints?: RiskHints }) {
+  async prepare(input: { sourceAccountId: string; payee: Payee; amount: Pesewas; riskHints?: RiskHints; note?: string }) {
     const p = input.payee;
     const recipient = p.kind === "phone" ? { recipient_phone: p.phone.e164 } : { recipient_bank: { bank_code: p.bankCode, account_number: p.accountNumber } };
     const hints = input.riskHints ? { risk_hints: { scam: input.riskHints.scam, name_mismatch: input.riskHints.nameMismatch } } : {};
     const r = await this.call<TxView>(
       "POST",
       "/transactions/prepare",
-      { source_account_id: input.sourceAccountId, ...recipient, amount_minor: input.amount, ...hints },
+      { source_account_id: input.sourceAccountId, ...recipient, amount_minor: input.amount, ...hints, ...(input.note ? { note: input.note } : {}) },
       { "Idempotency-Key": crypto.randomUUID() },
     );
     return this.toQuote(r);
@@ -529,6 +533,7 @@ export class ApiGateway implements PaymentGateway {
       network: v.recipient.network ?? "",
       ...(v.bank ? { bank: true as const } : {}),
       risk: v.risk ?? null,
+      note: v.note ?? null,
     };
   }
 

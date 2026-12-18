@@ -96,6 +96,11 @@ export type AssistantMessage =
   | { kind: "insight_answer"; text: string }
   /** Asked for balances with no account connected. */
   | { kind: "no_accounts" }
+  /** "Yes" with a serious scam warning still unticked: tick it first. */
+  | { kind: "tick_first" }
+  /** One optional question before the fee is asked for: what the reference should say. */
+  | { kind: "ask_reference" }
+  | { kind: "reference_unclear" }
   | { kind: "dispute_handoff" }
   /** Several requests in one message (PRD §10.4): done one at a time, each approved on its own. */
   | { kind: "plan"; items: RequestSummary[] }
@@ -216,6 +221,8 @@ export type Prepared = {
   risk: PaymentRisk | null;
   /** A cheaper account the user could switch to (never switched for them). */
   cheaper: { accountId: string; name: string; fee: Pesewas; saving: Pesewas; arrival: Arrival | null } | null;
+  /** The payment's reference ("Buy food"), sent to the provider as the payment note. */
+  note?: string | null;
 };
 
 export type Result = {
@@ -234,6 +241,8 @@ export type VoiceState = {
   options: ClarifyOption[];
   /** Asking which account to pay from (PRD §10.3); empty otherwise. */
   accounts: AccountOption[];
+  /** Waiting for the payment's reference (or Skip); the next words answer it. */
+  noteQuestion?: boolean;
   prepared: Prepared | null;
   /** True when details changed after preparing, so the user must confirm afresh. */
   changed: boolean;
@@ -289,6 +298,8 @@ export type SessionOptions = {
   unavailable?: ReadonlyArray<"bills" | "cash" | "rules" | "bank">;
   /** Answers spending questions from the user's own records, in the chat. Absent: hand off to the Insights screen. */
   insights?: (question: string) => Promise<string | null>;
+  /** Ask once for a reference ("Buy food") when a transfer doesn't have one (the chat home). Skippable. */
+  askReference?: boolean;
 };
 
 /** The demo's usual source account (Telecel Cash, as in the spec's confirm card); used by "jump to state". */
@@ -400,7 +411,7 @@ export class VoiceSession {
   /** Increases on every new run; older async work sees the change and stops. */
   private run = 0;
   /** sourceAccountId null: not chosen yet; the routes are compared once the recipient is known. */
-  private draft: { amount: Pesewas; sourceAccountId: string | null; how: RouteChoice; payee: Payee | null; expected: string | null } | null = null;
+  private draft: { amount: Pesewas; sourceAccountId: string | null; how: RouteChoice; payee: Payee | null; expected: string | null; note?: string | null; noteAsked?: boolean } | null = null;
   /** The routes compared for the current payment (ROUTE-001). */
   private routes: Route[] = [];
   /** Any linked account, to look up which network a number is on before the source is chosen. */
@@ -422,7 +433,11 @@ export class VoiceSession {
     this.recipients = options.recipients ?? new RecipientBook();
     this.unavailable = new Set(options.unavailable ?? []);
     this.insights = options.insights;
+    this.askReference = options.askReference === true;
   }
+  private readonly askReference: boolean;
+  /** Where to carry on once the reference question is answered. */
+  private pendingNote: { payee: Payee; expected: string | null } | null = null;
   private readonly insights: SessionOptions["insights"];
   private readonly unavailable: ReadonlySet<"bills" | "cash" | "rules" | "bank">;
 
@@ -481,7 +496,14 @@ export class VoiceSession {
    */
   ask(text: string): Promise<void> {
     const words = text.trim();
+    if (words !== "" && this.pendingNote && this.state.phase === "ready") {
+      return this.guarded(async (run) => {
+        this.set({ messages: [...this.state.messages, { from: "user", text: words }] });
+        await this.answerNote(run, words);
+      });
+    }
     if (!this.assistant || words === "" || !["ready", "success", "failure"].includes(this.state.phase)) return Promise.resolve();
+    this.pendingNote = null;
     return this.guarded(async (run) => {
       this.draft = null;
       this.queued = [];
@@ -542,14 +564,15 @@ export class VoiceSession {
       }
       this.set({ transcript: "", messages: [...this.state.messages, { from: "user", text: heard.text }] });
       // PRD: ask for repetition when uncertain.
-      if (heard.confidence !== null && heard.confidence < MIN_CONFIDENCE) return this.speak(run, { kind: "say_again" }, "ready");
+      if (heard.confidence !== null && heard.confidence < MIN_CONFIDENCE) return this.speak(run, { kind: "say_again" }, "ready", this.pendingNote ? { noteQuestion: true } : {});
+      if (this.pendingNote) return this.answerNote(run, heard.text);
       await this.understand(run, heard.text);
     });
   }
 
   /** Listening while the card is showing: the card stays; Cancel only stops listening. */
   private listenForCorrection(speech: SpeechInput): Promise<void> {
-    return this.guarded(async (run) => {
+    return this.answerAfter(this.guarded(async (run) => {
       this.correcting = true;
       try {
         await this.enter(run, "listening", { transcript: "" });
@@ -568,7 +591,21 @@ export class VoiceSession {
       } finally {
         this.correcting = false;
       }
-    });
+    }));
+  }
+
+  /** "Yes" or "no" said or typed on the confirm card, acted on once the words are handled. */
+  private answer: "yes" | "no" | null = null;
+  private async answerAfter(done: Promise<void>): Promise<void> {
+    await done;
+    const answer = this.answer;
+    this.answer = null;
+    if (answer === null || this.state.phase !== "prepared") return;
+    if (answer === "no") return this.cancel();
+    const risk = this.state.prepared?.risk;
+    // A serious warning needs the deliberate tick on the card; a spoken "yes" is not enough.
+    if (risk?.level === "high" && !risk.acknowledged) return this.guarded((run) => this.speak(run, { kind: "tick_first" }, "prepared"));
+    return this.confirm();
   }
 
   /** Words (typed or spoken) → the assistant's draft → checked again → the usual flow. */
@@ -807,7 +844,7 @@ export class VoiceSession {
   private async findRecipient(run: number, intent: ValidatedIntent, sourceAccountId: string | null, how: RouteChoice): Promise<void> {
     const recipient = intent.recipient;
     if (recipient === null || intent.amountMinor === null) return this.fail(run, "not_understood", true);
-    this.draft = { amount: intent.amountMinor, sourceAccountId, how, payee: null, expected: null };
+    this.draft = { amount: intent.amountMinor, sourceAccountId, how, payee: null, expected: null, note: noteFrom(intent.reference) };
     this.routes = [];
 
     if (recipient.type === "phone_number") {
@@ -946,11 +983,16 @@ export class VoiceSession {
     return this.guarded(async (run) => {
       this.set({ messages: [...this.state.messages, { from: "user", text: words }] });
       await this.applyCorrection(run, words);
-    });
+    }).then(() => this.answerAfter(Promise.resolve()));
   }
 
   private async applyCorrection(run: number, words: string): Promise<void> {
     if (mentionsSecret(words)) return this.speak(run, { kind: "secret_warning" }, "prepared");
+    const answer = yesOrNo(words);
+    if (answer) {
+      this.answer = answer;
+      return this.enter(run, "prepared");
+    }
     const amount = amountIn(words);
     if (amount === null) return this.speak(run, { kind: "correction_unclear" }, "prepared");
     if (amount === this.draft?.amount) return this.speak(run, { kind: "same_amount" }, "prepared");
@@ -1162,6 +1204,14 @@ export class VoiceSession {
       this.set({ phase: "prepared", transcript: "" });
       return;
     }
+    if (this.pendingNote && phase === "ready") {
+      // Stop at the reference question: nothing was asked of the provider yet.
+      this.pendingNote = null;
+      this.draft = null;
+      this.run += 1;
+      this.set({ ...initialState(this.state.nextOutcome), messages: [...this.state.messages, { from: "assistant", message: { kind: "cancelled" } }] });
+      return;
+    }
     if (!["listening", "processing", "speaking", "clarification", "prepared", "authentication"].includes(phase)) return;
     const tx = this.state.transaction;
     // Once submitted, the lifecycle refuses to cancel: only before submission.
@@ -1201,7 +1251,28 @@ export class VoiceSession {
   }
 
   /** Start a new conversation. */
+  /** "Skip" on the reference question: carry on with no reference. */
+  skipNote(): Promise<void> {
+    if (!this.pendingNote || this.state.phase !== "ready") return Promise.resolve();
+    return this.guarded((run) => this.answerNote(run, null));
+  }
+
+  /** words: the reference, said or typed; null: skipped. */
+  private async answerNote(run: number, words: string | null): Promise<void> {
+    const pending = this.pendingNote;
+    if (!pending || !this.draft) return;
+    this.set({ noteQuestion: false });
+    if (words !== null && mentionsSecret(words)) return this.speak(run, { kind: "secret_warning" }, "ready", { noteQuestion: true });
+    const skipped = words === null || yesOrNo(words) === "no" || /^(?:skip|none|nothing|no reference|no need)[.!]?$/i.test(words.trim());
+    const note = skipped ? null : noteFrom(words!.trim().replace(/^(?:the\s+)?(?:reference|ref|it's|it is|for)\s*(?:is|should say|:|-)?\s*/i, ""));
+    if (!skipped && !note) return this.speak(run, { kind: "reference_unclear" }, "ready", { noteQuestion: true });
+    this.pendingNote = null;
+    this.draft = { ...this.draft, note };
+    await this.preparePayee(run, pending.payee, pending.expected);
+  }
+
   reset(): void {
+    this.pendingNote = null;
     this.speech?.stop();
     this.run += 1;
     this.draft = null;
@@ -1250,10 +1321,17 @@ export class VoiceSession {
         return this.askAccount(run, own.name);
       }
     }
+    // One optional question, before anything is asked of the provider: what should the reference say?
+    if (this.askReference && payee.kind === "phone" && !this.draft.note && !this.draft.noteAsked) {
+      this.draft = { ...this.draft, noteAsked: true };
+      this.pendingNote = { payee, expected: this.draft.expected };
+      return this.speak(run, { kind: "ask_reference" }, "ready", { noteQuestion: true });
+    }
     this.source = await this.gateway.accountInfo(source);
     // FRAUD-001: only a pattern code leaves the device, never the words.
     const riskHints = { scam: scamPatternIn(this.lastWords), nameMismatch: false };
-    const quote = await this.gateway.prepare({ sourceAccountId: source, payee, amount, riskHints });
+    const note = this.draft?.note ?? null;
+    const quote = await this.gateway.prepare({ sourceAccountId: source, payee, amount, riskHints, ...(note ? { note } : {}) });
     this.check(run);
     await this.quoted(run, quote, false);
   }
@@ -1289,6 +1367,7 @@ export class VoiceSession {
       ...(quote.bank ? { bank: true as const } : {}),
       risk: quote.risk,
       ...this.routeNotes(quote.fee),
+      ...(quote.note ? { note: quote.note } : {}),
     };
     const message: AssistantMessage = changed
       ? { kind: "details_changed" }
@@ -1392,4 +1471,19 @@ export async function sessionAt(phase: Phase, outcome: MockOutcome = "successful
   if (phase === "failure") session.setNextOutcome(outcome === "successful" ? "failed" : outcome);
   await session.approve();
   return session;
+}
+
+/** A short "yes" or "no" on its own (English or Twi), or null. Anything longer is not an answer. */
+export function yesOrNo(text: string): "yes" | "no" | null {
+  const t = text.trim().toLowerCase().replace(/[.!?,]+$/g, "").replace(/^(?:please|ok(?:ay)?,?)\s+/, "");
+  if (/^(?:yes|yeah|yep|yes please|confirm|send(?: it)?|go ahead|do it|aane|aan|yoo|yɔ|yiw)$/.test(t)) return "yes";
+  if (/^(?:no|nope|no thanks|don'?t(?: send(?: it)?)?|stop|cancel|daabi|dabi|gyae)$/.test(t)) return "no";
+  return null;
+}
+
+/** A payment reference worth sending: plain words, at most 40 characters, never a PIN or a code. */
+export function noteFrom(reference: string | null): string | null {
+  const words = reference?.trim().replace(/\s+/g, " ") ?? "";
+  if (words === "" || words.length > 40 || /\d{4,}/.test(words) || mentionsSecret(words)) return null;
+  return /^[\p{L}\p{N} .,'&()-]+$/u.test(words) ? words : null;
 }

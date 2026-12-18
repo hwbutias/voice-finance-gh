@@ -121,6 +121,8 @@ export type TransactionRequest = {
   cashAgent?: { agentCode: string };
   /** Set for a bill, airtime or data payment: who is paid is the biller, not a phone number. */
   biller?: { billerId: string; reference: string };
+  /** The user's reference for the payment ("Buy food"), shown in the provider's messages when it has a field for it. */
+  note?: string;
 };
 
 export type TransactionQuote = {

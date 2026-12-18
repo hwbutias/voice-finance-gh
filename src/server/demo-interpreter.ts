@@ -301,9 +301,26 @@ export function interpretWithRules(input: InterpretInput): unknown {
       amount_cedis: amount(text),
       source_account_id: namedAccount(text, input.accounts),
       recipient: recipient(text),
+      reference: paymentReference(text),
     };
   }
   return { ...base, intent: "help_request" };
+}
+
+/**
+ * The user's reference for a transfer, from the end of the request: "… reference transport",
+ * "… for school fees", "… ref: rent". Plain words only (never digits, so never a PIN or code).
+ */
+export function paymentReference(text: string): string | null {
+  const t = text.trim().replace(/[.!?]+$/, "");
+  const m = /\b(?:reference|ref|note|message|for)\s*[:\-]?\s*["“']?([\p{L}][\p{L} '&-]{0,38}[\p{L}])["”']?$/iu.exec(t);
+  if (!m) return null;
+  const words = m[1]!.trim();
+  // "for me", "for him", "for you": who it's for, not what for.
+  if (/^(?:me|you|him|her|them|us|myself|mum|mom|dad)$/i.test(words)) return null;
+  // Amounts in words ("for twenty cedis") are not references.
+  if (/\b(?:cedis?|sidi|pesewas?)\b/i.test(words)) return null;
+  return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
 export function createDemoInterpreter(): Interpreter {

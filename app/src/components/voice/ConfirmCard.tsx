@@ -19,10 +19,18 @@ type Props = {
   /** Pay from the cheaper account the card suggests (ROUTE-001). */
   onUseCheaper: () => void;
   onCancel: () => void;
+  /** The chat home: one plain sentence and two buttons; the full table behind "Show details". Warnings always show. */
+  plain?: boolean;
 };
 
+/** The last four digits of a masked number or account ("024 ••• 1250" → "1250"). */
+export const endingOf = (masked: string): string => masked.replace(/\D/g, "").slice(-4);
+/** "Ama Mensah" → "Ama"; a name in capitals from the provider stays as it came. */
+const firstName = (name: string): string => name.trim().split(/\s+/)[0] ?? name;
+
 /** Spec §4.3: financial facts first, no decoration. */
-export function ConfirmCard({ prepared, changed, t, onConfirm, onReportScam, onChangeAmount, onUseCheaper, onCancel }: Props) {
+export function ConfirmCard({ prepared, changed, t, onConfirm, onReportScam, onChangeAmount, onUseCheaper, onCancel, plain = false }: Props) {
+  const p = t.voice.plain;
   const r = t.voice.route;
   const { route, cheaper, risk } = prepared;
   // FRAUD-001: a high warning needs a deliberate tick before Confirm works.
@@ -59,8 +67,17 @@ export function ConfirmCard({ prepared, changed, t, onConfirm, onReportScam, onC
   return (
     <section aria-labelledby="confirm-title" className="rounded-[20px] glass p-5">
       <h2 id="confirm-title" className="text-lg font-semibold">
-        {t.voice.confirmTitle}
+        {plain ? p.title : t.voice.confirmTitle}
       </h2>
+      {plain && (
+        <p className="mt-2 leading-[1.5]">
+          <span className="font-medium">{p.sentence(formatCedis(prepared.amount), prepared.recipientName, endingOf(prepared.recipientMasked), prepared.network, prepared.bank === true)}</span>{" "}
+          <span className="text-muted">
+            {p.costs(prepared.sourceName, formatCedis(prepared.fee), formatCedis(prepared.total))}
+            {prepared.note ? ` ${p.reference(prepared.note)}` : ""}
+          </span>
+        </p>
+      )}
 
       {changed && (
         <p role="status" className="mt-3 flex items-start gap-2 rounded-xl bg-warning/[0.06] p-3 text-sm text-warning">
@@ -90,20 +107,14 @@ export function ConfirmCard({ prepared, changed, t, onConfirm, onReportScam, onC
         </div>
       )}
 
-      <dl className="mt-3 divide-y divide-line text-sm">
-        {rows.map(([label, value]) => (
-          <div key={label} className="flex items-center justify-between gap-3 py-2.5">
-            <dt className="text-muted">{label}</dt>
-            <dd className="text-right">{value}</dd>
-          </div>
-        ))}
-        <div className="flex items-center justify-between gap-3 pt-3">
-          <dt className="font-semibold">{t.voice.total}</dt>
-          <dd>
-            <Money amount={prepared.total} className="text-lg font-bold" />
-          </dd>
-        </div>
-      </dl>
+      {plain ? (
+        <details className="mt-3 text-sm">
+          <summary className="min-h-10 cursor-pointer py-2 text-muted hover:text-ink">{p.details}</summary>
+          <ConfirmTable rows={rows} t={t} total={prepared.total} />
+        </details>
+      ) : (
+        <ConfirmTable rows={rows} t={t} total={prepared.total} />
+      )}
 
       {mustAcknowledge && (
         <label className="mt-4 flex items-start gap-3 rounded-xl border border-line p-3 text-sm">
@@ -117,6 +128,31 @@ export function ConfirmCard({ prepared, changed, t, onConfirm, onReportScam, onC
         </label>
       )}
 
+      {plain ? (
+        <>
+          <div className="mt-4 grid grid-cols-[1fr_1.6fr] gap-2">
+            <button type="button" onClick={onCancel} className="min-h-12 rounded-2xl border border-line text-sm font-medium hover:border-error hover:text-error">
+              {t.voice.cancel}
+            </button>
+            <button
+              type="button"
+              onClick={() => onConfirm(acknowledged)}
+              disabled={mustAcknowledge && !acknowledged}
+              className="min-h-12 rounded-2xl bg-brand px-3 text-base font-semibold text-white hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-40 dark:bg-[linear-gradient(90deg,#1463f3,#853bff)] dark:shadow-[0_0_22px_-6px_rgba(23,107,255,0.7)]"
+            >
+              {p.send(firstName(prepared.recipientName))}
+            </button>
+          </div>
+          {mustAcknowledge && !acknowledged && <p className="mt-1 text-center text-xs text-muted">{t.voice.risk.acknowledgeFirst}</p>}
+          <p className="mt-3 text-xs text-muted">
+            {p.pin} {p.sayYesNo}{" "}
+            <button type="button" onClick={onChangeAmount} className="underline underline-offset-2 hover:text-ink">
+              {t.voice.changeAmount}
+            </button>
+          </p>
+        </>
+      ) : (
+      <>
       <button
         type="button"
         onClick={() => onConfirm(acknowledged)}
@@ -139,6 +175,8 @@ export function ConfirmCard({ prepared, changed, t, onConfirm, onReportScam, onC
           {t.voice.cancel}
         </button>
       </div>
+      </>
+      )}
 
       {risk && risk.level !== "none" && (
         <div className="mt-3">
@@ -211,5 +249,24 @@ function RiskNotice({ level, signals, t }: { level: "caution" | "high"; signals:
       </ul>
       <p className="mt-2 text-xs italic text-muted">{k.notProof}</p>
     </div>
+  );
+}
+
+function ConfirmTable({ rows, t, total }: { rows: [string, React.ReactNode][]; t: Strings; total: Prepared["total"] }) {
+  return (
+    <dl className="mt-3 divide-y divide-line text-sm">
+      {rows.map(([label, value]) => (
+        <div key={label} className="flex items-center justify-between gap-3 py-2.5">
+          <dt className="text-muted">{label}</dt>
+          <dd className="text-right">{value}</dd>
+        </div>
+      ))}
+      <div className="flex items-center justify-between gap-3 pt-3">
+        <dt className="font-semibold">{t.voice.total}</dt>
+        <dd>
+          <Money amount={total} className="text-lg font-bold" />
+        </dd>
+      </div>
+    </dl>
   );
 }

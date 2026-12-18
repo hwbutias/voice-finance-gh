@@ -243,3 +243,17 @@ describe("decision 5: free rules, improved (wording not in the test kit)", () =>
     expect(understand("soma Yaw 15 cedis please")).toMatchObject({ intent: "money_transfer", amountMinor: 1500, recipient: { type: "contact_name", name: "Yaw" } });
   });
 });
+
+describe("a transfer's reference", () => {
+  it("is read from the end of the request, and never from who it's for or an amount", async () => {
+    const { paymentReference, interpretWithRules } = await import("../src/server/demo-interpreter.js");
+    expect(paymentReference("Send 50 cedis to Ama for food")).toBe("Food");
+    expect(paymentReference("send 20 cedis to Kofi reference transport")).toBe("Transport");
+    expect(paymentReference("Send 2 cedis to 0244001250 for school fees.")).toBe("School fees");
+    expect(paymentReference("Send 5 cedis to 0244123456")).toBeNull();
+    expect(paymentReference("Send 5 cedis to Ama for me")).toBeNull();
+    expect(paymentReference("send money to Ama for twenty cedis")).toBeNull();
+    expect(paymentReference("Send 5 cedis to Ama ref 123456")).toBeNull();
+    expect(interpretWithRules({ text: "Send 50 cedis to Ama for food", accounts: [] })).toMatchObject({ intent: "money_transfer", recipient: { type: "contact_name", name: "Ama" }, reference: "Food" });
+  });
+});

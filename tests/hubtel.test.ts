@@ -471,3 +471,18 @@ describe("the connection check (npm run hubtel:check)", () => {
     expect((await make().checkConnection()).every((c) => !c.ok && /Couldn't reach Hubtel/.test(c.detail))).toBe(true);
   });
 });
+
+describe("the user's reference (\"Buy food\")", () => {
+  it("is in Receive Money's and Send Money's Description, before the usual words", async () => {
+    hubtel.on(/rmp\.hubtel\.com/, { body: receivePending(COLLECT, 5.05) });
+    const quote = await provider.quoteTransaction({ transactionId: TX, sourceAccountId: `mtn-gh:${SENDER}`, amount: pesewas(500), recipientPhoneE164: `+${RECIPIENT}`, note: "Buy food" });
+    if (!quote.ok) throw new Error(quote.message);
+    await provider.initiateAuthorisation({ transactionId: TX, quoteId: quote.value.quoteId });
+    expect((hubtel.to("rmp.hubtel.com")[0]!.body as { Description: string }).Description).toBe("Buy food: Payment to AMA OWUSU");
+    hubtel
+      .on(/api-txnstatus\.hubtel\.com/, { body: collection(COLLECT, "Paid", 5.05) })
+      .on(/smp\.hubtel\.com/, { body: sendPending(PAYOUT, 5) });
+    await provider.submitTransaction(TX, COLLECT);
+    expect((hubtel.to("smp.hubtel.com")[0]!.body as { Description: string }).Description).toBe("Buy food: Voice Finance payment");
+  });
+});

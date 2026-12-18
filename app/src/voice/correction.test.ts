@@ -1,7 +1,7 @@
 /** Changing the amount while the confirmation card shows: typed or spoken, always re-quoted and re-confirmed. */
 import { describe, expect, it } from "vitest";
 import { cedis } from "../../../src/money.js";
-import { amountIn, sessionAt, VoiceSession, type AssistantMessage } from "./session";
+import { amountIn, sessionAt, VoiceSession, yesOrNo, type AssistantMessage } from "./session";
 import type { Heard, SpeechInput } from "./speech";
 
 const last = (s: VoiceSession): AssistantMessage | undefined => {
@@ -98,5 +98,27 @@ describe("spoken correction", () => {
     expect(s.getState().phase).toBe("prepared");
     expect(s.getState().transaction).toBe(tx);
     expect(last(s)?.kind).not.toBe("cancelled");
+  });
+});
+
+describe("yes or no on the confirm card (typed or spoken)", () => {
+  it("knows a short yes or no, in English and Twi, and nothing longer", () => {
+    for (const t of ["yes", "Yes.", "yes please", "OK yes", "send it", "go ahead", "aane", "Yoo"]) expect(yesOrNo(t)).toBe("yes");
+    for (const t of ["no", "No!", "cancel", "don't send it", "daabi", "gyae"]) expect(yesOrNo(t)).toBe("no");
+    for (const t of ["yes send 100 to Kofi", "make it 150 cedis", "no, 50 cedis", "", "maybe"]) expect(yesOrNo(t)).toBeNull();
+  });
+
+  it("'yes' confirms and starts the approval on the phone, like tapping Send", async () => {
+    const s = await sessionAt("prepared");
+    await s.correct("yes");
+    expect(s.getState().phase).toBe("authentication");
+  });
+
+  it("'no' cancels: nothing is sent", async () => {
+    const s = await sessionAt("prepared");
+    await s.correct("no");
+    expect(s.getState().phase).not.toBe("authentication");
+    expect(s.getState().phase).not.toBe("prepared");
+    expect(s.getState().transaction?.status ?? "cancelled").not.toBe("authorised");
   });
 });

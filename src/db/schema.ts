@@ -986,4 +986,8 @@ export const MIGRATIONS: readonly string[] = [
   ) STRICT;
   CREATE INDEX hubtel_callbacks_ref ON hubtel_callbacks(client_reference);
   `,
+  // 33: the user's reference for a payment ("Buy food"), sent to the provider as its payment note.
+  `
+  ALTER TABLE transactions ADD COLUMN note TEXT CHECK (note IS NULL OR length(note) BETWEEN 1 AND 40);
+  `,
 ];

@@ -450,3 +450,17 @@ describe("a payment being sent can't be marked cancelled at the same moment", ()
     expect(await telecelBalance()).toBe(cedis(600 - 101));
   });
 });
+
+describe("a payment's reference (\"Buy food\")", () => {
+  it("is kept with the payment and shown back; plain words only, never a long number", async () => {
+    const ok = await call("POST", "/transactions/prepare", { key: "key-note-0001", body: { source_account_id: "acc-telecel", recipient_phone: AMA, amount_minor: cedis(10), note: "Buy food" } });
+    expect(ok.status).toBe(201);
+    expect(ok.body.note).toBe("Buy food");
+    const none = await call("POST", "/transactions/prepare", { key: "key-note-0002", body: { source_account_id: "acc-telecel", recipient_phone: AMA, amount_minor: cedis(10) } });
+    expect(none.body.note).toBeNull();
+    for (const note of ["PIN 123456", "x".repeat(41), "<script>", ""]) {
+      const bad = await call("POST", "/transactions/prepare", { key: `key-note-${note.length}-${note.charCodeAt(0) || 0}`, body: { source_account_id: "acc-telecel", recipient_phone: AMA, amount_minor: cedis(10), note } });
+      expect(bad.status, note).toBe(400);
+    }
+  });
+});

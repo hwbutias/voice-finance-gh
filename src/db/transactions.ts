@@ -250,6 +250,16 @@ export class TransactionRepository {
     return { ok: true, value: { transaction, version, userId: stored.userId, createdAt: stored.createdAt, updatedAt: now.toISOString() } };
   }
 
+  /** The user's reference for a payment ("Buy food"), or null. Set once, when it is prepared. */
+  setNote(id: string, note: string | null): void {
+    this.db.prepare("UPDATE transactions SET note = ? WHERE id = ?").run(note, id);
+  }
+
+  noteOf(id: string): string | null {
+    const row = this.db.prepare("SELECT note FROM transactions WHERE id = ?").get(id) as { note: string | null } | undefined;
+    return row?.note ?? null;
+  }
+
   private insertEvents(transactionId: string, entries: readonly HistoryEntry[], firstSeq: number): void {
     const insert = this.db.prepare("INSERT INTO transaction_events (transaction_id, seq, from_status, to_status, event, at) VALUES (?, ?, ?, ?, ?, ?)");
     entries.forEach((e, i) => insert.run(transactionId, firstSeq + i + 1, e.from, e.to, e.event, e.at));

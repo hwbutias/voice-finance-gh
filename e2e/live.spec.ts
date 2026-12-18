@@ -104,9 +104,18 @@ test("real mode: invite-only SMS sign-in, connect a real account, pay with appro
   await page.getByRole("button", { name: "Send", exact: true }).click();
   await page.locator("#assistant-text").fill("Send 5 cedis to 0558800487");
   await page.keyboard.press("Enter");
+  // One question first (skippable): the reference, which goes to the provider with the payment.
+  await expect(page.getByText(/One question: what should the reference say\?/)).toBeVisible();
+  await page.getByRole("button", { name: "Food", exact: true }).click();
   await expect(page.getByText(/Send GH₵5\.00 to AMA MENSAH on MTN\?/)).toBeVisible();
   await expect(page.getByText(/Which account should I send/)).toHaveCount(0);
-  await page.getByRole("button", { name: "Confirm and authorise" }).click();
+  // The confirmation in one plain sentence; the PIN is only ever typed on the network's own prompt.
+  await expect(page.getByText(/Send GH₵5\.00 to AMA MENSAH, ending 0487, on MTN Mobile Money\?/)).toBeVisible();
+  await expect(page.getByText(/Reference: “Food”/)).toBeVisible();
+  await expect(page.getByText(/Your network will ask for your PIN on your phone\. I never see it\./)).toBeVisible();
+  // "Yes", typed (or said), is the same as tapping Send.
+  await page.locator("#assistant-text").fill("yes");
+  await page.keyboard.press("Enter");
   // Approval happens on the provider's prompt on the phone: no stand-in buttons here.
   await expect(page.getByText("On your phone", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: /Simulate/ })).toHaveCount(0);

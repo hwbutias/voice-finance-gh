@@ -88,6 +88,8 @@ export type MomoPayment = {
   collectRef: string;
   payoutRef: string;
   refundRef: string;
+  /** The user's reference ("Buy food"), in the payer's and payee's messages. */
+  note?: string;
 };
 
 type Payment = MomoPayment;
@@ -194,7 +196,7 @@ export class MtnMomoProvider implements FinancialProviderAdapter {
   private readonly fetch: typeof fetch;
   private readonly now: () => Date;
   private readonly tokens = new Map<Product, { token: string; expiresAt: number }>();
-  private readonly quotes = new Map<string, { quote: TransactionQuote; payerMsisdn: string; payeeMsisdn: string }>();
+  private readonly quotes = new Map<string, { quote: TransactionQuote; payerMsisdn: string; payeeMsisdn: string; note?: string }>();
   /** Payments started here (memory unless a store is given, e.g. the database). */
   private readonly payments: MomoPaymentStore;
   private readonly inFlight = new Map<string, Promise<ProviderResult<TransactionResult>>>();
@@ -395,7 +397,7 @@ export class MtnMomoProvider implements FinancialProviderAdapter {
       expiresAt: new Date(this.now().getTime() + (this.config.quoteTtlMs ?? 10 * 60_000)).toISOString(),
       arrival: "instant",
     };
-    this.quotes.set(quote.quoteId, { quote, payerMsisdn: request.sourceAccountId, payeeMsisdn });
+    this.quotes.set(quote.quoteId, { quote, payerMsisdn: request.sourceAccountId, payeeMsisdn, ...(request.note ? { note: request.note } : {}) });
     return ok(quote);
   }
 
@@ -411,6 +413,7 @@ export class MtnMomoProvider implements FinancialProviderAdapter {
       collectRef: referenceFor(request.transactionId, "collect"),
       payoutRef: referenceFor(request.transactionId, "payout"),
       refundRef: referenceFor(request.transactionId, "refund"),
+      ...(q.note ? { note: q.note } : {}),
     };
     const r = await this.http("collection", "POST", "/collection/v1_0/requesttopay", {
       reference: payment.collectRef,
@@ -419,7 +422,7 @@ export class MtnMomoProvider implements FinancialProviderAdapter {
         currency: this.config.currency,
         externalId: request.transactionId.slice(0, 64),
         payer: { partyIdType: "MSISDN", partyId: q.payerMsisdn },
-        payerMessage: cleanMessage(`Send ${toMomoAmount(q.quote.amount)} to ${q.payeeMsisdn}`),
+        payerMessage: cleanMessage(`${q.note ? `${q.note}: ` : ""}Send ${toMomoAmount(q.quote.amount)} to ${q.payeeMsisdn}`),
         payeeNote: cleanMessage(`Payment ${request.transactionId}`),
       },
     });
@@ -476,7 +479,7 @@ export class MtnMomoProvider implements FinancialProviderAdapter {
         externalId: transactionId.slice(0, 64),
         payee: { partyIdType: "MSISDN", partyId: payment.payeeMsisdn },
         payerMessage: cleanMessage(`Payment ${transactionId}`),
-        payeeNote: cleanMessage(`From ${payment.payerMsisdn}`),
+        payeeNote: cleanMessage(`${payment.note ? `${payment.note}: ` : ""}From ${payment.payerMsisdn}`),
       },
     });
     if ("networkError" in sent) {

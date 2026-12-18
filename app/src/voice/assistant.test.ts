@@ -592,3 +592,54 @@ describe("the chat home (real mode)", () => {
     expect(text).not.toMatch(/I can .*(?:buy airtime|pay bills|withdraw)/);
   });
 });
+
+describe("the reference question (chat home)", () => {
+  const ask = (overrides: Record<string, unknown> = {}) => {
+    const assistant = new Fake({ ok: true, draft: draft(overrides) });
+    const seen: Array<string | undefined> = [];
+    const gateway = new LocalGateway();
+    const prepare = gateway.prepare.bind(gateway);
+    gateway.prepare = (input) => (seen.push(input.note), prepare(input));
+    return { voice: new VoiceSession({ delay: async () => {}, assistant, gateway, askReference: true }), seen };
+  };
+
+  it("asks once, before anything is asked of the provider; the answer becomes the reference", async () => {
+    const { voice, seen } = ask();
+    await voice.ask("Send 20 cedis to 055 880 0487");
+    expect(last(voice)).toEqual({ kind: "ask_reference" });
+    expect(voice.getState().noteQuestion).toBe(true);
+    expect(seen).toEqual([]);
+    await voice.ask("for school fees");
+    expect(seen).toEqual(["school fees"]);
+    expect(voice.getState().phase).toBe("prepared");
+  });
+
+  it("Skip carries on with no reference", async () => {
+    const { voice, seen } = ask();
+    await voice.ask("Send 20 cedis to 055 880 0487");
+    await voice.skipNote();
+    expect(seen).toEqual([undefined]);
+    expect(voice.getState().phase).toBe("prepared");
+  });
+
+  it("doesn't ask when the request already had one, and refuses a PIN or a number as one", async () => {
+    const withRef = ask({ reference: "Buy food" });
+    await withRef.voice.ask("Send 20 cedis to 055 880 0487 for Buy food");
+    expect(withRef.seen).toEqual(["Buy food"]);
+    const { voice, seen } = ask();
+    await voice.ask("Send 20 cedis to 055 880 0487");
+    await voice.ask("123456");
+    expect(last(voice)).toEqual({ kind: "reference_unclear" });
+    await voice.ask("my pin is 1234");
+    expect(last(voice)).toEqual({ kind: "secret_warning" });
+    expect(seen).toEqual([]);
+  });
+
+  it("Cancel at the question stops: nothing was asked of the provider", async () => {
+    const { voice, seen } = ask();
+    await voice.ask("Send 20 cedis to 055 880 0487");
+    voice.cancel();
+    expect(last(voice)).toEqual({ kind: "cancelled" });
+    expect(seen).toEqual([]);
+  });
+});
