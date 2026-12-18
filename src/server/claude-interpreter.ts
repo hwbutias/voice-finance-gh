@@ -12,6 +12,7 @@
 
 import Anthropic from "@anthropic-ai/sdk";
 import { INTENTS } from "../intent.js";
+import { REDACTION_NOTE, withRedaction } from "./redact.js";
 import { MODEL_OUTPUT_SCHEMA, type InterpretInput, type InterpretOutcome, type Interpreter } from "./assistant.js";
 
 export const CLAUDE_MODEL = "claude-opus-5-5";
@@ -34,12 +35,14 @@ Rules:
 - Bank accounts: money_transfer with recipient type bank_account; bank_code is one of gcb, eco, cal, fid, stb (GCB Bank, Ecobank Ghana, CalBank, Fidelity Bank, Stanbic Bank), else null; account_number only the digits the user said, else null.
 - Bills: bill_payment with recipient type biller; biller_name is what the user called it ("ECG", "internet", "water"); customer_reference only if they said the number.
 - Automation rules ("keep only 1000 cedis in my MTN and move the rest to GCB", "when my MoMo goes above 500, send the extra to savings"): create_automation with rule filled in; amount_cedis and recipient null. source_account_id and destination_account_id only from the account list; keep_cedis is the most to keep; daily_limit_cedis only if they said a daily limit. You only describe the rule: the user reviews it and switches it on themselves.
-- Existing rules: "pause my MTN rule" / "stop my automation" is pause_automation with rule_action "pause"; "turn my rule back on" is rule_action "resume"; "stop all automatic transfers" is rule_action "stop_all"; the account they named goes in source_account_id. "Change my MTN rule to keep 500" is modify_automation with rule holding only the parts to change (source_account_id the rule's account). The app finds the rule and the user confirms there. Every other intent has rule null and rule_action null.`;
+- Existing rules: "pause my MTN rule" / "stop my automation" is pause_automation with rule_action "pause"; "turn my rule back on" is rule_action "resume"; "stop all automatic transfers" is rule_action "stop_all"; the account they named goes in source_account_id. "Change my MTN rule to keep 500" is modify_automation with rule holding only the parts to change (source_account_id the rule's account). The app finds the rule and the user confirms there. Every other intent has rule null and rule_action null.
+- ${REDACTION_NOTE}`;
 
 type MessagesClient = Pick<Anthropic, "beta">;
 
 export function createClaudeInterpreter(client: MessagesClient = new Anthropic()): Interpreter {
-  return {
+  // PRD: sensitive numbers never leave this server (redact.ts).
+  return withRedaction({
     kind: "ai",
     async interpret(input: InterpretInput): Promise<InterpretOutcome> {
       const accountList = input.accounts.map((a) => `- id: ${a.id} | name: ${a.name} | kind: ${a.kind}`).join("\n") || "(none)";
@@ -67,7 +70,7 @@ export function createClaudeInterpreter(client: MessagesClient = new Anthropic()
         return { ok: false, reason: "incomplete" };
       }
     },
-  };
+  });
 }
 
 /** Use Claude only when credentials are configured; otherwise the endpoint answers 503. */

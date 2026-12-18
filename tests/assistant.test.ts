@@ -169,9 +169,18 @@ describe("Claude interpreter", () => {
     expect(params.fallbacks).toBe("default");
     expect(params.betas).toContain("server-side-fallback-2026-07-01");
     expect(params.output_config.format).toEqual({ type: "json_schema", schema: MODEL_OUTPUT_SCHEMA });
-    expect(params.messages[0].content).toContain("<user_request>\nSend 50 to 0244123456\n</user_request>");
+    // The phone number never leaves the server (PRD: redact before any external AI call).
+    expect(params.messages[0].content).toContain("<user_request>\nSend 50 to [NUMBER_1]\n</user_request>");
+    expect(JSON.stringify(params)).not.toContain("0244123456");
     expect(params.system).toContain("mtn-momo-main");
     expect(params.tools).toBeUndefined();
+  });
+
+  it("puts hidden numbers back into the draft", async () => {
+    const answer = proposal({ recipient: { type: "phone_number", phone_number: "[NUMBER_1]" } });
+    const { client } = fakeClient(async () => message("end_turn", JSON.stringify(answer)));
+    const out = await createClaudeInterpreter(client).interpret(input);
+    expect(out).toEqual({ ok: true, proposal: proposal({ recipient: { type: "phone_number", phone_number: "0244123456" } }) });
   });
 
   it("handles refusal, truncation and bad JSON", async () => {

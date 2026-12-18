@@ -210,19 +210,72 @@ Swahili, so a missing entry is a real "not listed", not a page that failed to lo
 
 ## 5. Production AI provider (understanding requests)
 
-- **What the PRD says:** "evaluated OpenAI or equivalent intent model". Redact sensitive data
-  before any external AI call.
-- **Options:**
-  1. OpenAI *(PRD)*.
-  2. Anthropic Claude (already wired in, off unless a key is set).
-  3. Keyword rules only (no AI, no cost), which is what runs today.
+- **What the PRD says:** "evaluated OpenAI or equivalent intent model". "Redact sensitive data
+  before any external AI call."
 - **How to decide:** score each candidate with the same test kit (`npm run eval:understanding`).
   Today's keyword rules get 83% fully correct (English 92%, Twi 70%, mixed 67%;
-  `eval/baseline-keyword-rules.md`). Also compare cost per request and data terms (where data is
-  stored, whether it's used for training).
-- **What it unlocks:** freer wording and better mixed English–Twi understanding. Either way,
-  the AI only proposes a draft that the app's rules check.
-- **What's in the app now:** keyword rules. No API credits are used.
+  `eval/baseline-keyword-rules.md`). Also compare cost per request, where the data is processed,
+  and whether it is used for training.
+- **Either way:** the AI only proposes a draft. The app's own rules check it, and the customer
+  confirms and approves it on the provider's prompt.
+- **What's in the app now:** keyword rules. No API credits are used. Claude is wired in but stays
+  off unless a key is set (none is).
+
+### Done now, for any provider: redaction (18 Dec 2026)
+
+Before this, the Claude connection sent the customer's words as typed. Now `src/server/redact.ts`:
+- swaps phone numbers (written with or without spaces, dashes or +233), account numbers and
+  meter or customer references (7+ digits) for stand-ins such as `[NUMBER_1]`;
+- puts the real numbers back into the draft when the answer returns;
+- keeps amounts and names, which the AI needs.
+
+It wraps every AI interpreter, so a future provider gets it too. Tests:
+`tests/redact.test.ts`, `tests/assistant.test.ts`.
+
+### What we found (December 2026)
+
+- **Where data goes.** Today our customer database must stay in Ghana (CISD, decision 8), but
+  every big AI service runs outside Ghana:
+  - *Anthropic API:* processing is outside Africa.
+  - *Claude on AWS Bedrock in Cape Town (af-south-1):* "global cross-Region inference" only.
+    Requests start in Cape Town but are routed to other regions
+    ([AWS blog](https://aws.amazon.com/blogs/machine-learning/scale-ai-in-south-africa-using-amazon-bedrock-global-cross-region-inference-with-anthropic-claude-4-5-models),
+    [Claude on Bedrock](https://platform.claude.com/docs/build-with-claude/claude-in-amazon-bedrock)).
+  - *Azure OpenAI:* has a South Africa North region, but which models run there, and where
+    "inferencing" happens, depends on the deployment type
+    ([Microsoft](https://learn.microsoft.com/en-us/azure/foundry/foundry-models/concepts/models-sold-directly-by-azure-region-availability)).
+    South Africa is listed at a 30% premium over Global deployments
+    ([Microsoft](https://techcommunity.microsoft.com/blog/azure-ai-foundry-blog/microsoft-foundry-model-deployment-pricing-update/4535385)).
+  - *OpenAI's own data residency:* lists US and EU
+    ([OpenAI](https://developers.openai.com/api/docs/guides/data-residency)).
+
+  Any of these is a cross-border transfer for the lawyer to approve, as with Khaya (decision 3),
+  even with redaction.
+- **Twi quality is unproven everywhere.** In one study, every system did worse on Twi questions
+  than English ones (13–33 points lower), and a small open Twi-tuned model beat Google's and
+  OpenAI's embedding models on Twi retrieval
+  ([MargEmbed-Akan](https://arxiv.org/html/2611.32630v1)). We found no published head-to-head of
+  chat models on Twi requests like ours, so our own test kit, with a native speaker's sentences,
+  has to decide.
+- **Cost is small per request.** The prompt is about 1,500 tokens in and 200 out. At Anthropic's
+  listed prices, that is roughly US$0.0003 a request on Claude Haiku 5.5 ($0.10 / $0.50 per
+  million tokens) and roughly US$0.01 on Claude Opus 5.5 ($4 / $20), the model wired in now.
+  Other providers were not priced.
+
+### Options
+
+| | Data leaves Ghana? | Twi today | Cost | Notes |
+|---|---|---|---|---|
+| **A. Keyword rules only, improved** | No | 70% fully correct (10 cases) | Free | Fix the cases the test kit shows failing; works offline |
+| **B. Rules first, AI only when unclear** | Only unclear requests (redacted) | Rules plus AI for the rest | Small: few calls | Least data and cost; needs a provider from C–E |
+| **C. Claude (Anthropic or Bedrock)** | Yes (US, or routed from Cape Town) | Untested | ~$0.0003–0.01 a request | Already wired; would use the key holder's credits |
+| **D. OpenAI / Azure OpenAI** *(PRD)* | Yes (South Africa possible for some models) | Untested | Not priced | Would need a new connector |
+| **E. Open model on our Accra server** | No | Untested | A GPU server | Best for the CISD; most work to run |
+
+**Recommendation: A now, then B after the pilot.** For the pilot, improve the free rules with the
+test-kit failures, so no credits are spent and no data leaves Ghana. Before launch, score C, D
+and E on the test kit with the Twi reviewer's sentences, on a small budget you approve. Then use
+the winner only for requests the rules can't understand.
 
 ## 6. Sign-in and SMS provider: ✅ decided: Hubtel SMS
 
