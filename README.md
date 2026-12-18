@@ -72,6 +72,8 @@ tests/   automated tests (Vitest)
 Steps 1–9 below were the first build plan and are done (apart from Twi speech).
 From here the work follows the PRD's own release roadmap, tracked in
 [docs/PRD-PROGRESS.md](docs/PRD-PROGRESS.md).
+What is left waits on business decisions, listed with options in
+[docs/DECISIONS-NEEDED.md](docs/DECISIONS-NEEDED.md).
 
 1. [x] Project foundation — TypeScript, Vitest, README
 2. [x] Money (pesewas) and Ghanaian phone number utilities

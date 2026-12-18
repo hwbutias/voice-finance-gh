@@ -534,7 +534,7 @@ needs credentials from a Kowri rep.
 ## Open decisions (not settled in code)
 Product name, partners and sandbox, cloud provider, real sign-in provider,
 speech/Twi service, AI provider for production, commission rates, pricing,
-native Twi reviewer.
+native Twi reviewer. Each one, with options and what it unlocks: `docs/DECISIONS-NEEDED.md`.
 
 ## Order we follow from here
 Finish Phase 1A first, then Phase 1B, then the remaining 2A and 3A items, then

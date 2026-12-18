@@ -1,0 +1,182 @@
+# Decisions needed
+
+Everything left on the roadmap (`docs/PRD-PROGRESS.md`) waits on one of the decisions
+below. None of them is settled in code: each place that depends on one uses a clearly
+labelled stand-in, so a decision can be dropped in later without rework.
+
+How to read each entry:
+- **What the PRD says:** quoted or summarised from the PRD, the Conversational Finance PRD
+  or the addendum.
+- **Options:** realistic choices to look at. Options the PRDs name are marked *(PRD)*.
+  Other options are only candidates to check. Nothing here has been priced or contracted,
+  and no vendor's claims have been checked.
+- **What it unlocks:** what can be built or switched on once it's decided.
+- **What's in the app now:** the stand-in in use today.
+
+Suggested order: decisions 1 and 2 decide whether real money can move at all, and most
+of the rest depend on them. Decisions 3 and 4 decide how good the Twi experience is.
+The rest can follow in any order.
+
+---
+
+## 1. Business model and Bank of Ghana licence
+
+- **What the PRD says:** start as a non-custodial platform, with customer funds staying in
+  regulated institutions. The licence category "requires professional regulatory guidance
+  and engagement with the Bank of Ghana".
+- **Options:**
+  1. Work through a licensed payment service provider (PSP) or aggregator, which holds the
+     licence *(PRD)*.
+  2. Sell the technology to a regulated bank or wallet, which runs it under its own licence
+     *(PRD)*.
+  3. Get our own licence for the chosen model *(PRD)*. This is the slowest option and needs
+     legal advice first.
+- **What it unlocks:** going live with real money: MTN production access, real transfers
+  between networks, banks and bills.
+- **What's in the app now:** MTN MoMo sandbox (test money) plus simulated providers. The
+  admin portal's compliance checklist tracks Act 987, Act 843, KYC, AML/CFT and the rest.
+
+## 2. Financial infrastructure partner
+
+- **What the PRD says:** "Primary Financial Infrastructure Partner (Kowri vs.
+  Hubtel/Paystack). In evaluation."
+- **What we found:**
+  - **Kowri's** WebPOS API only collects money into our own merchant account. It can't send
+    to people or pay bills for a customer (`docs/PROVIDER-CONTRACT.md`).
+  - **MTN MoMo** works in the sandbox. But it only pays MTN wallets, and its pre-approval has
+    no amount limit (`docs/MTN-MOMO.md`).
+- **Options:**
+  - Kowri's integrator (not WebPOS) API, if it covers payouts *(PRD)*.
+  - Hubtel *(PRD)*.
+  - Paystack *(PRD)*.
+  - Direct agreements with each network (MTN, Telecel, AT) and with banks *(PRD: "Mobile
+    Money provider agreements", "Bank integration agreements")*.
+- **What to ask each one:** payouts to every network and to banks; a biller catalogue
+  (ECG, water, school fees); debit mandates with limits; a sandbox; who holds the licence.
+- **What it unlocks:**
+  - real cross-network sends and bills;
+  - unattended automation (Phase 2B), which needs mandates with limits;
+  - a real trigger for automatic rules (incoming-money notices and balances).
+- **What's in the app now:** a provider contract test suite (`npm run provider:contract`) that any
+  new partner's sandbox must pass before it is used.
+
+## 3. Twi speech service
+
+- **What the PRD says:** "GhanaNLP or evaluated Twi ASR/TTS". "Benchmark English and Twi
+  speech recognition, including code-switching, local pronunciation and spoken numbers."
+- **Options:**
+  1. GhanaNLP *(PRD)*.
+  2. A large cloud speech service, if it offers Twi. This needs checking; don't assume it
+     does.
+  3. A model run on our own servers, which suits privacy better and could work offline on
+     the device.
+- **How to decide:** record the same set of English, Twi and mixed requests, including amounts
+  and names. Compare word error rate and how often the understood request is correct.
+- **What it unlocks:** speaking in Twi (today, typing in Twi works but speech is English only)
+  and the PRD's Phase 0 speech benchmark.
+- **What's in the app now:** the browser's built-in speech recognition (English, free). The
+  app asks for consent first because Chrome sends the audio to Google. It sits behind a
+  swappable interface (`app/src/voice/speech.ts`).
+
+## 4. Native Twi reviewer
+
+- **What the PRD says:** native-speaker review is required. The decision is who does it.
+- **Options:** a paid professional translator, a university linguistics department, or
+  trusted native speakers among the co-builders or pilot users.
+- **What it unlocks:** Twi that is ready to release. The 1306-row review sheet is ready
+  (`docs/twi-review/twi-review.csv`, `npm run twi:export`); reviewed so far: 0.
+
+## 5. Production AI provider (understanding requests)
+
+- **What the PRD says:** "evaluated OpenAI or equivalent intent model". Redact sensitive data
+  before any external AI call.
+- **Options:**
+  1. OpenAI *(PRD)*.
+  2. Anthropic Claude (already wired in, off unless a key is set).
+  3. Keyword rules only (no AI, no cost), which is what runs today.
+- **How to decide:** use the same set of test requests as decision 3. Compare correct
+  understanding, cost per request, and data terms (where data is stored, whether it's used
+  for training).
+- **What it unlocks:** freer wording and better mixed English–Twi understanding. Either way,
+  the AI only proposes a draft that the app's rules check.
+- **What's in the app now:** keyword rules. No API credits are used.
+
+## 6. Sign-in and SMS provider
+
+- **What the PRD says:** authentication is required (AUTH-001). No provider is named.
+- **Options:** an SMS gateway that serves Ghana numbers, a hosted sign-in service with phone
+  codes, or a partner's own sign-in (from decision 2). Ghana Card checks (KYC) may come with
+  the partner.
+- **What it unlocks:** real sign-in codes by SMS, and SMS alerts.
+- **What's in the app now:** codes shown on screen, labelled "demo". Codes and sessions are
+  stored only as hashes, with lockouts already in place.
+
+## 7. Push notifications
+
+- **What the PRD says:** "Firebase Cloud Messaging".
+- **Options:** Firebase Cloud Messaging *(PRD)*. Or, while the app is a web app, standard
+  web push.
+- **What it unlocks:** alerts when the app is closed, such as "Approve a transfer" and
+  "Payment received".
+- **What's in the app now:** in-app notices, plus browser alerts while a tab is open.
+
+## 8. Cloud provider
+
+- **What the PRD says:** "AWS, Google Cloud or equivalent". Production cloud provider: "Not
+  selected."
+- **Options:** AWS *(PRD)*, Google Cloud *(PRD)*, or another host with a region near Ghana
+  and good data-protection terms.
+- **Worth checking:** where data must be stored under Act 843, latency from Ghana, and
+  backups.
+- **What it unlocks:** a real deployment, monitoring and backups (PRD launch checks).
+
+## 9. Real trigger for automatic rules
+
+- **The problem:** MTN's API gives no notice when money arrives and no customer balance. So
+  an MTN rule's "money arrived" is simulated today.
+- **Options:**
+  - a partner from decision 2 that sends incoming-money webhooks and balances;
+  - the user starting the check by hand ("Check my rule now");
+  - a time-based check, once balances are available.
+- **What it unlocks:** automatic rules that run in real life, not only in the demo.
+
+## 10. Product name and brand
+
+- **What the PRD says:** "Product name: Not selected." "Brand identity and colours: Not
+  selected." "Finalize… prior to Phase 1C pilot."
+- **What it unlocks:** app store listings, the name on screen (now a placeholder), and
+  partner applications, which usually ask for one.
+
+## 11. Pricing, subscriptions and commissions
+
+- **What the PRD says:** premium consumer features, advanced automation, agent intelligence
+  and business tools are subscriptions. "Requires customer validation."
+- **Options:** free core features with paid premium features *(PRD)*; a small fee per
+  transaction (check the licence rules first); or free during the pilot while measuring use.
+- **Commissions:** the agent dashboard records commissions. The rates come from each
+  network's agent agreement.
+- **What it unlocks:** billing screens and agent earnings with real rates.
+
+## 12. Data retention periods
+
+- **What the PRD says:** "Requires compliance assessment." No raw voice recordings by default.
+- **Decide with legal advice:** how long to keep transactions and receipts, security records,
+  notices and dispute files, and what happens on account deletion.
+- **What it unlocks:** automatic clean-up jobs and the retention text in the privacy screen.
+- **What's in the app now:** no audio is kept. Profile can delete the user's data on the
+  device; deleting their data on the server isn't built yet, and waits on these periods.
+
+## Also open in the PRD
+
+- **Launch date:** not determined.
+- **Co-builder roles:** the split between engineering and partnerships.
+- **Pre-settlement money splitting:** needs the partner to support it (decision 2).
+- **Personal account direct debit:** needs provider approval (decision 2).
+- **Agent API access:** needs agreements with each network (decision 2).
+
+## Things that need no decision
+
+The app works end to end as a prototype. It understands requests in English and Twi
+(typed). Connected accounts, payments, bills, cash, insights, disputes, safety checks,
+agent and business dashboards, the admin portal and automation all run against simulated
+providers. MTN MoMo runs against its real sandbox.
