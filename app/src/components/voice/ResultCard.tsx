@@ -28,7 +28,7 @@ type Props = {
 export function ResultCard({ result, prepared, transaction, t, onNew, onCheckStatus, onDossier, disputeCaseId = null, route, onReceipt }: Props) {
   if (result.status === "successful" && prepared) {
     return (
-      <section className="rounded-[20px] border border-line bg-surface p-5 text-center" aria-labelledby="result-title">
+      <section className="rounded-[20px] glass p-5 text-center" aria-labelledby="result-title">
         <span className="mx-auto grid size-14 place-items-center rounded-full bg-success/10 text-success">
           <CircleCheck {...ICON} size={32} />
         </span>
@@ -63,7 +63,7 @@ export function ResultCard({ result, prepared, transaction, t, onNew, onCheckSta
   const Icon = delayed ? Clock : CircleX;
 
   return (
-    <section className="rounded-[20px] border border-line bg-surface p-5" aria-labelledby="result-title">
+    <section className="rounded-[20px] glass p-5" aria-labelledby="result-title">
       <div className="flex items-center gap-3">
         <span className={`grid size-11 shrink-0 place-items-center rounded-full ${tone}`}>
           <Icon {...ICON} size={24} />
@@ -116,7 +116,7 @@ export function ResultCard({ result, prepared, transaction, t, onNew, onCheckSta
             <button
               type="button"
               onClick={onDossier}
-              className="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-brand text-base font-medium text-hero-text hover:opacity-90 dark:bg-accent dark:text-[#171C46]"
+              className="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-brand text-base font-medium text-hero-text hover:opacity-90 dark:bg-[linear-gradient(90deg,#1463f3,#853bff)] dark:text-white dark:shadow-[0_0_22px_-4px_rgba(23,107,255,0.7)]"
             >
               <FileText {...ICON} size={18} />
               {disputeCaseId ? t.dispute.view : t.dispute.generate}

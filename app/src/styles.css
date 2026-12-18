@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @import "@fontsource-variable/inter";
+@import "@fontsource-variable/sora";
 
 /* Dark mode is switched by a "dark" class on <html>. */
 @custom-variant dark (&:where(.dark, .dark *));
@@ -12,6 +13,9 @@
  *  - Mint is only ever paired with dark (Indigo) text or icons.
  */
 :root {
+  --glow-blue: #176bff;
+  --glow-cyan: #00d9ff;
+  --glow-violet: #853bff;
   --brand-primary: #171c46;
   --brand-accent: #34d6a0;
   --bg-canvas: #f7f8fa;
@@ -28,25 +32,30 @@
   --page: #e9ebf2;
 }
 
+/* Night: midnight navy with blue, cyan, violet and mint light (the approved glowing look). */
 .dark {
-  --brand-primary: #1e2559;
+  --brand-primary: #171c46;
   --brand-accent: #34d6a0;
-  --bg-canvas: #0b0f1f;
-  --bg-surface: #141933;
-  --text-primary: #f7f8fa;
-  --text-secondary: #98a2b3;
+  --bg-canvas: #080d25;
+  --bg-surface: #0f1638;
+  --text-primary: #eef4ff;
+  --text-secondary: #a3b2d6;
   --status-success: #34d6a0;
   --status-warning: #fbbf24;
-  --status-error: #f87171;
-  --border: #232a4d;
+  --status-error: #ff8a9a;
+  --border: #243066;
   --hero-text: #f7f8fa;
-  --hero-muted: #b4b9d1;
+  --hero-muted: #b9c6ea;
   --hero-warning: #fbbf24;
-  --page: #05070f;
+  --page: #02040b;
 }
 
 @theme inline {
   --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Sora Variable", "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --color-glow-blue: var(--glow-blue);
+  --color-glow-cyan: var(--glow-cyan);
+  --color-glow-violet: var(--glow-violet);
   --color-brand: var(--brand-primary);
   --color-accent: var(--brand-accent);
   --color-canvas: var(--bg-canvas);
@@ -76,6 +85,65 @@ body {
   color: var(--text-primary);
   -webkit-font-smoothing: antialiased;
 }
+
+/* The app frame: a deep night sky in dark mode, a soft lit page in light mode. */
+#app-frame {
+  background:
+    radial-gradient(120% 45% at 50% 0%, rgba(23, 107, 255, 0.1) 0%, transparent 60%),
+    var(--bg-canvas);
+}
+.dark #app-frame {
+  background:
+    radial-gradient(120% 50% at 50% 0%, rgba(23, 107, 255, 0.32) 0%, transparent 60%),
+    radial-gradient(90% 40% at 100% 100%, rgba(133, 59, 255, 0.18) 0%, transparent 60%),
+    var(--bg-canvas);
+}
+h1,
+h2,
+.font-display {
+  font-family: var(--font-display);
+  letter-spacing: -0.01em;
+}
+@layer components {
+/* Glass cards: a lit edge and a soft glow. Text on them keeps the theme's ink colours. */
+.glass {
+  background: linear-gradient(135deg, rgba(23, 107, 255, 0.08), rgba(133, 59, 255, 0.05)), var(--bg-surface);
+  border: 1px solid rgba(23, 107, 255, 0.18);
+  box-shadow: 0 10px 30px -18px rgba(23, 107, 255, 0.45);
+}
+.dark .glass {
+  background: linear-gradient(135deg, rgba(23, 107, 255, 0.16), rgba(133, 59, 255, 0.08)), var(--bg-surface);
+  border-color: rgba(127, 216, 255, 0.22);
+  box-shadow: 0 0 28px -8px rgba(23, 107, 255, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+.glow-button {
+  background: linear-gradient(90deg, var(--glow-blue), var(--glow-violet));
+  color: #fff;
+  box-shadow: 0 0 22px -4px rgba(23, 107, 255, 0.7);
+}
+}
+
+/* The AI companion orb (Orb.tsx): a lit sphere that breathes; a spinning light ring while listening. */
+.companion {
+  background: radial-gradient(circle at 34% 28%, #ffffff 0%, #9be8ff 10%, #2f8cff 34%, #1a2fb8 62%, #0b0f3a 100%);
+  box-shadow:
+    0 0 36px 6px rgba(47, 140, 255, 0.5),
+    0 0 90px 20px rgba(80, 90, 255, 0.28),
+    inset -14px -18px 32px rgba(150, 70, 255, 0.55),
+    inset 8px 10px 24px rgba(140, 240, 255, 0.35);
+}
+.companion-ring {
+  background: conic-gradient(from 0deg, #00d9ff, #176bff, #853bff, #ff4fd8, #853bff, #176bff, #00d9ff);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 7px), #000 calc(100% - 6px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 7px), #000 calc(100% - 6px));
+}
+@keyframes breathe {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.05); }
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+.breathe { animation: breathe 5s ease-in-out infinite; }
+.spin-slow { animation: spin 6s linear infinite; }
 
 /* Low-data mode: the phone's own font, so the Inter files are never downloaded. */
 html[data-low-data] body,

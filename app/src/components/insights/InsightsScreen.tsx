@@ -61,7 +61,7 @@ export function InsightsScreen({ store, t, language, hidden, onBack, voice: voic
               type="button"
               aria-pressed={period === p}
               onClick={() => void store.load(p)}
-              className={`min-h-10 flex-1 rounded-full text-sm font-medium ${period === p ? "bg-brand text-white dark:bg-accent dark:text-[#171C46]" : "border border-line bg-surface text-ink"}`}
+              className={`min-h-10 flex-1 rounded-full text-sm font-medium ${period === p ? "bg-brand text-white dark:bg-[linear-gradient(90deg,#1463f3,#853bff)] dark:text-white dark:shadow-[0_0_22px_-4px_rgba(23,107,255,0.7)]" : "border border-line bg-surface text-ink"}`}
             >
               {s.periods[p]}
             </button>
@@ -78,7 +78,7 @@ export function InsightsScreen({ store, t, language, hidden, onBack, voice: voic
             <p className="mt-3 px-5 text-xs text-muted">
               {dayLabel(summary.range.from)} – {dayLabel(summary.range.to)}
             </p>
-            <section aria-label={`${s.moneyIn} / ${s.moneyOut}`} className="mx-5 mt-2 rounded-2xl border border-line bg-surface p-4">
+            <section aria-label={`${s.moneyIn} / ${s.moneyOut}`} className="mx-5 mt-2 rounded-2xl glass p-4">
               <div className="grid grid-cols-2 gap-3">
                 <Tile label={s.moneyIn} amount={summary.totals.moneyIn} before={summary.previous?.moneyIn ?? null} count={summary.totals.countIn} t={t} hidden={hidden} />
                 <Tile label={s.moneyOut} amount={summary.totals.moneyOut} before={summary.previous?.moneyOut ?? null} count={summary.totals.countOut} t={t} hidden={hidden} />
@@ -120,7 +120,7 @@ export function InsightsScreen({ store, t, language, hidden, onBack, voice: voic
             {summary.people.length > 0 && (
               <section aria-label={s.peopleTitle} className="mx-5 mt-5">
                 <h2 className="text-sm font-semibold">{s.peopleTitle}</h2>
-                <ul className="mt-2 divide-y divide-line rounded-2xl border border-line bg-surface">
+                <ul className="mt-2 divide-y divide-line rounded-2xl glass">
                   {summary.people.map((p) => (
                     <li key={p.name} className="flex items-center justify-between gap-3 px-4 py-2.5 text-sm">
                       <span className="min-w-0">
@@ -137,7 +137,7 @@ export function InsightsScreen({ store, t, language, hidden, onBack, voice: voic
             {summary.recurring.length > 0 && (
               <section aria-label={s.recurringTitle} className="mx-5 mt-5">
                 <h2 className="text-sm font-semibold">{s.recurringTitle}</h2>
-                <ul className="mt-2 divide-y divide-line rounded-2xl border border-line bg-surface">
+                <ul className="mt-2 divide-y divide-line rounded-2xl glass">
                   {summary.recurring.map((r) => (
                     <li key={`${r.name}-${r.category}`} className="flex gap-3 px-4 py-2.5 text-sm">
                       <Repeat {...ICON} size={16} className="mt-0.5 shrink-0 text-muted" />
@@ -178,7 +178,7 @@ export function InsightsScreen({ store, t, language, hidden, onBack, voice: voic
               <button
                 type="button"
                 onClick={() => void store.periodData(period).then((d) => d && downloadStatement(d, t))}
-                className="flex min-h-12 items-center justify-center gap-2 rounded-xl bg-brand px-4 font-medium text-white dark:bg-accent dark:text-[#171C46]"
+                className="flex min-h-12 items-center justify-center gap-2 rounded-xl bg-brand px-4 font-medium text-white dark:bg-[linear-gradient(90deg,#1463f3,#853bff)] dark:text-white dark:shadow-[0_0_22px_-4px_rgba(23,107,255,0.7)]"
               >
                 <Download {...ICON} size={18} />
                 {s.download}
@@ -188,7 +188,7 @@ export function InsightsScreen({ store, t, language, hidden, onBack, voice: voic
 
             <section aria-label={s.paymentsTitle} className="mt-5">
               <h2 className="px-5 text-sm font-semibold">{s.paymentsTitle}</h2>
-              <ul className="mx-5 mt-2 divide-y divide-line rounded-2xl border border-line bg-surface">
+              <ul className="mx-5 mt-2 divide-y divide-line rounded-2xl glass">
                 {movements.map((m) => (
                   <li key={m.id} className={`px-4 py-3 ${m.status === "done" ? "" : "opacity-70"}`}>
                     <div className="flex items-start gap-3">
@@ -349,7 +349,7 @@ function CategorySheet({ store, t, movement, onClose }: { store: InsightsBackend
           type="button"
           disabled={busy || choice === movement.category}
           onClick={() => void save(choice)}
-          className="mt-4 min-h-12 w-full rounded-xl bg-brand px-4 font-medium text-white disabled:opacity-50 dark:bg-accent dark:text-[#171C46]"
+          className="mt-4 min-h-12 w-full rounded-xl bg-brand px-4 font-medium text-white disabled:opacity-50 dark:bg-[linear-gradient(90deg,#1463f3,#853bff)] dark:text-white dark:shadow-[0_0_22px_-4px_rgba(23,107,255,0.7)]"
         >
           {s.save}
         </button>

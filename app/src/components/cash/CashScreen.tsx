@@ -9,7 +9,7 @@ import { Money } from "../Money";
 import { ReceiptButton } from "../ReceiptSheet";
 
 const primary =
-  "flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-brand px-4 font-medium text-white disabled:opacity-50 dark:bg-accent dark:text-[#171C46] focus-visible:outline-2 focus-visible:outline-accent";
+  "flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-brand px-4 font-medium text-white disabled:opacity-50 dark:bg-[linear-gradient(90deg,#1463f3,#853bff)] dark:text-white dark:shadow-[0_0_22px_-4px_rgba(23,107,255,0.7)] focus-visible:outline-2 focus-visible:outline-accent";
 const secondary = "flex min-h-11 w-full items-center justify-center rounded-xl border border-line bg-surface px-4 font-medium hover:border-accent focus-visible:outline-2 focus-visible:outline-accent";
 const field = "min-h-12 w-full rounded-xl border border-line bg-surface px-3 text-base focus-visible:outline-2 focus-visible:outline-accent";
 
@@ -136,7 +136,7 @@ function Start({ flow, t }: { flow: CashFlow; t: Strings }) {
         <div className="flex gap-2">
           <input id="cash-agent" inputMode="numeric" autoComplete="off" value={state.agentCode} onChange={(e) => flow.setAgentCode(e.target.value)} aria-describedby="cash-agent-help" className={`${field} flex-1`} />
           {!state.agent && (
-            <button type="submit" disabled={state.busy || state.agentCode.trim() === ""} className="min-h-12 rounded-xl bg-brand px-4 font-medium text-white disabled:opacity-50 dark:bg-accent dark:text-[#171C46]">
+            <button type="submit" disabled={state.busy || state.agentCode.trim() === ""} className="min-h-12 rounded-xl bg-brand px-4 font-medium text-white disabled:opacity-50 dark:bg-[linear-gradient(90deg,#1463f3,#853bff)] dark:text-white dark:shadow-[0_0_22px_-4px_rgba(23,107,255,0.7)]">
               {c.check}
             </button>
           )}
@@ -166,7 +166,7 @@ function Start({ flow, t }: { flow: CashFlow; t: Strings }) {
             {state.nearby.length === 0 ? (
               <p className="text-sm text-muted">{c.nearbyNone}</p>
             ) : (
-              <ul className="divide-y divide-line rounded-2xl border border-line bg-surface">
+              <ul className="divide-y divide-line rounded-2xl glass">
                 {state.nearby.map((a) => (
                   <li key={a.code}>
                     <button type="button" onClick={() => void flow.checkAgent(a.code)} className="flex min-h-14 w-full items-center gap-3 px-4 py-2 text-left focus-visible:outline-2 focus-visible:outline-accent">
@@ -207,7 +207,7 @@ function Rows({ flow, t, hidden }: { flow: CashFlow; t: Strings; hidden: boolean
     </div>
   );
   return (
-    <dl className="divide-y divide-line rounded-2xl border border-line bg-surface px-4">
+    <dl className="divide-y divide-line rounded-2xl glass px-4">
       {row(withdraw ? c.youGet : c.youGive, <Money amount={p.amount} hidden={hidden} />)}
       {row(c.fee, withdraw ? <Money amount={p.fee} hidden={hidden} /> : c.feeNone)}
       {row(withdraw ? c.debited : c.arrives, <Money amount={withdraw ? p.total : p.amount} hidden={hidden} />, true)}
@@ -365,7 +365,7 @@ function Report({ flow, t }: { flow: CashFlow; t: Strings }) {
   }
   return (
     <form
-      className="space-y-3 rounded-2xl border border-line bg-surface p-4"
+      className="space-y-3 rounded-2xl glass p-4"
       onSubmit={(e) => {
         e.preventDefault();
         void flow.report(reason, note);

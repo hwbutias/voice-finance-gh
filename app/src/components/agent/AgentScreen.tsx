@@ -96,7 +96,7 @@ export function AgentScreen({ store, t, language, onSwitchToPersonal, voice, spe
               type="button"
               aria-pressed={filter === n}
               onClick={() => setFilter(n)}
-              className={`min-h-10 shrink-0 rounded-full px-4 text-sm font-medium ${filter === n ? "bg-brand text-white dark:bg-accent dark:text-[#171C46]" : "border border-line bg-surface text-ink"}`}
+              className={`min-h-10 shrink-0 rounded-full px-4 text-sm font-medium ${filter === n ? "bg-brand text-white dark:bg-[linear-gradient(90deg,#1463f3,#853bff)] dark:text-white dark:shadow-[0_0_22px_-4px_rgba(23,107,255,0.7)]" : "border border-line bg-surface text-ink"}`}
             >
               {n === "all" ? g.all : NETWORK_NAMES[n]}
             </button>
@@ -120,7 +120,7 @@ export function AgentScreen({ store, t, language, onSwitchToPersonal, voice, spe
           <Kpi label={g.commissions} note={g.commissionsNote(summary.count)}>
             <Money amount={summary.commissions} />
           </Kpi>
-          <button type="button" onClick={() => setSheet("reconcile")} className="rounded-2xl border border-line bg-surface p-3 text-left">
+          <button type="button" onClick={() => setSheet("reconcile")} className="rounded-2xl glass p-3 text-left">
             <span className="flex items-center gap-1.5 text-xs text-muted">
               <Scale {...ICON} size={14} />
               {g.reconciliation}
@@ -136,7 +136,7 @@ export function AgentScreen({ store, t, language, onSwitchToPersonal, voice, spe
               key={kind}
               type="button"
               onClick={() => (setPrefill(null), setSheet(kind))}
-              className="flex min-h-16 items-center gap-3 rounded-2xl bg-brand px-4 text-left text-white dark:bg-accent dark:text-[#171C46]"
+              className="flex min-h-16 items-center gap-3 rounded-2xl bg-brand px-4 text-left text-white dark:bg-[linear-gradient(90deg,#1463f3,#853bff)] dark:text-white dark:shadow-[0_0_22px_-4px_rgba(23,107,255,0.7)]"
             >
               {kind === "cash_in" ? <ArrowDownLeft {...ICON} size={22} /> : <ArrowUpRight {...ICON} size={22} />}
               <span>
@@ -156,7 +156,7 @@ export function AgentScreen({ store, t, language, onSwitchToPersonal, voice, spe
         {transactions.length === 0 ? (
           <p className="mt-2 px-5 text-sm text-muted">{g.noTransactions}</p>
         ) : (
-          <ul className="mx-5 mt-2 divide-y divide-line rounded-2xl border border-line bg-surface">
+          <ul className="mx-5 mt-2 divide-y divide-line rounded-2xl glass">
             {transactions.map((tx) => (
               <li key={tx.id} className="px-4 py-3">
                 <div className="flex items-start gap-3">
@@ -208,7 +208,7 @@ export function AgentScreen({ store, t, language, onSwitchToPersonal, voice, spe
 
 function Kpi({ label, note, children }: { label: string; note: string; children: React.ReactNode }) {
   return (
-    <div className="rounded-2xl border border-line bg-surface p-3">
+    <div className="rounded-2xl glass p-3">
       <p className="text-xs text-muted">{label}</p>
       <p className="mt-1 text-base font-semibold">{children}</p>
       <p className="mt-0.5 text-xs text-muted">{note}</p>

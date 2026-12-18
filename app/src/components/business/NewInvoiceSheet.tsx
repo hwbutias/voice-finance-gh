@@ -9,7 +9,7 @@ import { ICON } from "../icon";
 type Props = { store: BusinessBackend; t: Strings; onClose: () => void; onCreated: (invoiceId: string) => void };
 type Line = { description: string; quantity: string; price: string };
 
-const chip = (on: boolean) => `min-h-10 rounded-xl px-3 text-sm font-medium ${on ? "bg-brand text-white dark:bg-accent dark:text-[#171C46]" : "border border-line bg-canvas"}`;
+const chip = (on: boolean) => `min-h-10 rounded-xl px-3 text-sm font-medium ${on ? "bg-brand text-white dark:bg-[linear-gradient(90deg,#1463f3,#853bff)] dark:text-white dark:shadow-[0_0_22px_-4px_rgba(23,107,255,0.7)]" : "border border-line bg-canvas"}`;
 const plusDays = (day: string, n: number) => new Date(Date.parse(`${day}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 
 /** Make an invoice: who, what, when it's due, and (optionally) how to pay. */
@@ -187,7 +187,7 @@ export function NewInvoiceSheet({ store, t, onClose, onCreated }: Props) {
           type="button"
           disabled={!customerId || !allValid || busy}
           onClick={() => void create()}
-          className="mt-4 min-h-12 w-full rounded-xl bg-brand px-4 font-medium text-white disabled:opacity-50 dark:bg-accent dark:text-[#171C46]"
+          className="mt-4 min-h-12 w-full rounded-xl bg-brand px-4 font-medium text-white disabled:opacity-50 dark:bg-[linear-gradient(90deg,#1463f3,#853bff)] dark:text-white dark:shadow-[0_0_22px_-4px_rgba(23,107,255,0.7)]"
         >
           {g.create}
         </button>

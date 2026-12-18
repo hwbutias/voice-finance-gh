@@ -12,7 +12,7 @@ export function BottomNav({ active, t, onVoice, onTab, simple = false, noRules =
       onClick={() => onTab?.(tab)}
       aria-current={active === tab ? "page" : undefined}
       className={`flex min-h-14 flex-1 flex-col items-center justify-center gap-1 text-[0.6875rem] font-medium ${
-        active === tab ? "text-ink" : "text-muted hover:text-ink"
+        active === tab ? "text-ink [&>svg]:text-glow-cyan [&>svg]:drop-shadow-[0_0_6px_rgba(0,217,255,0.8)]" : "text-muted hover:text-ink"
       }`}
     >
       <Icon {...ICON} size={22} />
@@ -21,17 +21,17 @@ export function BottomNav({ active, t, onVoice, onTab, simple = false, noRules =
   );
 
   return (
-    <nav aria-label="Main" className="sticky bottom-0 z-10 border-t border-line bg-surface/95 px-2 pb-[max(env(safe-area-inset-bottom),8px)] backdrop-blur">
+    <nav aria-label="Main" className="sticky bottom-0 z-10 mx-3 mb-2 rounded-3xl glass/85 px-2 pb-[max(env(safe-area-inset-bottom),4px)] shadow-[0_0_30px_-10px_rgba(23,107,255,0.45)] backdrop-blur-xl">
       <div className="flex items-end">
         {side("home", House)}
         {side("activity", ListOrdered)}
         <div className="flex flex-1 justify-center">
-          {/* Mint button with an Indigo icon: mint never carries white. */}
+          {/* The companion orb opens the assistant from every screen. */}
           <button
             type="button"
             onClick={onVoice}
             aria-label={t.nav.voice}
-            className="-mt-7 grid size-16 place-items-center rounded-full bg-accent text-[#171C46] shadow-[0_8px_20px_-6px_rgba(52,214,160,0.7)] ring-4 ring-surface focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
+            className="companion -mt-7 grid size-16 place-items-center rounded-full text-white ring-4 ring-canvas focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
           >
             <Mic {...ICON} size={28} strokeWidth={2} />
           </button>

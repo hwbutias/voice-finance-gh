@@ -71,7 +71,7 @@ function BigAction({ Icon, label, hint, onClick }: { Icon: typeof Mic; label: st
     <button
       type="button"
       onClick={onClick}
-      className="flex min-h-20 w-full items-center gap-4 rounded-2xl border border-line bg-surface p-4 text-left hover:border-accent focus-visible:outline-2 focus-visible:outline-accent"
+      className="flex min-h-20 w-full items-center gap-4 rounded-2xl glass p-4 text-left hover:border-accent focus-visible:outline-2 focus-visible:outline-accent"
     >
       <span className="grid size-12 shrink-0 place-items-center rounded-full bg-accent text-[#171C46]">
         <Icon {...ICON} size={24} />
@@ -134,6 +134,17 @@ export function HomeScreen({ t, language, onLanguageChange, now, onOpenActivity,
           <ChevronRight {...ICON} size={18} className="text-muted" />
         </button>
       )}
+      {onSpeak && !simple && (
+        // The AI companion: the heart of the app. Tapping it opens the assistant, listening.
+        <div className="relative flex flex-col items-center px-5 pt-4 pb-5 text-center">
+          <span aria-hidden="true" className="breathe pointer-events-none absolute top-2 size-36 rounded-full bg-[radial-gradient(circle,rgba(47,140,255,0.45)_0%,rgba(133,59,255,0.22)_55%,transparent_72%)]" />
+          <button type="button" onClick={onSpeak} aria-label={t.voice.tapToSpeak} className="companion relative grid size-24 place-items-center rounded-full text-white focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent">
+            <Mic {...ICON} size={30} strokeWidth={2} />
+          </button>
+          <h2 className="mt-5 text-[1.625rem] leading-tight font-semibold">{t.voice.homeAsk}</h2>
+          <p className="mt-1 text-sm text-muted">{t.voice.homeAskHint}</p>
+        </div>
+      )}
       {accounts && summary ? (
         <>
           <div className="mt-2">
@@ -171,7 +182,7 @@ export function HomeScreen({ t, language, onLanguageChange, now, onOpenActivity,
                   <button
                     type="button"
                     onClick={onType}
-                    className="flex min-h-12 w-full items-center gap-3 rounded-2xl border border-line bg-surface px-4 text-left text-muted hover:border-accent focus-visible:outline-2 focus-visible:outline-accent"
+                    className="flex min-h-12 w-full items-center gap-3 rounded-2xl glass px-4 text-left text-muted hover:border-accent focus-visible:outline-2 focus-visible:outline-accent"
                   >
                     <Keyboard {...ICON} size={20} />
                     <span>{t.typeEntry}</span>
@@ -183,7 +194,7 @@ export function HomeScreen({ t, language, onLanguageChange, now, onOpenActivity,
                 <button
                   type="button"
                   onClick={onScan}
-                  className="mx-5 mt-3 flex min-h-12 w-[calc(100%-2.5rem)] items-center gap-3 rounded-2xl border border-line bg-surface px-4 text-left text-sm font-medium hover:border-accent focus-visible:outline-2 focus-visible:outline-accent"
+                  className="mx-5 mt-3 flex min-h-12 w-[calc(100%-2.5rem)] items-center gap-3 rounded-2xl glass px-4 text-left text-sm font-medium hover:border-accent focus-visible:outline-2 focus-visible:outline-accent"
                 >
                   <QrCode {...ICON} size={20} /> {t.scan.open}
                 </button>
@@ -199,7 +210,7 @@ export function HomeScreen({ t, language, onLanguageChange, now, onOpenActivity,
                 <button
                   type="button"
                   onClick={onOpenInsights}
-                  className="mx-5 mt-4 flex w-[calc(100%-2.5rem)] items-center gap-3 rounded-2xl border border-line bg-surface p-4 text-left hover:border-accent focus-visible:outline-2 focus-visible:outline-accent"
+                  className="mx-5 mt-4 flex w-[calc(100%-2.5rem)] items-center gap-3 rounded-2xl glass p-4 text-left hover:border-accent focus-visible:outline-2 focus-visible:outline-accent"
                 >
                   <span className="grid size-10 shrink-0 place-items-center rounded-full bg-accent text-[#171C46]">
                     <ChartBar {...ICON} size={20} />

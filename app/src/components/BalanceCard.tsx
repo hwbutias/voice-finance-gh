@@ -16,7 +16,7 @@ export function BalanceCard({ summary, accounts, hidden, t }: Props) {
   const unreachable = summary.unavailable.filter((name) => !notShared.includes(name));
 
   return (
-    <section aria-label={t.totalBalance} className="@container mx-5 rounded-[20px] bg-brand p-5 text-hero-text shadow-[0_8px_24px_-12px_rgba(23,28,70,0.6)]">
+    <section aria-label={t.totalBalance} className="@container mx-5 rounded-3xl border border-[rgba(127,216,255,0.28)] bg-[linear-gradient(135deg,#1a3a9e_0%,#171c46_55%,#2a1660_100%)] p-5 text-hero-text shadow-[0_0_34px_-8px_rgba(23,107,255,0.55)]">
       <div className="flex items-center justify-between gap-2">
         <p className="text-sm text-hero-muted">{t.totalBalance}</p>
         {LIVE ? (

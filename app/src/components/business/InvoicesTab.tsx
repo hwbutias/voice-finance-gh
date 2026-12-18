@@ -28,7 +28,7 @@ export function InvoicesTab({ store, t, onNew, onOpen }: Props) {
 
   return (
     <>
-      <section aria-label={g.owed} className="mx-5 mt-4 rounded-2xl border border-line bg-surface p-4">
+      <section aria-label={g.owed} className="mx-5 mt-4 rounded-2xl glass p-4">
         <p className="text-sm font-medium">{g.owed}</p>
         <Money amount={owed} className="text-2xl font-semibold" />
         {owed === 0 && <p className="text-sm text-muted">{g.noneOwed}</p>}
@@ -55,7 +55,7 @@ export function InvoicesTab({ store, t, onNew, onOpen }: Props) {
       </section>
 
       <div className="mt-4 px-5">
-        <button type="button" onClick={onNew} className="flex min-h-16 w-full items-center gap-3 rounded-2xl bg-brand px-4 text-left text-white dark:bg-accent dark:text-[#171C46]">
+        <button type="button" onClick={onNew} className="flex min-h-16 w-full items-center gap-3 rounded-2xl bg-brand px-4 text-left text-white dark:bg-[linear-gradient(90deg,#1463f3,#853bff)] dark:text-white dark:shadow-[0_0_22px_-4px_rgba(23,107,255,0.7)]">
           <FilePlus2 {...ICON} size={22} />
           <span>
             <span className="block font-semibold">{g.newInvoice}</span>
@@ -68,7 +68,7 @@ export function InvoicesTab({ store, t, onNew, onOpen }: Props) {
       {invoices.length === 0 ? (
         <p className="mt-2 px-5 text-sm text-muted">{g.none}</p>
       ) : (
-        <ul className="mx-5 mt-2 divide-y divide-line rounded-2xl border border-line bg-surface">
+        <ul className="mx-5 mt-2 divide-y divide-line rounded-2xl glass">
           {invoices.map((invoice) => {
             const st = invoiceState(invoice, entries, now);
             return (

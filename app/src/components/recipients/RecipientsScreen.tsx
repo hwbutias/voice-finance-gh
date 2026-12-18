@@ -57,7 +57,7 @@ export function RecipientsScreen({ book, t, verify, onBack }: Props) {
           {saved.length === 0 ? (
             <p className="rounded-2xl border border-dashed border-line p-4 text-sm text-muted">{r.noneSaved}</p>
           ) : (
-            <ul className="divide-y divide-line rounded-2xl border border-line bg-surface">
+            <ul className="divide-y divide-line rounded-2xl glass">
               {saved.map((s) => (
                 <SavedRow
                   key={s.id}
@@ -87,7 +87,7 @@ export function RecipientsScreen({ book, t, verify, onBack }: Props) {
           {banks.length === 0 ? (
             <p className="rounded-2xl border border-dashed border-line p-4 text-sm text-muted">{r.noBanks}</p>
           ) : (
-            <ul className="divide-y divide-line rounded-2xl border border-line bg-surface">
+            <ul className="divide-y divide-line rounded-2xl glass">
               {banks.map((b) => (
                 <SavedRow
                   key={b.id}
@@ -115,7 +115,7 @@ export function RecipientsScreen({ book, t, verify, onBack }: Props) {
             <h2 id="recent-heading" className="mb-2 text-sm font-semibold">
               {r.recent}
             </h2>
-            <ul className="divide-y divide-line rounded-2xl border border-line bg-surface">
+            <ul className="divide-y divide-line rounded-2xl glass">
               {recent.map((x) => (
                 <li key={x.phoneE164} className="flex items-center justify-between gap-3 px-4 py-3">
                   <span>
@@ -250,7 +250,7 @@ function AddForm({ t, verify, onSave }: { t: Strings; verify: Props["verify"]; o
   };
 
   return (
-    <section aria-labelledby="add-heading" className="rounded-2xl border border-line bg-surface p-4">
+    <section aria-labelledby="add-heading" className="rounded-2xl glass p-4">
       <h2 id="add-heading" className="text-sm font-semibold">
         {r.add}
       </h2>
@@ -310,7 +310,7 @@ function AddForm({ t, verify, onSave }: { t: Strings; verify: Props["verify"]; o
             </label>
           </>
         )}
-        <button type="submit" disabled={busy || number.trim() === ""} className="min-h-12 w-full rounded-xl bg-brand px-4 font-medium text-white disabled:opacity-50 dark:bg-accent dark:text-[#171C46]">
+        <button type="submit" disabled={busy || number.trim() === ""} className="min-h-12 w-full rounded-xl bg-brand px-4 font-medium text-white disabled:opacity-50 dark:bg-[linear-gradient(90deg,#1463f3,#853bff)] dark:text-white dark:shadow-[0_0_22px_-4px_rgba(23,107,255,0.7)]">
           {found ? r.saveRecipient : r.check}
         </button>
       </form>

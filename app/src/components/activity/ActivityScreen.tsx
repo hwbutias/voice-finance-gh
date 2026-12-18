@@ -76,7 +76,7 @@ export function ActivityScreen({ store, t, hidden, onOpen, openable, load, onRef
               aria-pressed={filter === f}
               onClick={() => setFilter(f)}
               className={`min-h-10 rounded-full border px-3 text-sm font-medium ${
-                filter === f ? "border-brand bg-brand text-white dark:border-accent dark:bg-accent dark:text-[#171C46]" : "border-line bg-surface text-ink"
+                filter === f ? "border-brand bg-brand text-white dark:border-accent dark:bg-[linear-gradient(90deg,#1463f3,#853bff)] dark:text-white dark:shadow-[0_0_22px_-4px_rgba(23,107,255,0.7)]" : "border-line bg-surface text-ink"
               }`}
             >
               {a.filters[f]}

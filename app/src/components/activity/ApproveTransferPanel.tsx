@@ -30,7 +30,7 @@ export function ApproveTransferPanel({ store, payment, t }: Props) {
   };
 
   const primary =
-    "flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-brand px-4 text-base font-medium text-hero-text hover:opacity-90 disabled:opacity-50 dark:bg-accent dark:text-[#171C46]";
+    "flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-brand px-4 text-base font-medium text-hero-text hover:opacity-90 disabled:opacity-50 dark:bg-[linear-gradient(90deg,#1463f3,#853bff)] dark:text-white dark:shadow-[0_0_22px_-4px_rgba(23,107,255,0.7)]";
   const secondary = "min-h-12 w-full rounded-2xl border border-line px-4 text-base font-medium hover:border-error hover:text-error disabled:opacity-50";
 
   return (

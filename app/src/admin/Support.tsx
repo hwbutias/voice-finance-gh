@@ -494,7 +494,7 @@ export function HealthPage({ api }: { api: AdminApi }) {
               <p className="text-xs text-muted">{h.openCases.waitingOnProvider} waiting on a provider</p>
             </div>
           </div>
-          <div className="mt-4 overflow-x-auto rounded-2xl border border-line bg-surface">
+          <div className="mt-4 overflow-x-auto rounded-2xl glass">
             <table className="w-full text-left text-sm">
               <thead className="text-xs text-muted">
                 <tr>

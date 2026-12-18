@@ -25,7 +25,7 @@ export function QuickActions({ t, onSend, onPayBills, onWithdraw }: { t: Strings
             <button
               type="button"
               onClick={onClick}
-              className="flex min-h-[84px] w-full flex-col items-center justify-center gap-2 rounded-2xl border border-line bg-surface text-sm font-medium hover:border-accent focus-visible:outline-2 focus-visible:outline-accent"
+              className="flex min-h-[84px] w-full flex-col items-center justify-center gap-2 rounded-2xl glass text-sm font-medium hover:border-accent focus-visible:outline-2 focus-visible:outline-accent"
             >
               <span className="grid size-10 place-items-center rounded-full bg-accent text-[#171C46]">
                 <Icon {...ICON} size={20} />

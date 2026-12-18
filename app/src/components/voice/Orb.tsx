@@ -10,7 +10,7 @@ function Wave({ tone }: { tone: "listen" | "speak" }) {
       {heights.map((h, i) => (
         <span
           key={i}
-          className={`wave-bar w-1.5 rounded-full ${tone === "listen" ? "bg-accent" : i % 2 ? "bg-accent" : "bg-brand dark:bg-hero-muted"}`}
+          className={`wave-bar w-1.5 rounded-full shadow-[0_0_8px_rgba(0,217,255,0.6)] ${tone === "listen" ? "bg-gradient-to-b from-glow-cyan to-glow-violet" : i % 2 ? "bg-glow-cyan" : "bg-glow-violet"}`}
           style={{ height: h, animationDelay: `${i * 0.09}s` }}
         />
       ))}
@@ -43,7 +43,7 @@ export function Orb({ phase, t, onTap, onCancel, compact = false }: Props) {
           type="button"
           onClick={onTap}
           aria-label={t.voice.tapToSpeak}
-          className="grid size-14 place-items-center rounded-full bg-accent text-[#171C46] shadow-md focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
+          className="companion grid size-14 place-items-center rounded-full text-white focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
         >
           <Mic {...ICON} size={24} strokeWidth={2} />
         </button>
@@ -59,27 +59,25 @@ export function Orb({ phase, t, onTap, onCancel, compact = false }: Props) {
         {phase === "speaking" && <Wave tone="speak" />}
       </div>
 
-      <div className="relative grid size-24 place-items-center">
-        {phase === "processing" && (
-          <span className="pulse-ring absolute inset-0 rounded-full bg-gradient-to-br from-brand to-accent" aria-hidden="true" />
-        )}
-        {phase === "listening" && (
-          // The one place a gradient is allowed: the active voice orb.
-          <span className="absolute -inset-2 rounded-full bg-gradient-to-br from-brand/40 to-accent/60 blur-md" aria-hidden="true" />
-        )}
+      <div className="relative grid size-44 place-items-center">
+        {/* The companion: a lit sphere that breathes when ready, with a light ring while listening. */}
+        <span aria-hidden="true" className="absolute inset-0 rounded-full bg-[radial-gradient(circle,rgba(0,217,255,0.25)_0%,rgba(133,59,255,0.18)_45%,transparent_70%)]" />
+        {phase === "ready" && <span aria-hidden="true" className="breathe absolute inset-6 rounded-full bg-[radial-gradient(circle,rgba(47,140,255,0.55)_0%,rgba(133,59,255,0.3)_55%,transparent_72%)]" />}
+        {phase === "listening" && <span aria-hidden="true" className="companion-ring spin-slow absolute inset-1 rounded-full shadow-[0_0_40px_rgba(0,217,255,0.55)]" />}
+        {phase === "processing" && <span aria-hidden="true" className="pulse-ring absolute inset-6 rounded-full bg-gradient-to-br from-glow-cyan/60 to-glow-violet/60" />}
         <button
           type="button"
           onClick={onTap}
           disabled={locked || busy}
           aria-label={locked ? t.voice.micOff : t.voice.tapToSpeak}
-          className={`relative grid size-20 place-items-center rounded-full shadow-lg transition-colors focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent ${
-            locked ? "bg-line text-muted shadow-none" : "bg-accent text-[#171C46]"
+          className={`relative grid size-28 place-items-center rounded-full transition-transform focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent ${
+            locked ? "bg-line text-muted" : "companion text-white"
           }`}
         >
-          {locked ? <Lock {...ICON} size={30} /> : <Mic {...ICON} size={32} strokeWidth={2} />}
+          {locked ? <Lock {...ICON} size={30} /> : <Mic {...ICON} size={34} strokeWidth={2} />}
         </button>
         {locked && (
-          <span className="absolute -right-1 -bottom-1 grid size-8 place-items-center rounded-full bg-brand text-hero-text ring-4 ring-canvas">
+          <span className="absolute right-6 bottom-6 grid size-8 place-items-center rounded-full bg-brand text-hero-text ring-4 ring-canvas">
             <Lock {...ICON} size={14} />
           </span>
         )}

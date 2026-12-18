@@ -153,7 +153,7 @@ export function BusinessScreen({ store, t, language, onSwitchToPersonal, account
               role="tab"
               aria-selected={tab === k}
               onClick={() => setTab(k)}
-              className={`min-h-10 rounded-lg px-1 text-sm leading-tight font-medium ${tab === k ? "bg-brand text-white dark:bg-accent dark:text-[#171C46]" : "text-ink"}`}
+              className={`min-h-10 rounded-lg px-1 text-sm leading-tight font-medium ${tab === k ? "bg-brand text-white dark:bg-[linear-gradient(90deg,#1463f3,#853bff)] dark:text-white dark:shadow-[0_0_22px_-4px_rgba(23,107,255,0.7)]" : "text-ink"}`}
             >
               {g.tabs[k]}
             </button>
@@ -172,14 +172,14 @@ export function BusinessScreen({ store, t, language, onSwitchToPersonal, account
               type="button"
               aria-pressed={period === p}
               onClick={() => setPeriod(p)}
-              className={`min-h-10 flex-1 rounded-full text-sm font-medium ${period === p ? "bg-brand text-white dark:bg-accent dark:text-[#171C46]" : "border border-line bg-surface text-ink"}`}
+              className={`min-h-10 flex-1 rounded-full text-sm font-medium ${period === p ? "bg-brand text-white dark:bg-[linear-gradient(90deg,#1463f3,#853bff)] dark:text-white dark:shadow-[0_0_22px_-4px_rgba(23,107,255,0.7)]" : "border border-line bg-surface text-ink"}`}
             >
               {g.periods[p]}
             </button>
           ))}
         </div>
 
-        <section aria-label={g.net} className="mx-5 mt-4 rounded-2xl border border-line bg-surface p-4">
+        <section aria-label={g.net} className="mx-5 mt-4 rounded-2xl glass p-4">
           <div className="grid grid-cols-2 gap-3">
             <div>
               <p className="text-xs text-muted">{g.sales}</p>
@@ -286,7 +286,7 @@ function RecordButtons({ t, onRecord }: { t: Strings; onRecord: (kind: EntryKind
           key={kind}
           type="button"
           onClick={() => onRecord(kind)}
-          className="flex min-h-16 items-center gap-3 rounded-2xl bg-brand px-4 text-left text-white dark:bg-accent dark:text-[#171C46]"
+          className="flex min-h-16 items-center gap-3 rounded-2xl bg-brand px-4 text-left text-white dark:bg-[linear-gradient(90deg,#1463f3,#853bff)] dark:text-white dark:shadow-[0_0_22px_-4px_rgba(23,107,255,0.7)]"
         >
           {kind === "sale" ? <ArrowDownLeft {...ICON} size={22} /> : <ArrowUpRight {...ICON} size={22} />}
           <span>
@@ -309,7 +309,7 @@ function RecordList({ entries, t, names, empty, onCancel }: { entries: BusinessE
       {days.map((day) => (
         <div key={day} className="mt-2">
           <h3 className="px-5 text-xs font-semibold tracking-wide text-muted uppercase">{dayLabel(day)}</h3>
-          <ul className="mx-5 mt-1 divide-y divide-line rounded-2xl border border-line bg-surface">
+          <ul className="mx-5 mt-1 divide-y divide-line rounded-2xl glass">
             {entries
               .filter((e) => e.occurredOn === day)
               .map((e) => (
@@ -418,7 +418,7 @@ function ProfileForm({ store, t, initial, onDone }: { store: BusinessBackend; t:
         type="button"
         disabled={name.trim().length < 2 || busy}
         onClick={() => void save()}
-        className="mt-4 min-h-12 w-full rounded-xl bg-brand px-4 font-medium text-white disabled:opacity-50 dark:bg-accent dark:text-[#171C46]"
+        className="mt-4 min-h-12 w-full rounded-xl bg-brand px-4 font-medium text-white disabled:opacity-50 dark:bg-[linear-gradient(90deg,#1463f3,#853bff)] dark:text-white dark:shadow-[0_0_22px_-4px_rgba(23,107,255,0.7)]"
       >
         {g.save}
       </button>

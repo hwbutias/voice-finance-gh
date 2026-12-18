@@ -52,7 +52,7 @@ export function AutomationScreen({ store, t, drafted = null, onDraftDone, contro
           <button
             type="button"
             onClick={() => setEditing("new")}
-            className="flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-brand px-4 font-medium text-white dark:bg-accent dark:text-[#171C46]"
+            className="flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-brand px-4 font-medium text-white dark:bg-[linear-gradient(90deg,#1463f3,#853bff)] dark:text-white dark:shadow-[0_0_22px_-4px_rgba(23,107,255,0.7)]"
           >
             <Plus {...ICON} size={18} />
             {a.create}
@@ -94,7 +94,7 @@ export function AutomationScreen({ store, t, drafted = null, onDraftDone, contro
         <ul className="mt-4 space-y-3">
           {state.automation.rules.length === 0 && <li className="text-sm text-muted">{a.empty}</li>}
           {state.automation.rules.map((rule) => (
-            <li key={rule.id} className="rounded-2xl border border-line bg-surface p-4">
+            <li key={rule.id} className="rounded-2xl glass p-4">
               <div className="flex items-center gap-3">
                 <span className="grid size-10 place-items-center rounded-full bg-accent text-[#171C46]">
                   <ShieldCheck {...ICON} size={20} />
@@ -167,7 +167,7 @@ export function AutomationScreen({ store, t, drafted = null, onDraftDone, contro
         </ul>
 
         <h2 className="mt-6 text-lg font-semibold">{a.balances}</h2>
-        <ul className="mt-2 divide-y divide-line rounded-2xl border border-line bg-surface text-sm">
+        <ul className="mt-2 divide-y divide-line rounded-2xl glass text-sm">
           {state.accounts
             .filter((acc) => ruleAccounts.has(acc.id) || state.automation.rules.length === 0)
             .map((acc) => (
@@ -222,7 +222,7 @@ function ActionButton({ children, onClick, primary = false, label }: { children:
       aria-label={label}
       title={label}
       className={`flex min-h-10 min-w-10 items-center justify-center rounded-lg px-3 text-sm font-medium ${
-        primary ? "bg-brand text-white dark:bg-accent dark:text-[#171C46]" : "border border-line bg-surface text-ink"
+        primary ? "bg-brand text-white dark:bg-[linear-gradient(90deg,#1463f3,#853bff)] dark:text-white dark:shadow-[0_0_22px_-4px_rgba(23,107,255,0.7)]" : "border border-line bg-surface text-ink"
       }`}
     >
       {children}

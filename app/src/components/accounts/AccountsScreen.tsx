@@ -10,7 +10,7 @@ import { ICON } from "../icon";
 type Props = { store: AccountsBackend; t: Strings; onBack: () => void };
 
 const primary =
-  "flex min-h-11 items-center justify-center gap-2 rounded-xl bg-brand px-4 font-medium text-white disabled:opacity-50 dark:bg-accent dark:text-[#171C46] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
+  "flex min-h-11 items-center justify-center gap-2 rounded-xl bg-brand px-4 font-medium text-white disabled:opacity-50 dark:bg-[linear-gradient(90deg,#1463f3,#853bff)] dark:text-white dark:shadow-[0_0_22px_-4px_rgba(23,107,255,0.7)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
 const secondary =
   "flex min-h-11 items-center justify-center rounded-xl border border-line bg-surface px-3 text-sm font-medium text-ink hover:border-accent focus-visible:outline-2 focus-visible:outline-accent";
 const input = "min-h-11 w-full rounded-xl border border-line bg-surface px-3 text-ink focus-visible:outline-2 focus-visible:outline-accent";
@@ -93,7 +93,7 @@ function AccountCard({ account, store, t }: { account: AccountItem; store: Accou
   const dot = account.status === "connected" ? "bg-success" : account.status === "expired" ? "bg-warning" : "bg-muted";
 
   return (
-    <li className={`rounded-2xl border border-line bg-surface p-4 ${account.status === "revoked" ? "opacity-75" : ""}`} aria-label={account.name}>
+    <li className={`rounded-2xl glass p-4 ${account.status === "revoked" ? "opacity-75" : ""}`} aria-label={account.name}>
       <div className="flex items-start gap-3">
         <span className="grid size-10 shrink-0 place-items-center rounded-full bg-brand/10 text-ink dark:bg-white/10">
           <Icon {...ICON} size={20} />
@@ -203,7 +203,7 @@ function AddForm({ store, t, onCancel, onStarted }: { store: AccountsBackend; t:
 
   return (
     <form
-      className="mt-4 flex flex-col gap-3 rounded-2xl border border-line bg-surface p-4"
+      className="mt-4 flex flex-col gap-3 rounded-2xl glass p-4"
       aria-label={a.addTitle}
       onSubmit={(e) => {
         e.preventDefault();
@@ -253,7 +253,7 @@ function PendingCard({ store, t }: { store: AccountsBackend; t: Strings }) {
   if (!pending) return null;
 
   return (
-    <section className="mt-4 rounded-2xl border border-line bg-surface p-4" aria-live="polite">
+    <section className="mt-4 rounded-2xl glass p-4" aria-live="polite">
       {pending.status === "waiting" && (
         <>
           <h2 className="font-semibold">{a.waitingTitle}</h2>

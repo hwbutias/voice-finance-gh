@@ -222,7 +222,7 @@ export function VoiceScreen({ session, t, language, onClose, startTyping = false
                 key={option.contactId}
                 type="button"
                 onClick={() => void session.chooseRecipient(option.contactId)}
-                className="min-h-12 rounded-2xl border border-line bg-surface px-4 py-2 text-left hover:border-accent focus-visible:outline-2 focus-visible:outline-accent"
+                className="min-h-12 rounded-2xl glass px-4 py-2 text-left hover:border-accent focus-visible:outline-2 focus-visible:outline-accent"
               >
                 <span className="block font-medium">{option.name}</span>
                 <span className="money block text-xs text-muted">
@@ -251,7 +251,7 @@ export function VoiceScreen({ session, t, language, onClose, startTyping = false
           <button
             type="button"
             onClick={() => onOpenBills(state.handoff!)}
-            className="min-h-12 w-full rounded-2xl bg-brand px-4 font-medium text-white focus-visible:outline-2 focus-visible:outline-accent dark:bg-accent dark:text-[#171C46]"
+            className="min-h-12 w-full rounded-2xl bg-brand px-4 font-medium text-white focus-visible:outline-2 focus-visible:outline-accent dark:bg-[linear-gradient(90deg,#1463f3,#853bff)] dark:text-white dark:shadow-[0_0_22px_-4px_rgba(23,107,255,0.7)]"
           >
             {t.queue.openBills}
           </button>
@@ -261,7 +261,7 @@ export function VoiceScreen({ session, t, language, onClose, startTyping = false
           <button
             type="button"
             onClick={() => onOpenCash(state.cashHandoff!)}
-            className="min-h-12 w-full rounded-2xl bg-brand px-4 font-medium text-white focus-visible:outline-2 focus-visible:outline-accent dark:bg-accent dark:text-[#171C46]"
+            className="min-h-12 w-full rounded-2xl bg-brand px-4 font-medium text-white focus-visible:outline-2 focus-visible:outline-accent dark:bg-[linear-gradient(90deg,#1463f3,#853bff)] dark:text-white dark:shadow-[0_0_22px_-4px_rgba(23,107,255,0.7)]"
           >
             {t.queue.openCash}
           </button>
@@ -271,7 +271,7 @@ export function VoiceScreen({ session, t, language, onClose, startTyping = false
           <button
             type="button"
             onClick={() => onOpenSafety(state.safetyHandoff!.report)}
-            className="min-h-12 w-full rounded-2xl bg-brand px-4 font-medium text-white focus-visible:outline-2 focus-visible:outline-accent dark:bg-accent dark:text-[#171C46]"
+            className="min-h-12 w-full rounded-2xl bg-brand px-4 font-medium text-white focus-visible:outline-2 focus-visible:outline-accent dark:bg-[linear-gradient(90deg,#1463f3,#853bff)] dark:text-white dark:shadow-[0_0_22px_-4px_rgba(23,107,255,0.7)]"
           >
             {t.queue.openSafety}
           </button>
@@ -281,7 +281,7 @@ export function VoiceScreen({ session, t, language, onClose, startTyping = false
           <button
             type="button"
             onClick={() => onOpenInsights(state.insightsHandoff!.question)}
-            className="min-h-12 w-full rounded-2xl bg-brand px-4 font-medium text-white focus-visible:outline-2 focus-visible:outline-accent dark:bg-accent dark:text-[#171C46]"
+            className="min-h-12 w-full rounded-2xl bg-brand px-4 font-medium text-white focus-visible:outline-2 focus-visible:outline-accent dark:bg-[linear-gradient(90deg,#1463f3,#853bff)] dark:text-white dark:shadow-[0_0_22px_-4px_rgba(23,107,255,0.7)]"
           >
             {t.queue.openInsights}
           </button>
@@ -291,7 +291,7 @@ export function VoiceScreen({ session, t, language, onClose, startTyping = false
           <button
             type="button"
             onClick={() => onOpenRuleControl(state.ruleControl!)}
-            className="min-h-12 w-full rounded-2xl bg-brand px-4 font-medium text-white focus-visible:outline-2 focus-visible:outline-accent dark:bg-accent dark:text-[#171C46]"
+            className="min-h-12 w-full rounded-2xl bg-brand px-4 font-medium text-white focus-visible:outline-2 focus-visible:outline-accent dark:bg-[linear-gradient(90deg,#1463f3,#853bff)] dark:text-white dark:shadow-[0_0_22px_-4px_rgba(23,107,255,0.7)]"
           >
             {t.queue.openRules}
           </button>
@@ -301,7 +301,7 @@ export function VoiceScreen({ session, t, language, onClose, startTyping = false
           <button
             type="button"
             onClick={() => onOpenRule(state.ruleHandoff!)}
-            className="min-h-12 w-full rounded-2xl bg-brand px-4 font-medium text-white focus-visible:outline-2 focus-visible:outline-accent dark:bg-accent dark:text-[#171C46]"
+            className="min-h-12 w-full rounded-2xl bg-brand px-4 font-medium text-white focus-visible:outline-2 focus-visible:outline-accent dark:bg-[linear-gradient(90deg,#1463f3,#853bff)] dark:text-white dark:shadow-[0_0_22px_-4px_rgba(23,107,255,0.7)]"
           >
             {t.queue.reviewRule}
           </button>
@@ -495,7 +495,7 @@ function SaveOffer({ offer, t, onSave }: { offer: { name: string; masked: string
   }
   return (
     <form
-      className="rounded-2xl border border-line bg-surface p-4"
+      className="rounded-2xl glass p-4"
       onSubmit={(e) => {
         e.preventDefault();
         const error = onSave(nickname.trim() || undefined);
@@ -516,7 +516,7 @@ function SaveOffer({ offer, t, onSave }: { offer: { name: string; masked: string
           placeholder={r.nicknameHint}
           className="min-h-11 flex-1 rounded-xl border border-line bg-canvas px-3 text-sm"
         />
-        <button type="submit" className="min-h-11 rounded-xl bg-brand px-4 text-sm font-medium text-white dark:bg-accent dark:text-[#171C46]">
+        <button type="submit" className="min-h-11 rounded-xl bg-brand px-4 text-sm font-medium text-white dark:bg-[linear-gradient(90deg,#1463f3,#853bff)] dark:text-white dark:shadow-[0_0_22px_-4px_rgba(23,107,255,0.7)]">
           {r.save}
         </button>
       </div>

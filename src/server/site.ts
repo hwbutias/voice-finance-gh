@@ -81,16 +81,37 @@ function cookie(req: IncomingMessage, name: string): string | null {
 
 const GATE_PAGE = (wrong: boolean, live: boolean) => `<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; form-action 'self'; base-uri 'none'">
-<title>${live ? "Voice Finance" : "Voice Finance demo"}</title></head>
-<body style="font-family:system-ui,sans-serif;max-width:22rem;margin:4rem auto;padding:0 1rem;color:#171C46">
-<h1 style="font-size:1.3rem">${live ? "Voice Finance" : "Voice Finance demo"}</h1>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'">
+<title>${live ? "Voice Finance" : "Voice Finance demo"}</title>
+<style>
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;color:#eef4ff;display:grid;place-items:center;padding:24px;
+background:radial-gradient(120% 60% at 50% 10%,#0b2a6b 0%,#080d25 50%,#02040b 100%)}
+main{width:100%;max-width:22rem;text-align:center}
+.orb{width:96px;height:96px;margin:0 auto 28px;border-radius:50%;
+background:radial-gradient(circle at 34% 28%,#fff 0%,#9be8ff 10%,#2f8cff 34%,#1a2fb8 62%,#0b0f3a 100%);
+box-shadow:0 0 36px 6px rgba(47,140,255,.5),0 0 90px 20px rgba(80,90,255,.28),inset -14px -18px 32px rgba(150,70,255,.55)}
+h1{font-size:1.75rem;margin:0 0 .4rem;font-weight:600;letter-spacing:-.01em}
+p{margin:0 0 1.4rem;color:#a3b2d6}
+label{display:block;text-align:left;font-size:.9rem;color:#a3b2d6}
+input{display:block;width:100%;margin-top:.4rem;font-size:1rem;padding:.85rem 1rem;border-radius:16px;color:#eef4ff;
+background:#0f1638;border:1px solid rgba(127,216,255,.3);outline:none}
+input:focus{border-color:#00d9ff;box-shadow:0 0 0 3px rgba(0,217,255,.25)}
+button{margin-top:1rem;width:100%;min-height:52px;font-size:1rem;font-weight:600;color:#fff;border:0;border-radius:26px;cursor:pointer;
+background:linear-gradient(90deg,#1463f3,#853bff);box-shadow:0 0 24px -4px rgba(23,107,255,.7)}
+button:focus-visible{outline:2px solid #00d9ff;outline-offset:3px}
+.err{color:#ff8a9a;margin:0 0 1rem}
+</style></head>
+<body><main>
+<div class="orb" aria-hidden="true"></div>
+<h1>${live ? "Voice Finance" : "Voice Finance demo"}</h1>
 <p>${live ? "Enter the password you were given." : "A demo: sample accounts and test money only, never real money. Enter the password you were given."}</p>
-${wrong ? '<p role="alert" style="color:#B42318">That password isn\'t right.</p>' : ""}
+${wrong ? '<p role="alert" class="err">That password isn\'t right.</p>' : ""}
 <form method="post" action="/__access">
-<label>Password<br><input type="password" name="password" autocomplete="current-password" required style="font-size:1rem;padding:.6rem;width:100%;box-sizing:border-box;margin-top:.3rem"></label>
-<button type="submit" style="margin-top:1rem;font-size:1rem;padding:.6rem 1rem">Open</button>
-</form></body></html>`;
+<label>Password<input type="password" name="password" autocomplete="current-password" required></label>
+<button type="submit">Open</button>
+</form></main></body></html>`;
 
 /** Turns a URL path into a file inside dist, or null (never outside it). */
 export function fileFor(distDir: string, pathname: string): string | null {
