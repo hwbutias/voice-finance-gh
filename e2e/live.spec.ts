@@ -25,6 +25,10 @@ test("real mode: invite-only SMS sign-in, connect a real account, pay with appro
     throw error;
   });
   await page.goto("/");
+  // The browser tab names the app, never "Prototype" or "Demo".
+  await expect(page).toHaveTitle("Voice Finance");
+  // Dark first: the night look unless the person picks light in Profile.
+  await expect(page.locator("html")).toHaveClass(/\bdark\b/);
   // No site password, no prototype controls, no data-source switch.
   await expect(page.getByRole("button", { name: "Get started" })).toBeVisible();
   await expect(page.getByLabel("Data source")).toHaveCount(0);

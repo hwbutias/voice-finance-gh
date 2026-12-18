@@ -7,6 +7,7 @@ import { AccountsStrip } from "./AccountsStrip";
 import { BalanceCard } from "./BalanceCard";
 import { Header } from "./Header";
 import { ICON } from "./icon";
+import { OrbSphere } from "./voice/Orb";
 import { QuickActions } from "./QuickActions";
 import { RecentActivity } from "./RecentActivity";
 import { RulesPreview } from "./RulesPreview";
@@ -123,6 +124,20 @@ export function HomeScreen({ t, language, onLanguageChange, now, onOpenActivity,
         {...(onOpenNotifications ? { onOpenNotifications } : {})}
         now={now}
       />
+      {!simple && onSpeak && (
+        // The assistant first: the glowing orb, the question, and one tap to speak.
+        <section aria-label={t.nav.voice} className="flex flex-col items-center px-5 pt-3 pb-1 text-center">
+          <button
+            type="button"
+            onClick={onSpeak}
+            className="group flex flex-col items-center gap-3 rounded-3xl p-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+          >
+            <OrbSphere phase="ready" size={112} />
+            <span className="text-sm font-medium text-muted group-hover:text-ink">{t.voice.tapToSpeak}</span>
+          </button>
+          <h2 className="mt-1 font-display text-[1.625rem] leading-tight font-medium tracking-[-0.02em]">{t.voicePrompt}</h2>
+        </section>
+      )}
       {waitingDrafts > 0 && onOpenDrafts && (
         <button
           type="button"
@@ -171,9 +186,9 @@ export function HomeScreen({ t, language, onLanguageChange, now, onOpenActivity,
                   <button
                     type="button"
                     onClick={onType}
-                    className="flex min-h-12 w-full items-center gap-3 rounded-2xl border border-line bg-surface px-4 text-left text-muted hover:border-accent focus-visible:outline-2 focus-visible:outline-accent"
+                    className="vf-glow-bar flex min-h-14 w-full items-center gap-3 rounded-full border border-blue/40 bg-surface px-5 text-left text-muted hover:border-accent focus-visible:outline-2 focus-visible:outline-accent dark:border-accent/35"
                   >
-                    <Keyboard {...ICON} size={20} />
+                    <Keyboard {...ICON} size={20} className="text-blue dark:text-accent" />
                     <span>{t.typeEntry}</span>
                   </button>
                 </div>

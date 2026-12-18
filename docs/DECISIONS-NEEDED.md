@@ -346,9 +346,15 @@ test-kit failures, so no credits are spent and no data leaves Ghana. Before laun
 and E on the test kit with the Twi reviewer's sentences, on a small budget you approve. Then use
 the winner only for requests the rules can't understand.
 
-## 6. Sign-in and SMS provider: ✅ decided: Hubtel SMS
+## 6. Sign-in and SMS provider: ✅ decided: Arkesel (changed from Hubtel SMS, 18 Dec 2026)
 
-- **Decided (18 Dec 2026):** send sign-in codes (and later SMS alerts) through Hubtel, the same
+- **Changed (18 Dec 2026, later the same day):** Arkesel sends the sign-in codes. Built from
+  Arkesel's own API spec (`src/provider/arkesel.ts`, `tests/arkesel.test.ts`); used when
+  `ARKESEL_API_KEY` and `ARKESEL_SENDER` are set and Hubtel SMS isn't. **Not live yet:** sign up
+  at arkesel.com, register a sender ID (at most 11 characters; about 2 weeks), then add both
+  values in Render → Environment and Save and deploy. Until then the code shows on screen.
+  The rest of this entry is the earlier Hubtel plan, kept for reference.
+- **Earlier decision (18 Dec 2026):** send sign-in codes (and later SMS alerts) through Hubtel, the same
   company as our payment partner (decision 2). We keep making, hashing and locking out codes
   ourselves; Hubtel only delivers the text.
 - **What's known so far (search excerpts of Hubtel's docs, not read directly):** the SMS page is
@@ -434,6 +440,11 @@ https://www.mnotify.com/ ; Hubtel: search results only.
   app and the API, behind a shared password (`SITE_PASSWORD`) and the phone sign-in. Still
   test money and simulated providers; it can be deleted at any time. The production host
   below is still open.
+- **Now (18 Dec 2026, later):** the Render site runs the **real app before launch**
+  (`VF_MODE=live`, `VF_PRELAUNCH=1`): no sample data, MTN MoMo sandbox as the payment service
+  (labelled "test money until launch"), behind `SITE_PASSWORD`. The free disk is wiped on each
+  restart or deploy, so sign-ups don't last; a paid disk or the Accra server fixes that.
+  The two paragraphs below describe the earlier suspended demo.
 - **Real only (decided 18 Dec 2026):** no public demo. The one public site is the real one, on
   the owner's own domain on the Accra server, live once Hubtel's keys arrive (`docs/GO-LIVE.md`,
   "Your domain"). The Render demo below is **suspended** (nothing deleted, auto-deploy off; it
@@ -528,7 +539,11 @@ Ghana licensed institutions host with them.
   selected." The addendum says to finalise the name and visual identity with the co-builders
   "prior to Phase 1C pilot".
 - **Decided for now:** keep the working name until the co-builders agree. It appears only in the
-  browser tab title (`app/index.html`: "Voice Finance — Prototype (Demo)"). Screens, messages
+  browser tab title: "Voice Finance" in the real app (`LIVE_TITLE` in `app/vite.config.ts`), and
+  "Voice Finance — Prototype (Demo)" in the prototype build (`app/index.html`).
+- **Colours chosen (18 Dec 2026):** the "glowing night" look, dark first: Indigo #171C46,
+  Night #080D25, Blue #176BFF, Cyan #00D9FF, Mint #34D6A0, Violet #853BFF, Light #F7F8FA
+  (`docs/design-direction.md`). The name is still open. Screens, messages
   and alerts say "your financial assistant" and use no name, so the real name is a one-line change.
 - **What it unlocks:** app store listings, a domain, and partner and licence applications, which
   ask for a name.

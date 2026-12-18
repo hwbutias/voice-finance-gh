@@ -46,8 +46,18 @@ const contentSecurityPolicy: Plugin = {
   transformIndexHtml: () => [{ tag: "meta", attrs: { "http-equiv": "Content-Security-Policy", content: CSP }, injectTo: "head-prepend" }],
 };
 
+/**
+ * The browser tab's title. The real-mode build (VITE_LIVE=1) is the real app, so its tab never
+ * says "Prototype" or "Demo"; the product name is still a working name (docs/DECISIONS-NEEDED.md §10).
+ */
+export const LIVE_TITLE = "Voice Finance";
+const liveTitle: Plugin = {
+  name: "live-title",
+  transformIndexHtml: (html) => (process.env.VITE_LIVE === "1" ? html.replace(/<title>[^<]*<\/title>/, `<title>${LIVE_TITLE}</title>`) : html),
+};
+
 export default defineConfig({
-  plugins: [react(), tailwindcss(), contentSecurityPolicy],
+  plugins: [react(), tailwindcss(), contentSecurityPolicy, liveTitle],
   server: { port: 5173, proxy: api },
   // Two pages: the customer app, and the separate staff admin portal (ADMIN-001).
   // Plus the push service worker, at a fixed address (/sw.js) so a phone's subscription survives new builds.

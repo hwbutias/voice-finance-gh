@@ -1,52 +1,67 @@
 @import "tailwindcss";
 @import "@fontsource-variable/inter";
+@import "@fontsource-variable/sora";
 
 /* Dark mode is switched by a "dark" class on <html>. */
 @custom-variant dark (&:where(.dark, .dark *));
 
 /*
- * Design tokens from UI/UX spec v1.1 (docs/design-direction.md §10).
- * Contrast fixes from our check:
- *  - --hero-warning: amber used ON the Indigo hero card in both themes
- *    (#B45309 on #171C46 is only 3.24:1; #FBBF24 is 9.74:1).
- *  - Mint is only ever paired with dark (Indigo) text or icons.
+ * Design tokens: the "glowing night" look (approved Dec 2026), dark first.
+ * Palette: Indigo #171C46, Night #080D25, Blue #176BFF, Cyan #00D9FF, Mint #34D6A0,
+ * Violet #853BFF, Light #F7F8FA.
+ * Contrast rules we keep:
+ *  - Cyan (accent) and Mint only ever carry dark (Indigo) text or icons (9.6:1 on Cyan).
+ *  - --hero-warning is the bright amber used ON the Indigo hero card in both themes
+ *    (#FBBF24 is 9.74:1 there; #B45309 would be only 3.24:1).
+ *  - Body text on the night background is #EEF4FF (17:1) and muted text #9FB3D9 (8.9:1).
  */
 :root {
   --brand-primary: #171c46;
-  --brand-accent: #34d6a0;
+  --brand-accent: #00d9ff;
+  --brand-blue: #176bff;
+  --brand-violet: #853bff;
+  --brand-mint: #34d6a0;
   --bg-canvas: #f7f8fa;
   --bg-surface: #ffffff;
   --text-primary: #151922;
-  --text-secondary: #667085;
+  --text-secondary: #5b6478;
   --status-success: #087a55;
   --status-warning: #b45309;
   --status-error: #c62828;
-  --border: #eaecf0;
+  --border: #e2e6f0;
   --hero-text: #ffffff;
   --hero-muted: #c3c6d9;
   --hero-warning: #fbbf24;
   --page: #e9ebf2;
+  --glow: rgba(23, 107, 255, 0.1);
+  --glow-2: rgba(0, 217, 255, 0.06);
 }
 
 .dark {
-  --brand-primary: #1e2559;
-  --brand-accent: #34d6a0;
-  --bg-canvas: #0b0f1f;
-  --bg-surface: #141933;
-  --text-primary: #f7f8fa;
-  --text-secondary: #98a2b3;
+  --brand-primary: #171c46;
+  --brand-accent: #00d9ff;
+  --bg-canvas: #080d25;
+  --bg-surface: #10163a;
+  --text-primary: #eef4ff;
+  --text-secondary: #9fb3d9;
   --status-success: #34d6a0;
   --status-warning: #fbbf24;
-  --status-error: #f87171;
-  --border: #232a4d;
+  --status-error: #ff8a9c;
+  --border: #232d63;
   --hero-text: #f7f8fa;
-  --hero-muted: #b4b9d1;
+  --hero-muted: #b4c3e6;
   --hero-warning: #fbbf24;
-  --page: #05070f;
+  --page: #03050f;
+  --glow: rgba(23, 107, 255, 0.3);
+  --glow-2: rgba(133, 59, 255, 0.16);
 }
 
 @theme inline {
   --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Sora Variable", "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --color-blue: var(--brand-blue);
+  --color-violet: var(--brand-violet);
+  --color-mint: var(--brand-mint);
   --color-brand: var(--brand-primary);
   --color-accent: var(--brand-accent);
   --color-canvas: var(--bg-canvas);
@@ -77,10 +92,57 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+/* Headings use Sora, the display face. */
+h1,
+h2 {
+  font-family: var(--font-display);
+}
+
 /* Low-data mode: the phone's own font, so the Inter files are never downloaded. */
 html[data-low-data] body,
-html[data-low-data] .font-sans {
+html[data-low-data] .font-sans,
+html[data-low-data] .font-display,
+html[data-low-data] h1,
+html[data-low-data] h2 {
   font-family: ui-sans-serif, system-ui, sans-serif;
+}
+
+/*
+ * The night glow: a soft light from the top of every full screen (the phone frame and each
+ * screen's own full-height background). Inputs and cards keep their flat colour.
+ */
+#app-frame,
+.bg-canvas.h-full,
+.bg-canvas.min-h-full {
+  background-image:
+    radial-gradient(120% 42% at 50% 0%, var(--glow) 0%, transparent 70%),
+    radial-gradient(80% 30% at 100% 8%, var(--glow-2) 0%, transparent 70%);
+  background-repeat: no-repeat;
+}
+
+/* Glass cards in dark mode: a faint sheen on the top edge. */
+.dark .bg-surface {
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.045), rgba(255, 255, 255, 0) 60%);
+}
+
+/* The hero card (balances): Indigo glass with a blue-to-violet light. */
+.vf-hero {
+  background-color: #171c46;
+  background-image:
+    radial-gradient(120% 120% at 0% 0%, rgba(23, 107, 255, 0.45) 0%, transparent 55%),
+    radial-gradient(100% 120% at 100% 100%, rgba(133, 59, 255, 0.35) 0%, transparent 60%);
+  border: 1px solid rgba(140, 200, 255, 0.28);
+  box-shadow:
+    0 0 32px rgba(23, 107, 255, 0.22),
+    inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+
+/* The "Ask anything" bar and other glowing call-outs. */
+.vf-glow-bar {
+  box-shadow: 0 0 28px rgba(23, 107, 255, 0.28);
+}
+html:not(.dark) .vf-glow-bar {
+  box-shadow: 0 10px 30px rgba(23, 107, 255, 0.16);
 }
 
 /* Every GH₵ figure uses fixed-width digits so amounts line up and never shift. */
@@ -131,4 +193,38 @@ html[data-low-data] .font-sans {
 }
 .caret {
   animation: caret 1s step-end infinite;
+}
+
+/* The assistant orb: a slow float when ready, and its own motion per state. */
+@keyframes orb-float {
+  0%,
+  100% {
+    transform: translateY(0) scale(1);
+  }
+  50% {
+    transform: translateY(-5px) scale(1.03);
+  }
+}
+.orb-float {
+  animation: orb-float 6s ease-in-out infinite;
+}
+@keyframes orb-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.orb-spin {
+  animation: orb-spin 3.2s linear infinite;
+}
+@keyframes orb-beat {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.06);
+  }
+}
+.orb-beat {
+  animation: orb-beat 0.9s ease-in-out infinite;
 }

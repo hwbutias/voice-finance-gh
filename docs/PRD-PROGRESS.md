@@ -708,7 +708,7 @@ needs credentials from a Kowri rep.
 - ✅ **Browser tests of the main flows** (PRD testing: E2E): `npm run e2e` (Playwright,
   `e2e/`, `playwright.config.ts`). Starts its own dev API on a fresh temporary database, the
   app, and the hosted site, on ports of their own; simulated providers only, no AI key, no
-  outside service. 14 tests, about a minute: a typed payment (choose account, confirm,
+  outside service. 27 tests, about two minutes (18 Dec 2026), including real mode: a typed payment (choose account, confirm,
   approve) saved as successful, cancel, decline; rules by voice (pause, back on, stop all,
   change, no match, a drafted rule never saved by the assistant); spoken alerts (on/off,
   hidden amounts) with a recording voice; Twi and dark mode screens; the in-browser demo; the
@@ -728,6 +728,25 @@ needs credentials from a Kowri rep.
 - Admin → Language and AI has a "Feature use" table.
 - Tests: `tests/feature-use.test.ts`, `app/src/usage.test.ts`, `e2e/pricing.spec.ts`. The
   research and sources are in DECISIONS-NEEDED #11.
+
+### Redesign: the "glowing night" look (done, 18 Dec 2026)
+- Approved preview (10 screens, every orb state, light mode): the "Voice Finance new look"
+  design canvas in Claude.
+- Dark first (light mode still in Profile → Appearance); new colour tokens in
+  `app/src/styles.css`; Sora for headings (self-hosted, `@fontsource-variable/sora`, pinned);
+  a soft night glow behind every screen; glass cards; Indigo-glass balance card.
+- The assistant orb (`app/src/components/voice/Orb.tsx`): one look per state (ready,
+  listening, processing, speaking, needs a detail, prepared, approve on phone, done, failed);
+  the caption always says the state too, so colour is never the only signal. Motion stops
+  under "reduce motion".
+- Home opens with the orb and "What would you like to do today?"; the bottom bar is a floating
+  glass bar with the orb as the assistant button.
+- Only real data: no sample people or balances were added. The real app's browser tab now says
+  "Voice Finance", not "Prototype (Demo)" (it did before: found and fixed in this step).
+- Checks: unit tests (`app/src/components/voice/orb-look.test.ts`), the full suite, all 27
+  browser tests (the real-mode test now also checks the tab title and dark start), and
+  screenshots of the real-mode app: sign-up, Home, assistant, confirm, approve on phone,
+  success, Insights, Profile, in dark and light.
 
 ## Open decisions (not settled in code)
 Still open:

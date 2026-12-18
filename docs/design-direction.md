@@ -1,8 +1,35 @@
-# Design direction (proposed — not final)
+# Design direction
+
+## Current: the "glowing night" look (approved and built, 18 Dec 2026)
+
+Dark first, glowing, premium; light mode kept. Built in `app/src/styles.css` and
+`app/src/components/voice/Orb.tsx`; approved from a 10-screen preview.
+
+| Token | HEX | Use |
+|---|---|---|
+| Indigo | `#171C46` | Brand, hero (balance) card, light-mode buttons |
+| Night | `#080D25` | Dark background (`--bg-canvas`) |
+| Blue | `#176BFF` | Active tab, language switch, glow |
+| Cyan | `#00D9FF` | Accent: main buttons in dark mode, focus rings; always with Indigo text |
+| Mint | `#34D6A0` | Success |
+| Violet | `#853BFF` | Glow, the "processing" orb |
+| Light | `#F7F8FA` | Light-mode background |
+
+Contrast (WCAG 2.2 AA): body text #EEF4FF on Night 17:1; muted #9FB3D9 on Night 9.1:1 and
+on the card colour #10163A 8.3:1; Indigo on Cyan 9.6:1; white on Blue 4.6:1
+(used only for short bold labels); light-mode muted #5B6478 on #F7F8FA 5.6:1.
+
+The orb has one look per assistant state; its caption always names the state, so colour is
+never the only signal. Headings use Sora; body text Inter. Low-data mode uses the phone's own
+font for both.
+
+The rest of this file is the earlier proposal (mint and indigo, light first), kept for its
+reasoning.
+
+# Earlier proposal (superseded)
 
 Status: proposed visual direction. Product name, logo and final brand identity
-are still open (PRD §45). This file records the direction so it is ready for
-step 8 (screens). Nothing here is implemented yet.
+are still open (PRD §45).
 
 **Intent:** a personal financial assistant with banking capabilities, not
 another conventional Mobile Money or banking app. It should feel intelligent,
