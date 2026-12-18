@@ -46,7 +46,10 @@ describe("hosted test site", () => {
   it("shows only the password page until the password is given", async () => {
     const page = await fetch(`${base}/`);
     expect(page.status).toBe(401);
-    expect(await page.text()).toContain("Enter the password");
+    const text = await page.text();
+    expect(text).toContain("Enter the password");
+    expect(text).toContain("<title>Voice Finance demo</title>");
+    expect(text).toContain("test money only, never real money");
     expect(page.headers.get("content-security-policy")).toContain("frame-ancestors 'none'");
     const api = await fetch(`${base}/api/accounts`);
     expect(api.status).toBe(401);
@@ -110,6 +113,21 @@ describe("hosted test site", () => {
 });
 
 describe("real mode without a shared password", () => {
+  it("real mode with a password: the page never calls it a demo or test money", async () => {
+    const real = createSite({ password: PASSWORD, distDir: dist, handler, live: true });
+    const srv = createServer((req, res) => void real(req, res));
+    await new Promise<void>((done) => srv.listen(0, "127.0.0.1", done));
+    try {
+      const page = await fetch(`http://127.0.0.1:${(srv.address() as AddressInfo).port}/`);
+      const text = await page.text();
+      expect(page.status).toBe(401);
+      expect(text).toContain("<title>Voice Finance</title>");
+      expect(text).not.toMatch(/demo|test money|prototype/i);
+    } finally {
+      await new Promise<void>((done) => srv.close(() => done()));
+    }
+  });
+
   it("serves the app and the API with no password page; sign-in is the only gate", async () => {
     const open = createSite({ password: null, distDir: dist, handler });
     const s = createServer((req, res) => void open(req, res));

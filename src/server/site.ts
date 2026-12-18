@@ -52,7 +52,14 @@ const WINDOW_MS = 60_000;
 const TRIES_PER_WINDOW = 10;
 
 /** password null: no shared-password gate (real mode, where sign-in is limited to invited numbers). */
-export type SiteOptions = { password: string | null; distDir: string; handler: Handler; now?: () => number };
+export type SiteOptions = {
+  password: string | null;
+  distDir: string;
+  handler: Handler;
+  now?: () => number;
+  /** Real mode: the password page must not call it a demo or test money. */
+  live?: boolean;
+};
 
 /** The cookie value that proves the password was given (changes if the password changes). */
 export const accessToken = (password: string) => createHmac("sha256", password).update("site-access-v1").digest("base64url");
@@ -71,13 +78,13 @@ function cookie(req: IncomingMessage, name: string): string | null {
   return null;
 }
 
-const GATE_PAGE = (wrong: boolean) => `<!DOCTYPE html>
+const GATE_PAGE = (wrong: boolean, live: boolean) => `<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; form-action 'self'; base-uri 'none'">
-<title>Test site</title></head>
+<title>${live ? "Voice Finance" : "Voice Finance demo"}</title></head>
 <body style="font-family:system-ui,sans-serif;max-width:22rem;margin:4rem auto;padding:0 1rem;color:#171C46">
-<h1 style="font-size:1.3rem">Prototype test site</h1>
-<p>Test money only. Enter the password you were given.</p>
+<h1 style="font-size:1.3rem">${live ? "Voice Finance" : "Voice Finance demo"}</h1>
+<p>${live ? "Enter the password you were given." : "A demo: sample accounts and test money only, never real money. Enter the password you were given."}</p>
 ${wrong ? '<p role="alert" style="color:#B42318">That password isn\'t right.</p>' : ""}
 <form method="post" action="/__access">
 <label>Password<br><input type="password" name="password" autocomplete="current-password" required style="font-size:1rem;padding:.6rem;width:100%;box-sizing:border-box;margin-top:.3rem"></label>
@@ -124,7 +131,7 @@ export function createSite(options: SiteOptions) {
     const given = new URLSearchParams(body).get("password") ?? "";
     if (options.password === null || !same(given, options.password)) {
       tries.set(ip, { count: recent.count + 1, since: recent.since });
-      return send(res, 401, "text/html; charset=utf-8", GATE_PAGE(true), { "Cache-Control": "no-store" });
+      return send(res, 401, "text/html; charset=utf-8", GATE_PAGE(true, options.live === true), { "Cache-Control": "no-store" });
     }
     tries.delete(ip);
     const flags = `Path=/; Max-Age=${30 * 24 * 3600}; HttpOnly; SameSite=Lax${secure(req) ? "; Secure" : ""}`;
@@ -158,7 +165,7 @@ export function createSite(options: SiteOptions) {
     const allowed = token === null || url.pathname.startsWith("/api/hubtel/callback/") || same(cookie(req, COOKIE) ?? "", token);
     if (!allowed) {
       if (url.pathname.startsWith("/api/")) return send(res, 401, "application/json; charset=utf-8", JSON.stringify({ error: "site_locked", message: "Open the site and enter its password first." }));
-      return send(res, 401, "text/html; charset=utf-8", GATE_PAGE(false), { "Cache-Control": "no-store" });
+      return send(res, 401, "text/html; charset=utf-8", GATE_PAGE(false, options.live === true), { "Cache-Control": "no-store" });
     }
     if (url.pathname.startsWith("/api/")) return respond(options.handler, req, res, "/api");
     if (req.method !== "GET" && req.method !== "HEAD") return send(res, 405, "text/plain; charset=utf-8", "Method not allowed.");
@@ -238,10 +245,10 @@ async function main() {
   }
   // Real mode serves its own build of the app (VITE_LIVE=1): no demo controls, labels or sample data.
   const distDir = resolve(process.env.VF_DIST ?? (live ? "app/dist-live" : "app/dist"));
-  const site = createSite({ password: live && password === "" ? null : password, distDir, handler });
+  const site = createSite({ password: live && password === "" ? null : password, distDir, handler, live });
   const port = Number(process.env.PORT ?? 10000);
   createServer((req, res) => void site(req, res)).listen(port, "0.0.0.0", () => {
-    console.log(`${live ? "Real-mode site" : "Test site"} on port ${port} (database: ${dbPath}, app: ${distDir})`);
+    console.log(`${live ? "Real-mode site" : "Demo site"} on port ${port} (database: ${dbPath}, app: ${distDir})`);
     for (const line of status) console.log(line);
     console.log(live ? "Real mode: real providers and real money. No demo data." : "Prototype: simulated providers, test money only, behind SITE_PASSWORD.");
   });

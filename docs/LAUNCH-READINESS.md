@@ -9,15 +9,16 @@ been sent, and no Hubtel credentials exist yet.
 
 - Branch `claude/bold-shannon-r3smfm` (hwbutias/voice-finance-gh). Roadmap:
   [PRD-PROGRESS.md](PRD-PROGRESS.md). Decisions: [DECISIONS-NEEDED.md](DECISIONS-NEEDED.md).
-- Test site: Render (`voice-finance-test.onrender.com`, test money only). Production: a server
-  in an Accra data centre (decision 8), not rented yet.
+- Sites (decided 18 Dec: demo kept, real prepared): **Demo** at
+  https://voice-finance-test.onrender.com (Render, test money only, clearly labelled);
+  **Real** at your own domain on a server in an Accra data centre (decision 8), not rented yet.
 
 ## Checks run on the release commit
 
 | Command | Result |
 |---|---|
 | `npm run typecheck` | exit 0 |
-| `npx vitest run` | 114 files, 1,274 tests passed |
+| `npx vitest run` | 114 files, 1,275 tests passed |
 | `npm run build` | exit 0 |
 | `npm run e2e` (browser tests) | 27 passed |
 | `npm run build:live` then `npx playwright test --project=live` | 2 passed |
@@ -31,7 +32,7 @@ There is no lint script in this project; TypeScript runs in strict mode.
 |---|---|
 | `docs/HUBTEL.md`, `.env.example`, `docs/GO-LIVE.md` exist | Yes |
 | Commit `076d33c` (declines, daily review) | Yes: "Go-live guide; Hubtel declines and the daily review" |
-| 1,241 unit tests | That was the count at `076d33c`; now 1,274 (tests added since) |
+| 1,241 unit tests | That was the count at `076d33c`; now 1,275 (tests added since) |
 | Collection statuses only `Paid`, `Unpaid`, `Refunded`; no invented `Failed` | Yes (`src/provider/hubtel.ts`, `collectionStatus`) |
 | `2001` callback + `Unpaid` → declined; never overrides `Paid` | Yes; tests "a decline…" and "a 2001 callback never overrides a Paid collection" (`tests/hubtel.test.ts`) |
 | `npm run hubtel:review` checks 14 days for late collections | Yes; now also lists approvals waiting over a day and callbacks matching no payment |
@@ -81,7 +82,8 @@ placeholder settings it starts, `/healthz` answers 200, a callback from another 
 ## OWNER ACTION
 
 1. Apply for the Hubtel merchant account (business name and documents).
-2. Rent the Accra server (DEPLOY-GHANA §1) and a domain; send its public IP to Hubtel.
+2. Rent the Accra server (DEPLOY-GHANA §1); choose and register the real site's domain (where
+   it goes: GO-LIVE "Your domain"); send the server's public IP to Hubtel.
 3. Put the keys into `/etc/voice-finance/env` on the server yourself (never in chat or the
    repository), then run `npm run hubtel:check`.
 4. Fund the disbursement account.

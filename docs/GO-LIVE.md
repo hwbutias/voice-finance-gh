@@ -27,6 +27,21 @@ over SSH.
 Keys are typed only into the server's settings file (step 3). Never paste them into a chat,
 email, ticket or the repository.
 
+## Your domain
+
+The real site's address is your own domain (OWNER ACTION: choose and register it; a `.com.gh`
+name is registered through a Ghanaian registrar). The guides write it as
+`app.example.com.gh`. Once you have it, it goes in exactly these places on the server:
+
+- `PUBLIC_URL=https://<domain>` in `/etc/voice-finance/env` (step 3): Hubtel sends payment
+  results to `https://<domain>/api/hubtel/callback/receive` and `/send`.
+- The first line of `/etc/caddy/Caddyfile` (step 4), so Caddy gets its certificate.
+- The DNS `A` record for the domain, pointing at the server's public IP (the same IP you give
+  Hubtel for its allow-list, step 2).
+- The outside uptime check on `https://<domain>/healthz` (DEPLOY-GHANA §10).
+
+The demo stays at https://voice-finance-test.onrender.com; nothing there changes.
+
 ## 1. The server
 
 Follow [DEPLOY-GHANA.md](DEPLOY-GHANA.md) sections 1 to 6 (server basics, Node.js, service,

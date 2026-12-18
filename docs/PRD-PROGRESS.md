@@ -304,6 +304,10 @@ needs credentials from a Kowri rep.
     payment cancelled while it was being paid out. Settings templates now match GO-LIVE step 3,
     and a test fails if any names a setting the code doesn't read. Decision 4's record written
     from the PRDs. Security addendum in `docs/SECURITY-REVIEW.md` (npm audit 0, no secrets).
+  - Sites (decided 18 Dec): the demo stays at https://voice-finance-test.onrender.com, clearly a
+    demo; the real site (no demo) is prepared for the owner's domain on the Accra server
+    (README "Sites", GO-LIVE "Your domain"). The demo answered 502 from about 17:35 to 18:13 on
+    18 Dec; a restart didn't help, a fresh deploy did.
   - Next (needs the user and Hubtel): merchant account and keys, the server on Hubtel's
     allow-list, an approved SMS sender name, a funded disbursement account, and written
     confirmation from Hubtel and the lawyer that collect-then-pay-out is allowed.

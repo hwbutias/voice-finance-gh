@@ -52,12 +52,23 @@ Production hosting (decision 8) is a managed server in an Accra data centre, bec
 Ghana's 2026 cyber directive keeps customer databases in Ghana. Setup, HTTPS, encrypted nightly
 backups and restore drills: [docs/DEPLOY-GHANA.md](docs/DEPLOY-GHANA.md).
 
+## Sites
+
+| Site | Address | What it is |
+|---|---|---|
+| **Demo** | https://voice-finance-test.onrender.com (shared password) | Sample accounts and people, simulated payments and MTN's sandbox: **test money only**, labelled as a demo. For trying the app on real phones. Render, Frankfurt. |
+| **Real** | `https://<your domain>` on the Accra server: **not live yet** | No demo anywhere: real accounts, real money through Hubtel, sign-in by SMS for invited numbers only. Goes live once Hubtel's keys, the Accra server and your domain are in place ([docs/LAUNCH-READINESS.md](docs/LAUNCH-READINESS.md)). |
+
+The two never share a database, and real customers never use the demo (decision 8: real
+customer data stays in Ghana). If the demo answers "502" for more than two minutes, use
+**Manual Deploy** in Render's dashboard (a restart didn't fix it on 18 Dec 2026; a deploy did).
+
 Real mode (`npm run build:live`, then `VF_MODE=live npm start`): real providers and real money
 only, no demo data, SMS sign-in for invited numbers, and its own build of the app with no demo
 controls or labels. Payments and sign-in texts go through Hubtel ([docs/HUBTEL.md](docs/HUBTEL.md)); going live step by step: [docs/GO-LIVE.md](docs/GO-LIVE.md); check the Hubtel keys without moving money: `npm run hubtel:check`; what's ready and what's still needed from you and Hubtel: [docs/LAUNCH-READINESS.md](docs/LAUNCH-READINESS.md); server files: [deploy/](deploy/README.md). Smart rules and business sweeps are off in real mode (Hubtel shares no balances and asks for approval on every payment), and balances the network doesn't share say "Balance not shared". It won't start until every real service is connected; see
 [docs/REAL-MODE.md](docs/REAL-MODE.md).
 
-Hosted test site (decision 8, for trying the app on real phones; test money only):
+The demo site (decision 8, for trying the app on real phones; test money only):
 `npm run build:site` builds the server and the app (which then starts on the server, not the
 in-browser demo), and `npm start` runs both on one port (`src/server/site.ts`). It refuses to
 start without `SITE_PASSWORD` (12+ characters): every page and API call sits behind that
