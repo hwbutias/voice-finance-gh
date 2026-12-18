@@ -40,6 +40,20 @@ export const NOTIFICATION_KINDS = [
 
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 
+/** A name, with the masked number that tells it apart from a same-named account. */
+export type Named = { name: string | null; masked: string | null };
+
+/**
+ * The names a notice shows for the user's account and the other side. When both have the
+ * same name ("MTN MoMo" to "MTN MoMo"), each gets its masked number so they can be told apart.
+ */
+export function tellApart(from: Named, to: Named): { account_name: string | null; counterparty: string | null } {
+  const same = from.name !== null && to.name !== null && from.name.trim().toLowerCase() === to.name.trim().toLowerCase();
+  const distinct = from.masked !== null && to.masked !== null && from.masked !== to.masked;
+  if (!same || !distinct) return { account_name: from.name, counterparty: to.name };
+  return { account_name: `${from.name} (${from.masked})`, counterparty: `${to.name} (${to.masked})` };
+}
+
 /** The facts a notification carries. Every field is optional; the app words what is there. */
 export type NotificationData = {
   transaction_id?: string;

@@ -176,6 +176,8 @@ needs credentials from a Kowri rep.
   Successful with MTN's reference; a second transfer cancelled.
   A cancelled payment now shows a grey "Cancelled" badge (it was a red "Failed"), since
   nothing moved; the Activity "Failed" filter no longer counts it.
+  Notices name both accounts with their masked numbers when they share a name
+  ("MTN MoMo (024 ••• 0101) from MTN MoMo (024 ••• 1250)").
 - ⬜ Production: an open business decision. Collecting and paying out needs a licence or a
   licensed partner, plus MTN Ghana onboarding (GHS, IP allow-list, https callbacks) and
   agreed fees.

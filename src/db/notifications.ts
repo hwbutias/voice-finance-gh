@@ -12,7 +12,8 @@ import { findBiller, maskReference, parseBillRecipient } from "../billers.js";
 import { reminderDue } from "../reminders.js";
 import { findAgent, parseCashRecipient } from "../cash.js";
 import type { Transaction } from "../lifecycle.js";
-import { paymentDedupeKey, paymentNotice, type NotificationData, type NotificationKind, type StoredNotification } from "../notifications.js";
+import { maskPhone, normalizeGhanaPhone } from "../phone.js";
+import { paymentDedupeKey, paymentNotice, tellApart, type NotificationData, type NotificationKind, type StoredNotification } from "../notifications.js";
 import type { Database } from "./database.js";
 
 type Row = { id: string; kind: NotificationKind; data: string; created_at: string; read_at: string | null };
@@ -75,8 +76,7 @@ export class NotificationRepository {
     const data: NotificationData = {
       transaction_id: tx.id,
       amount_minor: tx.details.amount,
-      counterparty: this.counterparty(tx),
-      account_name: this.accountName(userId, tx.details.sourceAccountId),
+      ...tellApart(this.account(userId, tx.details.sourceAccountId), { name: this.counterparty(tx), masked: maskedRecipient(tx.details.recipientId) }),
       ...(rule ? { rule_id: rule.id, rule_name: rule.name } : {}),
       ...(cash ? { cash: cash.kind } : {}),
       ...(kind === "payment_delayed" ? { reference: tx.providerReference } : {}),
@@ -113,8 +113,15 @@ export class NotificationRepository {
   }
 
   accountName(userId: string, accountId: string): string | null {
-    const row = this.db.prepare("SELECT display_name FROM financial_accounts WHERE id = ? AND user_id = ?").get(accountId, userId) as { display_name: string } | undefined;
-    return row?.display_name ?? null;
+    return this.account(userId, accountId).name;
+  }
+
+  /** The user's account by name, with its stored (already masked) number. */
+  private account(userId: string, accountId: string): { name: string | null; masked: string | null } {
+    const row = this.db.prepare("SELECT display_name, identifier_masked FROM financial_accounts WHERE id = ? AND user_id = ?").get(accountId, userId) as
+      | { display_name: string; identifier_masked: string }
+      | undefined;
+    return { name: row?.display_name ?? null, masked: row?.identifier_masked ?? null };
   }
 
   /** Who the payment went to, as the user would recognise it. Never a full number. */
@@ -129,4 +136,10 @@ export class NotificationRepository {
     const bank = parseBankRecipient(id);
     return bank ? (findBank(bank.bankCode)?.name ?? null) : null;
   }
+}
+
+/** A phone recipient's number, masked; null for billers, banks and agents. */
+function maskedRecipient(recipientId: string): string | null {
+  const phone = normalizeGhanaPhone(recipientId);
+  return phone.ok ? maskPhone(phone.phone) : null;
 }

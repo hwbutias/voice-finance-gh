@@ -28,6 +28,7 @@ import type { Execution } from "../automation.js";
 import type { FinancialProviderAdapter } from "../provider/types.js";
 import { AccountRepository, AutomationRepository, NotificationRepository, TransactionRepository, type AccountRecord, type Database } from "../db/index.js";
 import { walletPhone } from "./automation.js";
+import { tellApart } from "../notifications.js";
 
 export type SweepDeps = {
   db: Database;
@@ -128,7 +129,9 @@ export function createSweepRunner(deps: SweepDeps): { run: (userId: string) => P
     notices.add(
       userId,
       "rule_ready",
-      { transaction_id: tx.id, amount_minor: tx.details.amount, rule_id: e.ruleId, rule_name: ruleName, account_name: source.displayName, counterparty: destination.displayName },
+      { transaction_id: tx.id, amount_minor: tx.details.amount, rule_id: e.ruleId, rule_name: ruleName,
+        ...tellApart({ name: source.displayName, masked: source.identifierMasked }, { name: destination.displayName, masked: destination.identifierMasked }),
+      },
       `ready:${tx.id}`,
       now(),
     );

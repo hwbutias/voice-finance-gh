@@ -118,7 +118,12 @@ describe("approve-each-time automation (MTN MoMo, no standing approvals)", () =>
 
     const execution = (await call("GET", "/automation/rules")).body.executions[0];
     expect(execution.transfer).toEqual({ transaction_id: id, status: "successful", reason: null });
-    expect((await call("GET", "/notifications")).body.items.map((n: any) => n.kind)).toContain("rule_moved");
+    const notices = (await call("GET", "/notifications")).body.items;
+    // Both wallets are called "MTN MoMo (sandbox)", so each notice adds the masked number.
+    const moved = notices.find((n: any) => n.kind === "rule_moved");
+    expect(moved.data).toMatchObject({ account_name: expect.stringContaining("(024 ••• 1250)"), counterparty: expect.stringContaining("(024 ••• 0101)") });
+    const ready = notices.find((n: any) => n.kind === "rule_ready");
+    expect(ready.data).toMatchObject({ account_name: expect.stringContaining("(024 ••• 1250)"), counterparty: expect.stringContaining("(024 ••• 0101)") });
   });
 
   it("the user can cancel instead: nothing is asked of MTN, nothing moves, and it isn't prepared again", async () => {
