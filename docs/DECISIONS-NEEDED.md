@@ -70,8 +70,9 @@ The rest can follow in any order.
      does.
   3. A model run on our own servers, which suits privacy better and could work offline on
      the device.
-- **How to decide:** record the same set of English, Twi and mixed requests, including amounts
-  and names. Compare word error rate and how often the understood request is correct.
+- **How to decide:** use the test kit in `eval/` (see `eval/README.md`). Record speakers reading
+  `eval/recording-script.md`, run the clips through each service, and score the transcripts. It
+  reports the word error rate and how often the request was then understood correctly.
 - **What it unlocks:** speaking in Twi (today, typing in Twi works but speech is English only)
   and the PRD's Phase 0 speech benchmark.
 - **What's in the app now:** the browser's built-in speech recognition (English, free). The
@@ -94,9 +95,10 @@ The rest can follow in any order.
   1. OpenAI *(PRD)*.
   2. Anthropic Claude (already wired in, off unless a key is set).
   3. Keyword rules only (no AI, no cost), which is what runs today.
-- **How to decide:** use the same set of test requests as decision 3. Compare correct
-  understanding, cost per request, and data terms (where data is stored, whether it's used
-  for training).
+- **How to decide:** score each candidate with the same test kit (`npm run eval:understanding`).
+  Today's keyword rules get 83% fully correct (English 92%, Twi 70%, mixed 67%;
+  `eval/baseline-keyword-rules.md`). Also compare cost per request and data terms (where data is
+  stored, whether it's used for training).
 - **What it unlocks:** freer wording and better mixed English–Twi understanding. Either way,
   the AI only proposes a draft that the app's rules check.
 - **What's in the app now:** keyword rules. No API credits are used.

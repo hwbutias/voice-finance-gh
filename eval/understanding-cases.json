@@ -1,0 +1,485 @@
+{
+ "about": "Fixed requests for comparing how well a speech service or AI model understands users. Twi and mixed sentences are UNREVIEWED drafts: a native speaker must check them before results are relied on. Amounts are in pesewas. Recipient is compared by type and phone (e164) or name (case-insensitive).",
+ "accounts": [
+  {
+   "id": "mtn-momo-main",
+   "name": "MTN MoMo",
+   "kind": "mobile_money"
+  },
+  {
+   "id": "telecel-cash-main",
+   "name": "Telecel Cash",
+   "kind": "mobile_money"
+  },
+  {
+   "id": "at-money-main",
+   "name": "AT Money",
+   "kind": "mobile_money"
+  },
+  {
+   "id": "gcb-savings",
+   "name": "GCB Savings",
+   "kind": "bank"
+  },
+  {
+   "id": "ecobank-current",
+   "name": "Ecobank Current",
+   "kind": "bank"
+  }
+ ],
+ "cases": [
+  {
+   "id": "en-send-phone",
+   "language": "en",
+   "text": "Send 5 cedis to 0558800487",
+   "expect": {
+    "intent": "money_transfer",
+    "amount_minor": 500,
+    "recipient": {
+     "type": "phone_number",
+     "e164": "+233558800487"
+    }
+   }
+  },
+  {
+   "id": "en-send-name",
+   "language": "en",
+   "text": "Send Ama 20 cedis",
+   "expect": {
+    "intent": "money_transfer",
+    "amount_minor": 2000,
+    "recipient": {
+     "type": "contact_name",
+     "name": "Ama"
+    }
+   }
+  },
+  {
+   "id": "en-send-name-to",
+   "language": "en",
+   "text": "Transfer 150 cedis to Kofi",
+   "expect": {
+    "intent": "money_transfer",
+    "amount_minor": 15000,
+    "recipient": {
+     "type": "contact_name",
+     "name": "Kofi"
+    }
+   }
+  },
+  {
+   "id": "en-pay-decimal",
+   "language": "en",
+   "text": "Pay Kwame 12.50 cedis",
+   "expect": {
+    "intent": "money_transfer",
+    "amount_minor": 1250,
+    "recipient": {
+     "type": "contact_name",
+     "name": "Kwame"
+    }
+   }
+  },
+  {
+   "id": "en-send-from",
+   "language": "en",
+   "text": "Send 50 cedis to Ama from my Telecel",
+   "expect": {
+    "intent": "money_transfer",
+    "amount_minor": 5000,
+    "recipient": {
+     "type": "contact_name",
+     "name": "Ama"
+    },
+    "source_account_id": "telecel-cash-main"
+   }
+  },
+  {
+   "id": "en-send-cheapest",
+   "language": "en",
+   "text": "Send 100 cedis to 0244123456 from the cheapest account",
+   "expect": {
+    "intent": "money_transfer",
+    "amount_minor": 10000,
+    "recipient": {
+     "type": "phone_number",
+     "e164": "+233244123456"
+    }
+   }
+  },
+  {
+   "id": "en-send-no-amount",
+   "language": "en",
+   "text": "Send money to Ama",
+   "expect": {
+    "intent": "money_transfer",
+    "recipient": {
+     "type": "contact_name",
+     "name": "Ama"
+    }
+   }
+  },
+  {
+   "id": "en-send-plus233",
+   "language": "en",
+   "text": "Send 30 cedis to +233 20 123 4567",
+   "expect": {
+    "intent": "money_transfer",
+    "amount_minor": 3000,
+    "recipient": {
+     "type": "phone_number",
+     "e164": "+233201234567"
+    }
+   }
+  },
+  {
+   "id": "en-send-nickname",
+   "language": "en",
+   "text": "Send 200 cedis to my landlord",
+   "expect": {
+    "intent": "money_transfer",
+    "amount_minor": 20000,
+    "recipient": {
+     "type": "contact_name",
+     "name": "landlord"
+    }
+   }
+  },
+  {
+   "id": "en-send-ghs",
+   "language": "en",
+   "text": "Transfer GHS 75 to 0277001122",
+   "expect": {
+    "intent": "money_transfer",
+    "amount_minor": 7500,
+    "recipient": {
+     "type": "phone_number",
+     "e164": "+233277001122"
+    }
+   }
+  },
+  {
+   "id": "en-balance",
+   "language": "en",
+   "text": "What is my balance?",
+   "expect": {
+    "intent": "balance_enquiry"
+   }
+  },
+  {
+   "id": "en-balance-how",
+   "language": "en",
+   "text": "How much money do I have?",
+   "expect": {
+    "intent": "balance_enquiry"
+   }
+  },
+  {
+   "id": "en-airtime-self",
+   "language": "en",
+   "text": "Buy me 10 cedis airtime",
+   "expect": {
+    "intent": "airtime_purchase",
+    "amount_minor": 1000,
+    "recipient": {
+     "type": "self"
+    }
+   }
+  },
+  {
+   "id": "en-airtime-other",
+   "language": "en",
+   "text": "Buy 5 cedis airtime for Kofi",
+   "expect": {
+    "intent": "airtime_purchase",
+    "amount_minor": 500,
+    "recipient": {
+     "type": "contact_name",
+     "name": "Kofi"
+    }
+   }
+  },
+  {
+   "id": "en-data",
+   "language": "en",
+   "text": "Buy 20 cedis data bundle for me",
+   "expect": {
+    "intent": "data_purchase",
+    "amount_minor": 2000,
+    "recipient": {
+     "type": "self"
+    }
+   }
+  },
+  {
+   "id": "en-bill-ecg",
+   "language": "en",
+   "text": "Pay my ECG bill 100 cedis",
+   "expect": {
+    "intent": "bill_payment",
+    "amount_minor": 10000
+   }
+  },
+  {
+   "id": "en-bill-water",
+   "language": "en",
+   "text": "Pay 60 cedis for water",
+   "expect": {
+    "intent": "bill_payment",
+    "amount_minor": 6000
+   }
+  },
+  {
+   "id": "en-cash-out",
+   "language": "en",
+   "text": "Withdraw 50 cedis",
+   "expect": {
+    "intent": "cash_out",
+    "amount_minor": 5000
+   }
+  },
+  {
+   "id": "en-summary",
+   "language": "en",
+   "text": "How much did I spend this month?",
+   "expect": {
+    "intent": "financial_summary"
+   }
+  },
+  {
+   "id": "en-unusual",
+   "language": "en",
+   "text": "Is there anything unusual?",
+   "expect": {
+    "intent": "financial_summary"
+   }
+  },
+  {
+   "id": "en-rule",
+   "language": "en",
+   "text": "Keep only 1000 cedis in my MTN and move the rest to GCB savings",
+   "expect": {
+    "intent": "create_automation"
+   }
+  },
+  {
+   "id": "en-multi",
+   "language": "en",
+   "text": "Send Ama 100 cedis and buy me 20 cedis airtime",
+   "expect": {
+    "intent": "money_transfer",
+    "amount_minor": 10000,
+    "recipient": {
+     "type": "contact_name",
+     "name": "Ama"
+    }
+   },
+   "expect_requests": 2,
+   "note": "Two requests; the first is checked here."
+  },
+  {
+   "id": "en-help",
+   "language": "en",
+   "text": "Help",
+   "expect": {
+    "intent": "help_request"
+   }
+  },
+  {
+   "id": "en-cancel",
+   "language": "en",
+   "text": "Cancel that",
+   "expect": {
+    "intent": "cancel_action"
+   }
+  },
+  {
+   "id": "en-dispute",
+   "language": "en",
+   "text": "I sent money to the wrong number, I want it back",
+   "expect": {
+    "intent": "transaction_dispute"
+   }
+  },
+  {
+   "id": "tw-send-1",
+   "language": "tw",
+   "text": "Fa sidi 20 kɔma Ama",
+   "expect": {
+    "intent": "money_transfer",
+    "amount_minor": 2000,
+    "recipient": {
+     "type": "contact_name",
+     "name": "Ama"
+    }
+   }
+  },
+  {
+   "id": "tw-send-2",
+   "language": "tw",
+   "text": "Mɛpɛ sɛ mede cedis 50 kɔma Kofi",
+   "expect": {
+    "intent": "money_transfer",
+    "amount_minor": 5000,
+    "recipient": {
+     "type": "contact_name",
+     "name": "Kofi"
+    }
+   }
+  },
+  {
+   "id": "tw-send-phone",
+   "language": "tw",
+   "text": "Fa sika 30 kɔma 0244123456",
+   "expect": {
+    "intent": "money_transfer",
+    "amount_minor": 3000,
+    "recipient": {
+     "type": "phone_number",
+     "e164": "+233244123456"
+    }
+   }
+  },
+  {
+   "id": "tw-send-cheap",
+   "language": "tw",
+   "text": "Fa sika 100 kɔma Ama, fa akawnt a ka a ɛsua koraa",
+   "expect": {
+    "intent": "money_transfer",
+    "amount_minor": 10000,
+    "recipient": {
+     "type": "contact_name",
+     "name": "Ama"
+    }
+   }
+  },
+  {
+   "id": "tw-send-words",
+   "language": "tw",
+   "text": "Mɛpɛ sɛ mede cedis ɔha kɔma Ama.",
+   "expect": {
+    "intent": "money_transfer",
+    "amount_minor": 10000,
+    "recipient": {
+     "type": "contact_name",
+     "name": "Ama"
+    }
+   },
+   "note": "Amount in Twi words (ɔha = 100)."
+  },
+  {
+   "id": "tw-balance",
+   "language": "tw",
+   "text": "Me sika sɛn?",
+   "expect": {
+    "intent": "balance_enquiry"
+   }
+  },
+  {
+   "id": "tw-summary",
+   "language": "tw",
+   "text": "Sika sɛn na mede maa me maame bosome a atwam?",
+   "expect": {
+    "intent": "financial_summary"
+   }
+  },
+  {
+   "id": "tw-cashout",
+   "language": "tw",
+   "text": "Yi sika 50 ma 0201234567",
+   "expect": {
+    "intent": "cash_out",
+    "amount_minor": 5000
+   }
+  },
+  {
+   "id": "tw-dispute",
+   "language": "tw",
+   "text": "Ɔde sika no too me so mfomsoɔ mu, san de kɔma no",
+   "expect": {
+    "intent": "transaction_dispute"
+   },
+   "note": "Wrong-transfer complaint."
+  },
+  {
+   "id": "tw-airtime",
+   "language": "tw",
+   "text": "Tɔ airtime cedis 10 ma me",
+   "expect": {
+    "intent": "airtime_purchase",
+    "amount_minor": 1000,
+    "recipient": {
+     "type": "self"
+    }
+   }
+  },
+  {
+   "id": "mx-send-1",
+   "language": "mixed",
+   "text": "Mɛpɛ sɛ me sendi Ama 50 cedis",
+   "expect": {
+    "intent": "money_transfer",
+    "amount_minor": 5000,
+    "recipient": {
+     "type": "contact_name",
+     "name": "Ama"
+    }
+   }
+  },
+  {
+   "id": "mx-send-2",
+   "language": "mixed",
+   "text": "Please soma Kofi 40 cedis",
+   "expect": {
+    "intent": "money_transfer",
+    "amount_minor": 4000,
+    "recipient": {
+     "type": "contact_name",
+     "name": "Kofi"
+    }
+   }
+  },
+  {
+   "id": "mx-send-3",
+   "language": "mixed",
+   "text": "Send 25 cedis kɔma Akua",
+   "expect": {
+    "intent": "money_transfer",
+    "amount_minor": 2500,
+    "recipient": {
+     "type": "contact_name",
+     "name": "Akua"
+    }
+   }
+  },
+  {
+   "id": "mx-balance",
+   "language": "mixed",
+   "text": "Me balance sɛn?",
+   "expect": {
+    "intent": "balance_enquiry"
+   }
+  },
+  {
+   "id": "mx-airtime",
+   "language": "mixed",
+   "text": "Buy me airtime 5 cedis, mepɛ no ntɛm",
+   "expect": {
+    "intent": "airtime_purchase",
+    "amount_minor": 500,
+    "recipient": {
+     "type": "self"
+    }
+   }
+  },
+  {
+   "id": "mx-bill",
+   "language": "mixed",
+   "text": "Tua me ECG bill 80 cedis",
+   "expect": {
+    "intent": "bill_payment",
+    "amount_minor": 8000
+   }
+  }
+ ]
+}
