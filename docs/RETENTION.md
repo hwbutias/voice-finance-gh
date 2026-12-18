@@ -1,0 +1,59 @@
+# Data retention (decision 12): proposal
+
+Status: **proposal for approval**, read 18 Dec 2026. Not legal advice: the lawyer from decision 1
+should confirm it before launch, and the periods go in the privacy screen once approved.
+
+## The rules we have to meet
+
+1. **Anti-Money Laundering Act, 2020 (Act 1044), section 32.** Accountable institutions keep
+   books and records of customers and transactions "for a minimum of five years". Source: Bank
+   of Ghana and Financial Intelligence Centre AML/CFT/CPF Guidelines (2025), section 3.12,
+   which restates section 32:
+   https://www.bog.gov.gh/wp-content/uploads/2026/01/AML-CFT-CPF-Guidelines-for-Foreign-Exchange-Bureaus-2025.pdf
+   The guideline doesn't say whether the five years run from each transaction or from the end of
+   the customer relationship (secondary sources disagree). **We use the safer reading: five years
+   after the later of the two.** The Act's own text (CommonLII, GhaLII) blocks automated readers,
+   so the lawyer should confirm the start date.
+2. **Data Protection Act, 2012 (Act 843), section 24.** Personal data isn't kept longer than its
+   purpose needs, unless a law requires it, it's needed for a contract or function, or the person
+   consented. Records kept for statistics must be protected. (From summaries of the Act and the
+   Data Protection Commission's compliance guidelines; the Act's text wasn't readable here.)
+3. **Already in the PRD and the app:** no raw voice recordings are kept. Recordings sent to Khaya
+   for Twi speech are deleted by Khaya within 30 days (their terms §6.8).
+
+## Proposed periods
+
+| What | Tables | Kept for | Why |
+|---|---|---|---|
+| **Money records**: payments, their history and receipts, provider messages, automatic transfers, agent cash-in/out and reconciliations, account links | transactions, transaction_events, transaction_receipts, provider_callbacks, transaction_provider_context, momo_payments, automation_transfers, automation_executions, agent_transactions, agent_reconciliations, account_link_requests | **5 years** after the later of the transaction and account closure | Act 1044 s.32 |
+| **Identity**: phone number, name, onboarding consent | users | **5 years** after account closure, then deleted | Act 1044 s.32 (customer records) |
+| **Fraud and safety**: risk checks, scam reports, review flags, sending pauses, security events | risk_assessments, fraud_reports, review_flags, sending_pauses, security_events | **5 years** after the event | Act 1044 (suspicious-activity evidence) |
+| **Complaints and disputes** | support_tickets, ticket_notes | **5 years** after the case closes | Disputes may be about money records |
+| **Staff and audit trail** | admin_audit, staff_changes, feature_flag_changes, compliance_item_history | **5 years** | Shows who did what to customer records |
+| **Business mode books** | businesses, business_entries, business_customers, business_invoices, business_invoice_lines, business_members | **5 years** after the entry | Same as money records. Check tax record rules with an accountant |
+| **Notices** | notifications | **12 months** | Only useful as recent history; the money record behind each one is kept separately |
+| **Bill reminders** | bill_reminders, saved_billers | Until removed by the user or account closure; finished reminders **12 months** | Purpose ends |
+| **Assistant quality figures** (intent, language, outcome; never the words) | assistant_events | **12 months** | Statistics (s.24(2)); no words or audio are stored |
+| **Spending corrections, uploaded statement lines** | insight_corrections, statement_lines | Until account closure, then deleted within **30 days** | Only for the user's own insights |
+| **Sign-in codes** | sign_in_codes, staff_codes | **24 hours** (already single-use and short-lived) | No purpose after expiry |
+| **Code-sending log** (rate limits) | sign_in_code_sends | **30 days** | Abuse limits only |
+| **Sessions** (customer and staff) | sessions, staff_sessions | **90 days** after they end or expire | Security review of recent sign-ins |
+| **Push subscriptions** | push_subscriptions | Until removed, or **90 days** unused | Purpose ends |
+| **Duplicate-event guards** | automation_processed_events | **90 days** | Providers resend events within days, not months |
+| **Rules and settings** | automation_rules, financial_accounts, feature_flags, service_notices, compliance_items, staff, agent_profiles, agent_networks, server_keys | While in use; on account closure rules and links stop, and their history is kept as money records | Needed to run the service |
+
+**Voice:** no audio is ever stored by us. The words of a request aren't stored either (only the
+quality figures above).
+
+## Account closure (to build after approval)
+
+When a customer closes their account: sign-in stops at once, sessions end, rules stop, push and
+saved billers are removed, insight data is deleted within 30 days, and money, identity, fraud and
+complaint records are kept for 5 years under Act 1044, then deleted. The privacy screen says this
+in plain words before the customer confirms.
+
+## Clean-up job (to build after approval)
+
+A daily job deletes what has passed its period, in small batches, and writes one audit line per
+run with counts only (no personal data). It never deletes a record that a later record still
+needs, and nothing in the 5-year groups is deleted before then.

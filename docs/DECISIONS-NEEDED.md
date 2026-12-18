@@ -356,6 +356,9 @@ https://www.mnotify.com/ ; Hubtel: search results only.
 - **What it unlocks:** automatic clean-up jobs and the retention text in the privacy screen.
 - **What's in the app now:** no audio is kept. Profile can delete the user's data on the
   device; deleting their data on the server isn't built yet, and waits on these periods.
+- **Proposal (18 Dec 2026):** `docs/RETENTION.md`: money, identity, fraud, complaint and audit
+  records 5 years (Act 1044 s.32, from the later of the transaction and account closure);
+  notices and assistant figures 12 months; sessions 90 days; codes 24 hours. Waiting for approval.
 
 ## Also open in the PRD
 
