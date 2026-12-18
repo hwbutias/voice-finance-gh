@@ -302,6 +302,10 @@ https://www.mnotify.com/ ; Hubtel: search results only.
   providers (e.g. Hodi, Web4Africa, ConnectGH, NITA) the questions listed below and send their
   answers; the lawyer confirms how the CISD applies, and Bank of Ghana approval is sought
   where the directive asks for it.
+- **Built for it:** encrypted nightly backups with our own key (`src/db/backup.ts`, `npm run
+  backup` / `backup:check` / `backup:restore` / `backup:key`), a Backups card in Admin → System
+  health, and the step-by-step server guide `docs/DEPLOY-GHANA.md` (TLS 1.3, service,
+  off-site copies at a second Ghana site, weekly restore drill, yearly full restore).
 
 - **Decided (Dec 2026), for testing only:** Render, to try the prototype on real phones over
   https. Built: `npm run build:site` / `npm start` (`src/server/site.ts`): one server for the

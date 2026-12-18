@@ -44,6 +44,10 @@ Profile → "Easier to use" has text size and simplified mode (also `?text=large
 and `?simple=1` for screenshots). `?offline=1` starts the app as if offline (or use the
 browser's offline switch), and `?screen=drafts` opens "Payments to send later". `?lowdata=1` turns on "Save data".
 
+Production hosting (decision 8) is a managed server in an Accra data centre, because the Bank of
+Ghana's 2026 cyber directive keeps customer databases in Ghana. Setup, HTTPS, encrypted nightly
+backups and restore drills: [docs/DEPLOY-GHANA.md](docs/DEPLOY-GHANA.md).
+
 Hosted test site (decision 8, for trying the app on real phones; test money only):
 `npm run build:site` builds the server and the app (which then starts on the server, not the
 in-browser demo), and `npm start` runs both on one port (`src/server/site.ts`). It refuses to

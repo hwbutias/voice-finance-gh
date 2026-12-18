@@ -214,7 +214,7 @@ needs credentials from a Kowri rep.
   to the waiting one, then approved → Successful.
 - ⬜ Production: decision 1 made (own Bank of Ghana licence; preparation pack in
   `docs/LICENCE.md`) and decision 2 made (Hubtel first, comparison in
-  `docs/DECISIONS-NEEDED.md`); decision 3 made (Khaya AI for Twi speech, free plan first); decision 6 made (Hubtel SMS for sign-in codes); decision 8 made (production on managed servers in an Accra data centre, as the Bank of Ghana CISD 2026 keeps customer databases in Ghana; Render for testing only); decision 12 made (data retention periods, `docs/RETENTION.md`, lawyer to confirm; the daily clean-up job, the privacy-screen periods and account closure are built); the category, the Hubtel agreement and documents are still to do. Collecting and paying out needs a licence or a
+  `docs/DECISIONS-NEEDED.md`); decision 3 made (Khaya AI for Twi speech, free plan first); decision 6 made (Hubtel SMS for sign-in codes); decision 8 made (production on managed servers in an Accra data centre, as the Bank of Ghana CISD 2026 keeps customer databases in Ghana; Render for testing only; encrypted nightly backups, restore drills and the server guide `docs/DEPLOY-GHANA.md` are built); decision 12 made (data retention periods, `docs/RETENTION.md`, lawyer to confirm; the daily clean-up job, the privacy-screen periods and account closure are built); the category, the Hubtel agreement and documents are still to do. Collecting and paying out needs a licence or a
   licensed partner, plus MTN Ghana onboarding (GHS, IP allow-list, https callbacks) and
   agreed fees.
 

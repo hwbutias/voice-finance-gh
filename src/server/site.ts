@@ -10,6 +10,8 @@
  * Environment: SITE_PASSWORD (required), PORT, VF_DB (database file), PUBLIC_URL,
  * VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY (push identity; keep them stable across restarts),
  * and optionally the MTN sandbox keys (MOMO_*).
+ * Backups (decision 8, docs/DEPLOY-GHANA.md): VF_BACKUP_DIR and VF_BACKUP_KEY turn on an encrypted
+ * backup every day at VF_BACKUP_HOUR (Ghana time, default 1 = 01:00), keeping VF_BACKUP_KEEP (30).
  */
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { mkdirSync, readFileSync, statSync } from "node:fs";
@@ -21,6 +23,7 @@ import { seedDemoData } from "./dev.js";
 import type { Handler } from "./http.js";
 import { respond } from "./http.js";
 import { demoApi } from "./setup.js";
+import { backupKey, keyFingerprint, scheduleBackups } from "../db/backup.js";
 
 const TYPES: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
@@ -171,6 +174,23 @@ async function main() {
   seedDemoData(db, new Date());
   // Signed-in sessions only (phone + code); no demo token on a hosted site.
   const { handler, status } = await demoApi(db, sessionAuthenticator(db));
+  // Encrypted daily backups, when a backup folder is set. A folder without a valid key stops the
+  // start: a server that silently isn't backing up is worse than one that won't start.
+  const backupDir = process.env.VF_BACKUP_DIR;
+  if (backupDir) {
+    let key: Buffer;
+    try {
+      key = backupKey(process.env.VF_BACKUP_KEY);
+    } catch (error) {
+      console.error(`Refusing to start: ${error instanceof Error ? error.message : String(error)}`);
+      process.exit(1);
+    }
+    const hour = Number(process.env.VF_BACKUP_HOUR ?? 1);
+    scheduleBackups(db, backupDir, key, { hour, keep: Number(process.env.VF_BACKUP_KEEP ?? 30) });
+    status.push(`Backups: daily at ${String(hour).padStart(2, "0")}:00 Ghana time into ${backupDir} (key ${keyFingerprint(key)}).`);
+  } else {
+    status.push("Backups: off (set VF_BACKUP_DIR and VF_BACKUP_KEY; see docs/DEPLOY-GHANA.md).");
+  }
   const distDir = resolve(process.env.VF_DIST ?? "app/dist");
   const site = createSite({ password, distDir, handler });
   const port = Number(process.env.PORT ?? 10000);

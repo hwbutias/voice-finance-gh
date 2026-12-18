@@ -125,6 +125,15 @@ describe("system health", () => {
     expect(mtn).toMatchObject({ last24h: { successful: 2 }, successRate: 1, state: "ok", simulated: true });
     expect(h.providers.find((p: any) => p.provider === "gcb")?.state ?? "no_traffic").toBe("no_traffic");
   });
+
+  it("shows when the last backup worked or failed (from the backup job's audit lines)", async () => {
+    const token = await staff("technical@staff.demo");
+    expect((await call("GET", "/admin/health", undefined, token)).body.health.backup).toEqual({ lastOkAt: null, lastFailedAt: null });
+    const line = db.prepare("INSERT INTO admin_audit (staff_id, action, outcome, detail, at) VALUES (NULL, 'database_backup', ?, '{}', ?)");
+    line.run("ok", "2026-12-18T01:00:00.000Z");
+    line.run("failed", "2026-12-17T01:00:00.000Z");
+    expect((await call("GET", "/admin/health", undefined, token)).body.health.backup).toEqual({ lastOkAt: "2026-12-18T01:00:00.000Z", lastFailedAt: "2026-12-17T01:00:00.000Z" });
+  });
 });
 
 describe("least privilege for part 3a", () => {

@@ -23,7 +23,11 @@
     "provider:contract": "tsc -p tsconfig.json && node dist/src/provider/contract-cli.js",
     "twi:export": "node scripts/twi-review.mjs export",
     "twi:check": "node scripts/twi-review.mjs check",
-    "eval:understanding": "tsc -p tsconfig.json && node dist/src/eval/cli.js"
+    "eval:understanding": "tsc -p tsconfig.json && node dist/src/eval/cli.js",
+    "backup": "node dist/src/server/backup-cli.js now",
+    "backup:key": "node dist/src/server/backup-cli.js key",
+    "backup:check": "node dist/src/server/backup-cli.js check",
+    "backup:restore": "node dist/src/server/backup-cli.js restore"
   },
   "devDependencies": {
     "@playwright/test": "1.63.0",

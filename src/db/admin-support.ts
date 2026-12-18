@@ -216,6 +216,11 @@ export function systemHealth(db: Database, now: Date) {
     checkedAt: now.toISOString(),
     database: { ok: (db.prepare("SELECT 1 AS ok").get() as { ok: number }).ok === 1, schemaVersion: version, latestVersion: MIGRATIONS.length },
     server: { uptimeSeconds: Math.round(process.uptime()), memoryMb: Math.round(memory.rss / 1024 / 1024), node: process.version },
+    // Last encrypted backup (decision 8): from the audit trail the backup job writes.
+    backup: {
+      lastOkAt: (db.prepare("SELECT MAX(at) AS at FROM admin_audit WHERE action = 'database_backup' AND outcome = 'ok'").get() as { at: string | null }).at,
+      lastFailedAt: (db.prepare("SELECT MAX(at) AS at FROM admin_audit WHERE action = 'database_backup' AND outcome = 'failed'").get() as { at: string | null }).at,
+    },
     providers: linked.map(({ provider_id }) => {
       const p = providers.find((x) => x.provider === provider_id);
       const finished = p ? p.successful + p.failed : 0;

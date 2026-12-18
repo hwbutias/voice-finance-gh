@@ -384,9 +384,27 @@ type Health = {
   checkedAt: string;
   database: { ok: boolean; schemaVersion: number; latestVersion: number };
   server: { uptimeSeconds: number; memoryMb: number; node: string };
+  backup?: { lastOkAt: string | null; lastFailedAt: string | null };
   providers: Array<{ provider: string; last24h: { total: number; successful: number; failed: number; open: number }; successRate: number | null; lastUpdate: string | null; simulated: boolean; state: "ok" | "degraded" | "no_traffic" }>;
   openCases: Counts;
 };
+
+/** Encrypted daily backups (decision 8): fine when the last one worked within about a day. */
+function BackupCard({ backup, checkedAt }: { backup: Health["backup"]; checkedAt: string }) {
+  const ok = backup?.lastOkAt ?? null;
+  const failed = backup?.lastFailedAt ?? null;
+  const fresh = ok !== null && Date.parse(checkedAt) - Date.parse(ok) < 26 * 3_600_000 && (failed === null || failed < ok);
+  return (
+    <div className={card}>
+      <p className="text-sm text-muted">Backups</p>
+      <p className={`mt-1 text-lg font-semibold ${fresh ? "text-success" : "text-error"}`}>{fresh ? "Up to date" : ok === null ? "None yet" : "Needs a look"}</p>
+      <p className="text-xs text-muted">
+        {ok ? `Last: ${when(ok)}` : "Set VF_BACKUP_DIR and VF_BACKUP_KEY"}
+        {failed && (!ok || failed > ok) ? ` · failed ${when(failed)}` : ""}
+      </p>
+    </div>
+  );
+}
 
 export function HealthPage({ api }: { api: AdminApi }) {
   const load = useCallback(() => api.call<{ health: Health }>("GET", "/admin/health"), [api]);
@@ -400,7 +418,7 @@ export function HealthPage({ api }: { api: AdminApi }) {
           <h1 id="health-title" className="text-xl font-semibold">
             System health
           </h1>
-          <p className="mt-1 text-sm text-muted">From what this server records. Providers are simulated in development. Real monitoring (alerts, uptime checks) comes with the chosen cloud provider.</p>
+          <p className="mt-1 text-sm text-muted">From what this server records. Providers are simulated in development. Backups come from the nightly encrypted backup job; outside uptime checks are set up on the Ghana server (docs/DEPLOY-GHANA.md).</p>
         </div>
         <button type="button" className={btn} onClick={() => void reload()}>
           Refresh
@@ -409,7 +427,7 @@ export function HealthPage({ api }: { api: AdminApi }) {
       <Problem text={error} />
       {h && (
         <>
-          <div className="mt-4 grid grid-cols-3 gap-4">
+          <div className="mt-4 grid grid-cols-4 gap-4">
             <div className={card}>
               <p className="text-sm text-muted">Database</p>
               <p className={`mt-1 text-lg font-semibold ${h.database.ok && h.database.schemaVersion === h.database.latestVersion ? "text-success" : "text-error"}`}>
@@ -419,6 +437,7 @@ export function HealthPage({ api }: { api: AdminApi }) {
                 Schema {h.database.schemaVersion} of {h.database.latestVersion}
               </p>
             </div>
+            <BackupCard backup={h.backup} checkedAt={h.checkedAt} />
             <div className={card}>
               <p className="text-sm text-muted">Server</p>
               <p className="mt-1 text-lg font-semibold">Up {Math.round(h.server.uptimeSeconds / 60)} min</p>
