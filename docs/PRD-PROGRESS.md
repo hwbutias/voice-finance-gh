@@ -729,6 +729,21 @@ needs credentials from a Kowri rep.
 - Tests: `tests/feature-use.test.ts`, `app/src/usage.test.ts`, `e2e/pricing.spec.ts`. The
   research and sources are in DECISIONS-NEEDED #11.
 
+## 18 Dec 2026: real before launch, SMS, sign-in limits, new design (done)
+- The site runs the real app before launch (VF_PRELAUNCH=1): empty start, no sample data, MTN's
+  test system for payments until Hubtel, behind the site password.
+- Real SMS sign-in codes through Arkesel (the owner's choice), built from Arkesel's API spec;
+  live once ARKESEL_API_KEY and ARKESEL_SENDER are set. `npm run sms:check` checks the key and
+  balance without sending. Team alerts use it too.
+- Sign-in limits: 10 code requests and 30 code checks per connection per 15 minutes, and an
+  hourly ceiling on codes sent (VF_MAX_CODES_PER_HOUR, default 300).
+- English replies use the most natural voice on the device (no forced en-GH tag, no novelty voices).
+- The glowing night design (approved preview): midnight navy with blue, cyan, violet and mint
+  light, dark by default with light mode kept, the AI companion orb on Home and in the
+  assistant, glass cards and glowing buttons, Sora headings, a matching password page.
+- Next: a paid voice service for one consistent natural English voice (the owner listens and
+  chooses), Khaya for Twi speech, and the keys listed in LAUNCH-READINESS.
+
 ## Open decisions (not settled in code)
 Still open:
 - 4, the native Twi reviewer;
