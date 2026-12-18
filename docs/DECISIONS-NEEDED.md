@@ -19,7 +19,20 @@ The rest can follow in any order.
 
 ---
 
-## 1. Business model and Bank of Ghana licence
+## 1. Business model and Bank of Ghana licence: ✅ decided: our own licence
+
+- **Decided (Dec 2026):** apply for our own licence under Act 987. The preparation pack is
+  in `docs/LICENCE.md`: the Bank of Ghana's published categories, capital and fees, its
+  requirements checked against the app, its regulatory sandbox, and questions for a lawyer.
+- **Found on the Bank's pages:** the categories that fit a non-custodial app (PSP-Standard,
+  PSP-Medium) both "connect to an Enhanced PSP". So decision 2 is still needed: it becomes
+  which Enhanced PSP, bank or network we connect to.
+- **Next steps, outside the code:**
+  - a lawyer confirms the category;
+  - choose between the regulatory sandbox first and a direct application;
+  - company, governance and policy documents;
+  - Data Protection Commission registration;
+  - an independent penetration test.
 
 - **What the PRD says:** start as a non-custodial platform, with customer funds staying in
   regulated institutions. The licence category "requires professional regulatory guidance
@@ -38,6 +51,10 @@ The rest can follow in any order.
 
 ## 2. Financial infrastructure partner
 
+- **After decision 1 (own licence):** PSP-Standard and PSP-Medium licences "connect to an
+  Enhanced PSP" (Bank of Ghana categories page, see `docs/LICENCE.md`). So this is now
+  about which licensed Enhanced PSP (or bank or network) we connect to and share liability
+  with. Ask candidates about that arrangement as well as the questions below.
 - **What the PRD says:** "Primary Financial Infrastructure Partner (Kowri vs.
   Hubtel/Paystack). In evaluation."
 - **What we found:**

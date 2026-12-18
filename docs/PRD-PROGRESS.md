@@ -184,7 +184,8 @@ needs credentials from a Kowri rep.
   no "money received" notice. Tests: `tests/automation-each-time.test.ts`. Checked in the browser
   with the MTN stand-in: GH₵80 → nothing to move; GH₵260 → GH₵160 prepared, a second tap points
   to the waiting one, then approved → Successful.
-- ⬜ Production: an open business decision. Collecting and paying out needs a licence or a
+- ⬜ Production: decision 1 made (own Bank of Ghana licence; preparation pack in
+  `docs/LICENCE.md`); the category, partner and documents are still to do. Collecting and paying out needs a licence or a
   licensed partner, plus MTN Ghana onboarding (GHS, IP allow-list, https callbacks) and
   agreed fees.
 
