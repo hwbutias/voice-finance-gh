@@ -396,12 +396,59 @@ Ghana licensed institutions host with them.
   - a time-based check, once balances are available.
 - **What it unlocks:** automatic rules that run in real life, not only in the demo.
 
-## 10. Product name and brand: kept open for now (placeholder stays)
+## 10. Product name and brand: kept open (18 Dec 2026): "Voice Finance" stays a working name
 
 - **What the PRD says:** "Product name: Not selected." "Brand identity and colours: Not
-  selected." "Finalize… prior to Phase 1C pilot."
-- **What it unlocks:** app store listings, the name on screen (now a placeholder), and
-  partner applications, which usually ask for one.
+  selected." The addendum says to finalise the name and visual identity with the co-builders
+  "prior to Phase 1C pilot".
+- **Decided for now:** keep the working name until the co-builders agree. It appears only in the
+  browser tab title (`app/index.html`: "Voice Finance — Prototype (Demo)"). Screens, messages
+  and alerts say "your financial assistant" and use no name, so the real name is a one-line change.
+- **What it unlocks:** app store listings, a domain, and partner and licence applications, which
+  ask for a name.
+
+### What we found (December 2026)
+
+- **Names to avoid:**
+  - *"Kasa":* "Kasa-Cash" is a voice-based mobile-money idea, and the government said it would
+    secure intellectual property rights for it
+    ([Asaase Radio](https://asaaseradio.com/ursula-owusu-ekuful-ghana-to-secure-intellectual-property-rights-for-kasa-cash)).
+  - *"Sika…":* the space is crowded:
+    - Sika ([TechCabal](https://techcabal.com/2015/11/23/sika-wants-ghanaians-to-pay-less-on-money-transfers/));
+    - SikaFX ([Graphic](https://graphic.com.gh/business/business-news/sikafx-launches-revolutionary-money-transfer-services-in-ghana.html));
+    - Sikaflow ([Graphic](https://www.graphic.com.gh/adverts/sikaflow-goes-nationwide-ghanas-all-in-one-business-management-platform-for-msmes-now-live-on-android-and-pos-terminals.html));
+    - SikaCash; SikaBooks.
+  - *"Boafo":* Solis uses it for a loan product
+    ([GhanaWeb](https://www.ghanaweb.com/GhanaHomePage/business/Solis-launches-mobile-banking-app-and-039-Boafo-Pa-Loan-039-for-Ghana-039-s-informal-sector-1988065)).
+- **Competitor to note:** Kowri already offers "pay with voice"
+  ([Citi Newsroom](https://citinewsroom.com/2025/04/kowri-introduces-pay-with-voice-for-mobile-payments/)).
+  Kowri is also a partner candidate (decision 2).
+- **No "bank" in the name:** Act 930 s.23 says only a licensed bank may hold itself out as a
+  bank or use the word "bank" or its derivatives in the name it trades under
+  ([Act 930](https://www.africa-laws.org/Ghana%5Cbanking%20and%20finance%20law%5CBanks%20and%20Specialised%20Deposit-Taking%20Institutions%20Act,%202016%20(Act%20930).pdf)).
+  Our own licence (decision 1) is a payment licence, not a banking licence.
+
+### Checklist when the co-builders have a name
+
+1. **ORC name search.** The Office of the Registrar of Companies refuses names that are the same
+   as or similar to existing ones "in sound, look, word"
+   ([ORC](https://orc.gov.gh/service/business-registration/)). Its online search is not
+   complete ([ORC FAQ](https://orc.gov.gh/faq/)), so also ask at an ORC office.
+2. **Trademark.** Search and file at the Registrar-General's Department, the IP office named in
+   [WIPO's Ghana profile](https://www.wipo.int/en/web/country-profiles/gh). File for financial
+   services and software. The lawyer should run this together with the licence application.
+3. **No "bank"** or anything that sounds like it (Act 930 s.23). Avoid names that suggest
+   government backing.
+4. **Twi check.** Have a native speaker (decision 4) confirm the name's meaning, how it is
+   said, and that it has no bad meaning in Twi, Ga, Ewe or Fante.
+5. **Speech check.** The voice assistant must hear and say the name correctly in English and
+   Twi. Add it to `eval/` and try it with Khaya.
+6. **Domain and stores.** Check the `.com.gh` and `.com` domains, the Google Play and App
+   Store names, and the social media handles.
+7. **Similar products.** Search app stores and Ghanaian news for close matches, as above.
+8. **Then in the code:** change the title in `app/index.html`, add a brand colour in
+   `app/src/styles.css` (the PRD says colours are chosen during branding), and add the app
+   icon. That's all, because the screens don't name the product.
 
 ## 11. Pricing, subscriptions and commissions: ✅ decided (18 Dec 2026): free during the pilot, then test prices
 

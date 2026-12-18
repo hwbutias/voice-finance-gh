@@ -628,9 +628,19 @@ needs credentials from a Kowri rep.
   research and sources are in DECISIONS-NEEDED #11.
 
 ## Open decisions (not settled in code)
-Product name, partners and sandbox, cloud provider, real sign-in provider,
-AI provider for production, native Twi reviewer. (Pricing, decision 11: free during the pilot
-while counting which areas are used; prices tested with customers after the pilot.) Each one, with options and what it unlocks: `docs/DECISIONS-NEEDED.md`.
+Still open:
+- 4, the native Twi reviewer;
+- 5, the AI provider for production;
+- 10, the product name. "Voice Finance" stays a working name until the co-builders choose;
+  the checklist is in DECISIONS-NEEDED #10.
+
+Decided but waiting on outside steps:
+- the partner's sandbox credentials (Hubtel);
+- the Accra hosting contract;
+- the lawyer's review;
+- pricing interviews after the pilot (decision 11: free during the pilot while counting use).
+
+Each one, with options and what it unlocks: `docs/DECISIONS-NEEDED.md`.
 
 ## Order we follow from here
 Finish Phase 1A first, then Phase 1B, then the remaining 2A and 3A items, then
