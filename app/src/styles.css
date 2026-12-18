@@ -13,7 +13,7 @@
  *  - Cyan (accent) and Mint only ever carry dark (Indigo) text or icons (9.6:1 on Cyan).
  *  - --hero-warning is the bright amber used ON the Indigo hero card in both themes
  *    (#FBBF24 is 9.74:1 there; #B45309 would be only 3.24:1).
- *  - Body text on the night background is #EEF4FF (17:1) and muted text #9FB3D9 (8.9:1).
+ *  - Body text on the night background is #EEF4FF (17.4:1) and muted text #9FB3D9 (9.1:1).
  */
 :root {
   --brand-primary: #171c46;
