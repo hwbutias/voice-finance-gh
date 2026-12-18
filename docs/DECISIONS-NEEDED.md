@@ -434,11 +434,11 @@ https://www.mnotify.com/ ; Hubtel: search results only.
   app and the API, behind a shared password (`SITE_PASSWORD`) and the phone sign-in. Still
   test money and simulated providers; it can be deleted at any time. The production host
   below is still open.
-- **Two sites (decided 18 Dec 2026):** the **demo** stays at the Render address below, clearly
-  a demo (sample people, test money, labels kept); the **real** site, with no demo at all, is
-  prepared for the owner's own domain on the Accra server and goes live once Hubtel's keys
-  arrive (`docs/GO-LIVE.md`, "Your domain").
-- **Deployed:** https://voice-finance-test.onrender.com (Render free plan, Frankfurt, the
+- **Real only (decided 18 Dec 2026):** no public demo. The one public site is the real one, on
+  the owner's own domain on the Accra server, live once Hubtel's keys arrive (`docs/GO-LIVE.md`,
+  "Your domain"). The Render demo below is **suspended** (nothing deleted, auto-deploy off; it
+  can be resumed in Render's dashboard). Demo mode stays in the code for tests only.
+- **Was deployed (now suspended):** https://voice-finance-test.onrender.com (Render free plan, Frankfurt, the
   region nearest Ghana; it redeploys on each push to this branch). The site password is in
   the Render dashboard under the service's Environment settings (`SITE_PASSWORD`). The free
   plan sleeps after a while without visits (the first visit after takes a minute) and keeps

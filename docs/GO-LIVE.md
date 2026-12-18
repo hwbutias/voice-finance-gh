@@ -40,7 +40,7 @@ name is registered through a Ghanaian registrar). The guides write it as
   Hubtel for its allow-list, step 2).
 - The outside uptime check on `https://<domain>/healthz` (DEPLOY-GHANA §10).
 
-The demo stays at https://voice-finance-test.onrender.com; nothing there changes.
+This is the only public site: there is no public demo (the Render demo is suspended).
 
 ## 1. The server
 

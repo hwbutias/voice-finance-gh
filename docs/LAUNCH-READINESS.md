@@ -9,9 +9,9 @@ been sent, and no Hubtel credentials exist yet.
 
 - Branch `claude/bold-shannon-r3smfm` (hwbutias/voice-finance-gh). Roadmap:
   [PRD-PROGRESS.md](PRD-PROGRESS.md). Decisions: [DECISIONS-NEEDED.md](DECISIONS-NEEDED.md).
-- Sites (decided 18 Dec: demo kept, real prepared): **Demo** at
-  https://voice-finance-test.onrender.com (Render, test money only, clearly labelled);
-  **Real** at your own domain on a server in an Accra data centre (decision 8), not rented yet.
+- Site (decided 18 Dec: real only): the **real** site at your own domain on a server in an Accra
+  data centre (decision 8), not rented yet. No public demo: the Render demo
+  (voice-finance-test.onrender.com) is suspended, nothing deleted, auto-deploy off.
 
 ## Checks run on the release commit
 

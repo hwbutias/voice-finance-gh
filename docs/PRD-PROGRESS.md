@@ -304,10 +304,10 @@ needs credentials from a Kowri rep.
     payment cancelled while it was being paid out. Settings templates now match GO-LIVE step 3,
     and a test fails if any names a setting the code doesn't read. Decision 4's record written
     from the PRDs. Security addendum in `docs/SECURITY-REVIEW.md` (npm audit 0, no secrets).
-  - Sites (decided 18 Dec): the demo stays at https://voice-finance-test.onrender.com, clearly a
-    demo; the real site (no demo) is prepared for the owner's domain on the Accra server
-    (README "Sites", GO-LIVE "Your domain"). The demo answered 502 from about 17:35 to 18:13 on
-    18 Dec; a restart didn't help, a fresh deploy did.
+  - Site (decided 18 Dec): real only. The Render demo is suspended (nothing deleted,
+    auto-deploy off); the real site (no demo) is prepared for the owner's domain on the Accra
+    server (README "Site", GO-LIVE "Your domain"). Demo mode stays in the code for tests only.
+    Earlier that day the demo answered 502 from about 17:35 to 18:13; a fresh deploy fixed it.
   - Next (needs the user and Hubtel): merchant account and keys, the server on Hubtel's
     allow-list, an approved SMS sender name, a funded disbursement account, and written
     confirmation from Hubtel and the lawyer that collect-then-pay-out is allowed.
@@ -361,7 +361,7 @@ needs credentials from a Kowri rep.
   while the app is closed (English, and Twi with "Sika" in place of the amount), none while it
   is open. Headless browsers can't sign up with a real push service, so delivery to a real
   phone is still to be checked once the app runs on https (Render).
-- ✅ **Hosted test site** (decision 8: Render for testing on real phones). `npm run
+- ✅ **Hosted test site** (decision 8: Render for testing on real phones; suspended 18 Dec 2026, real only). `npm run
   build:site` and `npm start` (`src/server/site.ts`) serve the built app and the API (under
   `/api`) from one port. Nothing opens without the site password (`SITE_PASSWORD`, a cookie
   for 30 days; wrong tries are limited per address), then the normal phone sign-in; no demo
