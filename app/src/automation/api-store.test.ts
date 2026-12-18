@@ -65,6 +65,14 @@ describe("automation over the API", () => {
     expect(store.getState().log.map((e) => e.kind)).toEqual(["deleted", "resumed", "paused", "activated"]);
   });
 
+  it('"Check now" on a provider that reports balances: refused, with the reason shown', async () => {
+    const store = await loaded();
+    const id = await store.saveDraft(WALLET);
+    await store.activate(id!);
+    expect(await store.checkNow(id!, cedis(5_000))).toEqual({ ok: false });
+    expect(store.getState().error).toMatch(/runs by itself/);
+  });
+
   it("the server refuses to turn on a rule without a limit, and the screen shows why", async () => {
     const store = await loaded();
     const { dailyLimit: _, ...noLimit } = WALLET;

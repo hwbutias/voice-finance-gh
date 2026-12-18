@@ -97,7 +97,17 @@ export interface AutomationBackend {
   receive(accountId: string, amount: Pesewas): Promise<void>;
   /** Demo: the provider sends the same notification again. */
   resendLastEvent(): Promise<void>;
+  /**
+   * "Check now" for a provider that reports no balance (MTN): the user states the balance their
+   * phone shows and the rule decides on it. A transfer it prepares still waits for their approval.
+   */
+  checkNow(ruleId: string, balance: Pesewas): Promise<CheckOutcome>;
 }
+
+/** What "Check now" found: a transfer waiting for approval, or why nothing was prepared. */
+export type CheckOutcome =
+  | { ok: true; transactionId: string | null; amount: Pesewas | null; reason: string | null; alreadyWaiting?: boolean }
+  | { ok: false };
 
 /** The PRD's worked examples: (starting balance, money arriving). */
 export const PREVIEW_SCENARIOS: ReadonlyArray<{ start: Pesewas; incoming: Pesewas }> = [
@@ -290,6 +300,11 @@ export class AutomationStore implements AutomationBackend {
   /** The engine must ignore a notification it has already seen. */
   async resendLastEvent(): Promise<void> {
     if (this.state.lastEvent) this.process(this.state.lastEvent, []);
+  }
+
+  /** The browser demo's providers all report balances, so their rules run by themselves. */
+  async checkNow(): Promise<CheckOutcome> {
+    return { ok: false };
   }
 
   // ---- helpers ------------------------------------------------------------------

@@ -113,7 +113,7 @@ The rest can follow in any order.
 - **What's in the app now:** codes shown on screen, labelled "demo". Codes and sessions are
   stored only as hashes, with lockouts already in place.
 
-## 7. Push notifications
+## 7. Push notifications: chosen: web push (being built)
 
 - **What the PRD says:** "Firebase Cloud Messaging".
 - **Options:** Firebase Cloud Messaging *(PRD)*. Or, while the app is a web app, standard
@@ -122,7 +122,7 @@ The rest can follow in any order.
   "Payment received".
 - **What's in the app now:** in-app notices, plus browser alerts while a tab is open.
 
-## 8. Cloud provider
+## 8. Cloud provider: test host chosen: Render (production host still open)
 
 - **What the PRD says:** "AWS, Google Cloud or equivalent". Production cloud provider: "Not
   selected."
@@ -132,7 +132,12 @@ The rest can follow in any order.
   backups.
 - **What it unlocks:** a real deployment, monitoring and backups (PRD launch checks).
 
-## 9. Real trigger for automatic rules
+## 9. Real trigger for automatic rules: ✅ decided (for now): "Check now"
+
+- **Decided (Dec 2026):** a "Check now" button. The user types the balance their phone shows
+  (nothing secret), and the rule prepares a transfer that still waits for their approval. Only
+  one can wait at a time. Built: `POST /automation/rules/:id/check` and the button on MTN rule
+  cards. A partner with incoming-money notices (decision 2) would replace it later.
 
 - **The problem:** MTN's API gives no notice when money arrives and no customer balance. So
   an MTN rule's "money arrived" is simulated today.
@@ -142,7 +147,7 @@ The rest can follow in any order.
   - a time-based check, once balances are available.
 - **What it unlocks:** automatic rules that run in real life, not only in the demo.
 
-## 10. Product name and brand
+## 10. Product name and brand: kept open for now (placeholder stays)
 
 - **What the PRD says:** "Product name: Not selected." "Brand identity and colours: Not
   selected." "Finalize… prior to Phase 1C pilot."

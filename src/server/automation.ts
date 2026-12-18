@@ -9,6 +9,8 @@
  *   POST   /automation/rules/:id/pause | /resume
  *   DELETE /automation/rules/:id
  *   POST   /automation/pause-all             emergency stop
+ *   POST   /automation/rules/:id/check       "Check now": the user states the balance their phone shows
+ *                                            (for providers that report none, e.g. MTN); the rule runs on it
  *
  * "Money arrived" notices are not a user endpoint: they come from providers.
  * receiveIncoming() is for the provider-notification side (and the dev server).
@@ -52,6 +54,8 @@ export type AutomationDeps = {
   transferFee: (providerId: string, amount: Pesewas) => Pesewas;
   now?: () => Date;
   newId?: () => string;
+  /** Send or prepare what the rules planned (the sweep runner). Needed by "Check now". */
+  runSweeps?: (userId: string) => Promise<SweepTransfer[] | unknown[]>;
 };
 
 const minor = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
@@ -108,6 +112,11 @@ export function createAutomationApi(deps: AutomationDeps): { handler: Handler; r
   const notifyIncoming = (userId: string, event: IncomingEvent, result: ProcessResult) => {
     const at = now();
     notices.add(userId, "money_received", { amount_minor: event.amount, account_name: notices.accountName(userId, event.accountId) }, `in:${event.eventId}`, at);
+    notifyRules(userId, result);
+  };
+  /** What the rules decided: skipped or suspended rules notify once (dedupe keys). */
+  const notifyRules = (userId: string, result: ProcessResult) => {
+    const at = now();
     for (const e of result.executions) {
       const rule = result.state.rules.find((r) => r.id === e.ruleId);
       const facts = { rule_id: e.ruleId, rule_name: rule?.name ?? "", reason: e.reason };
@@ -192,6 +201,45 @@ export function createAutomationApi(deps: AutomationDeps): { handler: Handler; r
   const router = new Router();
 
   router.add("GET", "/automation/rules", signed(async (_r, _p, userId) => json(200, stateView(userId, repo.load(userId)))));
+
+  // "Check now" (decision 9 in docs/DECISIONS-NEEDED.md): MTN sends no notice when money arrives
+  // and no customer balance, so the user tells us the balance their phone shows. Nothing secret is
+  // asked for. The rule decides on it as if a notice had come; any transfer still waits for the
+  // user's confirmation and the provider's own prompt. No "money received" notice is sent.
+  router.add(
+    "POST",
+    "/automation/rules/:id/check",
+    signed(async (request, { id }, userId) => {
+      const body = z.strictObject({ balance_minor: minor }).safeParse(request.body);
+      if (!body.success) return badRequest(body.error.issues);
+      const rule = repo.load(userId).rules.find((r) => r.id === id);
+      if (!rule) return problem(404, "rule_not_found", "No such rule.");
+      if (rule.status !== "active") return problem(409, "rule_not_active", "Switch the rule on first.");
+      const source = providerOf(userId, rule.sourceAccountId);
+      if (!source?.provider) return problem(503, "provider_unavailable", "This account's provider is not available.");
+      if ((await source.provider.getCapabilities()).capabilities.includes("balance")) {
+        return problem(409, "balance_known", `${source.account.displayName} tells us its balance, so this rule runs by itself when money arrives.`);
+      }
+      if (!deps.runSweeps) return problem(503, "not_available", "Checking now isn't available on this server.");
+      // One transfer at a time: a second check would prepare another for the same money.
+      const waiting = deps.db
+        .prepare(
+          `SELECT t.transaction_id FROM automation_transfers t
+             JOIN automation_executions e ON e.id = t.execution_id
+             JOIN transactions x ON x.id = t.transaction_id
+           WHERE t.user_id = ? AND e.rule_id = ? AND x.status IN ('awaiting_confirmation', 'awaiting_authentication')`,
+        )
+        .get(userId, rule.id) as { transaction_id: string } | undefined;
+      if (waiting) {
+        return json(409, { error: "transfer_waiting", message: "A transfer from this rule is already waiting for you. Approve it or call it off first.", transaction_id: waiting.transaction_id });
+      }
+      const event: IncomingEvent = { eventId: `CHECK-${randomUUID()}`, accountId: rule.sourceAccountId, amount: ZERO, balanceAfter: pesewas(body.data.balance_minor), at: now().toISOString() };
+      const result = repo.processIncoming(userId, event, (amount, r) => feeFor(r)(amount), now());
+      notifyRules(userId, result);
+      const transfers = await deps.runSweeps(userId);
+      return json(200, { executions: result.executions.filter((e) => e.ruleId === rule.id), transfers });
+    }),
+  );
 
   router.add(
     "POST",

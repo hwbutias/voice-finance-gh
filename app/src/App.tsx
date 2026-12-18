@@ -708,6 +708,7 @@ export function App() {
                 store={automation}
                 t={t}
                 drafted={draftedRule}
+                onOpenPayment={data === "api" ? (id) => setDetail(id) : undefined}
                 onDraftDone={() => {
                   setDraftedRule(null);
                   setVoiceAway(false); // back to the conversation that drafted it

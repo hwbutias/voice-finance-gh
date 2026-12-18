@@ -30,9 +30,9 @@ export type ApiDeps = PaymentsDeps & {
 
 export function createApi(deps: ApiDeps) {
   const payments = createPaymentsApi(deps);
-  const automation = createAutomationApi(deps);
-  const agent = createAgentApi(deps);
   const sweeps = createSweepRunner(deps);
+  const automation = createAutomationApi({ ...deps, runSweeps: (userId) => sweeps.run(userId) });
+  const agent = createAgentApi(deps);
   const assistant = createAssistantApi(deps);
   const manage = createAccountsApi(deps);
   const bills = createBillsApi(deps);

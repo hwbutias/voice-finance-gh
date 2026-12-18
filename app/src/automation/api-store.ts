@@ -18,6 +18,7 @@ import { ApiClient, type ApiAnswer, type Fetch } from "../api/client";
 import {
   readableMessage,
   type AutomationBackend,
+  type CheckOutcome,
   type DemoAccountInfo,
   type DraftInput,
   type LogEntry,
@@ -190,6 +191,29 @@ export class ApiAutomationStore implements AutomationBackend {
       await this.afterNotice(r.body);
       return true;
     });
+  }
+
+  async checkNow(ruleId: string, balance: Pesewas): Promise<CheckOutcome> {
+    return this.guard<CheckOutcome>(async () => {
+      const r = await this.client.call<{ executions: Execution[]; transfers: Array<{ transactionId: string | null }> }>(
+        "POST",
+        `/automation/rules/${encodeURIComponent(ruleId)}/check`,
+        { balance_minor: balance },
+      );
+      if (!r.ok && r.error === "transfer_waiting" && typeof r.body.transaction_id === "string") {
+        return { ok: true, transactionId: r.body.transaction_id, amount: null, reason: null, alreadyWaiting: true };
+      }
+      if (!r.ok) return this.fail(r, { ok: false });
+      this.set({ error: null });
+      await this.afterNotice({ event_id: "", balance_after_minor: balance, duplicate: false, executions: r.body.executions });
+      const planned = r.body.executions.find((e) => e.status === "planned");
+      return {
+        ok: true,
+        transactionId: planned ? (r.body.transfers.find((t) => t.transactionId)?.transactionId ?? null) : null,
+        amount: planned?.amount ?? null,
+        reason: planned ? null : (r.body.executions[0]?.reason ?? "nothing_to_send"),
+      };
+    }, { ok: false });
   }
 
   // ---- helpers ------------------------------------------------------------------

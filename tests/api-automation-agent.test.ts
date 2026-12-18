@@ -106,6 +106,12 @@ describe("automation API", () => {
     expect(activated.body.rules.find((r: any) => r.id === id)).toMatchObject({ status: "active", mandate: { id: expect.stringMatching(/^DEMO-MTN-MOMO-MANDATE-/), expires_at: NEXT_YEAR } });
   });
 
+  it('"Check now" is only for providers that report no balance (this one does: its rules run by themselves)', async () => {
+    const { id } = await activeRule();
+    const r = await call("POST", `/automation/rules/${id}/check`, { balance_minor: 500_000 });
+    expect(r).toMatchObject({ status: 409, body: { error: "balance_known" } });
+  });
+
   it("refuses to switch on without a limit, with a past end date, or on a provider without mandates", async () => {
     const noLimit = await call("POST", "/automation/rules", { ...RULE, daily_limit_minor: null });
     expect((await call("POST", `/automation/rules/${noLimit.body.rules[0].id}/activate`, { mandate_expires_at: NEXT_YEAR })).body.error).toBe("limit_required");

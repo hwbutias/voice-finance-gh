@@ -2,6 +2,7 @@ import { useState, useSyncExternalStore } from "react";
 import { ArrowDown, CirclePause, Pencil, Plus, ShieldCheck, Trash2, TriangleAlert } from "lucide-react";
 import type { BalanceCapRule } from "../../../../src/automation.js";
 import type { AutomationBackend, LogEntry } from "../../automation/store";
+import { CheckNow } from "./CheckNow";
 import { formatTime, type Strings } from "../../i18n";
 import { ICON } from "../icon";
 import { Money } from "../Money";
@@ -16,6 +17,8 @@ type Props = {
   drafted?: RuleHandoff | null;
   /** Called once the drafted rule's editor closes (saved or not). */
   onDraftDone?: () => void;
+  /** Opens a payment (a transfer "Check now" prepared), server data only. */
+  onOpenPayment?: ((id: string) => void) | undefined;
 };
 
 const STATUS_STYLE: Record<BalanceCapRule["status"], string> = {
@@ -25,7 +28,7 @@ const STATUS_STYLE: Record<BalanceCapRule["status"], string> = {
   suspended: "bg-error/10 text-error",
 };
 
-export function AutomationScreen({ store, t, drafted = null, onDraftDone }: Props) {
+export function AutomationScreen({ store, t, drafted = null, onDraftDone, onOpenPayment }: Props) {
   const state = useSyncExternalStore(store.subscribe, store.getState);
   const a = t.automation;
   const [editing, setEditing] = useState<BalanceCapRule | "new" | null>(drafted ? "new" : null);
@@ -120,6 +123,9 @@ export function AutomationScreen({ store, t, drafted = null, onDraftDone }: Prop
                 </div>
               ) : (
                 <div className="mt-3 flex flex-wrap gap-2">
+                  {rule.status === "active" && rule.approval === "each_time" && store.mode === "api" && (
+                    <CheckNow store={store} t={t} ruleId={rule.id} sourceName={store.accountName(rule.sourceAccountId)} onOpenPayment={onOpenPayment} />
+                  )}
                   {rule.status === "active" && (
                     <ActionButton onClick={() => void store.pause(rule.id)}>{a.pause}</ActionButton>
                   )}

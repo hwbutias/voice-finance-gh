@@ -189,3 +189,49 @@ describe("walletPhone", () => {
     expect(walletPhone("12")).toBeNull();
   });
 });
+
+describe('"Check now": the user states the balance their phone shows (MTN reports none)', () => {
+  let main: string;
+  let savings: string;
+  beforeEach(async () => {
+    setup();
+    main = await addMtn("024 400 1250");
+    savings = await addMtn("024 555 0101");
+  });
+
+  it("prepares the transfer for approval, sends no 'money received' notice, and moves nothing", async () => {
+    const { id } = await rule(main, savings);
+    const r = await call("POST", `/automation/rules/${id}/check`, { balance_minor: cedis(300) });
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    expect(r.body.executions).toEqual([expect.objectContaining({ ruleId: id, status: "planned", amount: cedis(200) })]);
+    expect(r.body.transfers).toEqual([expect.objectContaining({ status: "awaiting_confirmation" })]);
+    const kinds = (await call("GET", "/notifications")).body.items.map((n: any) => n.kind);
+    expect(kinds).toContain("rule_ready");
+    expect(kinds).not.toContain("money_received");
+    expect(mtnCalls("/collection/v1_0/requesttopay")).toBe(0);
+    expect(mtn.transfers.size).toBe(0);
+
+    // Checking again while that one waits would prepare a second transfer for the same money.
+    const again = await call("POST", `/automation/rules/${id}/check`, { balance_minor: cedis(300) });
+    expect(again).toMatchObject({ status: 409, body: { error: "transfer_waiting", transaction_id: r.body.transfers[0].transactionId } });
+    // Once it's called off, checking works again.
+    await call("POST", `/transactions/${r.body.transfers[0].transactionId}/cancel`);
+    expect((await call("POST", `/automation/rules/${id}/check`, { balance_minor: cedis(300) })).status).toBe(200);
+  });
+
+  it("says so when there's nothing above the limit", async () => {
+    const { id } = await rule(main, savings);
+    const r = await call("POST", `/automation/rules/${id}/check`, { balance_minor: cedis(80) });
+    expect(r.body.executions).toEqual([expect.objectContaining({ status: "skipped", reason: "nothing_to_send" })]);
+    expect(r.body.transfers).toEqual([]);
+  });
+
+  it("only for a switched-on rule, with a whole, non-negative balance and nothing else", async () => {
+    const { id } = await rule(main, savings);
+    expect((await call("POST", `/automation/rules/${id}/check`, { balance_minor: -1 })).status).toBe(400);
+    expect((await call("POST", `/automation/rules/${id}/check`, { balance_minor: 100, pin: "1234" })).status).toBe(400);
+    expect((await call("POST", "/automation/rules/nope/check", { balance_minor: 100 })).status).toBe(404);
+    await call("POST", `/automation/rules/${id}/pause`);
+    expect((await call("POST", `/automation/rules/${id}/check`, { balance_minor: cedis(300) })).body.error).toBe("rule_not_active");
+  });
+});

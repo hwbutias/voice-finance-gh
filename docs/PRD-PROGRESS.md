@@ -178,6 +178,11 @@ needs credentials from a Kowri rep.
   nothing moved; the Activity "Failed" filter no longer counts it.
   Notices name both accounts with their masked numbers when they share a name
   ("MTN MoMo (024 ••• 0101) from MTN MoMo (024 ••• 1250)").
+- ✅ "Check now" for MTN rules (decision 9). MTN reports no balance, so the user types the
+  one their phone shows; the rule prepares a transfer for approval (one waiting at a time), with
+  no "money received" notice. Tests: `tests/automation-each-time.test.ts`. Checked in the browser
+  with the MTN stand-in: GH₵80 → nothing to move; GH₵260 → GH₵160 prepared, a second tap points
+  to the waiting one, then approved → Successful.
 - ⬜ Production: an open business decision. Collecting and paying out needs a licence or a
   licensed partner, plus MTN Ghana onboarding (GHS, IP allow-list, https callbacks) and
   agreed fees.
