@@ -126,6 +126,13 @@ That is weaker evidence: confirm every row with the provider before signing.
   https://paystack.com/docs/v2/gh/payments/channels/mobile-money ; https://paystack.com/docs/api/charge/
 - Kowri: https://www.kowri.app/ ; `docs/PROVIDER-CONTRACT.md` (WebPOS)
 
+### How payments move with Hubtel: ✅ decided (18 Dec 2026): collect, then pay out
+
+Hubtel collects from the sender's wallet into our collection account (the sender approves on
+their phone), and only once that is confirmed pays the recipient from our disbursement account;
+a failed payout is paid back to the sender. The lawyer and Hubtel must confirm the licence and
+agreement cover it. Details and what's still missing: [HUBTEL.md](HUBTEL.md).
+
 ## 3. Twi speech service: ✅ decided: Khaya AI, free plan first
 
 - **Decided (18 Dec 2026):** use Khaya AI (GhanaNLP). Start on the free Developer plan,

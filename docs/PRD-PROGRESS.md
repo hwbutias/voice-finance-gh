@@ -259,9 +259,10 @@ needs credentials from a Kowri rep.
     account with approval on the phone, paying 5 cedis with approval on the phone, and no
     "demo", "simulated" or "prototype" anywhere on screen. Tried: 1,211 unit tests and 27
     browser tests passed; real mode refused to start and named all six missing pieces.
-  - Next: step 2, the Hubtel connection (SMS and Mobile Money). Hubtel's documentation sites
-    refuse automated readers here (a bot check), so it waits for the documentation pages
-    from Hubtel (or saved from a browser) and a Hubtel merchant account with API keys.
+  - Step 2, the Hubtel connection: money flow decided (collect, then pay out; `docs/HUBTEL.md`).
+    The documentation pack (`docs/hubtel/`) covers the requests but not Hubtel's answers,
+    callbacks, status values, SMS or the name-check address, so building waits for those pages
+    and for a Hubtel merchant account with API keys.
 
 ## Phase 2A: connected dashboard and automation simulator
 - ✅ Unified balance with "couldn't reach" disclosure (UNI-001)
