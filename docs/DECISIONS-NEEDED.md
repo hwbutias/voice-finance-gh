@@ -139,11 +139,46 @@ That is weaker evidence: confirm every row with the provider before signing.
 - **How to decide:** use the test kit in `eval/` (see `eval/README.md`). Record speakers reading
   `eval/recording-script.md`, run the clips through each service, and score the transcripts. It
   reports the word error rate and how often the request was then understood correctly.
+- **Comparison (read 18 Dec 2026):** see "Twi speech comparison" below.
 - **What it unlocks:** speaking in Twi (today, typing in Twi works but speech is English only)
   and the PRD's Phase 0 speech benchmark.
 - **What's in the app now:** the browser's built-in speech recognition (English, free). The
   app asks for consent first because Chrome sends the audio to Google. It sits behind a
   swappable interface (`app/src/voice/speech.ts`).
+
+### Twi speech comparison (read 18 Dec 2026)
+
+**How this was read.** The language tables and Khaya's pricing page were read directly.
+Each cloud table was checked for Twi/Akan and, as a control, for Hausa, Yoruba and
+Swahili, so a missing entry is a real "not listed", not a page that failed to load.
+
+| Option | Twi speech to text | Twi text to speech | Can a business use it? | Cost |
+|---|---|---|---|---|
+| **Khaya AI (GhanaNLP)** *(PRD)* | Yes (ASR; "v2" models on Standard) | Yes (Standard plan and up) | Paid API plans "for developers, companies, and organizations". Commercial terms and where audio is processed: ask | Free: 100 calls/month. Basic $14.95 (3,000 calls, no TTS). Standard $89.95 (20,000 calls, with TTS). Enterprise $749 (200,000 calls) |
+| Google Cloud Speech-to-Text | Not listed (Hausa, Yoruba, Swahili are) | Google's TTS voice list didn't load, so it's unchecked | Yes | n/a |
+| Azure AI Speech | Not listed (Hausa, Yoruba, Swahili are) | n/a | Yes | n/a |
+| AWS Transcribe | Not listed (Hausa, Swahili are) | n/a | Yes | n/a |
+| Meta MMS (open models, run ourselves) | Yes (`aka` in mms-1b-all) | Yes (mms-tts-aka) | **No:** both are CC-BY-NC 4.0, non-commercial only | Our own servers |
+
+**What this means for us.**
+- Khaya is the only option found that offers Twi in both directions and allows paid
+  business use. Speaking back in Twi needs the Standard plan.
+- The big cloud services don't list Twi for speech recognition. That also means the
+  browser's built-in recognition (which uses Google) won't do Twi.
+- Meta's open models handle Twi but can't be used in a commercial product. A model of our
+  own would mean collecting and licensing Twi recordings: a later project, not a start.
+- Before signing with Khaya, ask: commercial-use terms, whether audio is stored or used for
+  training, where it's processed (Data Protection Act), and accuracy on numbers and
+  English–Twi code-switching. Then run the `eval/` kit on the free plan to measure it.
+- Khaya's pricing page also says "50,000 credits each month" for the free plan in its FAQ,
+  which conflicts with "100 calls" on the plan card. Ask which is right.
+
+**Sources:**
+- Khaya AI pricing: https://www.khaya.ai/pricing (API docs at developer.khaya.ai, not yet read)
+- Google: https://docs.cloud.google.com/speech-to-text/docs/speech-to-text-supported-languages
+- Azure: https://learn.microsoft.com/en-us/azure/ai-services/speech-service/language-support?tabs=stt
+- AWS: https://docs.aws.amazon.com/transcribe/latest/dg/supported-languages.html
+- Meta MMS: https://huggingface.co/facebook/mms-1b-all ; https://huggingface.co/facebook/mms-tts-aka
 
 ## 4. Native Twi reviewer
 
