@@ -424,6 +424,10 @@ needs credentials from a Kowri rep.
   Home" and a working "Try again". Checked in the browser: no screens in the first download,
   all fetched after idle, none with Save data on, the offline message, and Try again once
   back online.
+  Later, the request checker (`src/intent.ts`) moved to the slim `zod/mini` with the same
+  checks and messages: the first download is now 469 kB (138 kB compressed), under the
+  500 kB build warning. Checked in the built app: an English payment, a Twi request and a
+  rule draft typed to the assistant.
 - ✅ Low-literacy onboarding (`app/src/onboarding/spoken.ts`; §22.1). Sign-up can be
   followed by ear and by picture: "Read this to me" on the welcome screen reads each step
   aloud as it opens, and every step has a large Listen button. Scripts are short, one action

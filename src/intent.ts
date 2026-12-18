@@ -15,7 +15,8 @@
  * Text fields (names, references) are treated as data, never as instructions.
  */
 
-import { z } from "zod";
+// zod/mini: the same checks as "zod", a fraction of the size in the app download.
+import * as z from "zod/mini";
 import { pesewas, type Pesewas } from "./money.js";
 import { normalizeGhanaPhone } from "./phone.js";
 
@@ -152,9 +153,10 @@ const THIRD_PARTY: readonly RecipientType[] = [
 // Layer 1: shape (what the AI is allowed to send)
 // ---------------------------------------------------------------------------
 
-const text = (max: number) => z.string().trim().min(1).max(max);
+const text = (max: number) => z.string().check(z.trim(), z.minLength(1), z.maxLength(max));
 /** Not provided yet: either omitted or null. */
-const maybe = <T extends z.ZodType>(schema: T) => schema.nullable().optional();
+const maybe = <T extends z.ZodMiniType>(schema: T) => z.optional(z.nullable(schema));
+const whole = "amount must be whole pesewas";
 
 const RecipientSchema = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("phone_number"), phone_number: text(32) }),
@@ -162,7 +164,7 @@ const RecipientSchema = z.discriminatedUnion("type", [
   z.strictObject({
     type: z.literal("bank_account"),
     bank_code: maybe(text(20)),
-    account_number: maybe(z.string().regex(/^\d{6,20}$/, "account number must be 6-20 digits")),
+    account_number: maybe(z.string().check(z.regex(/^\d{6,20}$/, "account number must be 6-20 digits"))),
   }),
   z.strictObject({ type: z.literal("merchant"), merchant_id: text(50) }),
   z.strictObject({
@@ -184,8 +186,8 @@ const RuleDraftSchema = z.strictObject({
   source_account_id: maybe(text(64)),
   destination_account_id: maybe(text(64)),
   /** Keep at most this much in the source account (0 = move everything). */
-  keep_minor: maybe(z.number().int("amount must be whole pesewas").min(0).max(Number.MAX_SAFE_INTEGER)),
-  daily_limit_minor: maybe(z.number().int("amount must be whole pesewas").positive().max(Number.MAX_SAFE_INTEGER)),
+  keep_minor: maybe(z.number().check(z.int(whole), z.minimum(0), z.maximum(Number.MAX_SAFE_INTEGER))),
+  daily_limit_minor: maybe(z.number().check(z.int(whole), z.positive(), z.maximum(Number.MAX_SAFE_INTEGER))),
 });
 
 export type RuleDraft = {
@@ -200,9 +202,7 @@ export const AiIntentSchema = z.strictObject({
   intent: z.enum(INTENTS),
   language: z.enum(["en", "tw", "mixed"]),
   currency: z.literal("GHS"),
-  amount_minor: maybe(
-    z.number().int("amount must be whole pesewas").positive().max(Number.MAX_SAFE_INTEGER),
-  ),
+  amount_minor: maybe(z.number().check(z.int(whole), z.positive(), z.maximum(Number.MAX_SAFE_INTEGER))),
   source_account_id: maybe(text(64)),
   /** ROUTE-001: "whichever account charges the lowest fee". Ignored when an account is named. */
   source_preference: maybe(z.enum(["cheapest"])),
@@ -210,10 +210,10 @@ export const AiIntentSchema = z.strictObject({
   reference: maybe(text(140)),
   /** Only with create_automation. */
   rule: maybe(RuleDraftSchema),
-  missing_fields: z.array(z.string().max(64)).max(20).optional(),
-  requires_recipient_verification: z.boolean().optional(),
-  requires_confirmation: z.boolean().optional(),
-  requires_authentication: z.boolean().optional(),
+  missing_fields: z.optional(z.array(z.string().check(z.maxLength(64))).check(z.maxLength(20))),
+  requires_recipient_verification: z.optional(z.boolean()),
+  requires_confirmation: z.optional(z.boolean()),
+  requires_authentication: z.optional(z.boolean()),
   /** The AI can only ever propose a draft. */
   status: z.literal("draft"),
 });
