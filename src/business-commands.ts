@@ -40,7 +40,7 @@ function periodIn(text: string): ReportPeriod {
 }
 
 const EXPENSE_CATEGORIES: ReadonlyArray<[RegExp, EntryCategory]> = [
-  [/\b(transport|trotro|taxi|uber|bolt|okada|fuel|petrol)\b|kar\b/, "transport"],
+  [/\b(transport|trotro|taxi|uber|bolt|okada|fuel|petrol)\b|kar\b|akwantu/, "transport"],
   [/\brent\b|dan ka/, "rent"],
   [/\b(stock|restock|goods to sell|supplies|supplier)\b/, "stock"],
   [/\b(light|electricity|ecg|prepaid|water|utilities|utility)\b|kanea|nsu\b/, "utilities"],

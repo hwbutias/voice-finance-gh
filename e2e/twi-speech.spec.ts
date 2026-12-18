@@ -129,6 +129,14 @@ test("Insights in Twi: answers are read with the Twi voice, and the microphone g
   await page.getByRole("button", { name: /Baabi a wo sika kɔeɛ/ }).click();
   const said = await askAndHear(page, "Bisa wo sika ho asɛm", "Sika sɛn na mede maa me maame bosome a atwam?");
   expect(said).toMatch(/sidi|pesewa|maame/i);
+  await expect(page.getByText("Yɛkyerɛw mmuaeɛ no wɔ Twi mu nanso yɛnka")).toHaveCount(0);
+
+  // The examples are Twi too, and tapping one asks it.
+  await page.reload();
+  await page.getByRole("button", { name: /Baabi a wo sika kɔeɛ/ }).click();
+  const before = (await spokenSoFar()).length;
+  await page.getByRole("button", { name: "Bosome yi mesɛe sika sɛn wɔ akwantu so?" }).click();
+  await expect.poll(async () => (await spokenSoFar()).length).toBeGreaterThan(before);
 
   // The microphone in the ask box listens in Twi through our server (the stand-in hears "Me sika sɛn?").
   await page.getByRole("button", { name: "Ka wo asɛmmisa" }).click();

@@ -112,8 +112,8 @@ export function InsightsAsk({ store, t, language, hidden, voice, onAction, speec
           ))}
         </div>
       )}
-      {language !== "en" && <p className="mt-2 text-xs text-muted">{t.insights.notSpokenTwi}</p>}
-      {language === "en" && hidden && <p className="mt-2 text-xs text-muted">{t.insights.hiddenNotSpoken}</p>}
+      {language !== "en" && !canSayIn(voice, language) && <p className="mt-2 text-xs text-muted">{t.insights.notSpokenTwi}</p>}
+      {canSayIn(voice, language) && hidden && <p className="mt-2 text-xs text-muted">{t.insights.hiddenNotSpoken}</p>}
     </section>
   );
 }

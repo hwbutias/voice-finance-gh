@@ -129,7 +129,9 @@ people, not code. We keep the open decisions listed at the end.
     report) speak Twi the same way, and their microphones listen through Khaya in Twi
     (`sayIn` in `app/src/voice/voice-out.ts`). Without a Twi voice they stay quiet in Twi,
     never reading Twi with an English voice; agent discreet mode and hidden balances still
-    keep answers silent. Checked in the browser tests with the stand-in.
+    keep answers silent. Checked in the browser tests with the stand-in. Their example
+    questions are Twi drafts too, each checked to be understood the same way as the English
+    one (`app/src/examples.test.ts`).
   - ✅ Review pack (`docs/twi-review/`, `app/src/review/`). `npm run twi:export` writes a
     spreadsheet (CSV, opens in Excel or Google Sheets) of all 1,278 Twi texts beside the
     English: 1,091 to change freely, 122 with gaps the app fills ({name}, {amount}), and 65

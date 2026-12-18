@@ -71,7 +71,8 @@ function amountIn(text: string): Pesewas | null {
 
 export function parseAgentCommand(input: string): AgentCommand {
   const text = input.trim();
-  if (/\b(alert|notify|warn|tell)\s+me\b|\bset\s+(?:an?\s+)?alert\b/i.test(text)) {
+  // Twi: "bɔ me amanneɛ" (let me know). Draft keyword, for native-speaker review.
+  if (/\b(alert|notify|warn|tell)\s+me\b|\bset\s+(?:an?\s+)?alert\b|b(ɔ|o)\s+me\s+amanne(ɛ|e)/i.test(text)) {
     return { kind: "alert", network: networkNamed(text), threshold: amountIn(text) };
   }
   if (/\breconcil/i.test(text)) return { kind: "reconcile" };
