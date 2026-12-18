@@ -58,8 +58,7 @@ test("speaking in Twi: the recording goes through our server to Khaya and the an
   await page.getByRole("button", { name: "Ma microphone kwan" }).click();
   await expect(page.getByText("Microphone ankasa · Twi, ɛfa Khaya AI so.")).toBeVisible();
 
-  const orb = page.getByRole("button", { name: "Mia na kasa" }).first();
-  if (await orb.isVisible()) await orb.click();
+  // Allowing the microphone starts listening straight away.
 
   // The stand-in heard "Me sika sɛn?" ("How much money do I have?"): a balance answer in Twi.
   await expect(page.getByText("Me sika sɛn?")).toBeVisible({ timeout: 20_000 });
@@ -68,7 +67,7 @@ test("speaking in Twi: the recording goes through our server to Khaya and the an
   // What reached "Khaya": a 16 kHz WAV, with our server's key, never the phone's.
   const last = (await (await fetch(`${FAKE_KHAYA}/last`)).json()) as Record<string, unknown>;
   expect(last).toMatchObject({ url: "/asr/v1/transcribe?language=twi", authorization: "Bearer e2e-khaya-key", contentType: "audio/wav", header: "RIFF/WAVE", sampleRate: 16_000 });
-  // Tone plus the pause that ends listening: about 2–6 seconds of audio (the fake mic may start mid-pause) at 32,000 bytes a second.
+  // Tone plus the pause that ends listening: about 2–6 seconds at 32,000 bytes a second (the fake mic may start mid-pause).
   expect(last.bytes as number).toBeGreaterThan(32_000 * 2);
   expect(last.bytes as number).toBeLessThan(32_000 * 6);
 });

@@ -112,7 +112,9 @@ people, not code. We keep the open decisions listed at the end.
     `KHAYA_API_KEY` is set; `/speech/status` tells the app. The consent sheet says where Twi
     recordings go. Checked in a browser with Chromium's fake microphone and a stand-in Khaya
     (`e2e/twi-speech.spec.ts`): the 16 kHz WAV reached it with the server's key, and the Twi
-    text was answered. Not yet: spoken Twi replies (Khaya TTS) and the `eval/` benchmark with
+    text was answered. Also checked against the real Khaya service (free plan): Khaya's own Twi
+    voice saying "Me sika sɛn?" was played into the browser's fake microphone, came back as
+    "Me sika sɛn", and the app answered with the balances in Twi. Not yet: spoken Twi replies (Khaya TTS) and the `eval/` benchmark with
     real speakers.
   - ✅ Review pack (`docs/twi-review/`, `app/src/review/`). `npm run twi:export` writes a
     spreadsheet (CSV, opens in Excel or Google Sheets) of all 1,278 Twi texts beside the
