@@ -28,7 +28,7 @@
  *   POST /admin/cases/:id/status        { status }                     open, in progress, waiting on provider
  *   POST /admin/cases/:id/assign        { to: "me" | null }            take a case, or let it go
  *   POST /admin/cases/:id/resolve       { resolution, reason }         close it (once)
- *   GET  /admin/analytics?days=         what the assistant understood (counts only)
+ *   GET  /admin/analytics?days=         what the assistant understood, and feature use (counts only)
  *   GET  /admin/health                  database, server and providers
  *
  * Part 3b:
@@ -65,7 +65,7 @@ import { createHash, randomBytes, randomInt, randomUUID, timingSafeEqual } from 
 import { z } from "zod";
 import { COMPLIANCE_ITEM_KEYS, COMPLIANCE_STATUSES, FEATURE_FLAG_KEYS, noticeProblem } from "../admin/controls.js";
 import { can, permissionsOf, REVIEW_OUTCOMES, STAFF_ROLES, type Permission } from "../admin/roles.js";
-import { AdminQueries, ComplianceRecords, FeatureFlags, ServiceNotices, StaffAdmin, assistantAnalytics, AuditRepository, CASE_RESOLUTIONS, CASE_STATUSES, MonitoringQueries, SupportCases, systemHealth, ReviewRepository, StaffRepository, TRANSACTION_STATUSES_FOR_ADMIN, type Database, type PaymentKind, type Staff } from "../db/index.js";
+import { AdminQueries, ComplianceRecords, FeatureFlags, ServiceNotices, StaffAdmin, assistantAnalytics, featureUseSummary, AuditRepository, CASE_RESOLUTIONS, CASE_STATUSES, MonitoringQueries, SupportCases, systemHealth, ReviewRepository, StaffRepository, TRANSACTION_STATUSES_FOR_ADMIN, type Database, type PaymentKind, type Staff } from "../db/index.js";
 import { badRequest, json, problem, Router, type ApiRequest, type ApiResponse, type Handler } from "./http.js";
 
 export const STAFF_CODE_TTL_MS = 5 * 60_000;
@@ -478,7 +478,7 @@ export function createAdminApi(deps: AdminDeps): Handler {
       const days = Number(request.query.days ?? 30);
       if (![7, 30, 90].includes(days)) return problem(400, "invalid_request", "Days is 7, 30 or 90.");
       audit.record({ staffId: who.id, action: "analytics.view", outcome: "ok", detail: { days } }, now());
-      return json(200, { analytics: assistantAnalytics(db, now(), days) });
+      return json(200, { analytics: assistantAnalytics(db, now(), days), featureUse: featureUseSummary(db, now(), days) });
     }),
   );
 

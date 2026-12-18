@@ -620,10 +620,17 @@ needs credentials from a Kowri rep.
   hidden amounts) with a recording voice; Twi and dark mode screens; the in-browser demo; the
   hosted site's password gate and phone sign-up to the home screen.
 
+### Decision 11: free during the pilot, counting use (done)
+- Profile shows "Free during the pilot". The app counts which areas are opened (`POST /usage`,
+  `feature_use`, migration 28): counts only, deleted after 12 months and on closure.
+- Admin → Language and AI has a "Feature use" table.
+- Tests: `tests/feature-use.test.ts`, `app/src/usage.test.ts`, `e2e/pricing.spec.ts`. The
+  research and sources are in DECISIONS-NEEDED #11.
+
 ## Open decisions (not settled in code)
 Product name, partners and sandbox, cloud provider, real sign-in provider,
-AI provider for production, commission rates, pricing,
-native Twi reviewer. Each one, with options and what it unlocks: `docs/DECISIONS-NEEDED.md`.
+AI provider for production, native Twi reviewer. (Pricing, decision 11: free during the pilot
+while counting which areas are used; prices tested with customers after the pilot.) Each one, with options and what it unlocks: `docs/DECISIONS-NEEDED.md`.
 
 ## Order we follow from here
 Finish Phase 1A first, then Phase 1B, then the remaining 2A and 3A items, then

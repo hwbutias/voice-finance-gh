@@ -218,6 +218,7 @@ export function ProfileScreen(props: Props) {
             <ShieldCheck {...ICON} size={18} className="mt-0.5 shrink-0 text-success" />
             {p.pinNote}
           </p>
+          <p className="py-3 text-sm" data-testid="pilot-free">{p.pilotFree}</p>
           <p className="py-3 text-xs text-muted">{p.privacySummary}</p>
         </Section>
 

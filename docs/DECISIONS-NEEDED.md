@@ -403,7 +403,26 @@ Ghana licensed institutions host with them.
 - **What it unlocks:** app store listings, the name on screen (now a placeholder), and
   partner applications, which usually ask for one.
 
-## 11. Pricing, subscriptions and commissions
+## 11. Pricing, subscriptions and commissions: ✅ decided (18 Dec 2026): free during the pilot, then test prices
+
+- **Decided:** option A below. The app is free during the pilot, and it counts which feature
+  areas each account uses (counts only: no amounts, names or words). After the pilot we run price
+  interviews, aiming for free basics plus paid premium features (option B). No payment screens
+  and no prices exist in the code. A fee on each payment (option C) needs the lawyer and the
+  Bank of Ghana first.
+- **Built:**
+  - Profile says "Free during the pilot. We will tell you before anything costs money. Your
+    provider's own fees still apply."
+  - The app sends `POST /usage {area}` when a screen opens. It is stored as one count per
+    account, day and area (`feature_use`, migration 28).
+  - Counts are deleted after 12 months and when the account is closed.
+  - The privacy summary says so.
+  - Admin → Language and AI shows totals per area (accounts and times opened), never one
+    customer's counts.
+- **Commissions:** unchanged. They use the rates from each agent's own agreement, entered per
+  network.
+- **Still to do (outside the code):** price interviews with pilot users; the lawyer to confirm
+  how fees must be disclosed before any charge.
 
 - **What the PRD says:** basic consumer services are "free or affordable". Premium consumer
   features, advanced automation, agent intelligence (monthly) and business tools are

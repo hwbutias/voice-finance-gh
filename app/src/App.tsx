@@ -57,6 +57,7 @@ import { ApiActivityStore, LocalActivityStore, type ActivityBackend } from "./ac
 import { ActivityScreen } from "./components/activity/ActivityScreen";
 import { clearProfile, deleteLocalData, loadProfile, updateProfile, type Profile } from "./onboarding/flow";
 import { clearSession, LocalSignIn, ServerSignIn, sessionToken } from "./onboarding/sign-in";
+import { featureAreas } from "./usage";
 
 /** The demo user's number on the dev server (src/server/dev.ts). */
 const DEMO_PHONE = "+233244123456";
@@ -256,6 +257,15 @@ export function App() {
   const [showInsights, setShowInsights] = useState(() => fromQuery("screen", ["insights"] as const) !== null);
   /** A question from the assistant, asked again on the Insights screen. */
   const [insightsQuestion, setInsightsQuestion] = useState<string | null>(null);
+  // Decision 11: free during the pilot; count which areas are used (counts only), when signed in to the server.
+  const usageKey = data === "api" && apiStatus === "connected" && profile
+    ? featureAreas({ mode, tab, voice: voice !== null, language, bills: showBills, insights: showInsights, cash: showCash, scan: showScan }).join(",")
+    : "";
+  useEffect(() => {
+    if (!usageKey) return;
+    const client = new ApiClient();
+    for (const area of usageKey.split(",")) void client.call("POST", "/usage", { area }).catch(() => undefined);
+  }, [usageKey]);
   // The in-browser demo turns what its automation does into notifications, as the server does.
   useEffect(() => feedFromAutomation(localAutomation, localNotices), [localAutomation, localNotices]);
   // ...and its bill reminders that are due (checked whenever notifications load).

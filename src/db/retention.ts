@@ -21,6 +21,7 @@ export const RETENTION_RULES = [
   { name: "automation_processed_events", days: 90, sql: "DELETE FROM automation_processed_events WHERE processed_at < ?" },
   { name: "notifications", days: 365, sql: "DELETE FROM notifications WHERE created_at < ?" },
   { name: "assistant_events", days: 365, sql: "DELETE FROM assistant_events WHERE at < ?" },
+  { name: "feature_use", days: 365, sql: "DELETE FROM feature_use WHERE day < substr(?, 1, 10)" },
   // Five years after an account is closed, its name and phone number are removed. The money,
   // fraud and complaint records stay linked to an id that no longer says who it was.
   {

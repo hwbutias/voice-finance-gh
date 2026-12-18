@@ -35,6 +35,7 @@ job below runs daily.
 | **Notices** | notifications | **12 months** | Only useful as recent history; the money record behind each one is kept separately |
 | **Bill reminders** | bill_reminders, saved_billers | Until removed by the user or account closure; finished reminders **12 months** | Purpose ends |
 | **Assistant quality figures** (intent, language, outcome; never the words) | assistant_events | **12 months** | Statistics (s.24(2)); no words or audio are stored |
+| **Feature-use counts** (which area was opened, per day; decision 11) | feature_use | **12 months**, and at account closure | Statistics for pricing; counts only, no amounts, names or words |
 | **Spending corrections, DEMO statement lines** | insight_corrections, statement_lines (source demo) | Until account closure, then deleted (at once) | Only for the user's own insights. Money received from a provider is a money record (5 years) |
 | **Sign-in codes** | sign_in_codes, staff_codes | **24 hours** (already single-use and short-lived) | No purpose after expiry |
 | **Code-sending log** (rate limits) | sign_in_code_sends | **30 days** | Abuse limits only |
@@ -80,7 +81,7 @@ turns it off). In one transaction it deletes:
 | sign_in_code_sends | older than 30 days |
 | sessions, staff_sessions | signed out or expired more than 90 days ago |
 | automation_processed_events | older than 90 days |
-| notifications, assistant_events | older than 12 months |
+| notifications, assistant_events, feature_use | older than 12 months |
 | users (name and phone number only) | account closed more than 5 years ago |
 
 It writes one `retention_cleanup` line to the staff audit trail with counts only (no phone

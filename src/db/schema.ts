@@ -941,4 +941,16 @@ export const MIGRATIONS: readonly string[] = [
   WHEN NOT (OLD.source = 'demo' AND (SELECT closed_at FROM users WHERE id = OLD.user_id) IS NOT NULL)
   BEGIN SELECT RAISE(ABORT, 'statement lines cannot be deleted'); END;
   `,
+  // 28. Pricing (decision 11): free during the pilot, measuring which feature areas people use.
+  // Counts only: no amounts, names or words. Deleted after 12 months (docs/RETENTION.md).
+  `
+  CREATE TABLE feature_use (
+    user_id  TEXT NOT NULL REFERENCES users(id),
+    day      TEXT NOT NULL,
+    area     TEXT NOT NULL,
+    count    INTEGER NOT NULL DEFAULT 1 CHECK (count >= 1),
+    PRIMARY KEY (user_id, day, area)
+  ) STRICT;
+  CREATE INDEX feature_use_day ON feature_use(day);
+  `,
 ];

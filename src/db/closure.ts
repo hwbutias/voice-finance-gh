@@ -55,6 +55,7 @@ export function closeAccount(db: Database, userId: string, now: Date = new Date(
       saved_bills_removed: run("DELETE FROM saved_billers WHERE user_id = ?", userId),
       alerts_removed: run("DELETE FROM notifications WHERE user_id = ?", userId),
       corrections_removed: run("DELETE FROM insight_corrections WHERE user_id = ?", userId),
+      feature_use_removed: run("DELETE FROM feature_use WHERE user_id = ?", userId),
     };
     // Closed first: the database only lets DEMO statement lines of a closed account be deleted.
     run("UPDATE users SET closed_at = ?, default_account_id = NULL WHERE id = ?", at, userId);

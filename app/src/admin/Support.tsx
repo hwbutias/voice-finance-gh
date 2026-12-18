@@ -283,6 +283,20 @@ type Analytics = {
   intents: Array<{ intent: string; count: number }>;
   categoryCorrections: number;
 };
+type FeatureUse = { days: number; accounts: number; areas: Array<{ area: string; accounts: number; uses: number }> };
+const AREA: Record<string, string> = {
+  home: "Home",
+  activity: "Activity",
+  automation: "Automatic transfers",
+  bills: "Bills, airtime and data",
+  insights: "Insights",
+  cash: "Cash at an agent",
+  scan: "Scan to pay",
+  agent: "Agent mode",
+  business: "Business mode",
+  assistant: "Voice and text assistant",
+  voice_twi: "Assistant in Twi",
+};
 const OUTCOME: Record<string, string> = {
   understood: "Understood",
   unclear: "Not understood",
@@ -295,9 +309,10 @@ const OUTCOME: Record<string, string> = {
 
 export function Analytics({ api }: { api: AdminApi }) {
   const [days, setDays] = useState(30);
-  const load = useCallback(() => api.call<{ analytics: Analytics }>("GET", `/admin/analytics?days=${days}`), [api, days]);
+  const load = useCallback(() => api.call<{ analytics: Analytics; featureUse?: FeatureUse }>("GET", `/admin/analytics?days=${days}`), [api, days]);
   const { data, error } = useLoad(load);
   const a = data?.analytics;
+  const use = data?.featureUse;
   const Bar = ({ r, label }: { r: Rate; label: string }) => (
     <li className="text-sm">
       <span className="flex justify-between">
@@ -374,6 +389,34 @@ export function Analytics({ api }: { api: AdminApi }) {
               ))}
             </ul>
           </div>
+          {use && (
+            <div className={`${card} col-span-2`}>
+              <h2 className="text-sm font-semibold">Feature use ({use.accounts} {use.accounts === 1 ? "account" : "accounts"})</h2>
+              <p className="mt-1 text-xs text-muted">
+                The app is free during the pilot (decision 11). These totals show which parts people use, for the price interviews. Counts only: no amounts, names or words, and no single customer's counts.
+              </p>
+              <table className="mt-2 w-full text-sm">
+                <thead>
+                  <tr className="text-left text-xs text-muted">
+                    <th className="py-1 font-medium">Area</th>
+                    <th className="py-1 text-right font-medium">Accounts</th>
+                    <th className="py-1 text-right font-medium">Share of accounts</th>
+                    <th className="py-1 text-right font-medium">Times opened</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {use.areas.map((r) => (
+                    <tr key={r.area} className="border-t border-line">
+                      <td className="py-1">{AREA[r.area] ?? r.area}</td>
+                      <td className="py-1 text-right tabular-nums">{r.accounts}</td>
+                      <td className="py-1 text-right tabular-nums">{use.accounts ? pct(r.accounts / use.accounts) : "–"}</td>
+                      <td className="py-1 text-right tabular-nums">{r.uses}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
       )}
     </section>

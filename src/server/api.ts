@@ -14,6 +14,7 @@ import { createInsightsApi } from "./insights.js";
 import { FeatureFlags } from "../db/index.js";
 import { json, problem, type ApiRequest, type ApiResponse, type Handler } from "./http.js";
 import { createNotificationsApi } from "./notifications.js";
+import { createUsageApi } from "./usage.js";
 import { createPaymentsApi, type PaymentsDeps } from "./payments.js";
 import { createSafetyApi } from "./safety.js";
 import { createSweepRunner } from "./sweeps.js";
@@ -49,6 +50,7 @@ export function createApi(deps: ApiDeps) {
   const manage = createAccountsApi(deps);
   const bills = createBillsApi(deps);
   const notifications = createNotificationsApi(deps);
+  const usage = createUsageApi(deps);
   const business = createBusinessApi(deps);
   const insights = createInsightsApi(deps);
   const safety = createSafetyApi(deps);
@@ -89,6 +91,8 @@ export function createApi(deps: ApiDeps) {
         ? speech(request)
       : request.path.startsWith("/push/")
         ? push.handler(request)
+      : request.path === "/usage"
+        ? usage(request)
       : request.path === "/notifications" || request.path.startsWith("/notifications/")
         ? notifications(request)
       : request.path.startsWith("/business/")
