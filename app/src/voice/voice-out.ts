@@ -50,12 +50,13 @@ export class BrowserVoice implements SpeechOutput {
     if (!this.synth || !this.Utterance) return;
     this.synth.cancel();
     const utterance = new this.Utterance(text);
-    const voices = this.synth.getVoices();
-    // Prefer a Ghanaian English voice, then British, then any English.
-    const voice = voices.find((v) => v.lang === "en-GH") ?? voices.find((v) => v.lang === "en-GB") ?? voices.find((v) => v.lang.startsWith("en"));
-    utterance.lang = "en-GH";
+    // The most natural English voice on this device (see pickVoice). Its own language tag is used,
+    // never a forced "en-GH": with no Ghanaian voice installed, that tag made some browsers fall
+    // back to an unrelated voice.
+    const voice = pickVoice(this.synth.getVoices(), "en");
+    utterance.lang = voice?.lang ?? "en-GB";
     if (voice) utterance.voice = voice;
-    utterance.rate = 1;
+    utterance.rate = 0.95;
     this.synth.speak(utterance);
   }
 
@@ -87,10 +88,6 @@ export class BrowserVoice implements SpeechOutput {
 }
 
 /**
- * The best built-in voice for a language, or null. English: Ghanaian, then British, then
- * any English. Twi: an Akan or Twi voice ("ak", "tw"), never an English one.
- */
-/**
  * Browsers load their voices a moment after the page opens (Chrome starts with none): call
  * `listener` when the list changes, so "no voice for this language" can be checked again.
  */
@@ -101,11 +98,34 @@ export function onVoicesChanged(listener: () => void): () => void {
   return () => synth.removeEventListener("voiceschanged", listener);
 }
 
-export function pickVoice<V extends { lang: string }>(voices: readonly V[], language: Language): V | null {
+/**
+ * The best built-in voice for a language, or null. Twi: an Akan or Twi voice ("ak", "tw"),
+ * never an English one. English: the most natural-sounding one, by name (neural and online
+ * voices first, then well-known clear ones), then Ghanaian, British, American, then any English.
+ * Novelty voices (macOS "Bubbles", "Zarvox"…) are never picked.
+ */
+export function pickVoice<V extends { lang: string; name?: string }>(voices: readonly V[], language: Language): V | null {
   const lang = (v: V) => v.lang.toLowerCase().replace("_", "-");
   if (language === "tw") return voices.find((v) => /^(ak|tw)(-|$)/.test(lang(v))) ?? null;
-  return voices.find((v) => lang(v) === "en-gh") ?? voices.find((v) => lang(v) === "en-gb") ?? voices.find((v) => lang(v).startsWith("en")) ?? null;
+  const english = voices.filter((v) => lang(v).startsWith("en") && !NOVELTY.test(v.name ?? ""));
+  if (!english.length) return null;
+  const score = (v: V) => {
+    const name = v.name ?? "";
+    const l = lang(v);
+    let s = 0;
+    if (/natural|neural|online|premium|enhanced/i.test(name)) s += 40;
+    if (/google (uk|us) english/i.test(name)) s += 30;
+    if (/samantha|daniel|serena|karen|moira|aria|jenny|sonia|libby|ryan|guy|emma|brian/i.test(name)) s += 20;
+    if (l === "en-gh") s += 12;
+    else if (l === "en-gb") s += 10;
+    else if (l === "en-us") s += 8;
+    else if (/^en-(au|ie|za|ng|ke|ca|nz)$/.test(l)) s += 5;
+    return s;
+  };
+  return english.reduce((best, v) => (score(v) > score(best) ? v : best));
 }
+
+const NOVELTY = /albert|bad news|bahh|bells|boing|bubbles|cellos|good news|jester|organ|superstar|trinoids|whisper|wobble|zarvox|fred|junior|ralph|kathy|eddy|flo|grandma|grandpa|reed|rocko|sandy|shelley/i;
 
 /**
  * What to say aloud for a reply, or null to stay quiet.
