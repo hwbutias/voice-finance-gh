@@ -114,8 +114,18 @@ people, not code. We keep the open decisions listed at the end.
     (`e2e/twi-speech.spec.ts`): the 16 kHz WAV reached it with the server's key, and the Twi
     text was answered. Also checked against the real Khaya service (free plan): Khaya's own Twi
     voice saying "Me sika sɛn?" was played into the browser's fake microphone, came back as
-    "Me sika sɛn", and the app answered with the balances in Twi. Not yet: spoken Twi replies (Khaya TTS) and the `eval/` benchmark with
-    real speakers.
+    "Me sika sɛn", and the app answered with the balances in Twi. Not yet: the `eval/`
+    benchmark with real speakers.
+  - ✅ Spoken Twi (Khaya AI's voice). Replies in the conversation, spoken alerts and the
+    onboarding steps are read in Twi with Khaya's female voice when the server has the key
+    (`POST /speech/say` → MP3; `app/src/voice/twi-voice.ts`). English stays on the phone's own
+    voice (free). Amounts are read as words ("sidi 1250", "sidi 12 ne pesewa 5", drafts for
+    review); hidden balances are never sent or read. Recent sentences are cached on the server
+    and the phone, so repeats cost nothing. Limits: 20 sentences a minute per user, and 20 a
+    minute shared by everyone not yet signed in (onboarding reads aloud before sign-in); 400
+    characters each. Checked with a stand-in in the browser tests, and against the real Khaya
+    voice: the balance answer came back as a 6.7-second MP3 that Chromium played. The other
+    ask screens (insights, business, agent) still speak English only.
   - ✅ Review pack (`docs/twi-review/`, `app/src/review/`). `npm run twi:export` writes a
     spreadsheet (CSV, opens in Excel or Google Sheets) of all 1,278 Twi texts beside the
     English: 1,091 to change freely, 122 with gaps the app fills ({name}, {amount}), and 65
@@ -234,8 +244,9 @@ needs credentials from a Kowri rep.
 - ✅ **Spoken alerts** (voice is primary): "Read new alerts aloud" on the Notifications screen,
   off by default. While the app is open, new notices are read with this phone's own voice
   (free, no speech service): up to two in full, then "and N more". Never while the assistant
-  is open; never amounts while balances are hidden; Twi only with a Twi voice (most phones
-  have none, so the switch says alerts are shown, not read). Turning it on says a short
+  is open; never amounts while balances are hidden; Twi only with a Twi voice: Khaya's when
+  the server has it on, otherwise the phone's (most phones have none, so the switch says
+  alerts are shown, not read). Turning it on says a short
   sample. The screen re-checks when the browser finishes loading its voices.
   `app/src/notifications/spoken.ts`, tests in `spoken.test.ts` (5). Checked in a browser with
   a recording voice: the sample, "Money received. GH₵50.00 arrived in MTN MoMo." after money
@@ -501,8 +512,8 @@ needs credentials from a Kowri rep.
   choice of Simple (big buttons) or Full, with pictures. It uses the phone's built-in voice
   (free, no service): English always where a voice exists; Twi only with an Akan or Twi
   voice, never an English voice reading Twi. Most phones have no Twi voice, so the screen
-  says so and suggests help from family or an agent; real Twi speech waits for the speech
-  service decision. The Twi scripts are drafts for native-speaker review.
+  says so and suggests help from family or an agent. With Khaya's voice switched on (decision
+  3), the steps are read in Twi on any phone. The Twi scripts are drafts for native-speaker review.
 - ⛔ Feature-phone (IVR): needs telecom partners.
 
 ## Cross-cutting (§25, §41)

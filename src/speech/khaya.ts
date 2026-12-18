@@ -100,3 +100,57 @@ export function khayaFromEnv(env: NodeJS.ProcessEnv): Transcriber | null {
   const baseUrl = env.KHAYA_ASR_URL?.trim();
   return apiKey ? khayaTranscriber({ apiKey, ...(baseUrl ? { baseUrl } : {}) }) : null;
 }
+
+// ---- Text to speech (Khaya TTS) ------------------------------------------------------
+//
+// From Khaya's reference (docs.khaya.ai/tts/overview, read 18 Dec 2026):
+// - POST https://api.khaya.ai/tts/v1/synthesize, JSON {text, language, speaker_id, format}
+// - speakers: male_low (default), male_high, female; formats: wav, mp3, ogg
+// - 200 → the audio itself; 1 credit per character; text up to 50,000 characters.
+
+export const KHAYA_TTS_URL = "https://api.khaya.ai/tts/v1";
+
+export type Synthesis = { ok: true; audio: Uint8Array; contentType: string } | { ok: false; error: TranscribeError; code: string | null };
+
+export interface Synthesizer {
+  synthesize(text: string, language: SpeechLanguage): Promise<Synthesis>;
+}
+
+export function khayaSynthesizer(options: { apiKey: string; fetch?: Fetch; baseUrl?: string; timeoutMs?: number; speaker?: "female" | "male_low" | "male_high"; log?: (line: string) => void }): Synthesizer {
+  const send: Fetch = options.fetch ?? ((input, init) => fetch(input, init));
+  const baseUrl = options.baseUrl ?? KHAYA_TTS_URL;
+  const timeoutMs = options.timeoutMs ?? 20_000;
+  const log = options.log ?? ((line: string) => console.error(line));
+  return {
+    async synthesize(text, language) {
+      let res: Response;
+      try {
+        res = await send(`${baseUrl}/synthesize`, {
+          method: "POST",
+          headers: { Authorization: `Bearer ${options.apiKey}`, "Content-Type": "application/json" },
+          // MP3: small, so it suits phones on low data.
+          body: JSON.stringify({ text, language, speaker_id: options.speaker ?? "female", format: "mp3" }),
+          signal: AbortSignal.timeout(timeoutMs),
+        });
+      } catch {
+        return { ok: false, error: "unavailable", code: null };
+      }
+      if (res.ok) {
+        const audio = new Uint8Array(await res.arrayBuffer());
+        if (audio.length === 0) return { ok: false, error: "unavailable", code: null };
+        return { ok: true, audio, contentType: (res.headers.get("content-type") ?? "audio/mpeg").split(";")[0]!.trim() };
+      }
+      const code = codeOf((await res.json().catch(() => null)) as unknown);
+      const error = errorFor(res.status);
+      if (error === "rejected" || error === "no_credit") log(`Khaya voice: ${res.status} ${code ?? ""}`.trim());
+      return { ok: false, error, code };
+    },
+  };
+}
+
+/** Khaya's voice only when KHAYA_API_KEY is set. KHAYA_TTS_URL points at a stand-in for local tests only. */
+export function khayaVoiceFromEnv(env: NodeJS.ProcessEnv): Synthesizer | null {
+  const apiKey = env.KHAYA_API_KEY?.trim();
+  const baseUrl = env.KHAYA_TTS_URL?.trim();
+  return apiKey ? khayaSynthesizer({ apiKey, ...(baseUrl ? { baseUrl } : {}) }) : null;
+}

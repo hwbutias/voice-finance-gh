@@ -70,4 +70,26 @@ test("speaking in Twi: the recording goes through our server to Khaya and the an
   // Tone plus the pause that ends listening: about 2–6 seconds at 32,000 bytes a second (the fake mic may start mid-pause).
   expect(last.bytes as number).toBeGreaterThan(32_000 * 2);
   expect(last.bytes as number).toBeLessThan(32_000 * 6);
+
+  // The answer is read aloud with Khaya's Twi voice: amounts as words, our server's key.
+  await expect
+    .poll(async () => ((await (await fetch(`${FAKE_KHAYA}/spoken`)).json()) as Array<{ text: string }>).map((s) => s.text).join(" | "))
+    // Balances depend on what earlier tests did (one shared database), so check the shape.
+    .toMatch(/Wo sika: AT Money: sidi \d+.*MTN MoMo: sidi \d+.*Ne nyinaa: sidi \d+/);
+  expect(((await (await fetch(`${FAKE_KHAYA}/spoken`)).json()) as Array<{ text: string }>).at(-1)!.text).not.toContain("GH₵");
+  const spoken = (await (await fetch(`${FAKE_KHAYA}/spoken`)).json()) as Array<Record<string, unknown>>;
+  expect(spoken.at(-1)).toMatchObject({ language: "twi", speaker_id: "female", format: "mp3", authorization: "Bearer e2e-khaya-key" });
+});
+
+test("onboarding in Twi can read its steps aloud before sign-in", async ({ page }) => {
+  page.on("pageerror", (error) => {
+    throw error;
+  });
+  const before = ((await (await fetch(`${FAKE_KHAYA}/spoken`)).json()) as unknown[]).length;
+  await page.goto("/?data=api&lang=tw&onboarding=1");
+  // "Read this to me" is offered only when there's a Twi voice: here, Khaya's through our server.
+  const readToMe = page.getByRole("button", { name: /^Kenkan ma me/ });
+  await expect(readToMe).toBeVisible();
+  await readToMe.click();
+  await expect.poll(async () => ((await (await fetch(`${FAKE_KHAYA}/spoken`)).json()) as unknown[]).length).toBeGreaterThan(before);
 });

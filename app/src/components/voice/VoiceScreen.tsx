@@ -22,7 +22,7 @@ type Props = {
   onClose: () => void;
   /** Opened from "Type a request": focus the box. */
   startTyping?: boolean;
-  /** Reads replies aloud (English only). */
+  /** Reads replies aloud (English; Twi when a Twi voice is on). */
   voiceOut?: SpeechOutput;
   /** The user hid balances on Home: never read them aloud. */
   hideBalances?: boolean;
@@ -56,7 +56,8 @@ export function VoiceScreen({ session, t, language, onClose, startTyping = false
   const realMic = session.canListen && kind !== null;
   const [consented, setConsented] = useState(hasVoiceConsent);
   const [asking, setAsking] = useState(false);
-  const canSpeak = voiceOut?.available === true && language === "en";
+  // English with the phone's voice; Twi only with a Twi voice (Khaya's, through our server).
+  const canSpeak = voiceOut?.available === true && (language === "en" || voiceOut.canSpeak?.(language) === true);
   const [muted, setMuted] = useState(repliesMuted);
   const latest = state.messages.at(-1);
   // Read each new reply aloud once (not when muted, and never while listening).
@@ -64,8 +65,10 @@ export function VoiceScreen({ session, t, language, onClose, startTyping = false
   useEffect(() => {
     if (!canSpeak || muted || latest?.from !== "assistant" || spoken.current === latest) return;
     spoken.current = latest;
-    const text = spokenReply(latest.message, { language, hideBalances });
-    if (text) voiceOut?.speak(text);
+    const text = spokenReply(latest.message, { language, hideBalances, twi: canSpeak });
+    if (!text) return;
+    if (language === "en") voiceOut?.speak(text);
+    else voiceOut?.speakIn?.(text, language);
   }, [latest, canSpeak, muted, language, hideBalances, voiceOut]);
   useEffect(() => {
     if (phase === "listening") voiceOut?.stop();

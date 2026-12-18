@@ -3,8 +3,9 @@
  * the voice service can be swapped (Twi voices need a specialised service).
  *
  * BrowserVoice uses the browser's built-in voices (speechSynthesis): free.
- * Only English is spoken for now: no browser has a Twi voice, and reading Twi
- * with an English voice would be wrong. In Twi the reply is shown, not spoken.
+ * Most phones have no Twi voice, and reading Twi with an English voice would be
+ * wrong. Twi is spoken with Khaya AI's voice when the server has it switched on
+ * (AppVoice in twi-voice.ts); otherwise in Twi the reply is shown, not spoken.
  *
  * Discreet audio (PRD: crowded markets): replies can be muted, and when the
  * user has hidden their balances, balances are never read aloud.
@@ -16,6 +17,10 @@ import type { AssistantMessage } from "./session";
 export interface SpeechOutput {
   readonly available: boolean;
   speak(text: string): void;
+  /** Whether this voice can speak the language (Twi: Khaya's voice, or a Twi voice on the phone). */
+  canSpeak?(language: Language): boolean;
+  /** Say `text` in `language`; false (and silent) without a voice for it. */
+  speakIn?(text: string, language: Language): boolean;
   /** Stop talking now (before listening, so the microphone doesn't hear us). */
   stop(): void;
 }
@@ -104,11 +109,15 @@ export function pickVoice<V extends { lang: string }>(voices: readonly V[], lang
 
 /**
  * What to say aloud for a reply, or null to stay quiet.
- * English only; with balances hidden, a balance reply is replaced by a
- * pointer to the screen.
+ * English always; Twi only when there's a Twi voice (`twi`). With balances hidden, a balance
+ * reply is replaced by a pointer to the screen. Twi amounts are turned into words by the voice.
  */
-export function spokenReply(message: AssistantMessage, options: { language: Language; hideBalances: boolean }): string | null {
-  if (options.language !== "en") return null;
+export function spokenReply(message: AssistantMessage, options: { language: Language; hideBalances: boolean; twi?: boolean }): string | null {
+  if (options.language === "tw") {
+    if (!options.twi) return null;
+    if (message.kind === "balances" && options.hideBalances) return "Wo sika wɔ screen no so.";
+    return assistantText(message, "tw");
+  }
   if (message.kind === "balances" && options.hideBalances) return "Your balances are on the screen.";
   return sayMoney(assistantText(message, "en")).replace(/\s·\s/g, ", ");
 }

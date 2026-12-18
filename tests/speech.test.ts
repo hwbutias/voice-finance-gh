@@ -6,8 +6,8 @@ import { createServer, type IncomingMessage, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { serve, type ApiRequest } from "../src/server/http.js";
-import { createSpeechApi, SPEECH_PER_MINUTE } from "../src/server/speech.js";
-import { khayaFromEnv, khayaTranscriber, type Transcriber, type Transcription } from "../src/speech/khaya.js";
+import { createSpeechApi, SAY_ANONYMOUS_PER_MINUTE, SAY_MAX_CHARS, SAY_PER_MINUTE, SPEECH_PER_MINUTE } from "../src/server/speech.js";
+import { khayaFromEnv, khayaSynthesizer, khayaTranscriber, khayaVoiceFromEnv, type Synthesis, type Synthesizer, type Transcriber, type Transcription } from "../src/speech/khaya.js";
 
 /** A stand-in for api.khaya.ai: records each request and answers as told. */
 let khaya: Server;
@@ -95,8 +95,8 @@ describe("/speech endpoints", () => {
     const off = createSpeechApi({ authenticate: signedIn, transcriber: null });
     const on = createSpeechApi({ authenticate: signedIn, transcriber: fixed({ ok: true, text: "x" }) });
     const status = (h: typeof off) => h({ method: "GET", path: "/speech/status", query: {}, headers: { authorization: "user-1" }, body: undefined });
-    expect((await status(off)).body).toEqual({ twi: false });
-    expect((await status(on)).body).toEqual({ twi: true });
+    expect((await status(off)).body).toEqual({ twi: false, twiVoice: false });
+    expect((await status(on)).body).toEqual({ twi: true, twiVoice: false });
   });
 
   it("returns only the text, for signed-in users", async () => {
@@ -153,5 +153,89 @@ describe("/speech endpoints", () => {
     } finally {
       await new Promise<void>((r) => server.close(() => r()));
     }
+  });
+});
+
+describe("Khaya voice (text to speech)", () => {
+  it("asks for MP3 in the female voice and returns the audio", async () => {
+    const t = khayaSynthesizer({ apiKey: "test-key", baseUrl: base.replace("/asr/v1", "/tts/v1"), fetch: async (url, init) => {
+      seen.push({ url, headers: init.headers as Record<string, string>, body: Buffer.from(String(init.body)) });
+      return new Response(new Uint8Array([73, 68, 51]), { status: 200, headers: { "Content-Type": "audio/mpeg" } });
+    } });
+    expect(await t.synthesize("Wo sika: sidi 1250.", "twi")).toEqual({ ok: true, audio: new Uint8Array([73, 68, 51]), contentType: "audio/mpeg" });
+    expect(seen[0]!.url).toBe(base.replace("/asr/v1", "/tts/v1") + "/synthesize");
+    expect((seen[0]!.headers as Record<string, string>).Authorization).toBe("Bearer test-key");
+    expect(JSON.parse(seen[0]!.body.toString())).toEqual({ text: "Wo sika: sidi 1250.", language: "twi", speaker_id: "female", format: "mp3" });
+  });
+
+  it("maps errors like speech to text, and an empty reply is unavailable", async () => {
+    const logged: string[] = [];
+    const answer = (status: number, body: BodyInit | null) =>
+      khayaSynthesizer({ apiKey: "k", log: (l) => logged.push(l), fetch: async () => new Response(body, { status }) }).synthesize("Yoo", "twi");
+    expect(await answer(402, JSON.stringify({ detail: { error: "INSUFFICIENT_CREDITS" } }))).toEqual({ ok: false, error: "no_credit", code: "INSUFFICIENT_CREDITS" });
+    expect(await answer(429, JSON.stringify({ detail: { error: "RATE_LIMIT_EXCEEDED" } }))).toEqual({ ok: false, error: "rate_limited", code: "RATE_LIMIT_EXCEEDED" });
+    expect(await answer(200, null)).toEqual({ ok: false, error: "unavailable", code: null });
+    expect(logged).toEqual(["Khaya voice: 402 INSUFFICIENT_CREDITS"]);
+    expect(await khayaSynthesizer({ apiKey: "k", baseUrl: "http://127.0.0.1:9/tts/v1" }).synthesize("Yoo", "twi")).toEqual({ ok: false, error: "unavailable", code: null });
+  });
+
+  it("is on only when KHAYA_API_KEY is set", () => {
+    expect(khayaVoiceFromEnv({})).toBeNull();
+    expect(khayaVoiceFromEnv({ KHAYA_API_KEY: "k" })).not.toBeNull();
+  });
+});
+
+describe("/speech/say", () => {
+  const signedIn = (r: ApiRequest) => (r.headers.authorization === "user-1" ? "user-1" : null);
+  const counting = (result: Synthesis = { ok: true, audio: new Uint8Array([1, 2, 3]), contentType: "audio/mpeg" }): Synthesizer & { calls: string[] } => {
+    const s = { calls: [] as string[], synthesize: async (text: string) => (s.calls.push(text), result) };
+    return s;
+  };
+  const say = (handler: ReturnType<typeof createSpeechApi>, text: unknown, user: string | null = "user-1", language: unknown = "twi") =>
+    handler({ method: "POST", path: "/speech/say", query: {}, headers: user ? { authorization: user } : {}, body: { text, language } }) as Promise<{ status: number; body: any }>;
+
+  it("returns the audio as base64 and says whether the voice is on", async () => {
+    const voice = counting();
+    const handler = createSpeechApi({ authenticate: signedIn, transcriber: null, synthesizer: voice });
+    expect(await say(handler, "Wo sika: sidi 1250.")).toEqual({ status: 200, body: { audio: "AQID", type: "audio/mpeg" } });
+    expect((await handler({ method: "GET", path: "/speech/status", query: {}, headers: {}, body: undefined })).body).toEqual({ twi: false, twiVoice: true });
+    expect((await say(createSpeechApi({ authenticate: signedIn, transcriber: null }), "Yoo")).body.error).toBe("voice_not_configured");
+  });
+
+  it("refuses empty, too long or unknown-language text before calling Khaya", async () => {
+    const voice = counting();
+    const handler = createSpeechApi({ authenticate: signedIn, transcriber: null, synthesizer: voice });
+    expect((await say(handler, "  ")).body.error).toBe("invalid_text");
+    expect((await say(handler, "a".repeat(SAY_MAX_CHARS + 1))).body.error).toBe("invalid_text");
+    expect((await say(handler, 5)).body.error).toBe("invalid_text");
+    expect((await say(handler, "Yoo", "user-1", "fr")).body.error).toBe("invalid_language");
+    expect(voice.calls).toEqual([]);
+  });
+
+  it("doesn't pay twice for a sentence said recently, and repeats don't count against the limit", async () => {
+    const voice = counting();
+    const handler = createSpeechApi({ authenticate: signedIn, transcriber: null, synthesizer: voice });
+    for (let i = 0; i < SAY_PER_MINUTE + 5; i++) expect((await say(handler, "Akwaaba")).status).toBe(200);
+    expect(voice.calls).toEqual(["Akwaaba"]);
+  });
+
+  it("limits each user, and everyone not signed in together (onboarding)", async () => {
+    let clock = new Date("2026-12-18T10:00:00Z");
+    const voice = counting();
+    const handler = createSpeechApi({ authenticate: signedIn, transcriber: null, synthesizer: voice, now: () => clock });
+    for (let i = 0; i < SAY_PER_MINUTE; i++) expect((await say(handler, `user ${i}`)).status).toBe(200);
+    expect((await say(handler, "one more")).body.error).toBe("too_many_requests");
+    for (let i = 0; i < SAY_ANONYMOUS_PER_MINUTE; i++) expect((await say(handler, `visitor ${i}`, null)).status).toBe(200);
+    expect((await say(handler, "visitor more", null)).body.error).toBe("too_many_requests");
+    expect((await say(handler, "visitor more", "someone-unknown")).body.error).toBe("too_many_requests");
+    clock = new Date("2026-12-18T10:01:01Z");
+    expect((await say(handler, "visitor more", null)).status).toBe(200);
+  });
+
+  it("tells the app when the voice isn't working, so replies are only shown", async () => {
+    const failing = (error: "unavailable" | "rate_limited" | "no_credit") => createSpeechApi({ authenticate: signedIn, transcriber: null, synthesizer: counting({ ok: false, error, code: null }) });
+    expect((await say(failing("unavailable"), "Yoo")).body.error).toBe("voice_unavailable");
+    expect((await say(failing("no_credit"), "Yoo")).body.error).toBe("voice_unavailable");
+    expect((await say(failing("rate_limited"), "Yoo")).body.error).toBe("too_many_requests");
   });
 });

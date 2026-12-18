@@ -14,8 +14,9 @@ Simulation-first core logic. No real money moves. The first real provider connec
 the **MTN MoMo sandbox** (test money only): set `MOMO_COLLECTION_KEY` and
 `MOMO_DISBURSEMENT_KEY` and it appears under *Add an account*. See
 [docs/MTN-MOMO.md](docs/MTN-MOMO.md). Twi speech (decision 3) uses **Khaya AI** when `KHAYA_API_KEY` is
-set on the server (each request uses Khaya credits; the key never reaches the phone); without
-it, the microphone is English only. Live (real-money) integrations are enabled only after
+set on the server, both for listening and for spoken Twi replies (each request uses Khaya
+credits; the key never reaches the phone); without it, the microphone and spoken replies are
+English only. Live (real-money) integrations are enabled only after
 provider approval, security review and regulatory requirements are met.
 
 ## Getting started

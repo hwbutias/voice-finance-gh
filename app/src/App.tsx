@@ -43,7 +43,7 @@ import { RecipientBook } from "./recipients/book";
 import { ApiTextAssistant } from "./voice/assistant";
 import { BrowserSpeech } from "./voice/speech";
 import { BrowserRecorder, ServerSpeech, serverTranscribe } from "./voice/server-speech";
-import { BrowserVoice } from "./voice/voice-out";
+import { AppVoice } from "./voice/twi-voice";
 import { ICON } from "./components/icon";
 import { STRINGS, type Language } from "./i18n";
 import { Onboarding } from "./components/onboarding/Onboarding";
@@ -116,7 +116,9 @@ export function App() {
   // Decision 3: Twi speech through our server and Khaya AI, when the server has it switched on.
   const [twiSpeech] = useState(() => new ServerSpeech(new BrowserRecorder(), serverTranscribe()));
   const [twiSpeechOn, setTwiSpeechOn] = useState(false);
-  const [voiceOut] = useState(() => new BrowserVoice());
+  // English with the phone's voice; Twi with Khaya's voice when the server has it on (decision 3).
+  const [voiceOut] = useState(() => new AppVoice());
+  const [, setTwiVoiceOn] = useState(false);
   const [hidden, setHidden] = useState(false);
   // Phase 5: text size and simplified mode (?text=large&simple=1 for screenshots).
   const [textSize, setTextSize] = useState<TextSize>(() => fromQuery("text", TEXT_SIZES) ?? loadTextSize());
@@ -364,8 +366,13 @@ export function App() {
       if (ok && sessionToken() && deviceAlertsOn()) void refreshPush(new ApiClient(), language, hidden);
       if (ok)
         void new ApiClient()
-          .call<{ twi: boolean }>("GET", "/speech/status")
-          .then((answer) => live && setTwiSpeechOn(answer.ok && answer.body.twi === true))
+          .call<{ twi: boolean; twiVoice?: boolean }>("GET", "/speech/status")
+          .then((answer) => {
+            if (!live) return;
+            setTwiSpeechOn(answer.ok && answer.body.twi === true);
+            voiceOut.twiOn = answer.ok && answer.body.twiVoice === true;
+            setTwiVoiceOn(voiceOut.twiOn);
+          })
           .catch(() => {});
     });
     return () => {

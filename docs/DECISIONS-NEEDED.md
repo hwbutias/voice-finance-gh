@@ -136,7 +136,8 @@ That is weaker evidence: confirm every row with the provider before signing.
   training, storage and location questions (below); move to a paid plan before real customers.
 - **Built (18 Dec 2026):** Twi speech to text through our server (`src/speech/khaya.ts`,
   `src/server/speech.ts`, `app/src/voice/server-speech.ts`), from Khaya's reference at
-  docs.khaya.ai. On when `KHAYA_API_KEY` is set. Tested with a stand-in; not yet with a real key.
+  docs.khaya.ai, and spoken Twi with Khaya's voice (`POST /speech/say`). On when
+  `KHAYA_API_KEY` is set. Checked against the real service on the free plan.
 - **What Khaya's docs and terms say (read 18 Dec 2026):**
   - Free Developer plan: 50,000 credits a month, 10 requests a minute. Speech costs 5
     credits a second, so about 2.8 hours of audio. All three APIs are on every plan.

@@ -222,7 +222,7 @@ profile.voiceConsent,profile,Change freely,,Use the microphone,Fa microphone no 
 profile.voiceConsentOn,profile,Change freely,,On: what you say becomes text in your browser; recordings are not kept,Ɛso: deɛ woka bɛyɛ nkyerɛwee wɔ wo browser mu; yɛnkora nne no,,,,
 profile.voiceConsentOff,profile,Change freely,,Off: you'll be asked before the microphone is used,Ɛdum: yɛbɛbisa wo ansa na yɛde microphone no adi dwuma,,,,
 profile.spokenReplies,profile,Change freely,,Read replies aloud,Kenkan mmuaeɛ no dennen,,,,
-profile.spokenRepliesHelp,profile,Change freely,,English only. Balances are never read aloud while hidden.,"Borɔfo nko ara. Sɛ sika no ahinta a, yɛnkenkan.",,,,
+profile.spokenRepliesHelp,profile,Change freely,,English with this phone's voice; Twi with Khaya AI's voice when it's switched on. Balances are never read aloud while hidden.,"Borɔfo de fon yi nne; Twi de Khaya AI nne sɛ wɔabue so a. Sɛ sika no ahinta a, yɛnkenkan.",,,,
 profile.contacts,profile,Change freely,,Match names to my contacts,Hwehwɛ din wɔ me contacts mu,,,,
 profile.contactsHelp,profile,Change freely,,Off: only phone numbers and your saved recipients work. Contact names are never sent to the AI.,Ɛdum: fon nɔma ne wɔn a woakora wɔn nko ara na ɛyɛ adwuma. Yɛmmfa contacts din mma AI no da.,,,,
 profile.recipients,profile,Change freely,,Saved and recent recipients,Wɔn a woakora wɔn ne wɔn a woatua wɔn nnansa yi,,,,

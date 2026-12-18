@@ -48,7 +48,7 @@ export default defineConfig({
     {
       command: "node dist/src/server/main.js",
       url: `${API}/assistant/status`,
-      env: { ...offline, PORT: "8797", VF_DB: join(tmpdir(), `vf-e2e-api-${run}.db`), VF_DEV_TOKEN: DEV_TOKEN, KHAYA_API_KEY: "e2e-khaya-key", KHAYA_ASR_URL: `${FAKE_KHAYA}/asr/v1` },
+      env: { ...offline, PORT: "8797", VF_DB: join(tmpdir(), `vf-e2e-api-${run}.db`), VF_DEV_TOKEN: DEV_TOKEN, KHAYA_API_KEY: "e2e-khaya-key", KHAYA_ASR_URL: `${FAKE_KHAYA}/asr/v1`, KHAYA_TTS_URL: `${FAKE_KHAYA}/tts/v1` },
       // 401 without a token still counts as "up" for Playwright.
       timeout: 120_000,
       reuseExistingServer: false,
