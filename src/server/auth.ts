@@ -38,6 +38,12 @@ export const SESSION_TTL_MS = 30 * 24 * 60 * 60_000;
 export const LOCK_AFTER_WRONG = 10;
 export const LOCK_WINDOW_MS = 60 * 60_000;
 export const MAX_CODES_PER_DAY = 10;
+/** Per internet address, per 15 minutes: code requests and code checks (stops one machine trying many numbers). */
+export const ADDRESS_WINDOW_MS = 15 * 60_000;
+export const CODE_REQUESTS_PER_ADDRESS = 10;
+export const CODE_CHECKS_PER_ADDRESS = 30;
+/** Codes sent across all numbers in an hour (VF_MAX_CODES_PER_HOUR): a ceiling on SMS spending if the limits above are dodged. */
+export const DEFAULT_MAX_CODES_PER_HOUR = 300;
 
 export type AuthDeps = {
   db: Database;
@@ -50,6 +56,8 @@ export type AuthDeps = {
   sendCode?: (e164: string, code: string) => Promise<void>;
   /** Real mode: only these numbers may sign in (the invite list for the first trial). */
   allowPhone?: (e164: string) => boolean;
+  /** Settings: VF_MAX_CODES_PER_HOUR. */
+  env?: NodeJS.ProcessEnv;
 };
 
 const sha256 = (value: string) => createHash("sha256").update(value).digest("hex");
@@ -105,9 +113,27 @@ export function createAuthApi(deps: AuthDeps, authenticate: Authenticate): Handl
     LOCK_AFTER_WRONG;
   const LOCKED = () => problem(429, "locked", "Too many wrong codes for this number. For your safety, try again in an hour.");
 
+  // Per-address counters, kept in memory (they only need to last 15 minutes).
+  const byAddress = new Map<string, number[]>();
+  const addressOf = (request: ApiRequest) => (request.headers["x-forwarded-for"] ?? "").split(",")[0]!.trim() || null;
+  /** Counts this request; true when the address is over `limit` in the window. Requests with no address aren't counted. */
+  const overAddressLimit = (request: ApiRequest, kind: string, limit: number, at: Date) => {
+    const address = addressOf(request);
+    if (!address) return false;
+    const key = `${kind}:${address}`;
+    const recent = (byAddress.get(key) ?? []).filter((t) => at.getTime() - t < ADDRESS_WINDOW_MS);
+    recent.push(at.getTime());
+    byAddress.set(key, recent);
+    if (byAddress.size > 50_000) for (const [k, v] of byAddress) if (at.getTime() - v[v.length - 1]! >= ADDRESS_WINDOW_MS) byAddress.delete(k);
+    return recent.length > limit;
+  };
+  const SLOW_DOWN = () => problem(429, "too_many_requests", "Too many tries from this connection. Wait 15 minutes and try again.");
+  const maxPerHour = Number(deps.env?.VF_MAX_CODES_PER_HOUR ?? DEFAULT_MAX_CODES_PER_HOUR) || DEFAULT_MAX_CODES_PER_HOUR;
+
   const router = new Router();
 
   router.add("POST", "/auth/register", async (request) => {
+    if (overAddressLimit(request, "register", CODE_REQUESTS_PER_ADDRESS, now())) return SLOW_DOWN();
     const body = RegisterBody.safeParse(request.body);
     if (!body.success) return badRequest(body.error.issues);
     const phone = normalizeGhanaPhone(body.data.phone);
@@ -123,6 +149,8 @@ export function createAuthApi(deps: AuthDeps, authenticate: Authenticate): Handl
     if (previous && at.getTime() - Date.parse(previous.sent_at) < RESEND_AFTER_MS) {
       return problem(429, "wait_before_resending", "A code was sent a moment ago. Wait 30 seconds before asking again.");
     }
+    const sentThisHour = (db.prepare("SELECT COUNT(*) AS n FROM sign_in_code_sends WHERE at > ?").get(since(at, 60 * 60_000)) as { n: number }).n;
+    if (sentThisHour >= maxPerHour) return problem(503, "busy", "Sign-in is very busy right now. Please try again in a few minutes.");
     const code = newCode();
     const expiresAt = new Date(at.getTime() + CODE_TTL_MS).toISOString();
     db.prepare(
@@ -144,6 +172,7 @@ export function createAuthApi(deps: AuthDeps, authenticate: Authenticate): Handl
   });
 
   router.add("POST", "/auth/verify", async (request) => {
+    if (overAddressLimit(request, "verify", CODE_CHECKS_PER_ADDRESS, now())) return SLOW_DOWN();
     const body = VerifyBody.safeParse(request.body);
     if (!body.success) return badRequest(body.error.issues);
     const phone = normalizeGhanaPhone(body.data.phone);

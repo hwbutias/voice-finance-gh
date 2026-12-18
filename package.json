@@ -2,7 +2,7 @@
   "name": "voice-finance",
   "version": "0.1.0",
   "private": true,
-  "description": "Multilingual (English/Twi) voice financial assistant — simulation-first core.",
+  "description": "Multilingual (English/Twi) voice financial assistant \u2014 simulation-first core.",
   "type": "module",
   "engines": {
     "node": ">=20"
@@ -32,7 +32,8 @@
     "backup": "node dist/src/server/backup-cli.js now",
     "backup:key": "node dist/src/server/backup-cli.js key",
     "backup:check": "node dist/src/server/backup-cli.js check",
-    "backup:restore": "node dist/src/server/backup-cli.js restore"
+    "backup:restore": "node dist/src/server/backup-cli.js restore",
+    "sms:check": "node dist/src/provider/sms-check-cli.js"
   },
   "devDependencies": {
     "@playwright/test": "1.63.0",

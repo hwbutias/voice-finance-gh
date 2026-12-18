@@ -8,6 +8,7 @@
  */
 import { execFileSync } from "node:child_process";
 import { hubtelSms } from "../provider/hubtel.js";
+import { arkeselSms } from "../provider/arkesel.js";
 import { alertPhones, alertText } from "./alerts.js";
 
 // systemd passes the failed job's name without ".service" (OnFailure=...@%N.service).
@@ -34,11 +35,17 @@ if (!phones.length) {
   console.error("No alert sent: VF_ALERT_PHONES is empty.");
   process.exit(1);
 }
-if (!env.HUBTEL_SMS_CLIENT_ID || !env.HUBTEL_SMS_CLIENT_SECRET || !env.HUBTEL_SMS_FROM) {
-  console.error("No alert sent: the Hubtel SMS settings aren't all set.");
+// The same SMS service as sign-in codes: Hubtel SMS when set, else Arkesel.
+const sms =
+  env.HUBTEL_SMS_CLIENT_ID && env.HUBTEL_SMS_CLIENT_SECRET && env.HUBTEL_SMS_FROM
+    ? hubtelSms({ clientId: env.HUBTEL_SMS_CLIENT_ID, clientSecret: env.HUBTEL_SMS_CLIENT_SECRET, from: env.HUBTEL_SMS_FROM })
+    : env.ARKESEL_API_KEY && env.ARKESEL_SENDER
+      ? arkeselSms({ apiKey: env.ARKESEL_API_KEY, sender: env.ARKESEL_SENDER })
+      : null;
+if (!sms) {
+  console.error("No alert sent: no SMS service is set (Hubtel SMS or Arkesel).");
   process.exit(1);
 }
-const sms = hubtelSms({ clientId: env.HUBTEL_SMS_CLIENT_ID, clientSecret: env.HUBTEL_SMS_CLIENT_SECRET, from: env.HUBTEL_SMS_FROM });
 let failed = 0;
 for (const phone of phones) {
   try {
