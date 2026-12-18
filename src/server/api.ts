@@ -17,6 +17,8 @@ import { createNotificationsApi } from "./notifications.js";
 import { createPaymentsApi, type PaymentsDeps } from "./payments.js";
 import { createSafetyApi } from "./safety.js";
 import { createSweepRunner } from "./sweeps.js";
+import { createPushApi, type PushSender } from "./push.js";
+import { onNewNotification } from "../db/index.js";
 
 export type ApiDeps = PaymentsDeps & {
   transferFee: (providerId: string, amount: Pesewas) => Pesewas;
@@ -26,6 +28,10 @@ export type ApiDeps = PaymentsDeps & {
   /** Development only: sign-in codes come back in the response (no SMS provider yet). */
   revealCode?: boolean;
   newCode?: () => string;
+  /** Delivers web push messages (tests use a stand-in). */
+  pushSender?: PushSender;
+  /** Where push keys come from (VAPID_*); defaults to process.env. */
+  env?: NodeJS.ProcessEnv;
 };
 
 export function createApi(deps: ApiDeps) {
@@ -40,6 +46,9 @@ export function createApi(deps: ApiDeps) {
   const business = createBusinessApi(deps);
   const insights = createInsightsApi(deps);
   const safety = createSafetyApi(deps);
+  // Decision 7: every new notice also goes to the user's phones that asked for push alerts.
+  const push = createPushApi({ db: deps.db, authenticate: deps.authenticate, ...(deps.now ? { now: deps.now } : {}), ...(deps.pushSender ? { sender: deps.pushSender } : {}), ...(deps.env ? { env: deps.env } : {}) });
+  onNewNotification(deps.db, (userId, notice) => void push.notify(userId, notice));
   const auth = createAuthApi(
     { db: deps.db, ...(deps.now ? { now: deps.now } : {}), ...(deps.newCode ? { newCode: deps.newCode } : {}), revealCode: deps.revealCode ?? false },
     deps.authenticate,
@@ -69,6 +78,8 @@ export function createApi(deps: ApiDeps) {
       ? admin(request)
       : request.path.startsWith("/auth/")
       ? auth(request)
+      : request.path.startsWith("/push/")
+        ? push.handler(request)
       : request.path === "/notifications" || request.path.startsWith("/notifications/")
         ? notifications(request)
       : request.path.startsWith("/business/")
@@ -88,6 +99,8 @@ export function createApi(deps: ApiDeps) {
     receiveIncoming: automation.receiveIncoming,
     /** Send the automatic transfers rules have planned (after money arrives, and to resume after an outage). */
     runSweeps: sweeps.run,
+    /** Push alerts still being sent (tests wait on this). */
+    pushSettled: push.settled,
     /** Provider side: the network confirmed or failed an agent transaction (never called by the app). */
     settleAgentTransaction: agent.settle,
   };

@@ -20,15 +20,24 @@ type Row = { id: string; kind: NotificationKind; data: string; created_at: strin
 
 const fromRow = (r: Row): StoredNotification => ({ id: r.id, kind: r.kind, data: JSON.parse(r.data) as NotificationData, createdAt: r.created_at, readAt: r.read_at });
 
+/** Told about every new notification, e.g. to send it as a push alert. One listener per database. */
+const listeners = new WeakMap<Database, (userId: string, notice: StoredNotification) => void>();
+export function onNewNotification(db: Database, listener: (userId: string, notice: StoredNotification) => void): void {
+  listeners.set(db, listener);
+}
+
 export class NotificationRepository {
   constructor(private readonly db: Database) {}
 
   /** Store a notification once per dedupe key. Returns true if it is new. */
   add(userId: string, kind: NotificationKind, data: NotificationData, dedupeKey: string, now: Date): boolean {
+    const id = `ntf_${randomUUID()}`;
     const result = this.db
       .prepare("INSERT INTO notifications (id, user_id, kind, data, dedupe_key, created_at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (dedupe_key) DO NOTHING")
-      .run(`ntf_${randomUUID()}`, userId, kind, JSON.stringify(data), dedupeKey, now.toISOString());
-    return Number(result.changes) === 1;
+      .run(id, userId, kind, JSON.stringify(data), dedupeKey, now.toISOString());
+    const added = Number(result.changes) === 1;
+    if (added) listeners.get(this.db)?.(userId, { id, kind, data, createdAt: now.toISOString(), readAt: null });
+    return added;
   }
 
   /** Newest first. */

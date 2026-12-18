@@ -2,7 +2,7 @@
   "name": "voice-finance",
   "version": "0.1.0",
   "private": true,
-  "description": "Multilingual (English/Twi) voice financial assistant \u2014 simulation-first core.",
+  "description": "Multilingual (English/Twi) voice financial assistant — simulation-first core.",
   "type": "module",
   "engines": {
     "node": ">=20"
@@ -27,6 +27,7 @@
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
+    "@types/web-push": "^3.6.4",
     "@vitejs/plugin-react": "^6.3.1",
     "tailwindcss": "^4.3.5",
     "typescript": "^7.0.2",
@@ -39,6 +40,7 @@
     "lucide-react": "^1.92.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
+    "web-push": "^4.0.0",
     "zod": "^4.6.7"
   }
 }

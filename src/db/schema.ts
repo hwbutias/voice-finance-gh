@@ -904,4 +904,27 @@ export const MIGRATIONS: readonly string[] = [
   ALTER TABLE notifications_v25 RENAME TO notifications;
   CREATE INDEX notifications_user ON notifications(user_id, created_at);
   `,
+  // 26. Web push (decision 7): phones that asked for alerts while the app is closed. The keys
+  // are the browser's public encryption keys for this subscription (not secrets of the user).
+  // hide_amounts and language follow the app's settings, so a lock-screen alert respects them.
+  // server_keys holds this server's own push identity (VAPID) when none is set in the environment.
+  `
+  CREATE TABLE push_subscriptions (
+    id            TEXT PRIMARY KEY,
+    user_id       TEXT NOT NULL REFERENCES users(id),
+    endpoint      TEXT NOT NULL UNIQUE CHECK (endpoint LIKE 'https://%' OR endpoint LIKE 'http://127.0.0.1%' OR endpoint LIKE 'http://localhost%'),
+    p256dh        TEXT NOT NULL,
+    auth          TEXT NOT NULL,
+    language      TEXT NOT NULL DEFAULT 'en' CHECK (language IN ('en', 'tw')),
+    hide_amounts  INTEGER NOT NULL DEFAULT 0 CHECK (hide_amounts IN (0, 1)),
+    created_at    TEXT NOT NULL
+  ) STRICT;
+  CREATE INDEX push_subscriptions_user ON push_subscriptions(user_id);
+  CREATE TABLE server_keys (
+    name        TEXT PRIMARY KEY,
+    public_key  TEXT NOT NULL,
+    private_key TEXT NOT NULL,
+    created_at  TEXT NOT NULL
+  ) STRICT;
+  `,
 ];

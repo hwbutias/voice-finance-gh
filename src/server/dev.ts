@@ -6,6 +6,7 @@
  * NOT FOR PRODUCTION.
  */
 
+import type { PushSender } from "./push.js";
 import { z } from "zod";
 import type { IncomingEvent } from "../automation.js";
 import { AGENT_NETWORKS, createLedger, setFloatAlert } from "../agent.js";
@@ -93,6 +94,9 @@ export function createDevServer(
     newCode?: () => string;
     /** Real provider connections (such as the MTN MoMo sandbox), offered next to the simulated ones. */
     live?: Record<string, FinancialProviderAdapter>;
+    /** Delivers web push messages (tests use a stand-in). */
+    pushSender?: PushSender;
+    env?: NodeJS.ProcessEnv;
   } = {},
 ) {
   const accounts = new AccountRepository(db);
@@ -112,6 +116,8 @@ export function createDevServer(
     interpreter: options.interpreter,
     revealCode: true, // no SMS provider in development: the app shows the code, labelled DEMO
     ...(options.newCode ? { newCode: options.newCode } : {}),
+    ...(options.pushSender ? { pushSender: options.pushSender } : {}),
+    ...(options.env ? { env: options.env } : {}),
     transferFee: (providerId, amount) => {
       // The MTN sandbox reports no fee (its quotes say 0); real fees come from the agreement with the provider.
       if (live[providerId]) return pesewas(0);
@@ -261,5 +267,5 @@ export function createDevServer(
 
 
   const handler: Handler = (request) => (request.path.startsWith("/dev/") ? dev(request) : api.handler(request));
-  return { handler, providers };
+  return { handler, providers, pushSettled: api.pushSettled };
 }

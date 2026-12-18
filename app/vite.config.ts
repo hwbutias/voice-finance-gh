@@ -50,6 +50,16 @@ export default defineConfig({
   plugins: [react(), tailwindcss(), contentSecurityPolicy],
   server: { port: 5173, proxy: api },
   // Two pages: the customer app, and the separate staff admin portal (ADMIN-001).
-  build: { rolldownOptions: { input: { main: fileURLToPath(new URL("./index.html", import.meta.url)), admin: fileURLToPath(new URL("./admin.html", import.meta.url)) } } },
+  // Plus the push service worker, at a fixed address (/sw.js) so a phone's subscription survives new builds.
+  build: {
+    rolldownOptions: {
+      input: {
+        main: fileURLToPath(new URL("./index.html", import.meta.url)),
+        admin: fileURLToPath(new URL("./admin.html", import.meta.url)),
+        sw: fileURLToPath(new URL("./src/sw.ts", import.meta.url)),
+      },
+      output: { entryFileNames: (chunk) => (chunk.name === "sw" ? "sw.js" : "assets/[name]-[hash].js") },
+    },
+  },
   preview: { proxy: api },
 });

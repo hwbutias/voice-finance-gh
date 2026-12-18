@@ -125,6 +125,8 @@ notices.deviceTitle,notices,Change freely,,Alerts on this device,Nkra wɔ mfiri 
 notices.deviceBody,notices,Change freely,,Show new notifications even when this tab isn't open. Your browser will ask first.,Kyerɛ nkra foforɔ bere mpo a tab yi mmue. Wo browser bɛbisa kan.,,,,
 notices.deviceHidden,notices,Change freely,,"Balances are hidden, so alerts won't show amounts.","Wode wo sika dodoɔ asie, enti nkra no renkyerɛ sika dodoɔ.",,,,
 notices.deviceDenied,notices,Change freely,,Your browser didn't allow alerts. You can change that in the browser's site settings.,Wo browser amma ho kwan. Wobɛtumi asesa wɔ browser no site settings mu.,,,,
+notices.pushBody,notices,Change freely,,"Show new notifications on this phone, even when the app is closed. Your browser will ask first.","Kyerɛ nkra foforɔ wɔ fon yi so, bere mpo a app no ato mu. Wo browser bɛbisa kan.",,,,
+notices.pushFailed,notices,Change freely,,"Alerts work while the app is open, but this browser couldn't sign up for alerts when it's closed.","Nkra bɛba bere a app no abue, nanso browser yi antumi anhyɛ nkra a ɛba bere a ato mu no ase.",,,,
 demoMode,demoMode,Change freely,,Demo Mode,Demo Mode,,,,
 lastSynced,lastSynced,Change freely,,Last synced,Ɛberɛ a yɛhwɛɛ,,,,
 showBreakdown,showBreakdown,Change freely,,Show breakdown,Kyerɛ mu nsɛm,,,,

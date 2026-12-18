@@ -280,7 +280,12 @@ export function App() {
     active: r.status === "active",
     status: r.status,
   }));
-  const [detail, setDetail] = useState<string | null>(() => (fromQuery("screen", ["detail"] as const) ? DEMO_DELAYED_ACTIVITY_ID : null));
+  const [detail, setDetail] = useState<string | null>(() => {
+    if (fromQuery("screen", ["detail"] as const)) return DEMO_DELAYED_ACTIVITY_ID;
+    // A tapped push alert opens the payment it's about (server data only).
+    const payment = new URLSearchParams(window.location.search).get("payment");
+    return payment && /^tx_[A-Za-z0-9-]{1,64}$/.test(payment) && fromQuery("data", ["api"] as const) ? payment : null;
+  });
 
   // ?screen=voice&state=prepared opens the assistant at a given state (for screenshots).
   useEffect(() => {

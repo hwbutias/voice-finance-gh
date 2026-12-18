@@ -205,8 +205,16 @@ needs credentials from a Kowri rep.
   unread count, Notifications screen (open one → the payment or Rules), mark read/all
   read. Optional alerts on this device (the browser's notifications, off until turned
   on); with "Hide balances" on they never show amounts. The in-browser demo has labelled
-  demo notices plus its own automation. ⛔ Push (FCM in the PRD's stack) and SMS need a
-  provider; spoken alerts are not done yet.
+  demo notices plus its own automation. SMS needs a provider; spoken alerts are not done yet.
+- ✅ **Web push** (decision 7: web push now, Firebase later for a native app). "Alerts on this
+  device" also signs the phone up for alerts while the app is closed (`src/server/push.ts`,
+  `app/src/sw.ts`, migration 26). Each new notice is encrypted for each phone (RFC 8291), with
+  no amount sent when amounts are hidden; a phone the push service says is gone is forgotten.
+  Tapping an alert opens its payment. Tests: `tests/push.test.ts` (8, decrypting each message
+  as the phone would). Checked in full Chromium: the service worker registers, alerts show
+  while the app is closed (English, and Twi with "Sika" in place of the amount), none while it
+  is open. Headless browsers can't sign up with a real push service, so delivery to a real
+  phone is still to be checked once the app runs on https (Render).
 - ✅ **Bill reminders** (AUTO "recurring bills"): on a saved biller, "due on day D of each
   month, remind me N days before" (days 1-28, so no month is skipped). One "Bill due"
   notification per due date, created when notifications load (no scheduler needed);

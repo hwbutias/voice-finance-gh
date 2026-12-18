@@ -3,6 +3,8 @@ import { ArrowDownLeft, ArrowLeft, BellRing, CalendarClock, CircleCheck, CircleX
 import type { NotificationKind } from "../../../src/notifications.js";
 import type { Strings } from "../i18n";
 import { deviceAlertsOn, deviceAlertsSupported, turnOffDeviceAlerts, turnOnDeviceAlerts } from "../notifications/device";
+import { pushSupported, turnOffPush, turnOnPush } from "../notifications/push";
+import { ApiClient } from "../api/client";
 import type { Notice, NotificationsBackend } from "../notifications/store";
 import { noticeText } from "../notifications/text";
 import { ICON } from "./icon";
@@ -57,14 +59,20 @@ export function NotificationsScreen({ store, t, en, hidden, onBack, onOpenPaymen
     if (notice.kind === "bill_due" && notice.data.saved_biller_id) return onOpenBill(notice.data.saved_biller_id);
     if (notice.data.transaction_id && onOpenPayment) onOpenPayment(notice.data.transaction_id);
   };
+  // With the server, alerts also come while the app is closed (web push, decision 7).
+  const push = store.mode === "api" && pushSupported();
+  const [pushFailed, setPushFailed] = useState(false);
   const toggleAlerts = async () => {
+    setPushFailed(false);
     if (alerts) {
       turnOffDeviceAlerts();
+      if (push) await turnOffPush(new ApiClient());
       return setAlerts(false);
     }
     const on = await turnOnDeviceAlerts();
     setAlerts(on);
     setDenied(!on);
+    if (on && push) setPushFailed(!(await turnOnPush(new ApiClient(), en ? "en" : "tw", hidden)).ok);
   };
 
   return (
@@ -87,7 +95,7 @@ export function NotificationsScreen({ store, t, en, hidden, onBack, onOpenPaymen
             <BellRing {...ICON} size={20} className="mt-0.5 shrink-0 text-muted" />
             <div className="flex-1">
               <p className="text-sm font-medium">{n.deviceTitle}</p>
-              <p className="mt-0.5 text-xs text-muted">{denied ? n.deviceDenied : hidden ? n.deviceHidden : n.deviceBody}</p>
+              <p className="mt-0.5 text-xs text-muted">{denied ? n.deviceDenied : pushFailed ? n.pushFailed : hidden ? n.deviceHidden : push ? n.pushBody : n.deviceBody}</p>
             </div>
             <button type="button" role="switch" aria-checked={alerts} aria-label={n.deviceTitle} onClick={() => void toggleAlerts()} className={`relative mt-0.5 h-7 w-12 shrink-0 rounded-full transition ${alerts ? "bg-brand dark:bg-accent" : "bg-line"}`}>
               <span className={`absolute top-0.5 size-6 rounded-full bg-white shadow transition-all ${alerts ? "left-[22px]" : "left-0.5"}`} />

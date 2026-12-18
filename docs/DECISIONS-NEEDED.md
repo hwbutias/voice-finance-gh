@@ -113,7 +113,13 @@ The rest can follow in any order.
 - **What's in the app now:** codes shown on screen, labelled "demo". Codes and sessions are
   stored only as hashes, with lockouts already in place.
 
-## 7. Push notifications: chosen: web push (being built)
+## 7. Push notifications: ✅ decided: web push (built)
+
+- **Decided (Dec 2026):** standard web push, which needs no outside account. Built: subscriptions,
+  encrypted sending, the service worker and the switch on the Notifications screen. Firebase can
+  be added later for a native app. Still to check: delivery to a real phone, once the app runs on
+  https. Keys: set `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY` in production; without them, the
+  server makes a pair and keeps it in its database.
 
 - **What the PRD says:** "Firebase Cloud Messaging".
 - **Options:** Firebase Cloud Messaging *(PRD)*. Or, while the app is a web app, standard
