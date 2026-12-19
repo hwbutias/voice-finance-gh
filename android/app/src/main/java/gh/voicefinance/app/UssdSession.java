@@ -8,8 +8,28 @@ package gh.voicefinance.app;
 public final class UssdSession {
 
     public interface Listener {
-        /** status: "filling", "pin", "result", "lost", "ended". text: MTN's words for "result". */
+        /** status: "filling", "pin", "result", "lost", "ended". text: MTN's words for "pin" and "result". */
         void onUssdUpdate(String id, String status, String text);
+    }
+
+    /** Started, so the service can show its status card. */
+    public interface Starter {
+        void onSessionStarted(UssdSession session);
+    }
+
+    /** The words for the status card and the voice, in the app's language (from the page). */
+    public static final class Words {
+        public String title = "Voice Finance";
+        public String working = "";
+        public String chose = "{x}";
+        public String number = "";
+        public String amount = "";
+        public String reference = "";
+        public String pinBefore = "";
+        public String pinAfter = "";
+        public String result = "";
+        public String lost = "";
+        public String close = "Close";
     }
 
     public enum Stage { DRIVING, AWAIT_RESULT }
@@ -17,31 +37,45 @@ public final class UssdSession {
     private static final long LIMIT_MS = 120_000;
     private static UssdSession current;
     private static Listener listener;
+    private static Starter starter;
 
     public final String id;
     public final UssdDriver driver;
-    /** Spoken by the phone at the PIN, in the app's language (null: say nothing). */
-    public final String sayAtPin;
-    public final String sayWhenLost;
-    public final boolean readResult;
+    public final Words words;
+    /** Read aloud with the phone's voice (the page turns this off for Twi and when muted). */
+    public final boolean speak;
+    /** Read MTN's final answer aloud (off when the person hides balances). */
+    public final boolean speakResult;
+    /** One answer to read (a code like *124# opened on screen): the first screen is the result. */
+    public final boolean readOnly;
     public Stage stage = Stage.DRIVING;
     public String pinScreen = null;
     private final long until;
 
-    private UssdSession(String id, UssdDriver driver, String sayAtPin, String sayWhenLost, boolean readResult, long now) {
+    private UssdSession(String id, UssdDriver driver, Words words, boolean speak, boolean speakResult, boolean readOnly, long now) {
         this.id = id;
         this.driver = driver;
-        this.sayAtPin = sayAtPin;
-        this.sayWhenLost = sayWhenLost;
-        this.readResult = readResult;
+        this.words = words;
+        this.speak = speak;
+        this.speakResult = speakResult;
+        this.readOnly = readOnly;
         this.until = now + LIMIT_MS;
     }
 
     public static synchronized void setListener(Listener l) { listener = l; }
 
-    public static synchronized UssdSession start(String id, UssdDriver.Plan plan, String sayAtPin, String sayWhenLost, boolean readResult) {
-        current = new UssdSession(id, new UssdDriver(plan), sayAtPin, sayWhenLost, readResult, System.currentTimeMillis());
-        return current;
+    public static synchronized void setStarter(Starter s) { starter = s; }
+
+    public static UssdSession start(String id, UssdDriver.Plan plan, Words words, boolean speak, boolean speakResult, boolean readOnly) {
+        UssdSession s;
+        Starter st;
+        synchronized (UssdSession.class) {
+            current = new UssdSession(id, new UssdDriver(plan), words, speak, speakResult, readOnly, System.currentTimeMillis());
+            s = current;
+            st = starter;
+        }
+        if (st != null) st.onSessionStarted(s);
+        return s;
     }
 
     /** The armed session, or null (none, or over two minutes old). */

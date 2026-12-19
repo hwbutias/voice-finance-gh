@@ -1490,6 +1490,7 @@ const en = {
       opening: (code: string) => `Opening ${code} on your phone…`,
       copiedNumber: "The number is copied: paste it when MTN asks for it.",
       computer: "This opens your phone's dialer, so it only works on a phone. On a computer, open this site on your Android phone, or dial the code on your phone.",
+      confirm: { title: "Please confirm", pinNote: "I'll stop at the PIN for you. You type your PIN on MTN's screen.", send: "Send", cancel: "Cancel" },
       native: {
         asking: (code: string) => `Asking MTN (${code})…`,
         filling: "Filling in MTN's menu for you…",
@@ -1500,10 +1501,21 @@ const en = {
         turnOn: "Turn on menu filling",
         noPermission: "Allow Voice Finance to make phone calls, so it can dial MTN for you.",
         failed: "MTN didn't answer. Try again, or open it yourself.",
-        sayAtPin: "Type your MoMo PIN on MTN's screen to approve. I never see your PIN.",
-        sayWhenLost: "I couldn't follow MTN's menu. Please carry on yourself.",
         spokenResult: (text: string) => `MTN says: ${text}`,
         getApp: "Get the Voice Finance Android app: it dials and fills in MTN's menu by itself, up to your PIN.",
+        card: {
+          title: "Voice Finance",
+          working: "Going through MTN's menu…",
+          chose: "Chose: {x}",
+          number: "Typed the number",
+          amount: "Typed the amount",
+          reference: "Typed the reference",
+          pinBefore: "MTN shows:",
+          pinAfter: "If that's right, enter your PIN. If not, press Cancel. I never see or type your PIN.",
+          result: "MTN says:",
+          lost: "I couldn't follow MTN's menu. Please carry on yourself on MTN's screen.",
+          close: "Close",
+        },
       },
     },
     changeAmount: "Change amount",
@@ -3003,6 +3015,7 @@ const tw: Strings = {
       opening: (code: string) => `Mebue ${code} wɔ wo fon so…`,
       copiedNumber: "Mayɛ nɔma no copy: fa hyɛ mu bere a MTN bisa.",
       computer: "Yei bue wo fon dialer, enti ɛyɛ adwuma wɔ fon so nko ara. Sɛ wowɔ kɔmputa so a, bue site yi wɔ wo Android fon so, anaa frɛ code no wɔ wo fon so.",
+      confirm: { title: "Mesrɛ wo, si so dua", pinNote: "Mɛgyina PIN no so ama wo. Wo ara na wobɛkyerɛw wo PIN wɔ MTN screen no so.", send: "Soma", cancel: "Gyae" },
       native: {
         asking: (code: string) => `Merebisa MTN (${code})…`,
         filling: "Meretumi MTN menu no ma wo…",
@@ -3013,10 +3026,21 @@ const tw: Strings = {
         turnOn: "Bue menu tumi",
         noPermission: "Ma Voice Finance kwan ma ɛnfrɛ, na atumi afrɛ MTN ama wo.",
         failed: "MTN annye so. San hwehwɛ bio, anaa bue no wo ara.",
-        sayAtPin: "Type your MoMo PIN on MTN's screen to approve. I never see your PIN.",
-        sayWhenLost: "I couldn't follow MTN's menu. Please carry on yourself.",
         spokenResult: (text: string) => `MTN se: ${text}`,
         getApp: "Gye Voice Finance Android app no: ɛfrɛ na ɛtumi MTN menu no ankasa, kosi wo PIN so.",
+        card: {
+          title: "Voice Finance",
+          working: "Meretumi MTN menu no…",
+          chose: "Mapaw: {x}",
+          number: "Makyerɛw nɔma no",
+          amount: "Makyerɛw sika dodoɔ no",
+          reference: "Makyerɛw nkyerɛkyerɛmu no",
+          pinBefore: "MTN kyerɛ:",
+          pinAfter: "Sɛ ɛteɛ a, kyerɛw wo PIN. Sɛ ɛnteɛ a, mia Cancel. Minhu wo PIN da, na menkyerɛw nso.",
+          result: "MTN se:",
+          lost: "Mantumi anni MTN menu no akyi. Yɛ sɛ wo ara kɔ so wɔ MTN screen no so.",
+          close: "To mu",
+        },
       },
     },
     plain: {
@@ -3315,6 +3339,18 @@ export function assistantText(message: AssistantMessage, language: Language): st
             : `Mentumi nyɛ saa wɔ app yi mu nnya, nanso wo MTN MoMo menu tumi yɛ. Mia “Bue *170#” na di MTN nkyerɛkyerɛ akyi.${pin}`;
       }
     }
+    case "ussd_confirm": {
+      const send = message.handoff.send;
+      if (!send) return "";
+      const number = `${send.national.slice(0, 3)} ${send.national.slice(3, 6)} ${send.national.slice(6)}`;
+      return en
+        ? `Please confirm: send ${formatCedis(send.amount)} to ${number}${send.reference ? `, reference “${send.reference}”` : ""}, with your MTN MoMo. Say yes or no. I'll stop at the PIN for you.`
+        : `Mesrɛ wo si so dua: de ${formatCedis(send.amount)} kɔma ${number}${send.reference ? `, nkyerɛkyerɛmu “${send.reference}”` : ""}, fa wo MTN MoMo so. Ka aane anaa daabi. Mɛgyina PIN no so ama wo.`;
+    }
+    case "ussd_confirm_again":
+      return en ? "Say yes to send, or no to cancel." : "Ka aane na yɛasoma, anaa daabi na yɛagyae.";
+    case "ussd_cancelled":
+      return en ? "Cancelled. Nothing was sent." : "Yɛagyae. Biribiara nkɔɔ.";
     case "ussd_need_number":
       return en
         ? "To send with your MTN MoMo menu I need their number, like “Send 20 cedis to 024 123 4567”, or a name you've saved."

@@ -18,6 +18,7 @@ import { Orb } from "./Orb";
 import { ResultCard } from "./ResultCard";
 import { UssdCard } from "./UssdCard";
 import { VoiceMode, type VoiceModeStatus } from "./VoiceMode";
+import { UssdConfirm } from "./UssdConfirm";
 import { onAndroid, telLink, type UssdHandoff } from "../../voice/ussd";
 import { runNativeUssd, type UssdUpdate } from "../../native/bridge";
 import { endsConversation } from "../../voice/conversation";
@@ -141,9 +142,9 @@ export function VoiceScreen({ session, t, language, onClose, startTyping = false
     const native = runNativeUssd(
       h,
       {
-        sayAtPin: speakOut && language === "en" ? t.voice.ussd.native.sayAtPin : null,
-        sayWhenLost: speakOut && language === "en" ? t.voice.ussd.native.sayWhenLost : null,
-        readResult: speakOut && language === "en" && !hideBalances,
+        words: t.voice.ussd.native.card,
+        speak: speakOut && language === "en",
+        speakResult: speakOut && language === "en" && !hideBalances,
       },
       (update) => {
         setNativeRun((run) => (run && run.handoff !== h ? run : { handoff: h, update }));
@@ -553,6 +554,21 @@ export function VoiceScreen({ session, t, language, onClose, startTyping = false
           </button>
         )}
 
+        {phase === "ready" && state.ussdConfirm && (
+          <UssdConfirm
+            handoff={state.ussdConfirm}
+            t={t}
+            onSend={() => {
+              voiceOut?.stop();
+              void session.confirmUssd();
+            }}
+            onCancel={() => {
+              voiceOut?.stop();
+              setTalking(false);
+              void session.cancelUssd();
+            }}
+          />
+        )}
         {phase === "ready" && state.ussd && <UssdCard handoff={state.ussd} t={t} autoOpened={autoOpened === state.ussd} native={nativeRun?.handoff === state.ussd ? nativeRun.update : null} />}
 
         {phase === "ready" && state.cashHandoff && onOpenCash && (
@@ -779,7 +795,7 @@ export function VoiceScreen({ session, t, language, onClose, startTyping = false
             closeVoiceMode();
             requestAnimationFrame(() => input.current?.focus());
           }}
-          onDetails={hasCard || (state.ussd && !(nativeRun?.handoff === state.ussd && nativeRun.update.status !== "menus_off")) ? closeVoiceMode : null}
+          onDetails={hasCard || state.ussdConfirm || (state.ussd && !(nativeRun?.handoff === state.ussd && nativeRun.update.status !== "menus_off")) ? closeVoiceMode : null}
         />
       )}
       {asking && (

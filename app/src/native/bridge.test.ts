@@ -94,7 +94,20 @@ describe("Web Speech on the phone", () => {
 });
 
 describe("USSD through the phone", () => {
-  const options = { sayAtPin: "Type your PIN", sayWhenLost: "Carry on", readResult: false };
+  const words = {
+    title: "Voice Finance",
+    working: "Going through MTN's menu…",
+    chose: "Chose: {x}",
+    number: "Typed the number",
+    amount: "Typed the amount",
+    reference: "Typed the reference",
+    pinBefore: "MTN shows:",
+    pinAfter: "If that's right, enter your PIN.",
+    result: "MTN says:",
+    lost: "Carry on",
+    close: "Close",
+  };
+  const options = { words, speak: true, speakResult: false };
 
   it("asks *124# in the background and passes MTN's answer on", () => {
     const { calls, emit } = fakePhone();
@@ -106,6 +119,19 @@ describe("USSD through the phone", () => {
       { status: "starting", text: null },
       { status: "result", text: "Your balance is GHS 3.20" },
     ]);
+  });
+
+  it("opens *124# and reads MTN's screen when the phone can't ask it in the background", () => {
+    const { calls, emit } = fakePhone();
+    const updates: UssdUpdate[] = [];
+    runNativeUssd({ code: "*124#", purpose: "airtime_balance", send: null }, options, (u) => updates.push(u));
+    const id = calls[0]![1];
+    emit({ type: "ussd", id, status: "failed", text: null });
+    expect(calls[1]![0]).toBe("runUssd");
+    expect(calls[1]![1]).toBe(id);
+    expect(calls[1]![2]).toMatchObject({ code: "*124#", menu: [], readOnly: true, words });
+    emit({ type: "ussd", id, status: "result", text: "Main balance GHS 3.20" });
+    expect(updates.map((u) => u.status)).toEqual(["starting", "result"]);
   });
 
   it("fills in *170# by MTN's menu words, the number, amount and reference, and stops at the PIN", () => {
@@ -120,9 +146,9 @@ describe("USSD through the phone", () => {
       number: "0551234567",
       amount: "5.50",
       reference: "Transport",
-      sayAtPin: "Type your PIN",
-      sayWhenLost: "Carry on",
-      readResult: false,
+      words,
+      speak: true,
+      speakResult: false,
     });
     emit({ type: "ussd", id, status: "pin", text: "Send GHS5.50 to KOFI. Enter PIN" });
     expect(updates.at(-1)).toEqual({ status: "pin", text: "Send GHS5.50 to KOFI. Enter PIN" });

@@ -27,15 +27,20 @@ public final class UssdDriver {
     public static final class Action {
         public final Kind kind;
         public final String reply;
+        /** What the reply was, for the status card: "menu" (with label), "number", "amount" or "reference". */
+        public final String what;
+        public final String label;
 
-        private Action(Kind kind, String reply) {
+        private Action(Kind kind, String reply, String what, String label) {
             this.kind = kind;
             this.reply = reply;
+            this.what = what;
+            this.label = label;
         }
 
-        static Action reply(String value) { return new Action(Kind.REPLY, value); }
-        static final Action PIN = new Action(Kind.PIN, null);
-        static final Action LOST = new Action(Kind.LOST, null);
+        static Action reply(String value, String what, String label) { return new Action(Kind.REPLY, value, what, label); }
+        static final Action PIN = new Action(Kind.PIN, null, null, null);
+        static final Action LOST = new Action(Kind.LOST, null, null, null);
 
         @Override public String toString() { return kind == Kind.REPLY ? "REPLY " + reply : kind.name(); }
     }
@@ -90,20 +95,32 @@ public final class UssdDriver {
 
         for (String wanted : plan.menu) {
             for (Option o : options) {
-                if (sameLabel(o.label, wanted)) return answer(o.number);
+                if (sameLabel(o.label, wanted)) return answer(o.number, "menu", o.label);
             }
         }
-        if (plan.reference != null && asked.contains("reference")) return answer(plan.reference);
-        if (plan.amount != null && asked.contains("amount")) return answer(plan.amount);
+        if (plan.reference != null && asked.contains("reference")) return answer(plan.reference, "reference", null);
+        if (plan.amount != null && asked.contains("amount")) return answer(plan.amount, "amount", null);
         if (plan.number != null && (asked.contains("number") || asked.contains("recipient") || asked.contains("mobile"))) {
-            return answer(plan.number);
+            return answer(plan.number, "number", null);
         }
         return Action.LOST;
     }
 
-    private Action answer(String value) {
+    private Action answer(String value, String what, String label) {
         replies++;
-        return Action.reply(value);
+        return Action.reply(value, what, label);
+    }
+
+    /** MTN's PIN screen without the PIN question itself: what is being approved, to read aloud. */
+    public static String withoutPinQuestion(String screen) {
+        StringBuilder out = new StringBuilder();
+        for (String part : screen.split("(?<=[.!?])\\s+|\\r?\\n")) {
+            String p = part.trim();
+            if (p.isEmpty() || PIN_WORD.matcher(p).find()) continue;
+            if (out.length() > 0) out.append(' ');
+            out.append(p);
+        }
+        return out.toString();
     }
 
     static String normal(String s) {

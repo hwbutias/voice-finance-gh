@@ -861,6 +861,17 @@ PRD LANG-02 (Ghanaian English), BILL-07 (read the confirmation aloud), and the a
 - Arkesel SMS rechecked against Arkesel's current spec (no change needed). A free sandbox test send was added: `npm run sms:check -- --test-send 024XXXXXXX`.
 - **Checks:** 1,348 unit tests, 5 Android tests (menu logic), 31 browser tests. The new browser test uses a stand-in phone: asked by voice, it dials `*124#` itself and reads MTN's answer aloud.
 
+## 19 Dec 2026 (late night): the app goes through MTN's menu live, like a person beside you (done)
+
+Asked for: "It needs to be typing itself… following the prompt… live with our voice assistant whilst it does the sending" (copying the pattern in the Nexus video: confirm card, a live status line while the menu runs, the PIN summary read aloud, the result).
+
+- **Confirm before dialling** (website and app): a send through MTN's menu now shows "Please confirm" with the number to type, the amount and the reference, and says "Say yes or no. I'll stop at the PIN for you." Yes (said, typed or tapped) starts it; no says "Cancelled. Nothing was sent."; an unclear short answer asks again; a new sentence is a new request.
+- **Android: a live card over MTN's screens** (an accessibility overlay, no extra permission): "Going through MTN's menu…" and a tick per step as the app types each answer. At the PIN screen it shows and reads MTN's own summary (with the PIN question taken out), then "If that's right, enter your PIN. If not, press Cancel. I never see or type your PIN." Then MTN's answer, shown and read, and the card closes. The card never takes the keyboard, and the app still never reads what is typed in a box.
+- **`*124#` fallback**: on phones that can't ask it in the background, the app opens it and reads MTN's screen instead.
+- The card's words come from the page in the person's language (English and Twi drafts); the phone speaks English only, and not the answer when "Hide balances" is on.
+- Tests: Android 7 (2 new: what each reply was; the PIN screen read without the PIN question); unit 1,350; browser 33 (new: inside the app, a spoken send is confirmed, then *170# is filled in up to the PIN with the card's words; the website send test now goes through Cancel and yes).
+- Still to do by a person: install the new APK on a real phone with an MTN line, turn on menu filling, and send a small amount once to check MTN's wording on that phone.
+
 ## 19 Dec 2026 (night): voice mode (done)
 
 - **Voice mode** (the approved design): a "Voice mode" switch in the chat header opens a full-screen talking view.
