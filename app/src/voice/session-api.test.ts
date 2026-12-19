@@ -128,7 +128,7 @@ describe("voice assistant over the API", () => {
     expect(saved(id)?.transaction.status).toBe("cancelled");
   });
 
-  it("if the server is down, the assistant says so instead of hanging", async () => {
+  it("if the server is down, the assistant says it couldn't reach it (not the provider), instead of hanging", async () => {
     const s = new VoiceSession({ delay: async () => {}, gateway: new ApiGateway("http://127.0.0.1:1", {}) });
     const errors = console.error;
     console.error = () => {};
@@ -138,7 +138,7 @@ describe("voice assistant over the API", () => {
     } finally {
       console.error = errors;
     }
-    expect(s.getState()).toMatchObject({ phase: "failure", result: { reason: "provider_unavailable" } });
+    expect(s.getState()).toMatchObject({ phase: "failure", result: { reason: "server_unreachable" } });
   });
 
   describe("scam warnings (FRAUD-001)", () => {

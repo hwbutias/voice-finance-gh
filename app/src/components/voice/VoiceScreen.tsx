@@ -55,10 +55,25 @@ export function VoiceScreen({ session, t, language, onClose, startTyping = false
   const [typed, setTyped] = useState("");
   const [kind, setKind] = useState<AssistantKind>(null);
   useEffect(() => {
+    // Ask again until the server answers: the test site can take up to a minute to wake up, and a
+    // single failed check would otherwise leave typing switched off.
     let live = true;
-    void session.assistant?.kind().then((k) => live && setKind(k));
+    let tries = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const check = () => {
+      clearTimeout(timer);
+      void session.assistant?.kind().then((k) => {
+        if (!live) return;
+        setKind(k);
+        if (k === null && ++tries < 40) timer = setTimeout(check, 3_000);
+      });
+    };
+    check();
+    window.addEventListener("online", check);
     return () => {
       live = false;
+      clearTimeout(timer);
+      window.removeEventListener("online", check);
     };
   }, [session]);
   const canType = session.assistant !== undefined && kind !== null;
@@ -715,7 +730,9 @@ export function VoiceScreen({ session, t, language, onClose, startTyping = false
               {correcting
                 ? t.voice.correctHint
                 : !canType
-                  ? t.voice.typeNeedsApi
+                  ? LIVE
+                    ? t.voice.typeConnecting
+                    : t.voice.typeNeedsApi
                   : kind === "demo_rules"
                     ? `${LIVE ? t.voice.typeRules : t.voice.typeDemoRules} ${t.voice.typeHint}`
                     : t.voice.typeHint}

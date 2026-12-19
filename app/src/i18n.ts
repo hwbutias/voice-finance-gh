@@ -1328,6 +1328,7 @@ const en = {
     typeSend: "Send to assistant",
     typeHint: "The assistant prepares it; you still check and confirm.",
     typeNeedsApi: "Typing needs the Dev API server with the assistant switched on.",
+    typeConnecting: "Connecting to the server… After a quiet spell this can take up to a minute.",
     typeDemoRules: "Demo understanding: simple keyword rules, not AI. Amounts as digits.",
     typeRules: "Understands short, simple sentences (not AI). Write amounts as digits.",
     micReal: "Real microphone · English only for now.",
@@ -2887,6 +2888,7 @@ const tw: Strings = {
     typeSend: "Fa kɔma ɔboafoɔ no",
     typeHint: "Ɔboafoɔ no bɛsiesie; wo ara na wobɛhwɛ na woasi so dua.",
     typeNeedsApi: "Kyerɛw hia Dev API server a ɔboafoɔ no wɔ so.",
+    typeConnecting: "Meretwe server no… Sɛ ayɛ komm kakra a, ebetumi agye simma baako.",
     typeDemoRules: "Nhwɛsoɔ: nsɛmfua kakra na ɛte aseɛ, ɛnyɛ AI. Kyerɛw sika dodoɔ no wɔ nɔma mu.",
     typeRules: "Ɛte nkyerɛmu tiatia a ɛnyɛ den ase (ɛnyɛ AI). Kyerɛw sika dodoɔ no wɔ nɔma mu.",
     micReal: "Microphone ankasa · Borɔfo nko ara seesei.",
@@ -3509,7 +3511,10 @@ function assistantErrorText(error: string, en: boolean): string {
     too_many_requests: ["Please wait a moment before asking again.", "Twɛn kakra ansa na woabisa bio."],
     assistant_too_many: ["Please ask for up to 3 things at a time.", "Bisa nneɛma 3 anaa nea ɛnnɔɔso saa berɛ koro mu."],
   };
-  const pair = texts[error] ?? ["The assistant isn't available right now. You can still use the buttons.", "Ɔboafoɔ no nni hɔ seesei. Wobɛtumi amia button no so."];
+  const pair = texts[error] ?? [
+    "I couldn't reach the assistant just now. Please try again in a minute. Nothing was sent.",
+    "Mantumi anka ɔboafoɔ no seesei. Yɛsrɛ wo, san bɔ mmɔden simma baako mu. Sika biara ankɔ.",
+  ];
   return en ? pair[0] : pair[1];
 }
 
@@ -3526,6 +3531,10 @@ function failureText(reason: string, en: boolean): string {
     recipient_not_found: ["I couldn't verify a registered name for that number, so I stopped.", "Mantumi anhu din a ɛwɔ saa nɔma no so, enti magyae."],
     insufficient_funds: ["Your balance isn't enough for the amount plus the fee.", "Wo sika nnɔɔso mma sika no ne ka no."],
     provider_unavailable: ["The provider is unavailable right now. Nothing was sent.", "Provider no nni hɔ seesei. Sika biara ankɔ."],
+    server_unreachable: [
+      "I couldn't reach the server just now, so I couldn't finish. Please try again in a minute. If you had already approved a payment, check Activity first.",
+      "Mantumi anka server no seesei, enti mantumi anwie. Yɛsrɛ wo, san bɔ mmɔden simma baako mu. Sɛ na wopene sika soma bi so dada a, hwɛ Activity kane.",
+    ],
     risk_acknowledgement_required: [
       "Please read the scam warning and tick the box before confirming. Nothing was sent.",
       "Yɛsrɛ wo, kenkan nnaadaa kɔkɔbɔ no na hyɛ adaka no agyiraeɛ ansa na woasi so dua. Sika biara ankɔ.",

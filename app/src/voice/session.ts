@@ -55,6 +55,8 @@ export const PHASES: readonly Phase[] = [
 ];
 
 export type FailureReason =
+  /** The app couldn't reach its own server (e.g. the test site waking up after a quiet spell). */
+  | "server_unreachable"
   | "declined"
   | "failed"
   /** Failed after the money had left (pending/unknown): the provider returned it. */
@@ -1508,7 +1510,9 @@ export class VoiceSession {
       if (error instanceof Halt || error instanceof Aborted) return;
       // e.g. the API server is not running: say so instead of hanging.
       console.error("Voice session step failed:", error);
-      if (run === this.run) await this.fail(run, "provider_unavailable", true).catch(() => {});
+      // fetch() throws TypeError when the server can't be reached at all: say that, not "provider".
+      const reason: FailureReason = error instanceof TypeError ? "server_unreachable" : "provider_unavailable";
+      if (run === this.run) await this.fail(run, reason, true).catch(() => {});
     }
   }
 
