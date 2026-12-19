@@ -39,6 +39,18 @@ export function ussdCode(purpose: UssdPurpose): string {
   }
 }
 
+/** An Android phone: the only place a web page can open the dialer with a * and # code. */
+export function onAndroid(): boolean {
+  return typeof navigator !== "undefined" && /Android/i.test(navigator.userAgent);
+}
+
+/** A phone or tablet of any kind (a computer has no dialer to open). */
+export function onPhone(): boolean {
+  if (typeof navigator === "undefined") return false;
+  const hint = (navigator as Navigator & { userAgentData?: { mobile?: boolean } }).userAgentData?.mobile;
+  return hint === true || /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+}
+
 /** The dialer link: "#" must be written %23 or the browser cuts the code there. */
 export function telLink(code: string): string {
   return `tel:${code.replace(/#/g, "%23")}`;

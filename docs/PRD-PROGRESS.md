@@ -828,6 +828,25 @@ PRD LANG-02 (Ghanaian English), BILL-07 (read the confirmation aloud), and the a
   - the spending chip, replaced by "Check my airtime".
 - **Checks:** 1,330 unit tests; 27 browser tests. The real-mode test sees the `*170#` and `*124#` links, and the `*170#` card with the number, amount and reference.
 
+## 19 Dec 2026 (later): talk hands-free, a voice that reads properly, MTN's menu opens by itself (done)
+
+- **Hands-free talking (PRD voice-first):** the mic in the bottom bar starts a conversation. After each spoken reply the app listens again by itself, like talking to a person. It ends when the person:
+  - says "stop", "bye" or "thank you" (or "gyae", "meda wo ase");
+  - types or taps a suggestion;
+  - isn't heard;
+  - has to tap something (MTN's menu).
+  A "Talking" bar with End shows while it's on.
+- **Replies read properly aloud:**
+  - codes as "star 1 7 0 hash", not "asterisk… number sign";
+  - phone numbers digit by digit in their three groups, not "four hundred";
+  - no quotation marks.
+  The app now knows when a sentence has finished, from the phone voice or Abena's and Khaya's clips, with a time limit for phones that never say.
+- **MTN's menu opens by itself on Android** right after a tap or Enter: the dialer opens at the code, and when sending the number is copied first so it can be pasted when MTN asks. Chrome only opens the dialer from a tap or key press. After a spoken request, the big button needs one tap, and the conversation stops there.
+- **On a computer** the card says the dialer only opens on a phone. The earlier report that "it doesn't open" was most likely from a laptop, which has no dialer.
+- **What a website can't do, whatever the code:** press call, or choose MTN's menu options and type into them. A native Android app could (it needs phone permissions and an accessibility service, as in the Team Nexus video).
+- **Voice quality:** natural Ghanaian voices need Abena AI's key (built 18 Dec, off until `ABENA_API_KEY` is set). Without it the phone's own voice is used.
+- **Checks:** 1,335 unit tests, 30 browser tests. New browser tests use a stand-in microphone and voice: the app listens again after a reply, stops at MTN's menu and on "stop", reads codes without symbols, shows the computer note, and opens `*124#` by itself on an Android phone. Checked by hand on an emulated Android phone: the number is copied and the dialer request `tel:*170%23` is sent.
+
 ## Open decisions (not settled in code)
 Still open:
 - 4, the native Twi reviewer;

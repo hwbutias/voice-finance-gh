@@ -6,10 +6,10 @@ import { useState } from "react";
 import { Copy, Phone, ShieldCheck } from "lucide-react";
 import { formatCedis } from "../../../../src/money.js";
 import type { Strings } from "../../i18n";
-import { telLink, type UssdHandoff } from "../../voice/ussd";
+import { onPhone, telLink, type UssdHandoff } from "../../voice/ussd";
 import { ICON } from "../icon";
 
-export function UssdCard({ handoff, t }: { handoff: UssdHandoff; t: Strings }) {
+export function UssdCard({ handoff, t, autoOpened = false }: { handoff: UssdHandoff; t: Strings; autoOpened?: boolean }) {
   const u = t.voice.ussd;
   const [copied, setCopied] = useState(false);
   const send = handoff.purpose === "send" ? handoff.send : null;
@@ -24,6 +24,16 @@ export function UssdCard({ handoff, t }: { handoff: UssdHandoff; t: Strings }) {
   return (
     <section aria-label={u.titles[handoff.purpose]} data-testid="ussd-card" className="rounded-2xl border border-line bg-surface p-4">
       <h2 className="font-semibold">{u.titles[handoff.purpose]}</h2>
+      {autoOpened && (
+        <p role="status" className="mt-2 rounded-xl bg-success/10 p-2 text-sm text-success">
+          {u.opening(handoff.code)} {send ? u.copiedNumber : ""}
+        </p>
+      )}
+      {!onPhone() && (
+        <p data-testid="ussd-computer" className="mt-2 rounded-xl border border-warning/40 p-2 text-sm">
+          {u.computer}
+        </p>
+      )}
       {send && (
         <dl className="mt-3 space-y-2 text-sm">
           <div className="flex items-center justify-between gap-3">

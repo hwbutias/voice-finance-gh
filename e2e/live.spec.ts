@@ -172,3 +172,120 @@ test("real mode: features still on sample data say they aren't available yet, an
   // No test controls in real mode.
   expect((await request.post("/api/dev/incoming", { data: {} })).status()).toBe(404);
 });
+
+/** A stand-in microphone and voice: the test "says" each phrase in turn and hears what's spoken. */
+function fakeVoice(phrases: string[]) {
+  return ({ phrases }: { phrases: string[] }) => {
+    const w = window as unknown as Record<string, unknown>;
+    localStorage.setItem("voiceConsent", new Date().toISOString());
+    const queue = [...phrases];
+    const said: string[] = [];
+    let starts = 0;
+    w.__said = said;
+    w.__starts = () => starts;
+    class Recognition {
+      lang = "";
+      interimResults = false;
+      continuous = false;
+      onresult: ((e: unknown) => void) | null = null;
+      onerror: ((e: unknown) => void) | null = null;
+      onend: (() => void) | null = null;
+      start() {
+        starts++;
+        const phrase = queue.shift();
+        setTimeout(() => {
+          if (phrase === undefined) this.onerror?.({ error: "no-speech" });
+          else this.onresult?.({ results: [Object.assign([{ transcript: phrase, confidence: 0.95 }], { isFinal: true })] });
+          this.onend?.();
+        }, 150);
+      }
+      stop() {}
+      abort() {
+        this.onerror?.({ error: "aborted" });
+        this.onend?.();
+      }
+    }
+    class Utterance {
+      lang = "";
+      voice: unknown = null;
+      rate = 1;
+      onend: (() => void) | null = null;
+      constructor(public text: string) {}
+    }
+    w.SpeechRecognition = Recognition;
+    w.webkitSpeechRecognition = Recognition;
+    w.SpeechSynthesisUtterance = Utterance;
+    Object.defineProperty(window, "speechSynthesis", {
+      value: {
+        getVoices: () => [{ lang: "en-GB", name: "Google UK English Female" }],
+        speak: (u: Utterance) => (said.push(u.text), setTimeout(() => u.onend?.(), 200)),
+        cancel: () => {},
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      },
+    });
+  };
+}
+
+async function signInLive(page: Page) {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Get started" }).click();
+  await page.getByRole("button", { name: "Continue" }).click();
+  await page.locator("input[type=tel]").fill(PHONE);
+  await page.getByRole("button", { name: "Send code" }).click();
+  await expect(page.getByText(/We sent a 6-digit code/)).toBeVisible();
+  await page.locator("#app-frame input:visible").first().fill(await smsCode());
+  await page.getByRole("button", { name: "Verify" }).click();
+  // Already set up on this server (first test): straight in; otherwise finish onboarding.
+  const personal = page.getByRole("radio", { name: /^Personal/ });
+  const box = page.locator("#assistant-text");
+  await expect(personal.or(box)).toBeVisible();
+  if (await personal.isVisible()) {
+    await personal.check();
+    await page.getByRole("button", { name: "Continue" }).click();
+    await page.locator("#app-frame input[type=checkbox]").check();
+    await page.getByRole("button", { name: "Continue" }).click();
+    await page.getByRole("button", { name: "Finish" }).click();
+    await page.getByRole("button", { name: "Open the app" }).click();
+  }
+  await expect(page.locator("#assistant-text")).toBeVisible();
+}
+
+test("talking hands-free: it listens again after each spoken reply, until 'stop'", async ({ page }) => {
+  await page.addInitScript(fakeVoice([]), { phrases: ["What can you do", "Check my airtime"] });
+  await signInLive(page);
+  await page.getByRole("button", { name: "Voice", exact: true }).click();
+  // First reply spoken, then it listened again by itself and heard "Check my airtime".
+  await expect(page.getByRole("link", { name: "Open *124#" })).toBeVisible();
+  const said = (await page.evaluate(() => (window as unknown as { __said: string[] }).__said)) as string[];
+  expect(said[0]).toMatch(/open your MTN MoMo menu \(star 1 7 0 hash\)/);
+  expect(said.at(-1)).toMatch(/Tap Open star 1 2 4 hash/);
+  for (const s of said) expect(s).not.toMatch(/[*#“”]/);
+  // MTN's menu needs a tap, so the conversation stops there instead of listening on.
+  await expect(page.getByTestId("talking")).toHaveCount(0);
+  expect(await page.evaluate(() => (window as unknown as { __starts: () => number }).__starts())).toBe(2);
+  // On a computer the card says the dialer only opens on a phone.
+  await expect(page.getByTestId("ussd-computer")).toBeVisible();
+});
+
+test("talking hands-free ends when the person says stop", async ({ page }) => {
+  await page.addInitScript(fakeVoice([]), { phrases: ["What can you do", "stop"] });
+  await signInLive(page);
+  await page.getByRole("button", { name: "Voice", exact: true }).click();
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __starts: () => number }).__starts())).toBe(2);
+  // After "stop" it doesn't listen a third time.
+  await page.waitForTimeout(2500);
+  await expect(page.getByTestId("talking")).toHaveCount(0);
+  expect(await page.evaluate(() => (window as unknown as { __starts: () => number }).__starts())).toBe(2);
+});
+
+test.describe("on an Android phone", () => {
+  test.use({ userAgent: "Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36" });
+  test("MTN's menu opens by itself right after typing", async ({ page }) => {
+    await signInLive(page);
+    await page.locator("#assistant-text").fill("Check my airtime");
+    await page.keyboard.press("Enter");
+    await expect(page.getByText(/Opening \*124# on your phone…/)).toBeVisible();
+    await expect(page.getByTestId("ussd-computer")).toHaveCount(0);
+  });
+});

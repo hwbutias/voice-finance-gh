@@ -16,11 +16,12 @@ import type { AssistantMessage } from "./session";
 
 export interface SpeechOutput {
   readonly available: boolean;
-  speak(text: string): void;
+  /** `onEnd` runs once when the sentence has been said (not when stopped): the chat listens again then. */
+  speak(text: string, onEnd?: () => void): void;
   /** Whether this voice can speak the language (Twi: Khaya's voice, or a Twi voice on the phone). */
   canSpeak?(language: Language): boolean;
   /** Say `text` in `language`; false (and silent) without a voice for it. */
-  speakIn?(text: string, language: Language): boolean;
+  speakIn?(text: string, language: Language, onEnd?: () => void): boolean;
   /** Stop talking now (before listening, so the microphone doesn't hear us). */
   stop(): void;
 }
@@ -30,11 +31,30 @@ type Synth = {
   cancel(): void;
   getVoices(): Array<{ lang: string; name: string }>;
 };
-type UtteranceCtor = new (text: string) => { lang: string; voice: unknown; rate: number };
+type Utterance = { lang: string; voice: unknown; rate: number; onend: (() => void) | null };
+type UtteranceCtor = new (text: string) => Utterance;
+
+/**
+ * Calls `onEnd` once: when the voice says it finished, or after a time long enough for the
+ * sentence (some phones never report the end). Never after `stopped()` turns true.
+ */
+export function endOnce(text: string, onEnd: (() => void) | undefined, stopped: () => boolean, utterance?: Utterance): void {
+  if (!onEnd) return;
+  let done = false;
+  const finish = () => {
+    if (done || stopped()) return;
+    done = true;
+    onEnd();
+  };
+  if (utterance) utterance.onend = finish;
+  setTimeout(finish, Math.max(3000, text.length * 85 + 1500));
+}
 
 export class BrowserVoice implements SpeechOutput {
   private readonly synth: Synth | null;
   private readonly Utterance: UtteranceCtor | null;
+  /** Bumped by every new sentence and by stop(): an old sentence's end is ignored. */
+  private turn = 0;
 
   constructor() {
     const w = typeof window === "undefined" ? undefined : (window as unknown as { speechSynthesis?: Synth; SpeechSynthesisUtterance?: UtteranceCtor });
@@ -46,10 +66,12 @@ export class BrowserVoice implements SpeechOutput {
     return this.synth !== null && this.Utterance !== null;
   }
 
-  speak(text: string): void {
+  speak(text: string, onEnd?: () => void): void {
     if (!this.synth || !this.Utterance) return;
     this.synth.cancel();
+    const turn = ++this.turn;
     const utterance = new this.Utterance(text);
+    endOnce(text, onEnd, () => turn !== this.turn, utterance);
     // The most natural English voice on this device (see pickVoice). Its own language tag is used,
     // never a forced "en-GH": with no Ghanaian voice installed, that tag made some browsers fall
     // back to an unrelated voice.
@@ -61,6 +83,7 @@ export class BrowserVoice implements SpeechOutput {
   }
 
   stop(): void {
+    this.turn++;
     this.synth?.cancel();
   }
 
@@ -73,12 +96,14 @@ export class BrowserVoice implements SpeechOutput {
    * Say `text` in `language` with a matching voice; false (and silent) if there isn't one,
    * so Twi is never read with an English voice. Slower than replies: it's for learning a screen.
    */
-  speakIn(text: string, language: Language): boolean {
+  speakIn(text: string, language: Language, onEnd?: () => void): boolean {
     if (!this.synth || !this.Utterance) return false;
     const voice = pickVoice(this.synth.getVoices(), language);
     if (!voice) return false;
     this.synth.cancel();
+    const turn = ++this.turn;
     const utterance = new this.Utterance(text);
+    endOnce(text, onEnd, () => turn !== this.turn, utterance);
     utterance.lang = voice.lang;
     utterance.voice = voice;
     utterance.rate = 0.9;
@@ -136,11 +161,23 @@ export function spokenReply(message: AssistantMessage, options: { language: Lang
   if (options.language === "tw") {
     if (!options.twi) return null;
     if ((message.kind === "balances" || message.kind === "insight_answer") && options.hideBalances) return "Wo sika wɔ screen no so.";
-    return assistantText(message, "tw");
+    return speakable(assistantText(message, "tw"));
   }
   if (message.kind === "balances" && options.hideBalances) return "Your balances are on the screen.";
   if (message.kind === "insight_answer" && options.hideBalances) return "The answer is on the screen.";
-  return sayMoney(assistantText(message, "en")).replace(/\s·\s/g, ", ");
+  return speakable(sayMoney(assistantText(message, "en")).replace(/\s·\s/g, ", "));
+}
+
+/**
+ * Written text made right for a voice: "*170#" → "star 1 7 0 hash" (not "asterisk… number sign"),
+ * phone numbers digit by digit in their three groups (not "four hundred"), no quotation marks.
+ */
+export function speakable(text: string): string {
+  const digits = (d: string) => [...d].join(" ");
+  return text
+    .replace(/\*(\d+)#/g, (_, d: string) => `star ${digits(d)} hash`)
+    .replace(/(?<!\d)(0\d{2}) ?(\d{3}) ?(\d{4})(?!\d)/g, (_, a: string, b: string, c: string) => `${digits(a)}, ${digits(b)}, ${digits(c)}`)
+    .replace(/[“”"]/g, "");
 }
 
 /**
@@ -159,7 +196,7 @@ export function canSayIn(voice: SpeechOutput, language: Language): boolean {
 export function sayIn(voice: SpeechOutput, text: string, language: Language): boolean {
   if (repliesMuted() || !canSayIn(voice, language)) return false;
   if (language === "en") {
-    voice.speak(sayMoney(text).replace(/\s·\s/g, ", "));
+    voice.speak(speakable(sayMoney(text).replace(/\s·\s/g, ", ")));
     return true;
   }
   return voice.speakIn?.(text, language) ?? false;

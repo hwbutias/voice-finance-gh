@@ -17,6 +17,8 @@ import { repliesMuted, setRepliesMuted, spokenReply, type SpeechOutput } from ".
 import { Orb } from "./Orb";
 import { ResultCard } from "./ResultCard";
 import { UssdCard } from "./UssdCard";
+import { onAndroid, telLink, type UssdHandoff } from "../../voice/ussd";
+import { endsConversation } from "../../voice/conversation";
 
 type Props = {
   session: VoiceSession;
@@ -67,14 +69,71 @@ export function VoiceScreen({ session, t, language, onClose, startTyping = false
   const latest = state.messages.at(-1);
   // Read each new reply aloud once (not when muted, and never while listening).
   const spoken = useRef<unknown>(null);
+  /**
+   * Hands-free conversation: started with the mic, it listens again after each spoken reply, like
+   * talking to a person. It ends when the person types, taps Stop, says "stop" or "bye", isn't
+   * heard, or has to tap something (MTN's menu, an approval).
+   */
+  const [talking, setTalking] = useState(false);
+  const talkingRef = useRef(false);
+  talkingRef.current = talking;
+  const stateRef = useRef(state);
+  stateRef.current = state;
+  const relisten = () => {
+    const s = stateRef.current;
+    if (!talkingRef.current) return;
+    // The session may still be finishing its reply: listen as soon as it's done.
+    if (s.phase === "speaking") return void (waitingToListen.current = true);
+    const lastAssistant = s.messages.filter((m) => m.from === "assistant").at(-1);
+    const lastUser = s.messages.filter((m) => m.from === "user").at(-1);
+    const stop =
+      !["ready", "prepared", "success", "failure"].includes(s.phase) ||
+      s.ussd ||
+      (lastAssistant?.from === "assistant" && lastAssistant.message.kind === "mic_problem") ||
+      (lastUser?.from === "user" && endsConversation(lastUser.text));
+    if (stop) return setTalking(false);
+    void session.listen();
+  };
+  const relistenRef = useRef(relisten);
+  relistenRef.current = relisten;
+  const waitingToListen = useRef(false);
+  useEffect(() => {
+    if (phase === "speaking" || !waitingToListen.current) return;
+    waitingToListen.current = false;
+    relistenRef.current();
+  }, [phase]);
   useEffect(() => {
     if (!canSpeak || muted || latest?.from !== "assistant" || spoken.current === latest) return;
     spoken.current = latest;
     const text = spokenReply(latest.message, { language, hideBalances, twi: canSpeak });
     if (!text) return;
-    if (language === "en") voiceOut?.speak(text);
-    else voiceOut?.speakIn?.(text, language);
+    const after = () => relistenRef.current();
+    if (language === "en") voiceOut?.speak(text, after);
+    else voiceOut?.speakIn?.(text, language, after);
   }, [latest, canSpeak, muted, language, hideBalances, voiceOut]);
+  // A reply that can't be spoken (muted, no voice) ends the conversation: it needs the voice.
+  useEffect(() => {
+    if (talking && (muted || !canSpeak)) setTalking(false);
+  }, [talking, muted, canSpeak]);
+
+  /**
+   * MTN's menu opens by itself on an Android phone, right after a tap or Enter (Chrome only opens
+   * the dialer then). After a spoken request the person taps the big button. The number to type is
+   * copied first, so it can be pasted when MTN asks.
+   */
+  const opened = useRef<UssdHandoff | null>(null);
+  const [autoOpened, setAutoOpened] = useState<UssdHandoff | null>(null);
+  useEffect(() => {
+    const h = state.ussd;
+    if (!h || opened.current === h) return;
+    opened.current = h;
+    if (!onAndroid()) return;
+    const activation = (navigator as Navigator & { userActivation?: { isActive: boolean } }).userActivation;
+    if (activation && !activation.isActive) return;
+    if (h.send) void navigator.clipboard?.writeText(h.send.national).catch(() => {});
+    setAutoOpened(h);
+    window.location.href = telLink(h.code);
+  }, [state.ussd]);
   useEffect(() => {
     if (phase === "listening") voiceOut?.stop();
   }, [phase, voiceOut]);
@@ -86,6 +145,7 @@ export function VoiceScreen({ session, t, language, onClose, startTyping = false
   };
   const tapMic = () => {
     voiceOut?.stop();
+    if (home && realMic && canSpeak && !muted) setTalking(true);
     if (phase === "prepared" && !realMic) return input.current?.focus();
     if (!realMic) return void session.start(SAMPLES[0]?.id ?? "");
     if (consented) return void session.listen();
@@ -107,6 +167,7 @@ export function VoiceScreen({ session, t, language, onClose, startTyping = false
   const c = t.voice.chat;
   const suggest = (text: string) => {
     if (!canType) return;
+    setTalking(false);
     voiceOut?.stop();
     void session.ask(text);
   };
@@ -200,10 +261,29 @@ export function VoiceScreen({ session, t, language, onClose, startTyping = false
           <span className="font-medium">{phase === "listening" ? t.voice.listening : t.voice.understanding}</span>
           <button
             type="button"
-            onClick={() => session.cancel()}
+            onClick={() => {
+              setTalking(false);
+              session.cancel();
+            }}
             className="min-h-8 rounded-full border border-line px-3 text-xs font-medium hover:border-error hover:text-error focus-visible:outline-2 focus-visible:outline-accent"
           >
             {t.voice.stop}
+          </button>
+        </div>
+      )}
+      {home && talking && phase !== "listening" && phase !== "processing" && (
+        <div role="status" data-testid="talking" className="mx-auto mb-1 flex items-center gap-3 rounded-full glass py-1.5 pr-1.5 pl-4 text-sm">
+          <span className="size-2 rounded-full bg-glow-cyan" aria-hidden="true" />
+          <span className="font-medium">{t.voice.talking}</span>
+          <button
+            type="button"
+            onClick={() => {
+              setTalking(false);
+              voiceOut?.stop();
+            }}
+            className="min-h-8 rounded-full border border-line px-3 text-xs font-medium hover:border-error hover:text-error focus-visible:outline-2 focus-visible:outline-accent"
+          >
+            {t.voice.endTalk}
           </button>
         </div>
       )}
@@ -383,7 +463,7 @@ export function VoiceScreen({ session, t, language, onClose, startTyping = false
           </button>
         )}
 
-        {phase === "ready" && state.ussd && <UssdCard handoff={state.ussd} t={t} />}
+        {phase === "ready" && state.ussd && <UssdCard handoff={state.ussd} t={t} autoOpened={autoOpened === state.ussd} />}
 
         {phase === "ready" && state.cashHandoff && onOpenCash && (
           <button
@@ -495,6 +575,7 @@ export function VoiceScreen({ session, t, language, onClose, startTyping = false
             onSubmit={(e) => {
               e.preventDefault();
               if (!boxEnabled || typed.trim() === "") return;
+              setTalking(false);
               void (correcting ? session.correct(typed) : session.ask(typed));
               setTyped("");
             }}

@@ -29,8 +29,8 @@ export function sayMoneyTw(text: string): string {
 
 /** Asks our server to say a sentence; null when it can't (then nothing is played). */
 export type Say = (text: string, language: "twi" | "eng") => Promise<{ audio: string; type: string } | null>;
-/** Plays one clip; the handle stops it. */
-export type Play = (src: string) => { stop(): void };
+/** Plays one clip; the handle stops it. `onEnded` runs when the clip has played to the end. */
+export type Play = (src: string, onEnded?: () => void) => { stop(): void };
 
 export function serverSay(baseUrl = "/api", fetchFn: typeof fetch = (...a) => fetch(...a)): Say {
   return async (text, language) => {
@@ -48,8 +48,9 @@ export function serverSay(baseUrl = "/api", fetchFn: typeof fetch = (...a) => fe
   };
 }
 
-const playInBrowser: Play = (src) => {
+const playInBrowser: Play = (src, onEnded) => {
   const audio = new Audio(src);
+  if (onEnded) audio.addEventListener("ended", onEnded, { once: true });
   // Browsers may refuse sound before the user has touched the page: then it's just not heard.
   void audio.play().catch(() => {});
   return { stop: () => audio.pause() };
@@ -74,12 +75,13 @@ export class TwiVoice {
    * Say `text`. Stops anything already playing; a newer sentence wins over an older one still
    * loading. `onFail` runs when the server couldn't say it (and nothing newer was asked).
    */
-  speak(text: string, onFail?: () => void): void {
+  speak(text: string, onFail?: () => void, onEnd?: () => void): void {
     this.stop();
     const id = ++this.latest;
     const words = (this.language === "twi" ? sayMoneyTw(text) : text).slice(0, 400);
+    const ended = onEnd ? () => id === this.latest && onEnd() : undefined;
     const cached = this.clips.get(words);
-    if (cached) return void (this.playing = this.play(cached));
+    if (cached) return void (this.playing = this.play(cached, ended));
     void this.say(words, this.language).then((clip) => {
       if (!clip) {
         if (id === this.latest) onFail?.();
@@ -88,7 +90,7 @@ export class TwiVoice {
       const src = `data:${clip.type};base64,${clip.audio}`;
       if (this.clips.size >= CACHE) this.clips.delete(this.clips.keys().next().value!);
       this.clips.set(words, src);
-      if (id === this.latest) this.playing = this.play(src);
+      if (id === this.latest) this.playing = this.play(src, ended);
     });
   }
 
@@ -116,32 +118,32 @@ export class AppVoice implements SpeechOutput {
   }
 
   /** English replies: the Ghanaian English voice when on, else (or if it fails) the phone's. */
-  speak(text: string): void {
+  speak(text: string, onEnd?: () => void): void {
     this.twi.stop();
     this.browser.stop();
-    if (this.englishOn) return this.english.speak(text, () => this.browser.speak(text));
+    if (this.englishOn) return this.english.speak(text, () => this.browser.speak(text, onEnd), onEnd);
     this.english.stop();
-    this.browser.speak(text);
+    this.browser.speak(text, onEnd);
   }
 
   canSpeak(language: Language): boolean {
     return (language === "tw" && this.twiOn) || (language === "en" && this.englishOn) || this.browser.canSpeak(language);
   }
 
-  speakIn(text: string, language: Language): boolean {
+  speakIn(text: string, language: Language, onEnd?: () => void): boolean {
     if (language === "tw" && this.twiOn) {
       this.browser.stop();
       this.english.stop();
-      this.twi.speak(text);
+      this.twi.speak(text, undefined, onEnd);
       return true;
     }
     if (language === "en" && this.englishOn) {
-      this.speak(text);
+      this.speak(text, onEnd);
       return true;
     }
     this.twi.stop();
     this.english.stop();
-    return this.browser.speakIn(text, language);
+    return this.browser.speakIn(text, language, onEnd);
   }
 
   stop(): void {
