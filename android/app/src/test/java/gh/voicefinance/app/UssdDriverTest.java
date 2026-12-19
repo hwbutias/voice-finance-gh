@@ -81,4 +81,25 @@ public class UssdDriverTest {
             UssdDriver.withoutPinQuestion("Transfer GHS 2.00 to ZELIA AWINI. Fee GHS 0.00. Enter MM PIN to confirm"));
         assertEquals("Send GHS 5 to KOFI", UssdDriver.withoutPinQuestion("Send GHS 5 to KOFI\nEnter PIN:"));
     }
+
+    @Test
+    public void anyPinWordingOrAPasswordBoxStopsIt() {
+        for (String screen : new String[] {
+            "Enter MM # to confirm",
+            "Please enter mm pin",
+            "Enter your secret code",
+            "Enter passcode",
+            "Enter password",
+            "Transfer to KOFI MENSAH. Fee is GHS 0.00. Total amount GHS 5.00",
+        }) {
+            assertEquals(screen, "PIN", new UssdDriver(send()).next(screen).toString());
+        }
+        // A hidden-text box is the PIN stop whatever the screen says.
+        assertEquals("PIN", new UssdDriver(send()).next("Enter amount", true).toString());
+    }
+
+    @Test
+    public void aFeeAloneIsNotThePinStop() {
+        assertEquals("REPLY 5", new UssdDriver(send()).next("Fee is GHS 0.50. Enter amount").toString());
+    }
 }

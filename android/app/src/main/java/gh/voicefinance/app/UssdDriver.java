@@ -65,7 +65,14 @@ public final class UssdDriver {
     }
 
     private static final Pattern OPTION = Pattern.compile("^\\s*(\\d{1,2})\\s*[).:\\-]\\s*(.+?)\\s*$");
-    private static final Pattern PIN_WORD = Pattern.compile("\\bpin\\b", Pattern.CASE_INSENSITIVE);
+    /**
+     * The fail-closed PIN stop: any of these in the question (not in a menu option) hands over to
+     * the person. "MM #" and "MM PIN" are MTN's words; secret/passcode/password cover other menus.
+     */
+    private static final Pattern PIN_WORD = Pattern.compile("\\bpin\\b|\\bmm\\s*#|\\benter\\s+mm\\b|\\bsecret\\b|\\bpass\\s*code\\b|\\bpassword\\b", Pattern.CASE_INSENSITIVE);
+    /** The confirmation summary ("fee is ... total amount"): MTN shows it with the PIN question. */
+    private static final Pattern FEE = Pattern.compile("\\bfee\\s+is\\b", Pattern.CASE_INSENSITIVE);
+    private static final Pattern TOTAL = Pattern.compile("\\btotal\\s+amount\\b", Pattern.CASE_INSENSITIVE);
 
     private final Plan plan;
     private int replies = 0;
@@ -78,6 +85,12 @@ public final class UssdDriver {
     public int replies() { return replies; }
 
     public Action next(String screen) {
+        return next(screen, false);
+    }
+
+    /** passwordBox: the screen's text box hides what is typed (a PIN box): always the PIN stop. */
+    public Action next(String screen, boolean passwordBox) {
+        if (passwordBox) return Action.PIN;
         String text = screen == null ? "" : screen.trim();
         List<Option> options = new ArrayList<>();
         StringBuilder prompt = new StringBuilder();
@@ -89,7 +102,7 @@ public final class UssdDriver {
         String asked = prompt.toString().toLowerCase(Locale.ROOT);
 
         // The PIN, in the question itself (not a menu option like "Change PIN"): stop here.
-        if (PIN_WORD.matcher(asked).find()) return Action.PIN;
+        if (PIN_WORD.matcher(asked).find() || (FEE.matcher(asked).find() && TOTAL.matcher(asked).find())) return Action.PIN;
         if (text.isEmpty() || text.equals(lastScreen) || replies >= plan.maxReplies) return Action.LOST;
         lastScreen = text;
 

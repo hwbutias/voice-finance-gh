@@ -181,7 +181,8 @@ public class MainActivity extends Activity implements UssdSession.Listener {
         if (granted(Manifest.permission.CALL_PHONE)) { then.run(); return; }
         afterCall = then;
         callRefused = refused;
-        requestPermissions(new String[] {Manifest.permission.CALL_PHONE}, ASK_CALL);
+        // CALL_PHONE first (results[0] decides); READ_PHONE_STATE only lets dual-SIM phones pick the MTN SIM.
+        requestPermissions(new String[] {Manifest.permission.CALL_PHONE, Manifest.permission.READ_PHONE_STATE}, ASK_CALL);
     }
 
     private void withMic(Runnable then, Runnable refused) {
@@ -207,8 +208,37 @@ public class MainActivity extends Activity implements UssdSession.Listener {
 
     private static boolean validCode(String code) { return code != null && code.matches("\\*[0-9*]{1,20}#"); }
 
-    private void call(String code) {
-        startActivity(new Intent(Intent.ACTION_CALL, Uri.parse("tel:" + code.replace("#", Uri.encode("#")))));
+    /**
+     * Dials directly through UssdLauncher (ACTION_CALL, or the saved MTN SIM on dual-SIM phones).
+     * notDialled runs when nothing was dialled (the SIM choice was cancelled, or the phone refused).
+     */
+    private void call(String code, Runnable dialled, Runnable notDialled) {
+        DialResult r = launcher().dial(code);
+        if (r instanceof DialResult.Dialing) {
+            dialled.run();
+        } else if (r instanceof DialResult.NeedsSimChoice) {
+            java.util.List<SimOption> options = ((DialResult.NeedsSimChoice) r).getOptions();
+            String[] labels = new String[options.size()];
+            for (int i = 0; i < labels.length; i++) labels[i] = options.get(i).getLabel();
+            new android.app.AlertDialog.Builder(this)
+                .setTitle("Which SIM is your MTN MoMo line?")
+                .setItems(labels, (d, which) -> {
+                    launcher().saveMtnSim(options.get(which).getHandle());
+                    call(code, dialled, notDialled);
+                })
+                .setNegativeButton(android.R.string.cancel, (d, w) -> notDialled.run())
+                .setOnCancelListener(d -> notDialled.run())
+                .show();
+        } else {
+            notDialled.run();
+        }
+    }
+
+    private UssdLauncher ussdLauncher;
+
+    private UssdLauncher launcher() {
+        if (ussdLauncher == null) ussdLauncher = new UssdLauncher(this);
+        return ussdLauncher;
     }
 
     // ---- speech --------------------------------------------------------------------------------
@@ -358,8 +388,10 @@ public class MainActivity extends Activity implements UssdSession.Listener {
                     boolean readOnly = p.optBoolean("readOnly", false);
                     withCall(() -> {
                         UssdSession.start(id, plan, words, speak, speakResult, readOnly);
-                        ussd(id, "filling", null);
-                        call(code);
+                        call(code, () -> ussd(id, "filling", null), () -> {
+                            UssdSession.end();
+                            ussd(id, "failed", null);
+                        });
                     }, () -> ussd(id, "no_permission", null));
                 } catch (JSONException e) {
                     ussd(id, "failed", null);
@@ -372,7 +404,7 @@ public class MainActivity extends Activity implements UssdSession.Listener {
         public void dial(String id, String code) {
             main.post(() -> {
                 if (!onOurPage() || !validCode(code)) return;
-                withCall(() -> { call(code); ussd(id, "opened", null); }, () -> ussd(id, "no_permission", null));
+                withCall(() -> call(code, () -> ussd(id, "opened", null), () -> ussd(id, "failed", null)), () -> ussd(id, "no_permission", null));
             });
         }
 

@@ -31,6 +31,10 @@ answer off the screen (with menu filling on).
 
 ## Install (pilot)
 
+**Updating from 0.1.0:** version 0.2.0 was built on a different computer, so it is signed with a
+different development key. Uninstall the old Voice Finance app first, then install the new one
+(Android refuses to update an app signed with another key).
+
 1. On the Android phone, open the site and sign in, then download
    `https://voice-finance-test.onrender.com/download/voice-finance.apk` (the app offers the link
    on MTN cards when you use the site on Android).
@@ -50,7 +54,9 @@ Without step 4 the app still dials `*170#` itself; you go through MTN's menu you
 - It chooses menu options **by their words** ("Transfer Money", "MoMo User"), never by guessed
   numbers. If MTN's menu says something it doesn't recognise, shows the same screen twice, or takes
   too many steps, it stops and says "Please carry on yourself".
-- It stops at any screen asking for the PIN. It never reads what is typed into a box.
+- It stops at any screen asking for the PIN (also "MM #", "secret", "passcode", "password", a
+  "fee is … total amount" summary, or any box that hides what is typed). It never reads what is
+  typed into a box.
 - Only the app's own site gets the phone features; other links open outside the app.
 
 The menu words come from MTN's menu as it is known today. Before relying on it, try it once on a
@@ -63,6 +69,26 @@ Google restricts apps that use an accessibility service for anything other than 
 with disabilities, so menu filling can be refused in review. For the pilot the app is installed
 from the download link. A Play Store version would drop menu filling (dialing and `*124#` answers
 stay).
+
+## Dual-SIM phones
+
+If the phone has two SIMs and none is saved, the app asks once "Which SIM is your MTN MoMo
+line?" and dials `*170#` on that SIM from then on (`TelecomManager.placeCall`). If the saved SIM
+is removed or swapped, it asks again. This needs the "Phone" permission (`READ_PHONE_STATE`); if
+it is refused, the phone's default SIM dials.
+
+## Checking it on a phone (debug builds)
+
+`adb logcat -s VF-USSD` shows what the engine does (release builds log nothing):
+
+1. `UssdLauncher: placing *170# via ACTION_CALL uri=tel:*170%23 sim=default` (or
+   `via TelecomManager.placeCall … sim=MTN` on a dual-SIM phone)
+2. `UssdService: event type=32 pkg=… phonePackage=true` (the package that shows USSD on this
+   phone; `phonePackage=false` means the app doesn't know that package yet and won't fill the menu)
+3. `UssdService: screen pkg=… box=true password=false action=REPLY step=menu`, and at the PIN
+   `action=PIN`
+
+Never logged: what is typed in a box, or the PIN screen's text.
 
 ## Build
 
@@ -81,6 +107,8 @@ needed before wider sharing.
 ## Files
 
 - `MainActivity.java`: the app window, the `window.VFNative` bridge, speech, permissions.
+- `UssdLauncher.kt`: dials `tel:*170%23` directly (ACTION_CALL, or the saved MTN SIM).
+- `UssdLog.kt`: the `VF-USSD` debug log.
 - `UssdDriver.java`: decides each reply from MTN's screen (tested in `UssdDriverTest.java`).
 - `UssdService.java`: the accessibility service that types the replies and stops at the PIN.
 - `UssdSession.java`: the one armed request, two minutes at most.

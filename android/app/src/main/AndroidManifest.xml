@@ -4,6 +4,8 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Dial MTN's USSD codes (*124#, *170#) when the person asks. -->
     <uses-permission android:name="android.permission.CALL_PHONE" />
+    <!-- Dual-SIM phones: list the SIMs so the person's MTN SIM dials *170# (optional: without it the default SIM dials). -->
+    <uses-permission android:name="android.permission.READ_PHONE_STATE" />
     <!-- Hear the person (the phone's own speech recognition). -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
 

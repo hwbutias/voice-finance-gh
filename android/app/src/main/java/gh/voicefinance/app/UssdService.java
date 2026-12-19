@@ -161,7 +161,10 @@ public class UssdService extends AccessibilityService implements UssdSession.Sta
     @Override
     public void onAccessibilityEvent(AccessibilityEvent event) {
         if (UssdSession.active() == null || event.getPackageName() == null) return;
-        if (!isPhone(event.getPackageName())) return;
+        boolean phone = isPhone(event.getPackageName());
+        // Which package shows USSD on this phone (Tecno, Infinix, Xiaomi... differ): debug log only.
+        UssdLog.i("UssdService", "event type=" + event.getEventType() + " pkg=" + event.getPackageName() + " class=" + event.getClassName() + " phonePackage=" + phone);
+        if (!phone) return;
         main.removeCallbacks(check);
         main.postDelayed(check, 350);
     }
@@ -196,7 +199,10 @@ public class UssdService extends AccessibilityService implements UssdSession.Sta
             main.postDelayed(hideCard, 15_000);
             return;
         }
-        UssdDriver.Action action = s.driver.next(text);
+        boolean password = hasPassword(root);
+        UssdDriver.Action action = s.driver.next(text, password);
+        // Never the typed value or anything from a PIN screen: only what was decided.
+        UssdLog.i("UssdService", "screen pkg=" + root.getPackageName() + " box=" + (box != null) + " password=" + password + " action=" + action.kind + (action.what != null ? " step=" + action.what : ""));
         switch (action.kind) {
             case PIN: {
                 s.stage = UssdSession.Stage.AWAIT_RESULT;
@@ -232,6 +238,14 @@ public class UssdService extends AccessibilityService implements UssdSession.Sta
     private void say(UssdSession s, String text) {
         if (!s.speak || text == null || text.trim().isEmpty() || tts == null || !ttsReady) return;
         tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "ussd");
+    }
+
+    /** Any text box that hides what is typed (a PIN box). Only the flag is read, never the box's text. */
+    private static boolean hasPassword(AccessibilityNodeInfo node) {
+        if (node == null) return false;
+        if (node.isPassword()) return true;
+        for (int i = 0; i < node.getChildCount(); i++) if (hasPassword(node.getChild(i))) return true;
+        return false;
     }
 
     /** The words on the screen, line by line: never what is typed in a box, never button labels. */
