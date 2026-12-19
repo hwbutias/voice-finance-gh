@@ -56,6 +56,8 @@ export const ASSISTANT_SAMPLES: { [K in AssistantMessage["kind"]]: Array<Extract
     handoff: { code: purpose === "airtime_balance" ? "*124#" : purpose === "data" ? "*138#" : purpose === "mashup" ? "*567#" : "*170#", purpose, send: purpose === "send" ? { amount: 2000 as never, national: "0241234567", reference: "Food" } : null },
   })),
   ussd_need_number: [{ kind: "ussd_need_number" }],
+  contact_not_found: [{ kind: "contact_not_found", name: "Ama" }],
+  contacts_denied: [{ kind: "contacts_denied", name: "Ama" }],
   ussd_confirm: [{ kind: "ussd_confirm", handoff: { code: "*170#", purpose: "send", send: { amount: 2000 as never, national: "0241234567", reference: "Food" } } }],
   ussd_confirm_again: [{ kind: "ussd_confirm_again" }],
   ussd_cancelled: [{ kind: "ussd_cancelled" }],

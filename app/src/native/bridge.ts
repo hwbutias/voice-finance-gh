@@ -19,6 +19,8 @@ export type NativeApi = {
   voices(): string;
   speak(id: string, text: string, lang: string, voice: string, rate: number): void;
   stopSpeaking(): void;
+  /** Newer apps only: search the phone's contacts for one name (answers with a "contacts" event). */
+  findContacts?(id: string, name: string): void;
 };
 
 export type UssdStatus =
@@ -49,7 +51,8 @@ type NativeEvent =
   | { type: "tts"; id: string; event: "end" }
   | { type: "voices" }
   | { type: "level"; level: number }
-  | { type: "ussd"; id: string; status: UssdStatus; text: string | null; detail?: UssdDetail };
+  | { type: "ussd"; id: string; status: UssdStatus; text: string | null; detail?: UssdDetail }
+  | { type: "contacts"; id: string; status: "ok" | "no_permission"; matches?: { name: string; national: string }[] };
 
 type NativeWindow = { VFNative?: NativeApi; __vfNative?: { emit(json: string): void } };
 
@@ -303,3 +306,37 @@ export function runNativeUssd(
   }
   return true;
 }
+
+/**
+ * The phone's contacts for one name, searched on the phone (the Android app). Only the matches
+ * come back, never the whole list. "unavailable": not in the app, an older app without this, or
+ * no answer within 20 seconds (the person may be looking at the permission prompt).
+ */
+export function findPhoneContacts(name: string, timeoutMs = 20_000): Promise<{ status: "ok" | "no_permission" | "unavailable"; matches: { name: string; national: string }[] }> {
+  const api = nativeApi();
+  if (!api?.findContacts) return Promise.resolve({ status: "unavailable", matches: [] });
+  const id = nextId("c");
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => {
+      off();
+      resolve({ status: "unavailable", matches: [] });
+    }, timeoutMs);
+    const off = onNative((e) => {
+      if (e.type !== "contacts" || e.id !== id) return;
+      clearTimeout(timer);
+      off();
+      const matches = Array.isArray(e.matches) ? e.matches.filter((m) => typeof m?.name === "string" && typeof m?.national === "string") : [];
+      resolve({ status: e.status === "no_permission" ? "no_permission" : "ok", matches });
+    });
+    try {
+      api.findContacts!(id, name);
+    } catch {
+      clearTimeout(timer);
+      off();
+      resolve({ status: "unavailable", matches: [] });
+    }
+  });
+}
+
+/** Whether this app can search the phone's contacts. */
+export const canFindPhoneContacts = () => typeof nativeApi()?.findContacts === "function";

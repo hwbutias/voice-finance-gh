@@ -39,6 +39,7 @@ import { HomeScreen } from "./components/HomeScreen";
 import { DEMO_DELAYED, DEMO_DELAYED_ACTIVITY_ID } from "./demo";
 import { LIVE } from "./live";
 import { shortcutRequest } from "./voice/guided";
+import { canFindPhoneContacts, findPhoneContacts } from "./native/bridge";
 import { NotLiveYet } from "./components/NotLiveYet";
 import { VoiceScreen } from "./components/voice/VoiceScreen";
 import type { MockOutcome } from "../../src/provider/mock.js";
@@ -202,7 +203,7 @@ export function App() {
     const defaultAccountId = accountsStore.getState().accounts.find((a) => a.isDefault && a.status === "connected")?.id ?? null;
     return new VoiceSession(
       data === "api"
-        ? { gateway: withConnectivity(apiGateway, isOnline), assistant: apiAssistant, speech: language === "tw" && twiSpeechOn ? twiSpeech : speech, contactsAllowed, defaultAccountId, ownPhone, recipients: recipientBook, insights: answerInsight, askReference: LIVE, ussd: LIVE, ...(LIVE ? { unavailable: ["bills", "cash", "rules", "bank"] as const } : {}) }
+        ? { gateway: withConnectivity(apiGateway, isOnline), assistant: apiAssistant, speech: language === "tw" && twiSpeechOn ? twiSpeech : speech, contactsAllowed, defaultAccountId, ownPhone, recipients: recipientBook, insights: answerInsight, askReference: LIVE, ussd: LIVE, ...(canFindPhoneContacts() ? { phoneContacts: findPhoneContacts } : {}), ...(LIVE ? { unavailable: ["bills", "cash", "rules", "bank"] as const } : {}) }
         : { gateway: withConnectivity(localGateway, isOnline), contactsAllowed, defaultAccountId, ownPhone, recipients: recipientBook },
     );
   };

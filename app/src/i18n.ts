@@ -3390,6 +3390,14 @@ export function assistantText(message: AssistantMessage, language: Language): st
       return en ? "Say yes to send, or no to cancel." : "Ka aane na yɛasoma, anaa daabi na yɛagyae.";
     case "ussd_cancelled":
       return en ? "Cancelled. Nothing was sent." : "Yɛagyae. Biribiara nkɔɔ.";
+    case "contact_not_found":
+      return en
+        ? `I couldn't find ${message.name} in your phone's contacts. Say their number, like “Send 20 cedis to 024 123 4567”.`
+        : `Mannhu ${message.name} wɔ wo fon contacts mu. Ka ne nɔma, sɛ “Fa sidi 20 kɔma 024 123 4567”.`;
+    case "contacts_denied":
+      return en
+        ? `I can't look up ${message.name} because contact access was declined on your phone. Say their number instead, or allow Contacts for Voice Finance in your phone's settings.`
+        : `Mentumi nhwehwɛ ${message.name} efisɛ woampene contacts so wɔ wo fon so. Ka ne nɔma mmom, anaa ma Voice Finance kwan wɔ wo fon settings mu.`;
     case "ussd_need_number":
       return en
         ? "To send with your MTN MoMo menu I need their number, like “Send 20 cedis to 024 123 4567”, or a name you've saved."

@@ -103,6 +103,10 @@ export type AssistantMessage =
   | { kind: "ussd"; handoff: UssdHandoff }
   /** Sending through MTN's menu needs a number (or a saved recipient). */
   | { kind: "ussd_need_number" }
+  /** The phone's contacts were searched for a name and nobody matched. */
+  | { kind: "contact_not_found"; name: string }
+  /** The person said no to contact access on the phone. */
+  | { kind: "contacts_denied"; name: string }
   | { kind: "ussd_confirm"; handoff: UssdHandoff }
   | { kind: "ussd_confirm_again" }
   | { kind: "ussd_cancelled" }
@@ -211,6 +215,9 @@ export type AccountOption = {
 /** How the account on the card was picked, so the card can say so (ROUTE-001: disclose the route). */
 export type RouteChoice = "named" | "default" | "chosen" | "cheapest";
 
+export type PhoneContactMatch = { name: string; national: string };
+export type PhoneContactLookup = (name: string) => Promise<{ status: "ok" | "no_permission" | "unavailable"; matches: PhoneContactMatch[] }>;
+
 export type ClarifyOption = { contactId: string; name: string; masked: string; network: string | null };
 
 export type Prepared = {
@@ -302,6 +309,11 @@ export type SessionOptions = {
   speech?: SpeechInput;
   /** AUTH-09: false if the user declined contact access; names can't be looked up then. Default true. */
   contactsAllowed?: boolean;
+  /**
+   * The phone's own contacts (the Android app): searched on the phone for one name; only the
+   * matches come back, never the whole list. Absent on the web, which can't read contacts.
+   */
+  phoneContacts?: PhoneContactLookup;
   /** ACC-04: pay from this account when the user doesn't name one (they chose it in Accounts). Absent: ask each time. */
   defaultAccountId?: string | null;
   /** The user's own number, for "buy me airtime". */
@@ -420,6 +432,9 @@ export class VoiceSession {
   readonly assistant: TextAssistant | undefined;
   readonly speech: SpeechInput | undefined;
   readonly contactsAllowed: boolean;
+  private readonly phoneContacts: PhoneContactLookup | null;
+  /** A send through MTN's menu waiting for the person to pick which contact they meant. */
+  private ussdPick: { amount: Pesewas; reference: string | null } | null = null;
   readonly defaultAccountId: string | null;
   readonly ownPhone: string | null;
   readonly recipients: RecipientBook;
@@ -449,6 +464,7 @@ export class VoiceSession {
     this.assistant = options.assistant;
     this.speech = options.speech;
     this.contactsAllowed = options.contactsAllowed ?? true;
+    this.phoneContacts = options.phoneContacts ?? null;
     this.defaultAccountId = options.defaultAccountId ?? null;
     this.ownPhone = options.ownPhone ?? null;
     this.recipients = options.recipients ?? new RecipientBook();
@@ -849,7 +865,7 @@ export class VoiceSession {
    * Sending with MTN's menu: the number to type comes from the request, or from a recipient the
    * person saved. Nothing else is guessed (no network from the prefix, no contacts on the web).
    */
-  private ussdSend(run: number, intent: ValidatedIntent): Promise<void> {
+  private async ussdSend(run: number, intent: ValidatedIntent): Promise<void> {
     const r = intent.recipient;
     let national: string | null = null;
     if (r?.type === "phone_number") national = r.national;
@@ -857,12 +873,39 @@ export class VoiceSession {
       const words = r.name.trim().toLowerCase();
       const saved = this.recipients.byNickname(r.name) ?? this.recipients.saved().find((s) => s.registeredName.toLowerCase() === words) ?? null;
       national = saved?.national ?? null;
+      // Not saved here: the phone's own contacts (Android app), searched on the phone.
+      if (national === null && this.phoneContacts && intent.amountMinor !== null) {
+        const found = await this.phoneContacts(r.name);
+        this.check(run);
+        if (found.status === "no_permission") return this.speak(run, { kind: "contacts_denied", name: r.name }, "ready");
+        if (found.status === "ok") {
+          const people = uniqueContacts(found.matches);
+          if (people.length === 0) return this.speak(run, { kind: "contact_not_found", name: r.name }, "ready");
+          if (people.length === 1) national = people[0]!.national;
+          else return this.pickForUssd(run, r.name, people, { amount: intent.amountMinor, reference: noteFrom(intent.reference) });
+        }
+      }
     }
     if (national === null || intent.amountMinor === null) return this.speak(run, { kind: "ussd_need_number" }, "ready");
     // Confirm first: on the phone app the menu is filled in by itself, so a misheard amount or
     // number must be caught here, before anything is dialled.
     const handoff: UssdHandoff = { code: ussdCode("send"), purpose: "send", send: { amount: intent.amountMinor, national, reference: noteFrom(intent.reference) } };
     return this.speak(run, { kind: "ussd_confirm", handoff }, "ready", { ussdConfirm: handoff });
+  }
+
+  /** Several contacts match: ask which one. The network is never guessed from the number. */
+  private pickForUssd(run: number, words: string, people: PhoneContactMatch[], pending: { amount: Pesewas; reference: string | null }): Promise<void> {
+    this.choices.clear();
+    this.ussdPick = pending;
+    const options: ClarifyOption[] = [];
+    people.forEach((person, i) => {
+      const phone = normalizeGhanaPhone(person.national);
+      if (!phone.ok) return;
+      const id = `phone-contact-${i}`;
+      this.choices.set(id, { phone: phone.phone, expected: person.name });
+      options.push({ contactId: id, name: person.name, masked: maskPhone(phone.phone), network: null });
+    });
+    return this.speak(run, { kind: "clarify_recipient", name: words, count: options.length }, "clarification", { options });
   }
 
   private startUssdSend(run: number, handoff: UssdHandoff): Promise<void> {
@@ -971,7 +1014,16 @@ export class VoiceSession {
       name: r.nickname ? `${r.nickname} (${r.registeredName})` : r.registeredName,
       expected: r.registeredName,
     }));
-    if (this.contactsAllowed) {
+    if (this.phoneContacts) {
+      const found = await this.phoneContacts(words);
+      this.check(run);
+      if (found.status === "no_permission" && people.length === 0) return this.speak(run, { kind: "contacts_denied", name: words }, "ready");
+      uniqueContacts(found.matches).forEach((m, i) => {
+        const phone = normalizeGhanaPhone(m.national);
+        if (phone.ok && !people.some((p) => p.phone.e164 === phone.phone.e164)) people.push({ id: `phone-contact-${i}`, phone: phone.phone, name: m.name, expected: m.name });
+      });
+      if (people.length === 0) return this.speak(run, { kind: "contact_not_found", name: words }, "ready");
+    } else if (this.contactsAllowed) {
       for (const contact of matchContacts(words)) {
         const phone = normalizeGhanaPhone(contact.phone);
         if (phone.ok && !people.some((p) => p.phone.e164 === phone.phone.e164)) people.push({ id: contact.id, phone: phone.phone, name: contact.name, expected: contact.name });
@@ -1006,6 +1058,14 @@ export class VoiceSession {
     if (!option || !choice) return Promise.resolve();
     return this.guarded(async (run) => {
       this.set({ messages: [...this.state.messages, { from: "user", text: option.name }], options: [] });
+      const pick = this.ussdPick;
+      this.ussdPick = null;
+      if (pick) {
+        // Sending through MTN's menu: confirm first, as for a typed number.
+        const handoff: UssdHandoff = { code: ussdCode("send"), purpose: "send", send: { amount: pick.amount, national: choice.phone.national, reference: pick.reference } };
+        await this.speak(run, { kind: "ussd_confirm", handoff }, "ready", { ussdConfirm: handoff });
+        return;
+      }
       await this.prepare(run, choice.phone, choice.expected);
     });
   }
@@ -1574,4 +1634,20 @@ export function noteFrom(reference: string | null): string | null {
   const words = reference?.trim().replace(/\s+/g, " ") ?? "";
   if (words === "" || words.length > 40 || /\d{4,}/.test(words) || mentionsSecret(words)) return null;
   return /^[\p{L}\p{N} .,'&()-]+$/u.test(words) ? words : null;
+}
+
+/** Ghana mobile numbers only, one entry per name and number, at most 10. */
+export function uniqueContacts(matches: readonly PhoneContactMatch[]): PhoneContactMatch[] {
+  const seen = new Set<string>();
+  const out: PhoneContactMatch[] = [];
+  for (const m of matches) {
+    const phone = normalizeGhanaPhone(m.national);
+    if (!phone.ok || !m.name.trim()) continue;
+    const key = `${m.name.trim().toLowerCase()}|${phone.phone.national}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({ name: m.name.trim(), national: phone.phone.national });
+    if (out.length === 10) break;
+  }
+  return out;
 }

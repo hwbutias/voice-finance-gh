@@ -1,6 +1,6 @@
 /** The Android app bridge: Web Speech on top of the phone, and USSD hand-offs, with a stand-in phone. */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cedisForMenu, installNative, runNativeUssd, type NativeApi, type UssdUpdate } from "./bridge";
+import { canFindPhoneContacts, cedisForMenu, findPhoneContacts, installNative, runNativeUssd, type NativeApi, type UssdUpdate } from "./bridge";
 import type { UssdHandoff } from "../voice/ussd";
 import { pesewas } from "../../../src/money.js";
 
@@ -203,5 +203,36 @@ describe("USSD through the phone", () => {
     expect(cedisForMenu(500)).toBe("5");
     expect(cedisForMenu(550)).toBe("5.50");
     expect(cedisForMenu(1)).toBe("0.01");
+  });
+});
+
+describe("the phone's contacts", () => {
+  it("asks the phone for one name and returns only its matches", async () => {
+    const { w, calls, emit } = fakePhone();
+    w.VFNative.findContacts = (id: string, name: string) => void calls.push(["findContacts", id, name]);
+    expect(canFindPhoneContacts()).toBe(true);
+    const found = findPhoneContacts("Ama");
+    const [, id, name] = calls.find((c) => c[0] === "findContacts")!;
+    expect(name).toBe("Ama");
+    emit({ type: "contacts", id: "someone-else", status: "ok", matches: [{ name: "X", national: "0244001250" }] });
+    emit({ type: "contacts", id, status: "ok", matches: [{ name: "Ama Mensah", national: "0558800487" }, { bad: true }] });
+    expect(await found).toEqual({ status: "ok", matches: [{ name: "Ama Mensah", national: "0558800487" }] });
+  });
+
+  it("access refused on the phone", async () => {
+    const { w, calls, emit } = fakePhone();
+    w.VFNative.findContacts = (id: string) => void calls.push(["findContacts", id]);
+    const found = findPhoneContacts("Ama");
+    emit({ type: "contacts", id: calls.find((c) => c[0] === "findContacts")![1], status: "no_permission" });
+    expect(await found).toEqual({ status: "no_permission", matches: [] });
+  });
+
+  it("an older app without contact search, or no answer: unavailable, never a hang", async () => {
+    fakePhone();
+    expect(canFindPhoneContacts()).toBe(false);
+    expect(await findPhoneContacts("Ama")).toEqual({ status: "unavailable", matches: [] });
+    const { w } = fakePhone();
+    w.VFNative.findContacts = () => {};
+    expect(await findPhoneContacts("Ama", 20)).toEqual({ status: "unavailable", matches: [] });
   });
 });

@@ -4,7 +4,7 @@ import { ApiClient } from "../api/client";
 import { ApiTextAssistant, draftToRaw, type TextAnswer, type TextAssistant } from "./assistant";
 import { assistantText } from "../i18n";
 import { pesewas } from "../../../src/money";
-import { VoiceSession, type AssistantMessage } from "./session";
+import { VoiceSession, type AssistantMessage, type PhoneContactLookup } from "./session";
 import { LocalGateway } from "./gateway";
 import { LocalSafety } from "../safety/store";
 
@@ -636,6 +636,55 @@ describe("no payment partner: the person's own MTN menu (USSD)", () => {
     expect(voice.getState().ussd).toBeNull();
     expect(voice.getState().ussdConfirm).toBeNull();
     expect(assistantText(last(voice)!, "en")).toMatch(/Nothing was sent/);
+  });
+
+  describe("the phone's contacts (Android app)", () => {
+    const ama = { ok: true as const, draft: draft({ source_account_id: null, recipient: { type: "contact_name", name: "Ama" } }) };
+    const lookup = (result: Awaited<ReturnType<PhoneContactLookup>>) => {
+      const asked: string[] = [];
+      const fn: PhoneContactLookup = async (name) => (asked.push(name), result);
+      return { asked, fn };
+    };
+
+    it("one match: straight to the confirmation, with only the name sent to the phone's search", async () => {
+      const { asked, fn } = lookup({ status: "ok", matches: [{ name: "Ama Mensah", national: "+233558800487" }] });
+      const { voice } = make(ama, { phoneContacts: fn });
+      await voice.ask("Send Ama 20 cedis");
+      expect(asked).toEqual(["Ama"]);
+      expect(last(voice)).toEqual({ kind: "ussd_confirm", handoff: { code: "*170#", purpose: "send", send: { amount: pesewas(2000), national: "0558800487", reference: null } } });
+    });
+
+    it("several matches: asks which one (no network guessed), then confirms the chosen number", async () => {
+      const { fn } = lookup({ status: "ok", matches: [{ name: "Ama Mensah", national: "0558800487" }, { name: "Auntie Ama", national: "0201234567" }, { name: "Ama Mensah", national: "0558800487" }] });
+      const { voice } = make(ama, { phoneContacts: fn });
+      await voice.ask("Send Ama 20 cedis");
+      expect(last(voice)).toEqual({ kind: "clarify_recipient", name: "Ama", count: 2 });
+      const options = voice.getState().options;
+      expect(options.map((o) => [o.name, o.masked, o.network])).toEqual([
+        ["Ama Mensah", "055 ••• 0487", null],
+        ["Auntie Ama", "020 ••• 4567", null],
+      ]);
+      await voice.chooseRecipient(options[1]!.contactId);
+      expect(last(voice)).toMatchObject({ kind: "ussd_confirm", handoff: { send: { national: "0201234567", amount: 2000 } } });
+      // Nothing is dialled before the person says yes.
+      expect(voice.getState().ussd).toBeNull();
+    });
+
+    it("no match, or access refused on the phone: says so plainly", async () => {
+      const none = make(ama, { phoneContacts: lookup({ status: "ok", matches: [{ name: "Ama", national: "12345" }] }).fn });
+      await none.voice.ask("Send Ama 20 cedis");
+      expect(last(none.voice)).toEqual({ kind: "contact_not_found", name: "Ama" });
+      expect(assistantText(last(none.voice)!, "en")).toMatch(/couldn't find Ama in your phone's contacts/);
+      const denied = make(ama, { phoneContacts: lookup({ status: "no_permission", matches: [] }).fn });
+      await denied.voice.ask("Send Ama 20 cedis");
+      expect(last(denied.voice)).toEqual({ kind: "contacts_denied", name: "Ama" });
+    });
+
+    it("an app without contact search falls back to asking for the number", async () => {
+      const { voice } = make(ama, { phoneContacts: lookup({ status: "unavailable", matches: [] }).fn });
+      await voice.ask("Send Ama 20 cedis");
+      expect(last(voice)).toEqual({ kind: "ussd_need_number" });
+    });
   });
 
   it("asks for a number when the name isn't a saved recipient (no contacts on the web)", async () => {
