@@ -8,7 +8,7 @@
  * 3. GUIDED_HANDOFF on iOS and web: a percent-encoded tel: link and step-by-step copy help.
  *    iOS and browsers can't dial USSD silently or read its screens, and this never pretends to.
  */
-import { requireFlow, telUrl } from "./catalog.js";
+import { dialableCode, requireFlow, telUrl } from "./catalog.js";
 import type { ApiCapabilities, RouteDecision, RouteInput, UssdFlow } from "./types.js";
 
 /** Whether the connected partner can run this flow end to end. */
@@ -27,17 +27,20 @@ export function apiCovers(flow: UssdFlow, api: ApiCapabilities): boolean {
 
 export function routeExecution(input: RouteInput): RouteDecision {
   const flow = requireFlow(input.flowId); // throws SensitiveFlowBlockedError for blocked flows
-  const base = { flowId: flow.flowId, needsLiveVerify: flow.needsLiveVerify };
+  const base = { flowId: flow.flowId, needsLiveVerify: flow.needsLiveVerify, verification: flow.verification.status };
+
+  if (flow.suspended) return { ...base, rail: "UNAVAILABLE", reason: `Not offered for now: ${flow.suspended.reason}` };
 
   if (input.isOnline && apiCovers(flow, input.apiCapabilities)) {
     return { ...base, rail: "API_PUSH", reason: "Online and the connected partner covers this flow." };
   }
 
-  if (flow.ussdCode === null) {
+  const code = dialableCode(flow);
+  if (code === null) {
     return { ...base, rail: "UNAVAILABLE", reason: input.isOnline ? "No partner covers this flow and there is no confirmed USSD code." : "Offline and there is no confirmed USSD code." };
   }
 
-  const tel = telUrl(flow.ussdCode);
+  const tel = telUrl(code);
   if (input.platform === "android") {
     const canDrive = input.androidUssdEngineOn === true && flow.steps.length > 0;
     return {

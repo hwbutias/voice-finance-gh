@@ -1,6 +1,6 @@
 {
-  "version": "2026-12-19.1",
-  "source": "Codes from the owner's brief of 19 Dec 2026, not yet checked with each provider. Menu paths only where the app already uses them (MTN send and balance). Every entry needs a live check on a real line before it is relied on.",
+  "version": "2026-12-19.2",
+  "source": "Codes from the owner's brief of 19 Dec 2026, then checked on 19 Dec 2026 against providers' own pages where they exist (each entry's verification says which). 'official' means the provider's own site states it; it still needs one live test on a real line.",
   "flows": [
     {
       "flowId": "MTN_SEND_MOMO",
@@ -55,10 +55,18 @@
       ],
       "requiredConfirmations": 1,
       "timeoutSec": 120,
-      "recoveryFlowId": "MTN_MY_APPROVALS",
+      "recoveryFlowId": "MTN_TXN_STATUS",
       "apiNeed": "collection_then_disbursement",
       "needsLiveVerify": true,
-      "notes": "Menu words from app/src/native/bridge.ts (MTN_MENUS), as MTN's menu is known today; the engine stops on any wording it doesn't match."
+      "notes": "Menu words from app/src/native/bridge.ts (MTN_MENUS), as MTN's menu is known today; the engine stops on any wording it doesn't match.",
+      "verification": {
+        "status": "official",
+        "checkedOn": "2026-12-19",
+        "sources": [
+          "https://help-center.mtn.com.gh/hc/en-us/articles/4409049519634-How-do-I-set-up-my-MoMo-pincode",
+          "https://help-center.mtn.com.gh/hc/en-us/articles/8521842130066-How-do-I-check-the-status-of-a-transaction-I-just-initiated"
+        ]
+      }
     },
     {
       "flowId": "MTN_SEND_OTHER_NETWORK",
@@ -113,10 +121,18 @@
       ],
       "requiredConfirmations": 1,
       "timeoutSec": 120,
-      "recoveryFlowId": "MTN_MY_APPROVALS",
+      "recoveryFlowId": "MTN_TXN_STATUS",
       "apiNeed": "collection_then_disbursement",
       "needsLiveVerify": true,
-      "notes": "'Other Networks' wording from the owner's brief, not yet seen on a real line."
+      "notes": "'Other Networks' wording from the owner's brief, not yet seen on a real line.",
+      "verification": {
+        "status": "official",
+        "checkedOn": "2026-12-19",
+        "sources": [
+          "https://help-center.mtn.com.gh/hc/en-us/articles/4409049519634-How-do-I-set-up-my-MoMo-pincode",
+          "https://help-center.mtn.com.gh/hc/en-us/articles/8521842130066-How-do-I-check-the-status-of-a-transaction-I-just-initiated"
+        ]
+      }
     },
     {
       "flowId": "MTN_SEND_BANK",
@@ -133,7 +149,14 @@
       "recoveryFlowId": null,
       "apiNeed": "collection_then_disbursement",
       "needsLiveVerify": true,
-      "notes": "Menu path not confirmed: the engine opens the code and the person goes through the menu."
+      "notes": "MTN's help page: *170# → Financial Services → Bank Services, after the bank has linked the accounts. Later prompts not confirmed: the engine opens the code.",
+      "verification": {
+        "status": "official",
+        "checkedOn": "2026-12-19",
+        "sources": [
+          "https://help-center.mtn.com.gh/hc/en-us/articles/4409388512786-Can-I-send-money-from-MoMo-account-to-my-bank-account"
+        ]
+      }
     },
     {
       "flowId": "MTN_CHECK_BALANCE",
@@ -179,7 +202,15 @@
       "recoveryFlowId": null,
       "apiNeed": "none",
       "needsLiveVerify": true,
-      "notes": "Menu words from app/src/native/bridge.ts (MTN_MENUS), as MTN's menu is known today; the engine stops on any wording it doesn't match."
+      "notes": "Menu words from app/src/native/bridge.ts (MTN_MENUS), as MTN's menu is known today; the engine stops on any wording it doesn't match.",
+      "verification": {
+        "status": "official",
+        "checkedOn": "2026-12-19",
+        "sources": [
+          "https://help-center.mtn.com.gh/hc/en-us/articles/4409049519634-How-do-I-set-up-my-MoMo-pincode",
+          "https://help-center.mtn.com.gh/hc/en-us/articles/8521842130066-How-do-I-check-the-status-of-a-transaction-I-just-initiated"
+        ]
+      }
     },
     {
       "flowId": "MTN_MY_APPROVALS",
@@ -196,7 +227,15 @@
       "recoveryFlowId": null,
       "apiNeed": "none",
       "needsLiveVerify": true,
-      "notes": "Menu path not confirmed: the engine opens the code and the person goes through the menu. Approving or declining a pending debit needs the PIN on MTN's screen."
+      "notes": "Menu path not confirmed: the engine opens the code and the person goes through the menu. Approving or declining a pending debit needs the PIN on MTN's screen.",
+      "verification": {
+        "status": "official",
+        "checkedOn": "2026-12-19",
+        "sources": [
+          "https://help-center.mtn.com.gh/hc/en-us/articles/4409049519634-How-do-I-set-up-my-MoMo-pincode",
+          "https://help-center.mtn.com.gh/hc/en-us/articles/8521842130066-How-do-I-check-the-status-of-a-transaction-I-just-initiated"
+        ]
+      }
     },
     {
       "flowId": "MTN_ALLOW_CASH_OUT",
@@ -213,7 +252,15 @@
       "recoveryFlowId": null,
       "apiNeed": "none",
       "needsLiveVerify": true,
-      "notes": "Menu path not confirmed: the engine opens the code and the person goes through the menu. Needs two confirmations: it lets someone take cash from this wallet."
+      "notes": "Menu path not confirmed: the engine opens the code and the person goes through the menu. Needs two confirmations: it lets someone take cash from this wallet.",
+      "verification": {
+        "status": "official",
+        "checkedOn": "2026-12-19",
+        "sources": [
+          "https://help-center.mtn.com.gh/hc/en-us/articles/4409049519634-How-do-I-set-up-my-MoMo-pincode",
+          "https://help-center.mtn.com.gh/hc/en-us/articles/8521842130066-How-do-I-check-the-status-of-a-transaction-I-just-initiated"
+        ]
+      }
     },
     {
       "flowId": "MTN_PAY_MERCHANT",
@@ -230,7 +277,15 @@
       "recoveryFlowId": null,
       "apiNeed": "collection",
       "needsLiveVerify": true,
-      "notes": "Menu path not confirmed: the engine opens the code and the person goes through the menu."
+      "notes": "Menu path not confirmed: the engine opens the code and the person goes through the menu.",
+      "verification": {
+        "status": "official",
+        "checkedOn": "2026-12-19",
+        "sources": [
+          "https://help-center.mtn.com.gh/hc/en-us/articles/4409049519634-How-do-I-set-up-my-MoMo-pincode",
+          "https://help-center.mtn.com.gh/hc/en-us/articles/8521842130066-How-do-I-check-the-status-of-a-transaction-I-just-initiated"
+        ]
+      }
     },
     {
       "flowId": "MTN_BUY_AIRTIME",
@@ -247,7 +302,15 @@
       "recoveryFlowId": null,
       "apiNeed": "collection",
       "needsLiveVerify": true,
-      "notes": "Menu path not confirmed: the engine opens the code and the person goes through the menu."
+      "notes": "Menu path not confirmed: the engine opens the code and the person goes through the menu.",
+      "verification": {
+        "status": "official",
+        "checkedOn": "2026-12-19",
+        "sources": [
+          "https://help-center.mtn.com.gh/hc/en-us/articles/4409049519634-How-do-I-set-up-my-MoMo-pincode",
+          "https://help-center.mtn.com.gh/hc/en-us/articles/8521842130066-How-do-I-check-the-status-of-a-transaction-I-just-initiated"
+        ]
+      }
     },
     {
       "flowId": "MTN_BUY_DATA",
@@ -263,8 +326,16 @@
       "timeoutSec": 120,
       "recoveryFlowId": null,
       "apiNeed": "collection",
-      "needsLiveVerify": true,
-      "notes": "Data bundles; the person chooses in MTN's menu."
+      "notes": "MTN's help page: *138# → buy bundle → Buy Data Bundles → for self or others → the package (the person chooses). *170# → Airtime & Bundles also sells data.",
+      "verification": {
+        "status": "official",
+        "checkedOn": "2026-12-19",
+        "sources": [
+          "https://help-center.mtn.com.gh/hc/en-us/articles/4405321091474-How-do-I-purchase-mobile-data-bundle-package",
+          "https://help-center.mtn.com.gh/hc/en-us/articles/11154125828114-How-do-you-purchase-Just4U-data-via-Momo"
+        ]
+      },
+      "needsLiveVerify": true
     },
     {
       "flowId": "MTN_CHANGE_PIN",
@@ -281,6 +352,14 @@
       "needsLiveVerify": true,
       "blocked": {
         "reason": "Changing a PIN is never automated or assisted."
+      },
+      "verification": {
+        "status": "official",
+        "checkedOn": "2026-12-19",
+        "sources": [
+          "https://help-center.mtn.com.gh/hc/en-us/articles/4409049519634-How-do-I-set-up-my-MoMo-pincode",
+          "https://help-center.mtn.com.gh/hc/en-us/articles/8521842130066-How-do-I-check-the-status-of-a-transaction-I-just-initiated"
+        ]
       }
     },
     {
@@ -298,6 +377,14 @@
       "needsLiveVerify": true,
       "blocked": {
         "reason": "Resetting a PIN is never automated or assisted."
+      },
+      "verification": {
+        "status": "official",
+        "checkedOn": "2026-12-19",
+        "sources": [
+          "https://help-center.mtn.com.gh/hc/en-us/articles/4409049519634-How-do-I-set-up-my-MoMo-pincode",
+          "https://help-center.mtn.com.gh/hc/en-us/articles/8521842130066-How-do-I-check-the-status-of-a-transaction-I-just-initiated"
+        ]
       }
     },
     {
@@ -315,6 +402,14 @@
       "needsLiveVerify": true,
       "blocked": {
         "reason": "Profile and identity upgrades are done with MTN directly."
+      },
+      "verification": {
+        "status": "official",
+        "checkedOn": "2026-12-19",
+        "sources": [
+          "https://help-center.mtn.com.gh/hc/en-us/articles/4409049519634-How-do-I-set-up-my-MoMo-pincode",
+          "https://help-center.mtn.com.gh/hc/en-us/articles/8521842130066-How-do-I-check-the-status-of-a-transaction-I-just-initiated"
+        ]
       }
     },
     {
@@ -332,6 +427,14 @@
       "needsLiveVerify": true,
       "blocked": {
         "reason": "Linking a bank account uses a one-time code, which the app never sees."
+      },
+      "verification": {
+        "status": "official",
+        "checkedOn": "2026-12-19",
+        "sources": [
+          "https://help-center.mtn.com.gh/hc/en-us/articles/4409049519634-How-do-I-set-up-my-MoMo-pincode",
+          "https://help-center.mtn.com.gh/hc/en-us/articles/8521842130066-How-do-I-check-the-status-of-a-transaction-I-just-initiated"
+        ]
       }
     },
     {
@@ -343,13 +446,58 @@
       "provider": "Telecel Cash",
       "ussdCode": "*110#",
       "simCarrier": "TELECEL",
-      "steps": [],
+      "steps": [
+        {
+          "type": "LABEL_SELECT",
+          "labels": [
+            "^send money\\b"
+          ],
+          "moreLabels": [
+            "^more\\b",
+            "^next\\b",
+            "^00$"
+          ]
+        },
+        {
+          "type": "LABEL_SELECT",
+          "labels": [
+            "^telecel cash user\\b"
+          ],
+          "moreLabels": [
+            "^more\\b",
+            "^next\\b",
+            "^00$"
+          ]
+        },
+        {
+          "type": "INPUT_PHONE"
+        },
+        {
+          "type": "INPUT_AMOUNT"
+        },
+        {
+          "type": "INPUT_REF"
+        },
+        {
+          "type": "PIN_HANDOFF"
+        },
+        {
+          "type": "READ_RESULT"
+        }
+      ],
       "requiredConfirmations": 1,
       "timeoutSec": 120,
       "recoveryFlowId": "TELECEL_CHECK_BALANCE",
       "apiNeed": "collection_then_disbursement",
       "needsLiveVerify": true,
-      "notes": "Menu path not confirmed: the engine opens the code and the person goes through the menu."
+      "notes": "Telecel's own page: Send Money → Telecel Cash User → number → amount → reference → PIN. Telecel to Telecel is free.",
+      "verification": {
+        "status": "official",
+        "checkedOn": "2026-12-19",
+        "sources": [
+          "https://telecel.com.gh/personal/telecel-cash/free-p2p/"
+        ]
+      }
     },
     {
       "flowId": "TELECEL_CHECK_BALANCE",
@@ -366,7 +514,15 @@
       "recoveryFlowId": null,
       "apiNeed": "none",
       "needsLiveVerify": true,
-      "notes": "Menu path not confirmed: the engine opens the code and the person goes through the menu."
+      "notes": "Menu path not confirmed: the engine opens the code and the person goes through the menu.",
+      "verification": {
+        "status": "official",
+        "checkedOn": "2026-12-19",
+        "sources": [
+          "https://telecel.com.gh/personal/telecel-cash/free-p2p/"
+        ],
+        "note": "*110# is Telecel Cash's code; the balance path wasn't on the pages read."
+      }
     },
     {
       "flowId": "TELECEL_ATM_TOKEN",
@@ -387,7 +543,14 @@
       "recoveryFlowId": null,
       "apiNeed": "none",
       "needsLiveVerify": true,
-      "notes": "Menu path not confirmed: the engine opens the code and the person goes through the menu. Per the owner's brief the 6-digit ATM voucher expires after 10 minutes. The app never reads or stores the voucher."
+      "notes": "Telecel's own FAQ: *110# → Withdraw Cash → From ATM. The voucher expires in 10 minutes and works only at Ecobank and Absa ATMs. The app never reads or stores the voucher.",
+      "verification": {
+        "status": "official",
+        "checkedOn": "2026-12-19",
+        "sources": [
+          "https://support.telecel.com.gh/help/atm-withdrawal-faqs/"
+        ]
+      }
     },
     {
       "flowId": "AT_SEND_MOMO",
@@ -404,7 +567,15 @@
       "recoveryFlowId": null,
       "apiNeed": "collection_then_disbursement",
       "needsLiveVerify": true,
-      "notes": "Menu path not confirmed: the engine opens the code and the person goes through the menu. Legacy code *500# per the owner's brief."
+      "notes": "Menu path not confirmed: the engine opens the code and the person goes through the menu. Legacy code *500# per the owner's brief.",
+      "verification": {
+        "status": "official",
+        "checkedOn": "2026-12-19",
+        "sources": [
+          "https://www.at.com.gh/airteltigo-money/home"
+        ],
+        "note": "*110# confirmed; menu path not on AT's pages. Legacy *500# not checked."
+      }
     },
     {
       "flowId": "AT_CHECK_BALANCE",
@@ -421,7 +592,15 @@
       "recoveryFlowId": null,
       "apiNeed": "none",
       "needsLiveVerify": true,
-      "notes": "Menu path not confirmed: the engine opens the code and the person goes through the menu."
+      "notes": "Menu path not confirmed: the engine opens the code and the person goes through the menu.",
+      "verification": {
+        "status": "official",
+        "checkedOn": "2026-12-19",
+        "sources": [
+          "https://www.at.com.gh/airteltigo-money/home"
+        ],
+        "note": "*110# confirmed; balance path not on AT's pages."
+      }
     },
     {
       "flowId": "GHANAPAY_SEND",
@@ -438,7 +617,15 @@
       "recoveryFlowId": null,
       "apiNeed": "collection_then_disbursement",
       "needsLiveVerify": true,
-      "notes": "Menu path not confirmed: the engine opens the code and the person goes through the menu."
+      "notes": "Menu path not confirmed: the engine opens the code and the person goes through the menu.",
+      "verification": {
+        "status": "official",
+        "checkedOn": "2026-12-19",
+        "sources": [
+          "https://ghipss.net/faqs/",
+          "https://www.ghanapay.com.gh/"
+        ]
+      }
     },
     {
       "flowId": "GHANAPAY_CHECK_BALANCE",
@@ -455,7 +642,15 @@
       "recoveryFlowId": null,
       "apiNeed": "none",
       "needsLiveVerify": true,
-      "notes": "Menu path not confirmed: the engine opens the code and the person goes through the menu."
+      "notes": "Menu path not confirmed: the engine opens the code and the person goes through the menu.",
+      "verification": {
+        "status": "official",
+        "checkedOn": "2026-12-19",
+        "sources": [
+          "https://ghipss.net/faqs/",
+          "https://www.ghanapay.com.gh/"
+        ]
+      }
     },
     {
       "flowId": "ZEEPAY_SEND",
@@ -472,7 +667,18 @@
       "recoveryFlowId": null,
       "apiNeed": "collection_then_disbursement",
       "needsLiveVerify": true,
-      "notes": "Menu path not confirmed: the engine opens the code and the person goes through the menu."
+      "notes": "Menu path not confirmed: the engine opens the code and the person goes through the menu.",
+      "verification": {
+        "status": "suspended",
+        "checkedOn": "2026-12-19",
+        "sources": [
+          "https://myzeepay.com/faqs"
+        ],
+        "note": "*270# is on Zeepay's own FAQ, but news reports say the Bank of Ghana revoked Zeepay's e-money licence effective 14 July 2026. Not used until confirmed."
+      },
+      "suspended": {
+        "reason": "Reported revocation of Zeepay's e-money licence (Bank of Ghana, effective 14 July 2026)."
+      }
     },
     {
       "flowId": "GMONEY_SEND",
@@ -489,7 +695,14 @@
       "recoveryFlowId": null,
       "apiNeed": "collection_then_disbursement",
       "needsLiveVerify": true,
-      "notes": "Menu path not confirmed: the engine opens the code and the person goes through the menu. Same code as GCB's banking USSD per the owner's brief."
+      "notes": "Menu path not confirmed: the engine opens the code and the person goes through the menu. Same code as GCB's banking USSD per the owner's brief.",
+      "verification": {
+        "status": "official",
+        "checkedOn": "2026-12-19",
+        "sources": [
+          "https://www.gcbbank.com.gh/news-from-gcb/734-g-money-launches-win-like-a-gee-promo-announces-two-million-milestone"
+        ]
+      }
     },
     {
       "flowId": "ECG_PAY",
@@ -518,7 +731,16 @@
           "pattern": "^\\d{20}$",
           "description": "STS token: 20 digits (shown to the person, never stored)"
         }
-      ]
+      ],
+      "verification": {
+        "status": "press",
+        "checkedOn": "2026-12-19",
+        "sources": [
+          "https://www.myjoyonline.com/ecg-urges-customers-to-use-power-app-ussd-short-code-to-access-services/",
+          "https://www.myjoyonline.com/ecg-restores-power-credit-purchases-for-mms-compliant-prepaid-meters/"
+        ],
+        "note": "ECG statements quoted in the press; ECG's own site not read. ECG says to pay only through the Power App or *226#."
+      }
     },
     {
       "flowId": "ECG_OTP",
@@ -535,6 +757,12 @@
       "needsLiveVerify": true,
       "blocked": {
         "reason": "One-time-code service: the app never reads, stores or sends one-time codes."
+      },
+      "verification": {
+        "status": "not_found",
+        "checkedOn": "2026-12-19",
+        "sources": [],
+        "note": "From the owner's brief; kept blocked either way."
       }
     },
     {
@@ -544,7 +772,7 @@
       ],
       "rail": "UTILITY",
       "provider": "Ghana Water",
-      "ussdCode": "*1010#",
+      "ussdCode": null,
       "simCarrier": "ANY",
       "steps": [],
       "requiredConfirmations": 1,
@@ -552,14 +780,21 @@
       "recoveryFlowId": null,
       "apiNeed": "collection",
       "needsLiveVerify": true,
-      "notes": "Menu path not confirmed: the engine opens the code and the person goes through the menu.",
+      "notes": "The brief's *1010# wasn't found as a bill-payment code. GWCL's app listing uses *1010*1010# to get a one-time code (never used by this app). Bills go through a partner that lists Ghana Water, or GWCL's app.",
       "inputRules": [
         {
           "field": "customerId",
           "pattern": "^\\d{12}$",
           "description": "Customer ID: 12 digits"
         }
-      ]
+      ],
+      "verification": {
+        "status": "not_found",
+        "checkedOn": "2026-12-19",
+        "sources": [
+          "https://apps.apple.com/dz/app/gwcl/id1568116192"
+        ]
+      }
     },
     {
       "flowId": "BILL_OTHER",
@@ -576,7 +811,13 @@
       "recoveryFlowId": null,
       "apiNeed": "collection",
       "needsLiveVerify": true,
-      "notes": "Only through a partner that lists the biller."
+      "notes": "Only through a partner that lists the biller.",
+      "verification": {
+        "status": "not_found",
+        "checkedOn": "2026-12-19",
+        "sources": [],
+        "note": "From the owner's brief; not checked or not found."
+      }
     },
     {
       "flowId": "AUDIT_VAS",
@@ -593,7 +834,13 @@
       "recoveryFlowId": null,
       "apiNeed": "none",
       "needsLiveVerify": true,
-      "notes": "No confirmed code: the owner's brief lists MTN codes without saying which one does this."
+      "notes": "No confirmed code: the owner's brief lists MTN codes without saying which one does this.",
+      "verification": {
+        "status": "not_found",
+        "checkedOn": "2026-12-19",
+        "sources": [],
+        "note": "From the owner's brief; not checked or not found."
+      }
     },
     {
       "flowId": "SIM_CHECK",
@@ -610,7 +857,96 @@
       "recoveryFlowId": null,
       "apiNeed": "none",
       "needsLiveVerify": true,
-      "notes": "No confirmed code: the owner's brief lists telco codes without saying which one does this."
+      "notes": "No confirmed code: the owner's brief lists telco codes without saying which one does this.",
+      "verification": {
+        "status": "not_found",
+        "checkedOn": "2026-12-19",
+        "sources": [],
+        "note": "From the owner's brief; not checked or not found."
+      }
+    },
+    {
+      "flowId": "MTN_TXN_STATUS",
+      "intentTypes": [],
+      "rail": "MOMO",
+      "provider": "MTN MoMo",
+      "ussdCode": "*170#",
+      "simCarrier": "MTN",
+      "steps": [
+        {
+          "type": "LABEL_SELECT",
+          "labels": [
+            "^my wallet\\b"
+          ],
+          "moreLabels": [
+            "^more\\b",
+            "^next\\b",
+            "^00$"
+          ]
+        },
+        {
+          "type": "LABEL_SELECT",
+          "labels": [
+            "^statements?\\b"
+          ],
+          "moreLabels": [
+            "^more\\b",
+            "^next\\b",
+            "^00$"
+          ]
+        },
+        {
+          "type": "LABEL_SELECT",
+          "labels": [
+            "^check transaction status\\b"
+          ],
+          "moreLabels": [
+            "^more\\b",
+            "^next\\b",
+            "^00$"
+          ]
+        },
+        {
+          "type": "READ_RESULT"
+        }
+      ],
+      "requiredConfirmations": 1,
+      "timeoutSec": 90,
+      "recoveryFlowId": null,
+      "apiNeed": "none",
+      "needsLiveVerify": true,
+      "notes": "MTN's help page: My Wallet → Statements → Check Transaction Status; MTN confirms the status by SMS.",
+      "verification": {
+        "status": "official",
+        "checkedOn": "2026-12-19",
+        "sources": [
+          "https://help-center.mtn.com.gh/hc/en-us/articles/8521842130066-How-do-I-check-the-status-of-a-transaction-I-just-initiated"
+        ]
+      }
+    },
+    {
+      "flowId": "MTN_PAY_ECG",
+      "intentTypes": [
+        "PAY_BILL_ECG"
+      ],
+      "rail": "MOMO",
+      "provider": "MTN MoMo",
+      "ussdCode": "*170#",
+      "simCarrier": "MTN",
+      "steps": [],
+      "requiredConfirmations": 1,
+      "timeoutSec": 120,
+      "recoveryFlowId": "MTN_TXN_STATUS",
+      "apiNeed": "collection",
+      "needsLiveVerify": true,
+      "notes": "MTN's help page: *170# → Pay Bill → ECG, then MTN's prompts (not confirmed: the engine opens the code).",
+      "verification": {
+        "status": "official",
+        "checkedOn": "2026-12-19",
+        "sources": [
+          "https://help-center.mtn.com.gh/hc/en-us/articles/27490886541842-How-to-Pay-Your-Postpaid-Bill-Using-MoMo"
+        ]
+      }
     }
   ],
   "standaloneCodes": [
@@ -618,79 +954,166 @@
       "code": "*124#",
       "carrier": "MTN",
       "purpose": "Airtime balance (MTN, per app/src/native/bridge.ts)",
-      "needsLiveVerify": true
+      "needsLiveVerify": true,
+      "verification": {
+        "status": "not_found",
+        "checkedOn": "2026-12-19",
+        "sources": [],
+        "note": "Used by the app for airtime balance (app/src/native/bridge.ts); not found on MTN's pages in this check."
+      }
     },
     {
       "code": "*138#",
       "carrier": "MTN",
-      "purpose": "Data bundles",
-      "needsLiveVerify": true
+      "purpose": "Data bundles (buy, balance, auto-renewal)",
+      "needsLiveVerify": true,
+      "verification": {
+        "status": "official",
+        "checkedOn": "2026-12-19",
+        "sources": [
+          "https://help-center.mtn.com.gh/hc/en-us/articles/4405321091474-How-do-I-purchase-mobile-data-bundle-package"
+        ]
+      }
     },
     {
       "code": "*567#",
       "carrier": "MTN",
       "purpose": "Mashup bundles",
-      "needsLiveVerify": true
+      "needsLiveVerify": true,
+      "verification": {
+        "status": "not_found",
+        "checkedOn": "2026-12-19",
+        "sources": [],
+        "note": "From the owner's brief; no purpose found on the network's pages."
+      }
     },
     {
       "code": "*156#",
       "carrier": "MTN",
-      "purpose": null,
-      "needsLiveVerify": true
+      "purpose": "MTN points balance (MTN @30 promotion)",
+      "needsLiveVerify": true,
+      "verification": {
+        "status": "official",
+        "checkedOn": "2026-12-19",
+        "sources": [
+          "https://help-center.mtn.com.gh/hc/en-us/articles/36149488763154-MTN-30-Promotion"
+        ]
+      }
     },
     {
       "code": "*175*1#",
       "carrier": "MTN",
       "purpose": null,
-      "needsLiveVerify": true
+      "needsLiveVerify": true,
+      "verification": {
+        "status": "not_found",
+        "checkedOn": "2026-12-19",
+        "sources": [],
+        "note": "From the owner's brief; no purpose found on the network's pages."
+      }
     },
     {
       "code": "*198#",
       "carrier": "MTN",
-      "purpose": null,
-      "needsLiveVerify": true
+      "purpose": "Me2U: activate and transfer airtime",
+      "needsLiveVerify": true,
+      "verification": {
+        "status": "official",
+        "checkedOn": "2026-12-19",
+        "sources": [
+          "https://www.mtn.com.gh/personal/services/call-and-line-management"
+        ]
+      }
     },
     {
       "code": "*400#",
       "carrier": "MTN",
       "purpose": null,
-      "needsLiveVerify": true
+      "needsLiveVerify": true,
+      "verification": {
+        "status": "not_found",
+        "checkedOn": "2026-12-19",
+        "sources": [],
+        "note": "From the owner's brief; no purpose found on the network's pages."
+      }
     },
     {
       "code": "*402*1#",
       "carrier": "MTN",
       "purpose": null,
-      "needsLiveVerify": true
+      "needsLiveVerify": true,
+      "verification": {
+        "status": "not_found",
+        "checkedOn": "2026-12-19",
+        "sources": [],
+        "note": "From the owner's brief; no purpose found on the network's pages."
+      }
     },
     {
       "code": "*404#",
       "carrier": "MTN",
-      "purpose": null,
-      "needsLiveVerify": true
+      "purpose": "Link a Ghana Card to the SIM (registration)",
+      "needsLiveVerify": true,
+      "verification": {
+        "status": "official",
+        "checkedOn": "2026-12-19",
+        "sources": [
+          "https://help-center.mtn.com.gh/hc/en-us/articles/5063695550098-How-do-I-register-my-SIM-card-s"
+        ]
+      },
+      "blocked": {
+        "reason": "Identity registration (Ghana Card and SIM) is done with the network directly, never through the app."
+      }
     },
     {
       "code": "*124#",
       "carrier": "TELECEL",
       "purpose": null,
-      "needsLiveVerify": true
+      "needsLiveVerify": true,
+      "verification": {
+        "status": "not_found",
+        "checkedOn": "2026-12-19",
+        "sources": [],
+        "note": "From the owner's brief; no purpose found on the network's pages."
+      }
     },
     {
       "code": "*126#",
       "carrier": "TELECEL",
-      "purpose": null,
-      "needsLiveVerify": true
+      "purpose": "Bundle balance",
+      "needsLiveVerify": true,
+      "verification": {
+        "status": "official",
+        "checkedOn": "2026-12-19",
+        "sources": [
+          "https://support.telecel.com.gh/h/data-bundles-terms-and-conditions/"
+        ]
+      }
     },
     {
       "code": "*700#",
       "carrier": "TELECEL",
-      "purpose": null,
-      "needsLiveVerify": true
+      "purpose": "Buy data bundles",
+      "needsLiveVerify": true,
+      "verification": {
+        "status": "official",
+        "checkedOn": "2026-12-19",
+        "sources": [
+          "https://support.telecel.com.gh/h/data-bundles-terms-and-conditions/"
+        ]
+      }
     },
     {
       "code": "*127#",
       "carrier": "TELECEL",
       "purpose": null,
-      "needsLiveVerify": true
+      "needsLiveVerify": true,
+      "verification": {
+        "status": "not_found",
+        "checkedOn": "2026-12-19",
+        "sources": [],
+        "note": "From the owner's brief; no purpose found on the network's pages."
+      }
     },
     {
       "code": "*134*PIN#",
@@ -699,61 +1122,129 @@
       "needsLiveVerify": true,
       "blocked": {
         "reason": "The PIN would be part of the dialled code: never built, dialled or logged by the app."
+      },
+      "verification": {
+        "status": "not_found",
+        "checkedOn": "2026-12-19",
+        "sources": [],
+        "note": "From the owner's brief; blocked either way."
       }
     },
     {
       "code": "*505#",
       "carrier": "TELECEL",
-      "purpose": null,
-      "needsLiveVerify": true
+      "purpose": "SOS credit (emergency airtime)",
+      "needsLiveVerify": true,
+      "verification": {
+        "status": "official",
+        "checkedOn": "2026-12-19",
+        "sources": [
+          "https://telecel.com.gh/support/telecel-business/sos-ts-cs"
+        ]
+      }
     },
     {
       "code": "*516#",
       "carrier": "TELECEL",
       "purpose": null,
-      "needsLiveVerify": true
+      "needsLiveVerify": true,
+      "verification": {
+        "status": "not_found",
+        "checkedOn": "2026-12-19",
+        "sources": [],
+        "note": "From the owner's brief; no purpose found on the network's pages."
+      }
     },
     {
       "code": "*558#",
       "carrier": "TELECEL",
       "purpose": null,
-      "needsLiveVerify": true
+      "needsLiveVerify": true,
+      "verification": {
+        "status": "not_found",
+        "checkedOn": "2026-12-19",
+        "sources": [],
+        "note": "From the owner's brief; no purpose found on the network's pages."
+      }
     },
     {
       "code": "*578#",
       "carrier": "TELECEL",
       "purpose": null,
-      "needsLiveVerify": true
+      "needsLiveVerify": true,
+      "verification": {
+        "status": "not_found",
+        "checkedOn": "2026-12-19",
+        "sources": [],
+        "note": "From the owner's brief; no purpose found on the network's pages."
+      }
     },
     {
       "code": "*124#",
       "carrier": "AT",
       "purpose": null,
-      "needsLiveVerify": true
+      "needsLiveVerify": true,
+      "verification": {
+        "status": "not_found",
+        "checkedOn": "2026-12-19",
+        "sources": [],
+        "note": "From the owner's brief; no purpose found on the network's pages."
+      }
     },
     {
       "code": "*111#",
       "carrier": "AT",
-      "purpose": null,
-      "needsLiveVerify": true
+      "purpose": "Bundles menu",
+      "needsLiveVerify": true,
+      "verification": {
+        "status": "official",
+        "checkedOn": "2026-12-19",
+        "sources": [
+          "https://www.at.com.gh/personal/data-packs"
+        ]
+      }
     },
     {
       "code": "*504#",
       "carrier": "AT",
-      "purpose": null,
-      "needsLiveVerify": true
+      "purpose": "Balance",
+      "needsLiveVerify": true,
+      "verification": {
+        "status": "official",
+        "checkedOn": "2026-12-19",
+        "sources": [
+          "https://www.at.com.gh/faq"
+        ]
+      }
     },
     {
       "code": "*585#",
       "carrier": "AT",
-      "purpose": null,
-      "needsLiveVerify": true
+      "purpose": "Data sharing",
+      "needsLiveVerify": true,
+      "verification": {
+        "status": "official",
+        "checkedOn": "2026-12-19",
+        "sources": [
+          "https://www.at.com.gh/bigtime-data/family-pack"
+        ]
+      }
     },
     {
       "code": "*404#",
       "carrier": "AT",
-      "purpose": null,
-      "needsLiveVerify": true
+      "purpose": "SIM re-registration with a Ghana Card",
+      "needsLiveVerify": true,
+      "verification": {
+        "status": "official",
+        "checkedOn": "2026-12-19",
+        "sources": [
+          "https://www.at.com.gh/learn-more/sim-re-registration-on-at"
+        ]
+      },
+      "blocked": {
+        "reason": "Identity registration (Ghana Card and SIM) is done with the network directly, never through the app."
+      }
     }
   ]
 }

@@ -77,6 +77,22 @@ describe("BankExecutionRouter", () => {
     expect(route({ intent: intent({ direction: "BANK_TO_MOMO", bankCode: "eco" }), openBanking: ob({}) }).rail).toBe("BANK_USSD_RAIL");
   });
 
+  it("a bank code the check couldn't confirm is never dialled: the person uses the bank's app", () => {
+    for (const bankCode of ["scb", "sg", "umb", "fiaseman"]) {
+      const r = route({ isOnline: false, intent: intent({ direction: "BANK_TO_MOMO", bankCode }) });
+      expect(r.rail).toBe("BANK_APP_ASSIST_RAIL");
+      expect(r.telUrl).toBeUndefined();
+      expect(r.reason).toMatch(/isn't confirmed/);
+    }
+    expect(route({ intent: intent({ bankCode: "scb" }) }).verification).toBe("not_found");
+    expect(route({ intent: intent({ bankCode: "fiaseman" }) }).verification).toBe("conflict");
+  });
+
+  it("every decision says how the bank's code was checked", () => {
+    expect(route({ isOnline: false, intent: intent({ direction: "BALANCE", bankCode: "zen" }) })).toMatchObject({ rail: "BANK_USSD_RAIL", verification: "official", telUrl: "tel:*966%23" });
+    expect(route({ isOnline: false, intent: intent({ direction: "BALANCE", bankCode: "cal" }) }).verification).toBe("third_party");
+  });
+
   it("an unknown bank is unavailable", () => {
     expect(route({ intent: intent({ bankCode: "nope" }) }).rail).toBe("UNAVAILABLE");
   });

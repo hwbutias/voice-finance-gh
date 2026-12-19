@@ -31,6 +31,14 @@ export type UssdStep = {
   moreLabels?: string[];
 };
 
+/**
+ * What a check against the provider's own pages found (19 Dec 2026 onwards).
+ * official: the provider's own site; press: the provider quoted in the press; third_party: only
+ * lists by others; not_found / conflict / suspended: the code is not offered for dialling.
+ */
+export type VerificationStatus = "official" | "press" | "third_party" | "not_found" | "conflict" | "suspended";
+export type Verification = { status: VerificationStatus; checkedOn: string; sources: string[]; note?: string };
+
 /** What a server API would have to do to cover the flow. */
 export type ApiNeed = "collection" | "collection_then_disbursement" | "none";
 
@@ -53,8 +61,11 @@ export type UssdFlow = {
   apiNeed: ApiNeed;
   /** Hard-blocked: SensitiveFlowBlockedError, on every rail. */
   blocked?: { reason: string };
+  /** Not offered at all for now (e.g. the provider's licence is in doubt). */
+  suspended?: { reason: string };
   /** True until the code and menu wording are checked on a real line. */
   needsLiveVerify: boolean;
+  verification: Verification;
   notes?: string;
   /** Format checks for INPUT_* steps (e.g. meter number lengths). */
   inputRules?: { field: "meterId" | "customerId" | "token"; pattern: string; description: string }[];
@@ -67,6 +78,7 @@ export type StandaloneCode = {
   purpose: string | null;
   blocked?: { reason: string };
   needsLiveVerify: boolean;
+  verification: Verification;
 };
 
 export type UssdCatalog = {
@@ -87,6 +99,7 @@ export type BankEntry = {
   iosUrlSchemes: string[];
   supports: BankDirection[];
   needsLiveVerify: boolean;
+  verification: Verification;
   notes?: string;
 };
 
@@ -188,6 +201,8 @@ export type RouteDecision = {
   /** Percent-encoded tel: link ("tel:*170%23"), for rails that open the phone's USSD. */
   telUrl?: string;
   needsLiveVerify: boolean;
+  /** How the code was checked against the provider's own pages. */
+  verification: VerificationStatus;
   reason: string;
 };
 
@@ -256,6 +271,7 @@ export type BankRouteDecision = {
   /** BANK_APP_ASSIST_RAIL: what to copy, in order, and where to go. Never a PIN or OTP. */
   appAssist?: { copySteps: { label: string; value: string }[]; androidPackages: string[]; iosUrlSchemes: string[] };
   needsLiveVerify: boolean;
+  verification: VerificationStatus | null;
   reason: string;
 };
 

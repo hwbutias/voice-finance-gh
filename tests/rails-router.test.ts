@@ -34,7 +34,24 @@ describe("ExecutionRouter: the rail per device and connection", () => {
   });
 
   it("Android on a flow whose menu path isn't confirmed: opens the code only, never guesses", () => {
-    expect(route({ platform: "android", isOnline: false, flowId: "TELECEL_SEND_MOMO" })).toMatchObject({ rail: "ANDROID_USSD", mode: "open_only", telUrl: "tel:*110%23" });
+    expect(route({ platform: "android", isOnline: false, flowId: "AT_SEND_MOMO" })).toMatchObject({ rail: "ANDROID_USSD", mode: "open_only", telUrl: "tel:*110%23" });
+  });
+
+  it("Telecel's send path is on Telecel's own page, so it can be driven to the PIN", () => {
+    expect(route({ platform: "android", isOnline: false, flowId: "TELECEL_SEND_MOMO" })).toMatchObject({ mode: "drive_to_pin", verification: "official" });
+  });
+
+  it("a suspended provider is unavailable everywhere (Zeepay: licence reportedly revoked)", () => {
+    for (const platform of ["ios", "android", "web"] as const) {
+      const r = route({ platform, flowId: "ZEEPAY_SEND", apiCapabilities: { ...fullApi, flowIds: ["ZEEPAY_SEND"] } });
+      expect(r).toMatchObject({ rail: "UNAVAILABLE", verification: "suspended" });
+      expect(r.reason).toMatch(/licence/);
+    }
+  });
+
+  it("a code the check couldn't confirm is never offered (Ghana Water *1010#)", () => {
+    expect(route({ platform: "android", flowId: "GWL_PAY", apiCapabilities: noApi })).toMatchObject({ rail: "UNAVAILABLE", verification: "not_found" });
+    expect(route({ platform: "ios", flowId: "GWL_PAY", apiCapabilities: { ...fullApi, flowIds: ["GWL_PAY"] } }).rail).toBe("API_PUSH");
   });
 
   it("iOS offline: guided hand-off with an encoded tel: link, never a silent dial", () => {
@@ -56,7 +73,7 @@ describe("ExecutionRouter: the rail per device and connection", () => {
   });
 
   it("a flow the partner doesn't list isn't sent to it", () => {
-    expect(route({ platform: "ios", flowId: "GWL_PAY" }).rail).toBe("GUIDED_HANDOFF");
+    expect(route({ platform: "ios", flowId: "TELECEL_SEND_MOMO" }).rail).toBe("GUIDED_HANDOFF");
   });
 
   it("a flow with no confirmed code and no API: unavailable, said plainly", () => {

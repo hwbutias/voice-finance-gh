@@ -12,7 +12,7 @@
  * - BANK_USSD_RAIL: the bank's USSD code (opened on Android, a tel: link on iOS and web). Works
  *   offline. Bank menus aren't confirmed, so the person goes through them.
  */
-import { findBankEntry, telUrl } from "./catalog.js";
+import { dialableCode, findBankEntry, telUrl } from "./catalog.js";
 import type { BankDirection, BankRouteDecision, BankRouteInput, OpenBankingConsent, OpenBankingScope } from "./types.js";
 
 const SCOPE_FOR: Record<BankDirection, OpenBankingScope | null> = {
@@ -32,8 +32,10 @@ export function activeConsent(consents: OpenBankingConsent[], bankCode: string, 
 export function routeBank(input: BankRouteInput): BankRouteDecision {
   const { intent } = input;
   const bank = findBankEntry(intent.bankCode);
-  if (!bank) return { rail: "UNAVAILABLE", bankCode: intent.bankCode, direction: intent.direction, needsLiveVerify: false, reason: "This bank isn't in the catalog." };
-  const base = { bankCode: bank.bankCode, direction: intent.direction, needsLiveVerify: bank.needsLiveVerify };
+  if (!bank) return { rail: "UNAVAILABLE", bankCode: intent.bankCode, direction: intent.direction, needsLiveVerify: false, verification: null, reason: "This bank isn't in the catalog." };
+  const base = { bankCode: bank.bankCode, direction: intent.direction, needsLiveVerify: bank.needsLiveVerify, verification: bank.verification.status };
+  // A code the check didn't support (not found, or another bank's) is never handed out.
+  const code = dialableCode(bank);
   if (!bank.supports.includes(intent.direction)) {
     return { ...base, rail: "UNAVAILABLE", reason: `${bank.name} isn't listed for this kind of request.` };
   }
@@ -60,8 +62,13 @@ export function routeBank(input: BankRouteInput): BankRouteDecision {
     return { ...base, rail: "LICENSED_API_GIP_RAIL", reason: "The partner collects from the wallet and pays the account over GIP, after checking the account name." };
   }
 
-  // 3. The bank's own app, when the person asked for it or there is no USSD code.
-  if (input.prefersApp || bank.ussdCode === null) {
+  // Approvals happen only on the bank's own USSD channel.
+  if (intent.direction === "APPROVE_BANK_TO_WALLET" && code === null) {
+    return { ...base, rail: "UNAVAILABLE", reason: "This bank's USSD code isn't confirmed, and approvals happen only there." };
+  }
+
+  // 3. The bank's own app, when the person asked for it or there is no confirmed USSD code.
+  if (input.prefersApp || code === null) {
     const copySteps = [
       ...(intent.accountNumber ? [{ label: "Account number", value: intent.accountNumber }] : []),
       ...(intent.walletPhone ? [{ label: "Mobile money number", value: intent.walletPhone }] : []),
@@ -73,9 +80,10 @@ export function routeBank(input: BankRouteInput): BankRouteDecision {
       rail: "BANK_APP_ASSIST_RAIL",
       appAssist: { copySteps, androidPackages: bank.androidPackages, iosUrlSchemes: bank.iosUrlSchemes },
       reason:
-        bank.androidPackages.length + bank.iosUrlSchemes.length > 0
+        (code === null && !input.prefersApp ? "This bank's USSD code isn't confirmed, so it isn't dialled. " : "") +
+        (bank.androidPackages.length + bank.iosUrlSchemes.length > 0
           ? "Opens the bank's app with the details ready to paste."
-          : "The details are ready to paste; open your bank's app yourself (no verified app link for this bank yet).",
+          : "The details are ready to paste; open your bank's app yourself (no verified app link for this bank yet)."),
     };
   }
 
@@ -84,7 +92,7 @@ export function routeBank(input: BankRouteInput): BankRouteDecision {
     ...base,
     rail: "BANK_USSD_RAIL",
     mode: "open_only",
-    telUrl: telUrl(bank.ussdCode),
+    telUrl: telUrl(code),
     reason:
       input.platform === "android"
         ? "Opens the bank's USSD code; the person goes through the bank's menu (not confirmed for automation)."

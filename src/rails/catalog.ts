@@ -30,6 +30,15 @@ export class SensitiveFlowBlockedError extends Error {
 }
 
 const USSD_CODE = /^\*[0-9*]{1,20}#$/;
+const VERIFICATION = new Set(["official", "press", "third_party", "not_found", "conflict", "suspended"]);
+/** Statuses whose code is never handed out for dialling. */
+const NOT_DIALLED = new Set(["not_found", "conflict", "suspended"]);
+
+/** The code to dial, or null when there is none or the check didn't support it. */
+export function dialableCode(entry: { ussdCode: string | null; verification: { status: string }; suspended?: { reason: string } }): string | null {
+  if (entry.ussdCode === null || entry.suspended || NOT_DIALLED.has(entry.verification.status)) return null;
+  return entry.ussdCode;
+}
 const STEP_TYPES = new Set(["LABEL_SELECT", "INPUT_PHONE", "INPUT_ACCOUNT", "INPUT_METER_ID", "INPUT_AMOUNT", "INPUT_REF", "PIN_HANDOFF", "SECURITY_CODE_HANDOFF", "READ_RESULT"]);
 
 /** Checks a catalog's shape and safety rules; returns the problems (empty when fine). */
@@ -59,16 +68,20 @@ export function catalogProblems(catalog: UssdCatalog, banks: BanksCatalog): stri
     for (const t of f.intentTypes) if (!(INTENT_TYPES as readonly string[]).includes(t)) problems.push(`${f.flowId}: unknown intent ${t}`);
     if (f.recoveryFlowId !== null && !catalog.flows.some((g) => g.flowId === f.recoveryFlowId)) problems.push(`${f.flowId}: recovery ${f.recoveryFlowId} missing`);
     if (f.requiredConfirmations < 1) problems.push(`${f.flowId}: needs at least one confirmation`);
+    if (!f.verification || !VERIFICATION.has(f.verification.status)) problems.push(`${f.flowId}: missing verification`);
+    if (f.verification?.status === "suspended" && !f.suspended) problems.push(`${f.flowId}: suspended without a reason`);
   }
   for (const c of catalog.standaloneCodes) {
     if (/PIN/i.test(c.code) && !c.blocked) problems.push(`${c.code}: a PIN inside a code must be blocked`);
     if (!c.blocked && !USSD_CODE.test(c.code)) problems.push(`${c.code}: bad code`);
+    if (!c.verification || !VERIFICATION.has(c.verification.status)) problems.push(`${c.code}: missing verification`);
   }
   const bankCodes = new Set<string>();
   for (const b of banks.banks) {
     if (bankCodes.has(b.bankCode)) problems.push(`${b.bankCode}: duplicate bank`);
     bankCodes.add(b.bankCode);
     if (b.ussdCode !== null && !USSD_CODE.test(b.ussdCode)) problems.push(`${b.bankCode}: bad code ${b.ussdCode}`);
+    if (!b.verification || !VERIFICATION.has(b.verification.status)) problems.push(`${b.bankCode}: missing verification`);
   }
   return problems;
 }
@@ -98,7 +111,8 @@ function bankFlow(b: BankEntry): UssdFlow {
     recoveryFlowId: null,
     apiNeed: "none",
     needsLiveVerify: b.needsLiveVerify,
-    notes: "Bank menus aren't confirmed: the engine opens the code and the person goes through it.",
+    verification: b.verification,
+    notes: b.verification.note ?? "Bank menus aren't confirmed: the engine opens the code and the person goes through it.",
   };
 }
 

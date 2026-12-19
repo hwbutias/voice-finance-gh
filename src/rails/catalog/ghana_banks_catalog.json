@@ -1,6 +1,6 @@
 {
-  "version": "2026-12-19.1",
-  "source": "Codes and developer portals from the owner's brief of 19 Dec 2026, not yet checked with each bank. No bank app package names are listed until verified, so the app never opens a wrong app.",
+  "version": "2026-12-19.2",
+  "source": "Codes from the owner's brief of 19 Dec 2026, checked on 19 Dec 2026 against each bank's own site where possible. Codes marked not_found or conflict are not dialled by the app until confirmed. No bank app links or phone numbers are listed until verified.",
   "banks": [
     {
       "bankCode": "gcb",
@@ -14,7 +14,14 @@
         "BANK_TO_BANK_GIP",
         "BALANCE"
       ],
-      "needsLiveVerify": true
+      "needsLiveVerify": true,
+      "verification": {
+        "status": "official",
+        "checkedOn": "2026-12-19",
+        "sources": [
+          "https://www.gcbbank.com.gh/downloads/informational/439-ussd-faqs?category_access=1"
+        ]
+      }
     },
     {
       "bankCode": "eco",
@@ -29,7 +36,14 @@
         "BALANCE"
       ],
       "needsLiveVerify": true,
-      "sandboxPortal": "ecobank.com/fintech"
+      "sandboxPortal": "ecobank.com/fintech",
+      "verification": {
+        "status": "official",
+        "checkedOn": "2026-12-19",
+        "sources": [
+          "https://ecobank.com/gh/personal-banking/products-services/investment-solutions/tbill4all"
+        ]
+      }
     },
     {
       "bankCode": "fid",
@@ -44,7 +58,16 @@
         "BALANCE"
       ],
       "needsLiveVerify": true,
-      "sandboxPortal": "developer.fidelitybank.com.gh"
+      "sandboxPortal": "developer.fidelitybank.com.gh",
+      "verification": {
+        "status": "press",
+        "checkedOn": "2026-12-19",
+        "sources": [
+          "https://thebftonline.com/2021/08/30/fidelity-bank-introduces-instant-ussd-mobile-account-opening-solution/",
+          "https://apps.apple.com/us/app/id1225166167"
+        ],
+        "note": "Press release and Fidelity's own App Store reply; Fidelity's website not read."
+      }
     },
     {
       "bankCode": "absa",
@@ -61,7 +84,15 @@
       ],
       "needsLiveVerify": true,
       "sandboxPortal": "developer.absa.africa",
-      "notes": "Hello Money, including My Approvals, per the owner's brief."
+      "notes": "Hello Money, including My Approvals, per the owner's brief.",
+      "verification": {
+        "status": "official",
+        "checkedOn": "2026-12-19",
+        "sources": [
+          "https://www.absa.com.gh/personal/digital-banking/help/hello-money-help"
+        ],
+        "note": "Absa's page: approve a bank-to-wallet transfer with *895# → Others → Case Management → My Approvals."
+      }
     },
     {
       "bankCode": "cal",
@@ -75,7 +106,15 @@
         "BANK_TO_BANK_GIP",
         "BALANCE"
       ],
-      "needsLiveVerify": true
+      "needsLiveVerify": true,
+      "verification": {
+        "status": "third_party",
+        "checkedOn": "2026-12-19",
+        "sources": [
+          "https://helloduty.com/blogs/popular-ussd-codes-in-ghana"
+        ],
+        "note": "Only third-party lists; not on CalBank's pages found."
+      }
     },
     {
       "bankCode": "stb",
@@ -89,7 +128,14 @@
         "BANK_TO_BANK_GIP",
         "BALANCE"
       ],
-      "needsLiveVerify": true
+      "needsLiveVerify": true,
+      "verification": {
+        "status": "official",
+        "checkedOn": "2026-12-19",
+        "sources": [
+          "https://www.looksee.co.za/gh/personal/ways-to-bank/ussd-mobile-banking"
+        ]
+      }
     },
     {
       "bankCode": "access",
@@ -103,7 +149,14 @@
         "BANK_TO_BANK_GIP",
         "BALANCE"
       ],
-      "needsLiveVerify": true
+      "needsLiveVerify": true,
+      "verification": {
+        "status": "official",
+        "checkedOn": "2026-12-19",
+        "sources": [
+          "https://www.ghana.accessbankplc.com/ways-to-bank/901"
+        ]
+      }
     },
     {
       "bankCode": "cbg",
@@ -117,7 +170,14 @@
         "BANK_TO_BANK_GIP",
         "BALANCE"
       ],
-      "needsLiveVerify": true
+      "needsLiveVerify": true,
+      "verification": {
+        "status": "official",
+        "checkedOn": "2026-12-19",
+        "sources": [
+          "https://cbg.com.gh/ussd-(924-).html"
+        ]
+      }
     },
     {
       "bankCode": "adb",
@@ -131,7 +191,16 @@
         "BANK_TO_BANK_GIP",
         "BALANCE"
       ],
-      "needsLiveVerify": true
+      "needsLiveVerify": true,
+      "verification": {
+        "status": "press",
+        "checkedOn": "2026-12-19",
+        "sources": [
+          "https://thebftonline.com/article/adb-customers-can-now-self-register-for-767",
+          "https://citibusinessnews.com/2020/07/adb-customers-can-now-self-register-for-the-banks-ussd-service/"
+        ],
+        "note": "2020 press reports; ADB's own site not found."
+      }
     },
     {
       "bankCode": "boa",
@@ -145,7 +214,14 @@
         "BANK_TO_BANK_GIP",
         "BALANCE"
       ],
-      "needsLiveVerify": true
+      "needsLiveVerify": true,
+      "verification": {
+        "status": "official",
+        "checkedOn": "2026-12-19",
+        "sources": [
+          "https://boaghana.com/services/b-mobile/"
+        ]
+      }
     },
     {
       "bankCode": "fbn",
@@ -159,7 +235,15 @@
         "BANK_TO_BANK_GIP",
         "BALANCE"
       ],
-      "needsLiveVerify": true
+      "needsLiveVerify": true,
+      "verification": {
+        "status": "official",
+        "checkedOn": "2026-12-19",
+        "sources": [
+          "https://www.fbnbankghana.com/personal-banking/ways-to-bank/ussd-banking/"
+        ],
+        "note": "FBNBank Ghana's Quick Banking."
+      }
     },
     {
       "bankCode": "fab",
@@ -173,7 +257,14 @@
         "BANK_TO_BANK_GIP",
         "BALANCE"
       ],
-      "needsLiveVerify": true
+      "needsLiveVerify": true,
+      "verification": {
+        "status": "official",
+        "checkedOn": "2026-12-19",
+        "sources": [
+          "https://firstatlanticbank.com.gh/digital-banking/"
+        ]
+      }
     },
     {
       "bankCode": "gtb",
@@ -187,7 +278,14 @@
         "BANK_TO_BANK_GIP",
         "BALANCE"
       ],
-      "needsLiveVerify": true
+      "needsLiveVerify": true,
+      "verification": {
+        "status": "official",
+        "checkedOn": "2026-12-19",
+        "sources": [
+          "https://www.gtbghana.com/personal-banking/services/e-banking/bank-737-simple-banking"
+        ]
+      }
     },
     {
       "bankCode": "pbl",
@@ -201,7 +299,15 @@
         "BANK_TO_BANK_GIP",
         "BALANCE"
       ],
-      "needsLiveVerify": true
+      "needsLiveVerify": true,
+      "verification": {
+        "status": "press",
+        "checkedOn": "2026-12-19",
+        "sources": [
+          "https://thebftonline.com/?p=107575"
+        ],
+        "note": "Press coverage (2022); Prudential's own site not found."
+      }
     },
     {
       "bankCode": "rep",
@@ -216,12 +322,21 @@
         "BALANCE"
       ],
       "needsLiveVerify": true,
-      "notes": "Per the owner's brief: *414# is the current code, not the older *774#."
+      "notes": "Per the owner's brief: *414# is the current code, not the older *774#.",
+      "verification": {
+        "status": "press",
+        "checkedOn": "2026-12-19",
+        "sources": [
+          "https://www.businessghana.com/site/services/banking%20-%20personal/Ways%20to%20Bank/148/E-Bouquet-Services",
+          "https://amaghanaonline.com/2021/11/16/republic-bank-launches-its-digital-suite-package-in-accra"
+        ],
+        "note": "*414# per bank listing and 2021 launch report; nothing supports the older *774#."
+      }
     },
     {
       "bankCode": "scb",
       "name": "Standard Chartered",
-      "ussdCode": "*977#",
+      "ussdCode": null,
       "androidPackages": [],
       "iosUrlSchemes": [],
       "supports": [
@@ -230,7 +345,16 @@
         "BANK_TO_BANK_GIP",
         "BALANCE"
       ],
-      "needsLiveVerify": true
+      "needsLiveVerify": true,
+      "verification": {
+        "status": "not_found",
+        "checkedOn": "2026-12-19",
+        "sources": [
+          "https://www.sc.com/gh/help/",
+          "https://www.sc.com/ng/banking/977-banking/"
+        ]
+      },
+      "notes": "The brief's *977# is Standard Chartered Nigeria's code. An old Ghana help page lists *389*247# (MTN) and *489*247# (Tigo, a network that no longer exists): not current enough to use."
     },
     {
       "bankCode": "uba",
@@ -244,7 +368,15 @@
         "BANK_TO_BANK_GIP",
         "BALANCE"
       ],
-      "needsLiveVerify": true
+      "needsLiveVerify": true,
+      "verification": {
+        "status": "official",
+        "checkedOn": "2026-12-19",
+        "sources": [
+          "https://www.ubaghana.com/?p=145"
+        ],
+        "note": "UBA Ghana's Magic Banking."
+      }
     },
     {
       "bankCode": "zen",
@@ -258,12 +390,19 @@
         "BANK_TO_BANK_GIP",
         "BALANCE"
       ],
-      "needsLiveVerify": true
+      "needsLiveVerify": true,
+      "verification": {
+        "status": "official",
+        "checkedOn": "2026-12-19",
+        "sources": [
+          "https://www.zenithbank.com.gh/personal/ussd-banking/"
+        ]
+      }
     },
     {
       "bankCode": "nib",
       "name": "National Investment Bank",
-      "ussdCode": "*804#",
+      "ussdCode": "*710#",
       "androidPackages": [],
       "iosUrlSchemes": [],
       "supports": [
@@ -272,7 +411,15 @@
         "BANK_TO_BANK_GIP",
         "BALANCE"
       ],
-      "needsLiveVerify": true
+      "needsLiveVerify": true,
+      "verification": {
+        "status": "official",
+        "checkedOn": "2026-12-19",
+        "sources": [
+          "https://www.nib-ghana.com/fastlink-ussd-710/"
+        ]
+      },
+      "notes": "The brief said *804#; NIB's own site says Fastlink USSD is *710#."
     },
     {
       "bankCode": "sg",
@@ -286,7 +433,13 @@
         "BANK_TO_BANK_GIP",
         "BALANCE"
       ],
-      "needsLiveVerify": true
+      "needsLiveVerify": true,
+      "verification": {
+        "status": "not_found",
+        "checkedOn": "2026-12-19",
+        "sources": [],
+        "note": "*989# not found on Societe Generale Ghana's site or elsewhere (two searches)."
+      }
     },
     {
       "bankCode": "obsic",
@@ -300,7 +453,14 @@
         "BANK_TO_BANK_GIP",
         "BALANCE"
       ],
-      "needsLiveVerify": true
+      "needsLiveVerify": true,
+      "verification": {
+        "status": "official",
+        "checkedOn": "2026-12-19",
+        "sources": [
+          "https://www.omnibsic.com.gh/ussd-banking.php"
+        ]
+      }
     },
     {
       "bankCode": "umb",
@@ -314,7 +474,15 @@
         "BANK_TO_BANK_GIP",
         "BALANCE"
       ],
-      "needsLiveVerify": true
+      "needsLiveVerify": true,
+      "verification": {
+        "status": "not_found",
+        "checkedOn": "2026-12-19",
+        "sources": [
+          "https://www.myumbbank.com/"
+        ],
+        "note": "UMB lists USSD banking but publishes no code; *716# wasn't found. UMB's contact centre: see myumbbank.com/contact."
+      }
     },
     {
       "bankCode": "fiaseman",
@@ -328,7 +496,15 @@
         "BANK_TO_BANK_GIP",
         "BALANCE"
       ],
-      "needsLiveVerify": true
+      "needsLiveVerify": true,
+      "verification": {
+        "status": "conflict",
+        "checkedOn": "2026-12-19",
+        "sources": [
+          "https://atwimamponuarb.com/news.html"
+        ],
+        "note": "Not found on any Fiaseman page (two searches); the only *992# found belongs to Atwima Mponua Rural Bank."
+      }
     },
     {
       "bankCode": "ghanapay",
@@ -343,7 +519,15 @@
         "BALANCE"
       ],
       "needsLiveVerify": true,
-      "notes": "Universal bank wallet."
+      "notes": "Universal bank wallet.",
+      "verification": {
+        "status": "official",
+        "checkedOn": "2026-12-19",
+        "sources": [
+          "https://ghipss.net/faqs/",
+          "https://www.ghanapay.com.gh/"
+        ]
+      }
     }
   ]
 }

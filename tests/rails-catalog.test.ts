@@ -29,6 +29,17 @@ describe("the Ghana USSD catalog", () => {
     expect(BANKS_CATALOG.banks.every((b) => b.needsLiveVerify)).toBe(true);
   });
 
+  it("records how every entry was checked, with sources for the confirmed ones", () => {
+    for (const e of [...USSD_CATALOG.flows, ...USSD_CATALOG.standaloneCodes, ...BANKS_CATALOG.banks]) {
+      expect(e.verification.checkedOn).toBe("2026-12-19");
+      if (e.verification.status === "official" || e.verification.status === "press") expect(e.verification.sources.length).toBeGreaterThan(0);
+    }
+  });
+
+  it("blocks identity registration codes (Ghana Card and SIM)", () => {
+    expect(USSD_CATALOG.standaloneCodes.filter((c) => c.code === "*404#").every((c) => c.blocked)).toBe(true);
+  });
+
   it("blocks a code that would carry the PIN", () => {
     expect(USSD_CATALOG.standaloneCodes.find((c) => c.code === "*134*PIN#")?.blocked).toBeDefined();
   });
@@ -125,6 +136,16 @@ describe("the AI lookup tools", () => {
       data: [expect.objectContaining({ flowId: "SIM_CHECK", ussdCode: null })],
     });
     expect(handleCatalogTool("lookup_ussd_flow", { intentType: "MADE_UP" }).ok).toBe(false);
+  });
+
+  it("never offers a code the check couldn't confirm", () => {
+    const banks = handleCatalogTool("list_banks", {});
+    expect(JSON.stringify(banks)).not.toContain("*977#");
+    expect(JSON.stringify(banks)).toContain("*966#");
+    // NIB corrected from the brief's *804# to its own site's *710#.
+    expect(JSON.stringify(banks)).toContain("*710#");
+    expect(JSON.stringify(banks)).not.toContain("*804#");
+    expect(JSON.stringify(handleCatalogTool("lookup_ussd_flow", { intentType: "SEND_MOMO" }))).not.toContain("*270#");
   });
 
   it("never lists the blocked PIN code", () => {

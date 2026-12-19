@@ -14,24 +14,55 @@ Shared TypeScript in `src/rails/`, no screens touched. Tests: `tests/rails-*.tes
 | `rules.ts` | Balance rules produce a reminder that opens the confirmation card, never a payment |
 | `ai-tool.ts` | Tool definitions (JSON Schema), system instruction and handler: a model looks codes up instead of inventing them |
 
-## What is and isn't confirmed
+## What is and isn't confirmed (checked 19 Dec 2026)
 
-- **Every code is from the owner's brief of 19 Dec 2026 and is marked `needsLiveVerify`.** None
-  has been checked with the provider yet. Routers pass the flag on so screens can say "not yet
-  confirmed".
-- **Menu paths exist only for MTN send and balance**, using the words the Android app already uses
-  (`app/src/native/bridge.ts`, `MTN_MENUS`), plus MTN "Other Networks" from the brief. Every other
-  flow, including all bank menus, has no steps: the Android engine opens the code and the person
-  goes through the menu. Nothing guesses a menu number.
-- **Telco codes without a stated purpose** (e.g. MTN `*198#`, Telecel `*505#`) are listed with
-  `purpose: null`. AUDIT_VAS and SIM_CHECK have no code until one is confirmed.
-- **Blocked on every rail:** change or reset PIN, KYC upgrade, linking a bank with a one-time code,
-  ECG's one-time-code service (`*713*414#`), and Telecel `*134*PIN#` (the PIN would be part of the
-  dialled code).
-- **No bank app package names or toll-free numbers** are listed until verified, so the app never
-  opens the wrong app or gives a wrong number.
-- **The 30-minute GIP window and the GH₵1–100,000 payout limits** come from the brief; confirm
-  with the partner. Limits are inputs to the router, not constants.
+Every code from the brief was looked up on the provider's own pages. Each catalog entry has a
+`verification` (status, date, source links). **"official" means the provider's own site says so;
+every code still needs one live test on a real line** (`needsLiveVerify`). Codes marked
+not_found, conflict or suspended are **never offered for dialling**: the routers fall back to an
+API, the bank's app, or "not available".
+
+### Wallets and bills
+
+| Flow | Code | Status | What the check found |
+|---|---|---|---|
+| MTN MoMo | `*170#` | official | MTN help centre. Paths found: send (as the app uses), Pay Bill → ECG, Financial Services → Bank Services, My Wallet → Statements → Check Transaction Status (now the recovery flow for sends) |
+| MTN data | `*138#` | official | MTN help centre: buy bundle → Buy Data Bundles → self/others → package |
+| Telecel Cash | `*110#` | official | Send Money → Telecel Cash User → number → amount → reference → PIN (now driven to the PIN). ATM voucher: Withdraw Cash → From ATM, expires in 10 minutes, **Ecobank and Absa ATMs only** |
+| AT Money | `*110#` | official | Code confirmed; menu paths not published. Legacy `*500#` not checked |
+| GhanaPay | `*707#` | official | GhIPSS and GhanaPay pages |
+| G-Money | `*422#` | official | GCB news page |
+| Zeepay | `*270#` | **suspended** | On Zeepay's FAQ, but news reports say the Bank of Ghana revoked Zeepay's e-money licence effective 14 July 2026. Unavailable until confirmed |
+| ECG | `*226#` | press | ECG statements quoted in the press; ECG says pay only through the Power App or `*226#` |
+| Ghana Water | `*1010#` | **not found** | No bill-payment code found. GWCL's app listing uses `*1010*1010#` for one-time codes (never used). Bills only through a partner or GWCL's app |
+
+### Banks
+
+| Status | Banks |
+|---|---|
+| official (bank's own site) | GCB `*422#`, Ecobank `*770#`, Absa `*895#` (My Approvals: Others → Case Management → My Approvals), Stanbic `*715#`, Access `*901#`, CBG `*924#`, Bank of Africa `*840#`, FBNBank `*894#`, First Atlantic `*442#`, GTBank `*737#`, UBA `*822#`, Zenith `*966#`, OmniBSIC `*788#`, **NIB `*710#`** (the brief said `*804#`), GhanaPay `*707#` |
+| press | Fidelity `*776#` (and Fidelity's App Store reply), ADB `*767#`, Prudential `*772#`, Republic `*414#` (nothing supports the older `*774#`) |
+| third party only | CalBank `*771#` |
+| **not found, not dialled** | Standard Chartered (`*977#` is StanChart **Nigeria**; an old Ghana page lists `*389*247#`/`*489*247#`, too old to use), Societe Generale `*989#`, UMB `*716#` (UMB has USSD banking but publishes no code) |
+| **conflict, not dialled** | Fiaseman `*992#`: the only `*992#` found belongs to Atwima Mponua Rural Bank |
+
+### Telco single codes
+
+Confirmed: MTN `*156#` points, `*198#` Me2U airtime transfer, `*138#` data; Telecel `*126#` bundle
+balance, `*700#` data, `*505#` SOS credit; AT `*111#` bundles menu, `*504#` balance, `*585#` data
+sharing. **Blocked:** MTN and AT `*404#` (linking a Ghana Card to a SIM: identity registration),
+Telecel `*134*PIN#` (the PIN would be in the dialled code). Not found after one search each:
+MTN `*124#` (the app uses it for airtime balance), `*400#`, `*402*1#`, `*175*1#`; Telecel `*124#`,
+`*127#`, `*516#`, `*558#`, `*578#`; AT `*124#`.
+
+### Still from the brief only
+
+- **Menu paths:** MTN transaction status and Telecel send come from the providers' own pages. MTN
+  send and balance use the words the Android app already uses (MTN's page only says "reply 1 and
+  follow the prompts"), and MTN "Other Networks" is from the brief. Every other flow, including all
+  bank menus, opens the code and the person goes through it.
+- **The 30-minute GIP window and the GH₵1–100,000 payout limits:** confirm with the partner.
+- **No bank app package names or toll-free numbers** are listed until verified.
 
 ## Routing in one line each
 
