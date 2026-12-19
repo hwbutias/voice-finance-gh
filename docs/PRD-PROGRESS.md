@@ -804,6 +804,30 @@ PRD LANG-02 (Ghanaian English), BILL-07 (read the confirmation aloud), and the a
   - networks don't share airtime balance.
 - Checks: new tests for Abena's request and errors, the voice order, the status, and the app's English fallback.
 
+## 19 Dec 2026: no false promises, no test money, and sending through MTN's own menu (done)
+
+- **MTN test money is off the live site.** MTN's sandbox only runs with `VF_MTN_SANDBOX=1` (local checks only). Before launch, real mode now starts with no payment partner at all.
+- **Sending without a partner, through the person's own MTN menu.** Say or type "Send 20 cedis to 024 123 4567 for food". The chat shows the number (with Copy), the amount, the reference and MTN's steps, plus a button that opens the phone's dialer at `*170#`. The person presses call, follows MTN's prompts and types their PIN on MTN's screen. The app moves no money and never sees the PIN.
+- **MTN's other menus:**
+  - "Check my airtime" opens `*124#`; buying data opens `*138#`; "Mashup" opens `*567#`;
+  - a MoMo balance, bills and airtime purchases open `*170#`.
+- **Sources:** mtn.com.gh confirms `*170#` for MoMo. The send steps come from MTN's help centre article on sending to another MoMo user (its site has a bot check, so it was read through search results). `*124#`, `*138#` and `*567#` came from the product owner and aren't listed on mtn.com.gh.
+- **Not supported:** Telecel Cash and AT Money, because no official menu steps were found. Their screens say so.
+- **Limits:**
+  - a web page can't dial by itself or drive the menu, so a tap and "call" are needed;
+  - some iPhones won't open codes with * and # from a page, so the card says to dial the code;
+  - payments made in MTN's menu don't appear in Activity.
+- **Promises removed from real mode:**
+  - "demo" wording on the privacy and last onboarding steps;
+  - the sample-contacts permission (and contact matching on the web);
+  - the agent mode option;
+  - "pay a bill, get cash" in Simple mode;
+  - "send money to any mobile money number";
+  - "Add an account" with no provider to add, now an honest note;
+  - the out-of-date read-aloud description;
+  - the spending chip, replaced by "Check my airtime".
+- **Checks:** 1,330 unit tests; 27 browser tests. The real-mode test sees the `*170#` and `*124#` links, and the `*170#` card with the number, amount and reference.
+
 ## Open decisions (not settled in code)
 Still open:
 - 4, the native Twi reviewer;

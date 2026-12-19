@@ -194,13 +194,14 @@ export function App() {
     return result ? answerInsightCommand(command, result, t).text : null;
   };
   const newSession = () => {
-    const contactsAllowed = loadProfile()?.contactsAllowed ?? true;
+    // Real mode: no device contacts on the web (the built-in list is sample names), saved recipients only.
+    const contactsAllowed = LIVE ? false : (loadProfile()?.contactsAllowed ?? true);
     const own = normalizeGhanaPhone(loadProfile()?.phone ?? "");
     const ownPhone = own.ok ? own.phone.national : null;
     const defaultAccountId = accountsStore.getState().accounts.find((a) => a.isDefault && a.status === "connected")?.id ?? null;
     return new VoiceSession(
       data === "api"
-        ? { gateway: withConnectivity(apiGateway, isOnline), assistant: apiAssistant, speech: language === "tw" && twiSpeechOn ? twiSpeech : speech, contactsAllowed, defaultAccountId, ownPhone, recipients: recipientBook, insights: answerInsight, askReference: LIVE, ...(LIVE ? { unavailable: ["bills", "cash", "rules", "bank"] as const } : {}) }
+        ? { gateway: withConnectivity(apiGateway, isOnline), assistant: apiAssistant, speech: language === "tw" && twiSpeechOn ? twiSpeech : speech, contactsAllowed, defaultAccountId, ownPhone, recipients: recipientBook, insights: answerInsight, askReference: LIVE, ussd: LIVE, ...(LIVE ? { unavailable: ["bills", "cash", "rules", "bank"] as const } : {}) }
         : { gateway: withConnectivity(localGateway, isOnline), contactsAllowed, defaultAccountId, ownPhone, recipients: recipientBook },
     );
   };

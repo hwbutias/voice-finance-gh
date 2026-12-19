@@ -349,7 +349,7 @@ export function Onboarding({ t, language, onLanguageChange, onDone, signIn: give
             <h1 className="text-2xl font-semibold">{o.modeTitle}</h1>
             {listen}
             <div className="mt-6 grid gap-3" role="radiogroup" aria-label={o.modeTitle}>
-              {(["individual", "agent", "business"] as const).map((m) => {
+              {(LIVE ? (["individual", "business"] as const) : (["individual", "agent", "business"] as const)).map((m) => {
                 const available = AVAILABLE_MODES.includes(m);
                 const [title, body] = o.modes[m];
                 return (
@@ -393,7 +393,7 @@ export function Onboarding({ t, language, onLanguageChange, onDone, signIn: give
                 </li>
               ))}
             </ul>
-            <p className="mt-4 rounded-2xl border border-dashed border-warning/50 p-3 text-sm text-muted">{o.privacyDraft}</p>
+            <p className="mt-4 rounded-2xl border border-dashed border-warning/50 p-3 text-sm text-muted">{LIVE ? o.privacyDraftLive : o.privacyDraft}</p>
             <label className="mt-6 flex min-h-12 items-start gap-3">
               <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} className="mt-1 size-5 accent-[#171C46]" />
               <span>{o.agree}</span>
@@ -423,7 +423,7 @@ export function Onboarding({ t, language, onLanguageChange, onDone, signIn: give
                 setMic(allow);
               }}
             />
-            <Permission icon={<Contact {...ICON} size={20} />} title={o.contactsTitle} body={o.contactsBody} value={contacts} t={t} onChange={setContacts} />
+            {!LIVE && <Permission icon={<Contact {...ICON} size={20} />} title={o.contactsTitle} body={o.contactsBody} value={contacts} t={t} onChange={setContacts} />}
             <div className="mt-auto pt-6">
               <button type="button" className={primary} onClick={finish}>
                 {o.finish}
@@ -437,7 +437,7 @@ export function Onboarding({ t, language, onLanguageChange, onDone, signIn: give
             <CircleCheck {...ICON} size={48} className="mt-10 text-success" />
             <h1 className="mt-4 text-2xl font-semibold">{o.doneTitle}</h1>
             {listen}
-            <p className="mt-2 text-muted">{o.doneBody}</p>
+            <p className="mt-2 text-muted">{LIVE ? o.doneBodyLive : o.doneBody}</p>
             {onLook && (
               <>
                 <h2 className="mt-6 font-semibold" id="look-title">
@@ -445,7 +445,7 @@ export function Onboarding({ t, language, onLanguageChange, onDone, signIn: give
                 </h2>
                 <div className="mt-3 grid grid-cols-2 gap-3" role="radiogroup" aria-labelledby="look-title">
                   {(["simple", "full"] as const).map((l) => {
-                    const [title, body] = o.looks[l];
+                    const [title, body] = LIVE && l === "simple" ? o.lookSimpleLive : o.looks[l];
                     const Picture = l === "simple" ? Square : LayoutGrid;
                     return (
                       <button

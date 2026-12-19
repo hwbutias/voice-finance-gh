@@ -266,7 +266,7 @@ const en = {
     voiceConsentOn: "On: what you say becomes text in your browser; recordings are not kept",
     voiceConsentOff: "Off: you'll be asked before the microphone is used",
     spokenReplies: "Read replies aloud",
-    spokenRepliesHelp: "English with this phone's voice; Twi with Khaya AI's voice when it's switched on. Balances are never read aloud while hidden.",
+    spokenRepliesHelp: "With natural Ghanaian voices when the server has them on (Abena AI for English and Twi, Khaya AI for Twi), otherwise this phone's own voice. Balances are never read aloud while hidden.",
     contacts: "Match names to my contacts",
     contactsHelp: "Off: only phone numbers and your saved recipients work. Contact names are never sent to the AI.",
     recipients: "Saved and recent recipients",
@@ -468,6 +468,8 @@ const en = {
     manage: "Manage",
     back: "Back",
     demo: "Demo accounts: approval happens on a simulated provider prompt",
+    noLinkYet: "Linking your wallet to this app needs our payment partner, which isn't connected yet. Until then, ask in the chat, like “Send 20 cedis to 024 123 4567”, and I'll open your MTN MoMo menu with the details.",
+    noneYetLive: "No wallet linked yet. Until linking opens, send money from the chat with your MTN MoMo menu.",
     status: { connected: "Connected", expired: "Connection expired", revoked: "Disconnected" },
     defaultBadge: "Default",
     defaultHelp: "When you don't say which account, payments come from your default. With no default, I ask each time.",
@@ -575,6 +577,7 @@ const en = {
       "Payments are approved on your provider's own screen, never in this app.",
     ],
     privacyDraft: "The full privacy policy and terms still need to be written with legal advice. This is a summary for the demo.",
+    privacyDraftLive: "This is a short summary. The full privacy policy and terms are being written with a lawyer before launch.",
     agree: "I have read and agree to the privacy policy and terms",
     permissionsTitle: "Permissions",
     permissionsBody: "Both are optional. You can change them later.",
@@ -588,6 +591,8 @@ const en = {
     finish: "Finish",
     doneTitle: "You're all set",
     doneBody: "This is a demo with simulated accounts. No real money moves.",
+    lookSimpleLive: ["Simple", "Only big buttons: talk and send money."] as [string, string],
+    doneBodyLive: "Say or type what you need, like “Send 20 cedis to 024 123 4567”. I'll get it ready and open your MTN MoMo menu. Your PIN only goes into MTN's screen.",
     open: "Open the app",
     restart: "Restart onboarding",
   },
@@ -1406,6 +1411,7 @@ const en = {
       help: "What can you do?",
       balance: "Show my balance",
       spent: "How much did I spend this week?",
+      airtime: "Check my airtime",
       send: "Send money",
       sendPrefill: "Send ",
       newChat: "New chat",
@@ -1447,6 +1453,21 @@ const en = {
       notes: ["Food", "Transport", "School fees", "Rent", "Gift"],
       skip: "Skip",
       noteBox: "Type the reference",
+    },
+    ussd: {
+      titles: { send: "Send with your MTN MoMo menu", balance: "Check your MoMo balance", momo: "Use your MTN MoMo menu", airtime_balance: "Check your airtime", data: "Buy data", mashup: "MTN Mashup" },
+      open: (code: string) => `Open ${code}`,
+      number: "Number to type",
+      amount: "Amount",
+      reference: "Reference",
+      copy: "Copy",
+      copied: "Copied",
+      steps: ["Tap the button: your phone's dialer opens with *170#. Press call.", "Choose Transfer Money, then MoMo User. (Choose Other Networks if they aren't on MTN.)", "Type the number, then type it again to confirm.", "Type the amount, then the reference.", "Type your MoMo PIN on MTN's screen to approve."],
+      follow: "Tap the button, press call, and follow MTN's prompts on your screen.",
+      pin: "Your PIN only goes into MTN's screen. This app never sees it.",
+      notHere: "This happens in MTN's menu, so it won't appear in Activity here.",
+      iphone: (code: string) => `If nothing opens (some iPhones), dial ${code} yourself.`,
+      mtnOnly: "MTN only for now: Telecel Cash and AT Money menus aren't supported yet.",
     },
     changeAmount: "Change amount",
     changedNotice: "Details changed. Please review and confirm again.",
@@ -1742,7 +1763,7 @@ const tw: Strings = {
     voiceConsentOn: "Ɛso: deɛ woka bɛyɛ nkyerɛwee wɔ wo browser mu; yɛnkora nne no",
     voiceConsentOff: "Ɛdum: yɛbɛbisa wo ansa na yɛde microphone no adi dwuma",
     spokenReplies: "Kenkan mmuaeɛ no dennen",
-    spokenRepliesHelp: "Borɔfo de fon yi nne; Twi de Khaya AI nne sɛ wɔabue so a. Sɛ sika no ahinta a, yɛnkenkan.",
+    spokenRepliesHelp: "Ghana nne a ɛyɛ nokware sɛ server no abue so a (Abena AI ma Borɔfo ne Twi, Khaya AI ma Twi), anyɛ saa a fon yi ankasa nne. Sɛ sika no ahinta a, yɛnkenkan.",
     contacts: "Hwehwɛ din wɔ me contacts mu",
     contactsHelp: "Ɛdum: fon nɔma ne wɔn a woakora wɔn nko ara na ɛyɛ adwuma. Yɛmmfa contacts din mma AI no da.",
     recipients: "Wɔn a woakora wɔn ne wɔn a woatua wɔn nnansa yi",
@@ -1943,6 +1964,8 @@ const tw: Strings = {
     manage: "Hwɛ so",
     back: "San w'akyi",
     demo: "Nhwɛsoɔ akawnt: wopene so wɔ provider nhwɛsoɔ prompt so",
+    noLinkYet: "Sɛ wobɛka wo wallet abom app yi a, ɛhia yɛn sika soma ɔfekuo, na yɛmmfa nkaa ho nnya. Kosi saa, bisa wɔ chat no mu, sɛ “Fa sidi 20 kɔma 024 123 4567”, na mɛbue wo MTN MoMo menu a nsɛm no wɔ mu.",
+    noneYetLive: "Wonnya nkaa wallet biara ho. Kosi sɛ ɛbɛbue, fa wo MTN MoMo menu soma sika firi chat no mu.",
     status: { connected: "Ɛkɔ so", expired: "Ne berɛ asa", revoked: "Woayi afiri ho" },
     defaultBadge: "Deɛ ɛdi kan",
     defaultHelp: "Sɛ woanka akawnt a, sika no firi deɛ ɛdi kan no mu. Sɛ biribiara nni hɔ a, mebisa wo daa.",
@@ -2050,6 +2073,7 @@ const tw: Strings = {
       "Wopene sika soma so wɔ wo provider ankasa screen so, ɛnyɛ app yi mu da.",
     ],
     privacyDraft: "Ɛsɛ sɛ mmaranimfoɔ boa ma yɛkyerɛw kokoam nsɛm ne mmara no nyinaa. Yei yɛ tiawa ma nhwɛsoɔ no.",
+    privacyDraftLive: "Yei yɛ tiawa. Mmaranimfoɔ reboa yɛn akyerɛw kokoam nsɛm ne mmara no nyinaa ansa na yɛafiri ase.",
     agree: "Makenkan na mapene kokoam nsɛm ne mmara no so",
     permissionsTitle: "Kwan a wobɛma",
     permissionsBody: "Ɛnhia sɛ woma. Wobɛtumi asesa akyiri yi.",
@@ -2063,6 +2087,8 @@ const tw: Strings = {
     finish: "Wie",
     doneTitle: "Biribiara asiesie",
     doneBody: "Yei yɛ nhwɛsoɔ a akawnt nyɛ ankasa. Sika ankasa biara ntu.",
+    lookSimpleLive: ["Mmerɛ", "Button akɛseɛ nko ara: kasa na soma sika."] as [string, string],
+    doneBodyLive: "Ka anaa kyerɛw deɛ wopɛ, sɛ “Fa sidi 20 kɔma 024 123 4567”. Mɛsiesie na mabue wo MTN MoMo menu. Wo PIN kɔ MTN screen no so nko ara.",
     open: "Bue app no",
     restart: "Fi onboarding no ase bio",
   },
@@ -2877,6 +2903,7 @@ const tw: Strings = {
       help: "Dɛn na wobɛtumi ayɛ?",
       balance: "Kyerɛ me sika dodoɔ",
       spent: "Sɛn na mesɛee nnawɔtwe yi?",
+      airtime: "Hwɛ me credit dodoɔ",
       send: "Soma sika",
       sendPrefill: "Fa sidi ",
       newChat: "Nkɔmmɔ foforɔ",
@@ -2904,6 +2931,21 @@ const tw: Strings = {
     fee: "Ka a wobɛtua",
     total: "Ne nyinaa",
     confirmAndAuthorise: "Si so dua na pene so",
+    ussd: {
+      titles: { send: "Fa wo MTN MoMo menu soma", balance: "Hwɛ wo MoMo sika", momo: "Fa wo MTN MoMo menu yɛ", airtime_balance: "Hwɛ wo credit", data: "Tɔ data", mashup: "MTN Mashup" },
+      open: (code: string) => `Bue ${code}`,
+      number: "Nɔma a wobɛkyerɛw",
+      amount: "Sika dodoɔ",
+      reference: "Nkyerɛkyerɛmu",
+      copy: "Yɛ copy",
+      copied: "Ayɛ copy",
+      steps: ["Mia button no: wo fon dialer bɛbue a *170# wɔ mu. Frɛ.", "Paw Transfer Money, na afei MoMo User. (Paw Other Networks sɛ wɔnni MTN so a.)", "Kyerɛw nɔma no, na kyerɛw bio de si so dua.", "Kyerɛw sika dodoɔ no, na afei nkyerɛkyerɛmu no.", "Kyerɛw wo MoMo PIN wɔ MTN screen no so de pene so."],
+      follow: "Mia button no, frɛ, na di MTN nkyerɛkyerɛ a ɛba wo screen so akyi.",
+      pin: "Wo PIN kɔ MTN screen no so nko ara. App yi nhu da.",
+      notHere: "Yei kɔ so wɔ MTN menu mu, enti ɛrenna Activity ha.",
+      iphone: (code: string) => `Sɛ biribiara ammue a (iPhone binom), fa wo nsa frɛ ${code}.`,
+      mtnOnly: "MTN nko ara seesei: Telecel Cash ne AT Money menu nni ha nnya.",
+    },
     plain: {
       title: "Mesrɛ wo, si so dua",
       sentence: (amount: string, name: string, ending: string, network: string, bank: boolean) =>
@@ -3081,8 +3123,8 @@ export function assistantText(message: AssistantMessage, language: Language): st
     case "only_transfers":
       if (message.limited)
         return en
-          ? "I can send money to any mobile money number in Ghana, tell you how much you've spent, and show your connected accounts. Try “Send 20 cedis to 024 123 4567” or “How much did I spend this week?”. Airtime, data, bills and cash need partners we're still connecting."
-          : "Metumi de sika akɔma mobile money nɔma biara wɔ Ghana, aka deɛ woasɛe akyerɛ wo, na makyerɛ wo akawnt a woaka abom. Sɛ nhwɛsoɔ: “Fa sidi 20 kɔma 024 123 4567” anaa “Sɛn na mesɛee nnawɔtwe yi?”. Airtime, data, bills ne sika yiyi hia nnamfo a yɛda so reka wɔn abom.";
+          ? "I can get a payment ready and open your MTN MoMo menu (*170#) with the number and amount to type. I can also open MTN's menus to check your airtime (*124#), buy data (*138#) or Mashup (*567#). Try “Send 20 cedis to 024 123 4567” or “Check my airtime”. You type your PIN on MTN's screen; I never see it."
+          : "Metumi asiesie sika soma na mabue wo MTN MoMo menu (*170#) a nɔma ne sika dodoɔ a wobɛkyerɛw wɔ so. Metumi nso abue MTN menu ahwɛ wo credit (*124#), atɔ data (*138#) anaa Mashup (*567#). Sɛ nhwɛsoɔ: “Fa sidi 20 kɔma 024 123 4567” anaa “Hwɛ me credit”. Wobɛkyerɛw wo PIN wɔ MTN screen no so; menhu da.";
       return en
         ? "By typing, I can send money, buy airtime and data, pay bills, withdraw or deposit cash at an agent, draft an automatic rule, and check balances for now. Other tasks are on the Home screen."
         : "Seesei de, sɛ wokyerɛw a, metumi asoma sika, atɔ airtime ne data, atua ka, ayi anaa de sika agu mu wɔ agent hɔ, yɛ mmara a ɛyɛ ne ho adwuma ho draft, na mahwɛ wo sika dodoɔ. Nneɛma foforɔ wɔ Home so.";
@@ -3153,6 +3195,35 @@ export function assistantText(message: AssistantMessage, language: Language): st
       return en
         ? "There's a serious warning on this payment. Please read it and tick the box under it first, then say yes or tap Send."
         : "Kɔkɔbɔ kɛseɛ bi wɔ sika soma yi ho. Mesrɛ wo, kenkan na fa nsɛnkyerɛnne hyɛ adaka a ɛwɔ aseɛ hɔ no mu kane, ansa na woaka aane anaa woamia Soma.";
+    case "ussd": {
+      const h = message.handoff;
+      const pin = en ? " You type your PIN on MTN's screen; I never see it." : " Wobɛkyerɛw wo PIN wɔ MTN screen no so; menhu da.";
+      if (h.purpose === "send" && h.send) {
+        const number = `${h.send.national.slice(0, 3)} ${h.send.national.slice(3, 6)} ${h.send.national.slice(6)}`;
+        const ref = h.send.reference;
+        return en
+          ? `I'll open your MTN MoMo menu to send ${formatCedis(h.send.amount)} to ${number}${ref ? `, reference “${ref}”` : ""}. Tap “Open *170#”, choose Transfer Money, then MoMo User, and type the number, the amount and the reference.${pin}`
+          : `Mɛbue wo MTN MoMo menu na wode ${formatCedis(h.send.amount)} akɔma ${number}${ref ? `, nkyerɛkyerɛmu “${ref}”` : ""}. Mia “Bue *170#”, paw Transfer Money, na afei MoMo User, na kyerɛw nɔma no, sika dodoɔ ne nkyerɛkyerɛmu no.${pin}`;
+      }
+      switch (h.purpose) {
+        case "balance":
+          return en ? `Your balance is in your MTN MoMo menu. Tap “Open *170#” and follow MTN's prompts.${pin}` : `Wo sika wɔ wo MTN MoMo menu mu. Mia “Bue *170#” na di MTN nkyerɛkyerɛ akyi.${pin}`;
+        case "airtime_balance":
+          return en ? "Tap “Open *124#”. MTN shows your airtime balance on your screen." : "Mia “Bue *124#”. MTN bɛkyerɛ wo credit dodoɔ wɔ wo screen so.";
+        case "data":
+          return en ? "Tap “Open *138#” for MTN's data bundles, and follow the prompts." : "Mia “Bue *138#” na woahu MTN data bundles, na di nkyerɛkyerɛ no akyi.";
+        case "mashup":
+          return en ? "Tap “Open *567#” for MTN Mashup, and follow the prompts." : "Mia “Bue *567#” ma MTN Mashup, na di nkyerɛkyerɛ no akyi.";
+        default:
+          return en
+            ? `I can't do that inside the app yet, but your MTN MoMo menu can. Tap “Open *170#” and follow MTN's prompts.${pin}`
+            : `Mentumi nyɛ saa wɔ app yi mu nnya, nanso wo MTN MoMo menu tumi yɛ. Mia “Bue *170#” na di MTN nkyerɛkyerɛ akyi.${pin}`;
+      }
+    }
+    case "ussd_need_number":
+      return en
+        ? "To send with your MTN MoMo menu I need their number, like “Send 20 cedis to 024 123 4567”, or a name you've saved."
+        : "Sɛ wobɛfa wo MTN MoMo menu asoma a, ɛhia me wɔn nɔma, sɛ “Fa sidi 20 kɔma 024 123 4567”, anaa din a woakora.";
     case "no_accounts":
       return en
         ? "You haven't connected an account yet. Open Money below and add your mobile money number. Then I can send from it."

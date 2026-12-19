@@ -58,16 +58,28 @@ test("real mode: invite-only SMS sign-in, connect a real account, pay with appro
   // The chat is home: a greeting, and suggestions that only offer what works.
   await expect(page.getByText("How can I help you today?")).toBeVisible();
   await page.getByRole("button", { name: "What can you do?" }).click();
-  await expect(page.getByText(/I can send money to any mobile money number in Ghana/)).toBeVisible();
+  await expect(page.getByText(/open your MTN MoMo menu \(\*170#\)/).last()).toBeVisible();
+  // No wallet linked yet: the person's own MTN menu, never a made-up balance.
   await page.getByRole("button", { name: "Show my balance" }).first().click();
-  await expect(page.getByText(/You haven't connected an account yet/).last()).toBeVisible();
+  await expect(page.getByText(/Your balance is in your MTN MoMo menu/).last()).toBeVisible();
+  await page.getByRole("button", { name: "Check my airtime" }).first().click();
+  await expect(page.getByRole("link", { name: "Open *124#" })).toHaveAttribute("href", "tel:*124%23");
+  // Sending before a wallet is linked: the card opens *170# with what to type; the PIN goes into MTN's screen.
+  await page.locator("#assistant-text").fill("Send 5 cedis to 0558800487 for transport");
+  await page.keyboard.press("Enter");
+  const card = page.getByTestId("ussd-card");
+  await expect(card).toContainText("055 880 0487");
+  await expect(card).toContainText("GH₵5.00");
+  await expect(card).toContainText("Transport");
+  await expect(card.getByRole("link", { name: "Open *170#" })).toHaveAttribute("href", "tel:*170%23");
+  await expect(card).toContainText("Your PIN only goes into MTN's screen.");
   await noDemoAnywhere(page);
 
   // Money: Live, nothing made up, and only what works in real mode.
   await page.getByRole("button", { name: "Money", exact: true }).click();
   await expect(page.getByTestId("live-badge")).toHaveText("Live");
   await expect(page.getByText("GH₵0.00")).toBeVisible();
-  await expect(page.getByText("No accounts connected yet. Tap to add your Mobile Money or bank account.")).toBeVisible();
+  await expect(page.getByText("No wallet linked yet. Until linking opens, send money from the chat with your MTN MoMo menu.")).toBeVisible();
   // No smart rules in real mode: the networks don't share balances, and each transfer needs approval.
   await expect(page.getByText("No rules yet.")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Automation" })).toHaveCount(0);
@@ -75,7 +87,7 @@ test("real mode: invite-only SMS sign-in, connect a real account, pay with appro
   await noDemoAnywhere(page);
 
   // Connect an account: the provider asks the person to approve it on their phone.
-  await page.getByText("No accounts connected yet").click();
+  await page.getByText("No wallet linked yet").click();
   await page.getByRole("button", { name: "Add an account" }).click();
   await expect(page.getByText(/Demo number/)).toHaveCount(0);
   await page.locator("#app-frame input[inputmode=numeric]").fill("024 400 1250");
@@ -133,11 +145,12 @@ test("real mode: invite-only SMS sign-in, connect a real account, pay with appro
   // Sent once: the callback, the app's tap and the status check never made a second payout.
   expect(await (await fetch(`${LIVE_SITE}/__test/payouts`)).json()).toEqual({ count: 1 });
 
-  // No scripted sample phrases, and airtime says plainly it isn't available yet instead of opening a screen.
+  // No scripted sample phrases. Airtime has no billing partner yet: the person's MTN MoMo menu instead of a sample screen.
   await expect(page.getByText(/tap a phrase/i)).toHaveCount(0);
   await page.locator("#assistant-text").fill("Buy 5 cedis airtime for me");
   await page.keyboard.press("Enter");
-  await expect(page.getByText(/aren't available yet|isn't available yet|not available yet/i).last()).toBeVisible();
+  await expect(page.getByText(/your MTN MoMo menu can/).last()).toBeVisible();
+  await expect(page.getByRole("link", { name: "Open *170#" })).toHaveAttribute("href", "tel:*170%23");
   await expect(page.getByTestId("not-live-yet")).toHaveCount(0);
   // A smart rule says plainly it isn't available yet.
   await page.locator("#assistant-text").fill("Keep 100 cedis in MoMo and move the rest to savings");

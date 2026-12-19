@@ -23,6 +23,7 @@ import type { Arrival, ProviderError } from "../../../src/provider/types.js";
 import { cheaperRoute, type Route, type RouteStatus } from "../../../src/routing.js";
 import { scamPatternIn, type RiskSignal } from "../../../src/risk.js";
 import { matchContacts } from "./contacts";
+import { ussdCode, ussdShortcut, type UssdHandoff, type UssdPurpose } from "./ussd";
 import { matchSavedByName, namesAgree, RecipientBook, recencyOf, type SaveError } from "../recipients/book";
 import { draftToRaw, type AssistantErrorCode, type TextAssistant } from "./assistant";
 import { MIN_CONFIDENCE, type HeardError, type SpeechInput } from "./speech";
@@ -96,6 +97,10 @@ export type AssistantMessage =
   | { kind: "insight_answer"; text: string }
   /** Asked for balances with no account connected. */
   | { kind: "no_accounts" }
+  /** No payment partner: do it in the person's own MTN menu (the card opens the dialer). */
+  | { kind: "ussd"; handoff: UssdHandoff }
+  /** Sending through MTN's menu needs a number (or a saved recipient). */
+  | { kind: "ussd_need_number" }
   /** "Yes" with a serious scam warning still unticked: tick it first. */
   | { kind: "tick_first" }
   /** One optional question before the fee is asked for: what the reference should say. */
@@ -273,6 +278,8 @@ export type VoiceState = {
   safetyHandoff: { report: boolean } | null;
   /** After a successful payment to someone not saved yet: offer to save them (REC-09). */
   saveOffer: { name: string; masked: string; saved: boolean } | null;
+  /** Open the person's own MTN menu with these details (no payment partner connected). */
+  ussd?: UssdHandoff | null;
 };
 
 export type SessionOptions = {
@@ -300,6 +307,11 @@ export type SessionOptions = {
   insights?: (question: string) => Promise<string | null>;
   /** Ask once for a reference ("Buy food") when a transfer doesn't have one (the chat home). Skippable. */
   askReference?: boolean;
+  /**
+   * Real mode with no account to send from: send (and check balances, airtime, data) through the
+   * person's own MTN menu. The app opens the dialer; MTN's screens do the rest, PIN included.
+   */
+  ussd?: boolean;
 };
 
 /** The demo's usual source account (Telecel Cash, as in the spec's confirm card); used by "jump to state". */
@@ -385,6 +397,7 @@ const initialState = (nextOutcome: MockOutcome = "successful"): VoiceState => ({
   insightsHandoff: null,
   safetyHandoff: null,
   saveOffer: null,
+  ussd: null,
 });
 
 const RULE_INTENTS: ReadonlySet<string> = new Set(["create_automation", "modify_automation", "pause_automation"]);
@@ -434,8 +447,10 @@ export class VoiceSession {
     this.unavailable = new Set(options.unavailable ?? []);
     this.insights = options.insights;
     this.askReference = options.askReference === true;
+    this.ussd = options.ussd === true;
   }
   private readonly askReference: boolean;
+  private readonly ussd: boolean;
   /** Where to carry on once the reference question is answered. */
   private pendingNote: { payee: Payee; expected: string | null } | null = null;
   private readonly insights: SessionOptions["insights"];
@@ -615,6 +630,11 @@ export class VoiceSession {
     this.lastWords = words;
     // Never pass on anything that looks like a PIN, password or one-time code.
     if (mentionsSecret(words)) return this.speak(run, { kind: "secret_warning" }, "ready");
+    const shortcut = this.ussd ? ussdShortcut(words) : null;
+    if (shortcut) {
+      this.set({ language: /[ɛɔ]/.test(words) ? "tw" : "en", ussd: null });
+      return this.offerUssd(run, shortcut, null);
+    }
     await this.enter(run, "processing");
     const answer = await assistant.interpret(words);
     this.check(run);
@@ -647,7 +667,7 @@ export class VoiceSession {
   /** One request: answer it, start the transfer, or hand over to the Bills screen. */
   private async handle(run: number, intent: ValidatedIntent): Promise<void> {
     // A handoff belongs to one request only.
-    this.set({ handoff: null, cashHandoff: null, ruleHandoff: null, ruleControl: null, insightsHandoff: null, safetyHandoff: null });
+    this.set({ handoff: null, cashHandoff: null, ruleHandoff: null, ruleControl: null, insightsHandoff: null, safetyHandoff: null, ussd: null });
     if (RULE_INTENTS.has(intent.intent) && this.unavailable.has("rules")) {
       return this.speak(run, { kind: "not_available_yet", feature: "rules" }, "ready");
     }
@@ -697,6 +717,7 @@ export class VoiceSession {
       return this.speak(run, { kind: "cash_handoff", item: summarise(intent) }, "ready", { cashHandoff: { kind: intent.intent, amount: intent.amountMinor } });
     }
     if (intent.intent === "airtime_purchase" || intent.intent === "data_purchase" || intent.intent === "bill_payment") {
+      if (this.unavailable.has("bills") && this.ussd) return this.offerUssd(run, intent.intent === "data_purchase" ? "data" : "momo", null);
       if (this.unavailable.has("bills")) return this.speak(run, { kind: "not_available_yet", feature: "bills" }, "ready");
       return this.speak(run, { kind: "bill_handoff", item: summarise(intent) }, "ready", { handoff: this.handoffFor(intent) });
     }
@@ -764,7 +785,7 @@ export class VoiceSession {
     this.check(run);
     const named = accountId ? all.filter((b) => b.accountId === accountId) : [];
     const lines = (named.length > 0 ? named : all).map((b) => ({ name: b.name, available: b.available }));
-    if (lines.length === 0) return this.speak(run, { kind: "no_accounts" }, "ready");
+    if (lines.length === 0) return this.ussd ? this.offerUssd(run, "balance", null) : this.speak(run, { kind: "no_accounts" }, "ready");
     const known = lines.flatMap((l) => (l.available === null ? [] : [l.available]));
     const total = lines.length > 1 && known.length > 0 ? known.reduce((a, b) => add(a, b)) : null;
     await this.speak(run, { kind: "balances", lines, total }, "ready");
@@ -779,7 +800,7 @@ export class VoiceSession {
     if (intent.sourcePreference === "cheapest") {
       const balances = await this.gateway.balances();
       this.check(run);
-      if (balances.length === 0) return this.speak(run, { kind: "no_accounts" }, "ready");
+      if (balances.length === 0) return this.ussd ? this.ussdSend(run, intent) : this.speak(run, { kind: "no_accounts" }, "ready");
       this.lookupAccountId = balances[0]?.accountId ?? null;
       return this.findRecipient(run, intent, null, "cheapest");
     }
@@ -788,13 +809,37 @@ export class VoiceSession {
     // recipient is known, with each account's fee (ROUTE-001). Never pick one silently.
     const balances = await this.gateway.balances();
     this.check(run);
-    // Nothing to send from yet: say how to add an account, not "the provider is unavailable".
-    if (balances.length === 0) return this.speak(run, { kind: "no_accounts" }, "ready");
+    // Nothing to send from yet: in real mode before a payment partner, the person's own MTN menu;
+    // otherwise say how to add an account, not "the provider is unavailable".
+    if (balances.length === 0) return this.ussd ? this.ussdSend(run, intent) : this.speak(run, { kind: "no_accounts" }, "ready");
     this.lookupAccountId = balances[0]?.accountId ?? null;
     if (this.defaultAccountId && balances.some((b) => b.accountId === this.defaultAccountId)) {
       return this.findRecipient(run, intent, this.defaultAccountId, "default");
     }
     await this.findRecipient(run, intent, null, "chosen");
+  }
+
+  /** Open the person's MTN menu: the card shows the code, the details to type and MTN's steps. */
+  private offerUssd(run: number, purpose: UssdPurpose, send: UssdHandoff["send"]): Promise<void> {
+    const handoff: UssdHandoff = { code: ussdCode(purpose), purpose, send };
+    return this.speak(run, { kind: "ussd", handoff }, "ready", { ussd: handoff });
+  }
+
+  /**
+   * Sending with MTN's menu: the number to type comes from the request, or from a recipient the
+   * person saved. Nothing else is guessed (no network from the prefix, no contacts on the web).
+   */
+  private ussdSend(run: number, intent: ValidatedIntent): Promise<void> {
+    const r = intent.recipient;
+    let national: string | null = null;
+    if (r?.type === "phone_number") national = r.national;
+    else if (r?.type === "contact_name") {
+      const words = r.name.trim().toLowerCase();
+      const saved = this.recipients.byNickname(r.name) ?? this.recipients.saved().find((s) => s.registeredName.toLowerCase() === words) ?? null;
+      national = saved?.national ?? null;
+    }
+    if (national === null || intent.amountMinor === null) return this.speak(run, { kind: "ussd_need_number" }, "ready");
+    return this.offerUssd(run, "send", { amount: intent.amountMinor, national, reference: noteFrom(intent.reference) });
   }
 
   /** Ask which account to pay from, showing what each one's provider quoted. */

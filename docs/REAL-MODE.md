@@ -29,6 +29,7 @@ Keys and passwords go into the server's secret settings, never into the code or 
 
 Optional: `SITE_PASSWORD` (12+ characters) keeps the whole site behind a shared password as
 well. `KHAYA_API_KEY` turns on Twi speech.
+Before launch (`VF_PRELAUNCH=1`) no payment partner is needed: people send through their own MTN MoMo menu, which the chat opens at `*170#` with the details. MTN's test money only runs with `VF_MTN_SANDBOX=1`, for local checks.
 `ABENA_API_KEY` reads replies aloud with Abena AI's Ghanaian English (Akua) and Twi (Abena)
 voices; without it English uses the phone's own voice. `ANTHROPIC_API_KEY` uses Claude for the assistant
 (paid); without it the assistant uses the free keyword rules (decision 5).

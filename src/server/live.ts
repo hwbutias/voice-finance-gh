@@ -56,8 +56,9 @@ export function invitedPhones(raw: string | undefined): { phones: ReadonlySet<st
 
 /**
  * VF_PRELAUNCH=1: the real app before Hubtel is connected. Same app, same empty database, no
- * sample data, but behind SITE_PASSWORD, with MTN's test system for payments (test money), the
- * sign-in code shown on screen while there is no SMS, and the invite list and backups optional.
+ * sample data, but behind SITE_PASSWORD, with no payment partner needed (people send with their own
+ * MoMo menu, which the app opens), the sign-in code shown on screen while there is no SMS, and the
+ * invite list and backups optional. MTN's test system (test money) only with VF_MTN_SANDBOX=1.
  * Once Hubtel's keys are in, remove it: then every real-mode check applies again.
  */
 export const isPrelaunch = (env: NodeJS.ProcessEnv) => env.VF_PRELAUNCH === "1";
@@ -71,7 +72,9 @@ export function liveProblems(env: NodeJS.ProcessEnv, services: LiveServices): st
   else if (invited.phones.size === 0 && !pre) out.push("VF_INVITED_PHONES is empty: list the numbers allowed to sign in (comma-separated).");
   if (pre && (env.SITE_PASSWORD ?? "").length < 12) out.push("Before launch (VF_PRELAUNCH=1) the site must stay behind SITE_PASSWORD (at least 12 characters).");
   if (!services.sms && !pre) out.push("No SMS service is connected, so sign-in codes can't be sent.");
-  if (Object.keys(services.providers).length === 0) out.push(pre ? "No payment service is connected: set Hubtel's keys, or MTN's test keys (MOMO_COLLECTION_KEY, MOMO_DISBURSEMENT_KEY)." : "No real payment provider is connected, so no real account can be added.");
+  // Before launch the site may run with no payment partner at all: people then send money with
+  // their own network's menu (the app opens MTN's *170# with the steps), never with test money.
+  if (Object.keys(services.providers).length === 0 && !pre) out.push("No real payment provider is connected, so no real account can be added.");
   if ((!env.VF_BACKUP_DIR || !env.VF_BACKUP_KEY) && !pre) out.push("Backups are required with real money: set VF_BACKUP_DIR and VF_BACKUP_KEY (docs/DEPLOY-GHANA.md).");
   if (!/^https:\/\/[^/\s]+/.test(env.PUBLIC_URL ?? "")) out.push("PUBLIC_URL must be the site's https:// address (providers send payment results there).");
   return out;

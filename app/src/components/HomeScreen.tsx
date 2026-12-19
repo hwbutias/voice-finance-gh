@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { LIVE } from "../live";
 import { Banknote, ChartBar, ChevronRight, Clock, Keyboard, Mic, QrCode, ReceiptText } from "lucide-react";
 import { summarizeBalances } from "../../../src/balances.js";
 import { DEMO_ACTIVITY, DEMO_DELAYED_ACTIVITY_ID, DEMO_RULES, loadDemoAccounts, type ActivityItem, type DemoAccount, type DemoRule } from "../demo";
@@ -202,7 +203,7 @@ export function HomeScreen({ t, language, onLanguageChange, now, onOpenActivity,
               <AccountsStrip accounts={accounts} hidden={hidden} t={t} {...(onManageAccounts ? { onManage: onManageAccounts } : {})} />
               {accounts.length === 0 && onManageAccounts && (
                 <button type="button" onClick={onManageAccounts} className="mx-5 mt-1 min-h-12 w-[calc(100%-2.5rem)] rounded-2xl border border-dashed border-line px-4 text-left text-sm text-muted hover:border-accent">
-                  {t.accounts.noneYet}
+                  {LIVE ? t.accounts.noneYetLive : t.accounts.noneYet}
                 </button>
               )}
               {showRules && <RulesPreview rules={rules} hidden={hidden} t={t} onSeeAll={onOpenRules} />}

@@ -138,10 +138,10 @@ async function signIn(): Promise<string> {
 describe("before launch (VF_PRELAUNCH=1)", () => {
   const PRE = { VF_PRELAUNCH: "1", SITE_PASSWORD: "a-long-site-password", PUBLIC_URL: "https://pay.example.com" };
 
-  it("needs only the site password, a payment service and PUBLIC_URL", () => {
+  it("needs only the site password and PUBLIC_URL: no payment partner, and never test money", () => {
     expect(liveProblems(PRE, { sms: null, providers: { p: provider() } })).toEqual([]);
+    expect(liveProblems(PRE, { sms: null, providers: {} })).toEqual([]);
     expect(liveProblems({ ...PRE, SITE_PASSWORD: "" }, { sms: null, providers: { p: provider() } }).join()).toMatch(/SITE_PASSWORD/);
-    expect(liveProblems(PRE, { sms: null, providers: {} }).join()).toMatch(/No payment service/);
   });
 
   it("without SMS shows the code on screen, to any Ghana number when no invite list is set", async () => {

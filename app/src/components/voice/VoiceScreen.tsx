@@ -16,6 +16,7 @@ import { giveVoiceConsent, hasVoiceConsent, withdrawVoiceConsent } from "../../v
 import { repliesMuted, setRepliesMuted, spokenReply, type SpeechOutput } from "../../voice/voice-out";
 import { Orb } from "./Orb";
 import { ResultCard } from "./ResultCard";
+import { UssdCard } from "./UssdCard";
 
 type Props = {
   session: VoiceSession;
@@ -122,7 +123,8 @@ export function VoiceScreen({ session, t, language, onClose, startTyping = false
     ? [
         { label: c.send, onClick: prefillSend },
         { label: c.balance, onClick: () => suggest(c.balance) },
-        { label: c.spent, onClick: () => suggest(c.spent) },
+        // Real mode sends through MTN's menu, so there's nothing to add up here yet: airtime instead.
+        LIVE ? { label: c.airtime, onClick: () => suggest(c.airtime) } : { label: c.spent, onClick: () => suggest(c.spent) },
         { label: c.help, onClick: () => suggest(c.help) },
       ]
     : [];
@@ -380,6 +382,8 @@ export function VoiceScreen({ session, t, language, onClose, startTyping = false
             {t.queue.openBills}
           </button>
         )}
+
+        {phase === "ready" && state.ussd && <UssdCard handoff={state.ussd} t={t} />}
 
         {phase === "ready" && state.cashHandoff && onOpenCash && (
           <button

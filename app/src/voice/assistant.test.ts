@@ -588,8 +588,71 @@ describe("the chat home (real mode)", () => {
     const message = last(voice)!;
     expect(message).toEqual({ kind: "only_transfers", limited: true });
     const text = assistantText(message, "en");
-    expect(text).toMatch(/send money to any mobile money number/);
-    expect(text).not.toMatch(/I can .*(?:buy airtime|pay bills|withdraw)/);
+    expect(text).toMatch(/open your MTN MoMo menu \(\*170#\)/);
+    expect(text).not.toMatch(/send money to any mobile money number|pay bills|withdraw/);
+  });
+});
+
+describe("no payment partner: the person's own MTN menu (USSD)", () => {
+  const noAccounts = Object.assign(new LocalGateway(), { balances: async () => [] });
+  const make = (answer: TextAnswer, extra: ConstructorParameters<typeof VoiceSession>[0] = {}) => {
+    const assistant = new Fake(answer);
+    return { assistant, voice: new VoiceSession({ delay: async () => {}, assistant, gateway: noAccounts, ussd: true, unavailable: ["bills", "cash", "rules", "bank"], ...extra }) };
+  };
+
+  it("sends to a number by opening *170# with the number, amount and reference to type", async () => {
+    const { voice } = make({ ok: true, draft: draft({ source_account_id: null, reference: "Food" }) });
+    await voice.ask("Send 20 cedis to 055 880 0487 for food");
+    const handoff = { code: "*170#", purpose: "send", send: { amount: pesewas(2000), national: "0558800487", reference: "Food" } };
+    expect(last(voice)).toEqual({ kind: "ussd", handoff });
+    expect(voice.getState().ussd).toEqual(handoff);
+    expect(voice.getState().prepared).toBeNull();
+    const text = assistantText(last(voice)!, "en");
+    expect(text).toMatch(/send GH₵20\.00 to 055 880 0487, reference “Food”/);
+    expect(text).toMatch(/PIN on MTN's screen; I never see it/);
+  });
+
+  it("never puts a number-like or secret reference into the steps", async () => {
+    const { voice } = make({ ok: true, draft: draft({ source_account_id: null, reference: "123456" }) });
+    await voice.ask("Send 20 cedis to 055 880 0487 ref 123456");
+    expect(voice.getState().ussd?.send?.reference).toBeNull();
+  });
+
+  it("asks for a number when the name isn't a saved recipient (no contacts on the web)", async () => {
+    const { voice } = make({ ok: true, draft: draft({ source_account_id: null, recipient: { type: "contact_name", name: "Ama" } }) });
+    await voice.ask("Send Ama 20 cedis");
+    expect(last(voice)).toEqual({ kind: "ussd_need_number" });
+    expect(voice.getState().ussd).toBeNull();
+  });
+
+  it("checks the MoMo balance in *170#, and bills or airtime in *170#, data in *138#", async () => {
+    const balance = make({ ok: true, draft: draft({ intent: "balance_enquiry", amount_minor: null, recipient: null }) }).voice;
+    await balance.ask("What is my balance?");
+    expect(balance.getState().ussd).toMatchObject({ code: "*170#", purpose: "balance" });
+    const bill = make({ ok: true, draft: draft({ intent: "bill_payment", recipient: { type: "biller", biller_name: "ECG" } }) }).voice;
+    await bill.ask("pay my ECG bill");
+    expect(bill.getState().ussd).toMatchObject({ code: "*170#", purpose: "momo" });
+    const data = make({ ok: true, draft: draft({ intent: "data_purchase", recipient: { type: "self" } }) }).voice;
+    await data.ask("buy data");
+    expect(data.getState().ussd).toMatchObject({ code: "*138#", purpose: "data" });
+  });
+
+  it("answers airtime balance and Mashup with MTN's codes, without asking the assistant", async () => {
+    const { voice, assistant } = make({ ok: true, draft: draft() });
+    await voice.ask("Check my airtime");
+    expect(voice.getState().ussd).toMatchObject({ code: "*124#", purpose: "airtime_balance" });
+    await voice.ask("mashup");
+    expect(voice.getState().ussd).toMatchObject({ code: "*567#", purpose: "mashup" });
+    expect(assistant.asked).toEqual([]);
+  });
+
+  it("is off unless asked for: then 'connect an account' as before", async () => {
+    const assistant = new Fake({ ok: true, draft: draft({ source_account_id: null }) });
+    const voice = new VoiceSession({ delay: async () => {}, assistant, gateway: noAccounts });
+    await voice.ask("Send 20 cedis to 055 880 0487");
+    expect(last(voice)).toEqual({ kind: "no_accounts" });
+    await voice.ask("check my airtime");
+    expect(assistant.asked).toHaveLength(2);
   });
 });
 

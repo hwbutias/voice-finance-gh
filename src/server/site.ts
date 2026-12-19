@@ -214,8 +214,8 @@ async function main() {
   let status: string[];
   if (live) {
     let services = await liveServicesFromEnv(process.env, db);
-    // Before launch with no Hubtel: payments run on MTN's test system (test money, no fee).
-    if (isPrelaunch(process.env) && Object.keys(services.providers).length === 0) {
+    // MTN's test system (test money) only when asked for by name: never on the public site.
+    if (isPrelaunch(process.env) && process.env.VF_MTN_SANDBOX === "1" && Object.keys(services.providers).length === 0) {
       const momo = await prelaunchMomo(process.env, db);
       if (momo) services = { ...services, providers: { [momo.id]: { adapter: momo.adapter, fee: () => pesewas(0) } } };
     }
@@ -245,7 +245,7 @@ async function main() {
     }, 60_000).unref();
     if (process.env.VF_RETENTION !== "off") scheduleRetention(db);
     status = [
-      ...(isPrelaunch(process.env) ? ["Before launch (VF_PRELAUNCH=1): behind SITE_PASSWORD; codes on screen without SMS; MTN test money without Hubtel."] : []),
+      ...(isPrelaunch(process.env) ? ["Before launch (VF_PRELAUNCH=1): behind SITE_PASSWORD; codes on screen without SMS; no payment partner until Hubtel (sending opens the person's MoMo menu)."] : []),
       `Real mode: SMS by ${services.sms?.name ?? "none (codes shown on screen)"}; providers ${Object.keys(services.providers).join(", ")}; ${invitedPhones(process.env.VF_INVITED_PHONES).phones.size} invited numbers.`,
       ...shared.status,
     ];

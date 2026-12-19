@@ -51,6 +51,11 @@ export const ASSISTANT_SAMPLES: { [K in AssistantMessage["kind"]]: Array<Extract
   only_transfers: [{ kind: "only_transfers" }, { kind: "only_transfers", limited: true }],
   insight_answer: [{ kind: "insight_answer", text: "" }],
   no_accounts: [{ kind: "no_accounts" }],
+  ussd: (["send", "balance", "momo", "airtime_balance", "data", "mashup"] as const).map((purpose) => ({
+    kind: "ussd" as const,
+    handoff: { code: purpose === "airtime_balance" ? "*124#" : purpose === "data" ? "*138#" : purpose === "mashup" ? "*567#" : "*170#", purpose, send: purpose === "send" ? { amount: 2000 as never, national: "0241234567", reference: "Food" } : null },
+  })),
+  ussd_need_number: [{ kind: "ussd_need_number" }],
   tick_first: [{ kind: "tick_first" }],
   ask_reference: [{ kind: "ask_reference" }],
   reference_unclear: [{ kind: "reference_unclear" }],

@@ -216,7 +216,8 @@ export function ProfileScreen(props: Props) {
             </span>
             <ChevronRight {...ICON} size={18} className="text-muted" />
           </button>
-          <Toggle label={p.contacts} help={p.contactsHelp} on={profile?.contactsAllowed ?? true} onChange={props.onContacts} t={t} />
+          {/* Real mode: a website can't read the phone's contacts, so names come from saved recipients only. */}
+          {!LIVE && <Toggle label={p.contacts} help={p.contactsHelp} on={profile?.contactsAllowed ?? true} onChange={props.onContacts} t={t} />}
           <p className="flex items-start gap-2 py-3 text-sm">
             <ShieldCheck {...ICON} size={18} className="mt-0.5 shrink-0 text-success" />
             {p.pinNote}

@@ -66,14 +66,16 @@ export function AccountsScreen({ store, t, onBack }: Props) {
           <AddForm store={store} t={t} onCancel={() => setAdding(false)} onStarted={() => setAdding(false)} />
         ) : null}
 
-        <p className="mt-4 text-sm text-muted">{a.defaultHelp}</p>
+        {!(LIVE && state.loaded && state.providers.length === 0) && <p className="mt-4 text-sm text-muted">{a.defaultHelp}</p>}
         <ul className="mt-3 flex flex-col gap-3">
           {state.accounts.map((account) => (
             <AccountCard key={account.id} account={account} store={store} t={t} />
           ))}
         </ul>
 
-        {!state.pending && !adding && (
+        {LIVE && state.loaded && state.providers.length === 0 && state.accounts.length === 0 && <p className="mt-5 rounded-2xl border border-line bg-surface p-4 text-sm">{a.noLinkYet}</p>}
+
+        {!state.pending && !adding && !(LIVE && state.loaded && state.providers.length === 0) && (
           <button type="button" className={`${primary} mt-5 w-full`} onClick={() => setAdding(true)}>
             <Plus {...ICON} size={18} />
             {a.add}
