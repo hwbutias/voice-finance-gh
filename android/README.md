@@ -130,6 +130,24 @@ What each outcome means:
 The menu paths and error wordings come from the project's description of MTN's menu, not from
 screens published by MTN. The Logcat lines from a real phone are what confirm or correct them.
 
+## Signing
+
+Every build is signed with one pilot key, so a new version installs over the old one. The key is
+never in git. Only its public fingerprint is committed, in `android/pilot-cert.sha256`.
+
+A build reads the key from the environment:
+
+- `VF_SIGNING_KEYSTORE_B64`: the keystore, as base64 on one line. `VF_SIGNING_KEYSTORE_FILE`
+  (a path) also works.
+- `VF_SIGNING_PASSWORD`: the keystore password, which is also the password of the key `pilot`.
+
+`npm run android:build` checks the APK's certificate against the fingerprint. If it doesn't
+match, the build stops and nothing is copied to the download link. A build without the key still
+works for local tests (`./gradlew assembleDebug`), but it is never published.
+
+If the key is ever lost, make a new one, update `pilot-cert.sha256`, and expect every phone to
+uninstall the app once.
+
 ## Build
 
 Needs Java 17+ and the Android SDK (platform 35, build-tools 35):
