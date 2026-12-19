@@ -13,7 +13,35 @@ import {
   type UssdHandoff,
 } from "../../voice/ussd";
 import { inNativeApp, nativeApi, type UssdUpdate } from "../../native/bridge";
+import { checklistFor } from "../../voice/guided";
+import { amountForMenu } from "../../../../src/rails/adapters/android-ussd.js";
+import type { ChecklistItem } from "../../../../src/rails/adapters/guided-handoff.js";
 import { ICON } from "../icon";
+
+const spacedPhone = (n: string) => `${n.slice(0, 3)} ${n.slice(3, 6)} ${n.slice(6)}`;
+
+/** One of MTN's steps, in the app's language. */
+function stepText(item: ChecklistItem, g: Strings["voice"]["ussd"]["guide"]): string {
+  switch (item.kind) {
+    case "choose":
+      return g.choose(item.option);
+    case "enter_phone":
+      return item.again ? g.phoneAgain(spacedPhone(item.phone)) : g.phone(spacedPhone(item.phone));
+    case "enter_amount":
+      return g.amount(item.amount);
+    case "enter_reference":
+      return g.reference(item.reference);
+    case "pin_on_network_screen":
+      return g.pin;
+    case "security_code_on_screen":
+      return g.securityCode;
+    case "wait_for_confirmation":
+      return g.wait;
+    case "dial":
+    case "follow_menu":
+      return "";
+  }
+}
 
 export function UssdCard({
   handoff,
@@ -32,18 +60,28 @@ export function UssdCard({
   const auto =
     native !== null &&
     ["starting", "filling", "pin", "result", "opened"].includes(native.status);
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState<string | null>(null);
   const send = handoff.purpose === "send" ? handoff.send : null;
-  const spaced = send
-    ? `${send.national.slice(0, 3)} ${send.national.slice(3, 6)} ${send.national.slice(6)}`
-    : "";
-  const copy = () => {
-    if (!send) return;
-    void navigator.clipboard?.writeText(send.national).then(
-      () => setCopied(true),
+  const spaced = send ? spacedPhone(send.national) : "";
+  const copy = (field: string, value: string) => {
+    void navigator.clipboard?.writeText(value).then(
+      () => setCopied(field),
       () => {},
     );
   };
+  const copyButton = (field: string, value: string) =>
+    auto ? null : (
+      <button
+        type="button"
+        onClick={() => copy(field, value)}
+        aria-label={`${u.copy}: ${value}`}
+        className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-line px-2 text-xs"
+      >
+        <Copy {...ICON} size={14} />
+        {copied === field ? u.copied : u.copy}
+      </button>
+    );
+  const checklist = checklistFor(handoff);
   return (
     <section
       aria-label={u.titles[handoff.purpose]}
@@ -74,38 +112,37 @@ export function UssdCard({
             <dt className="text-muted">{u.number}</dt>
             <dd className="flex items-center gap-2 font-medium tabular-nums">
               {spaced}
-              {!auto && (
-                <button
-                  type="button"
-                  onClick={copy}
-                  className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-line px-2 text-xs"
-                >
-                  <Copy {...ICON} size={14} />
-                  {copied ? u.copied : u.copy}
-                </button>
-              )}
+              {copyButton("number", send.national)}
             </dd>
           </div>
           <div className="flex justify-between gap-3">
             <dt className="text-muted">{u.amount}</dt>
-            <dd className="font-medium tabular-nums">
+            <dd className="flex items-center gap-2 font-medium tabular-nums">
               {formatCedis(send.amount)}
+              {copyButton("amount", amountForMenu(send.amount / 100))}
             </dd>
           </div>
           {send.reference && (
             <div className="flex justify-between gap-3">
               <dt className="text-muted">{u.reference}</dt>
-              <dd className="font-medium">{send.reference}</dd>
+              <dd className="flex items-center gap-2 font-medium">
+                {send.reference}
+                {copyButton("reference", send.reference)}
+              </dd>
             </div>
           )}
         </dl>
       )}
-      {auto ? null : send ? (
-        <ol className="mt-3 list-decimal space-y-1 pl-5 text-sm">
-          {u.steps.map((step) => (
-            <li key={step}>{step}</li>
-          ))}
-        </ol>
+      {auto ? null : checklist.length > 0 ? (
+        <div className="mt-3 text-sm" data-testid="ussd-steps">
+          <p className="text-muted">{u.guide.intro}</p>
+          <ol className="mt-1 list-decimal space-y-1 pl-5">
+            {checklist.map((item, i) => (
+              <li key={i}>{stepText(item, u.guide)}</li>
+            ))}
+          </ol>
+          {send && <p className="mt-1 text-xs text-muted">{u.guide.otherNetworks}</p>}
+        </div>
       ) : (
         <p className="mt-2 text-sm">{u.follow}</p>
       )}

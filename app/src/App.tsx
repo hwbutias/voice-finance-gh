@@ -38,6 +38,7 @@ import { cedis, formatCedis, type Pesewas } from "../../src/money.js";
 import { HomeScreen } from "./components/HomeScreen";
 import { DEMO_DELAYED, DEMO_DELAYED_ACTIVITY_ID } from "./demo";
 import { LIVE } from "./live";
+import { shortcutRequest } from "./voice/guided";
 import { NotLiveYet } from "./components/NotLiveYet";
 import { VoiceScreen } from "./components/voice/VoiceScreen";
 import type { MockOutcome } from "../../src/provider/mock.js";
@@ -378,6 +379,34 @@ export function App() {
     session.setNextOutcome(outcome);
     setVoice(session);
   };
+  /**
+   * A Siri Shortcut link (?intent=…, src/rails/adapters/guided-handoff.ts): once signed in it
+   * becomes an ordinary typed request, so the assistant checks it and asks to confirm as usual.
+   * A link never sends anything, and it is removed from the address bar so a reload can't repeat it.
+   */
+  const [shortcut, setShortcut] = useState<string | null>(() => shortcutRequest(new URLSearchParams(window.location.search).get("intent")));
+  useEffect(() => {
+    if (!shortcut || onboarding || mode !== "personal") return;
+    // The chat home keeps a conversation open: wait for it and ask there. Elsewhere, open the assistant.
+    if (chatHome && !voice) return;
+    const words = shortcut;
+    setShortcut(null);
+    const url = new URL(window.location.href);
+    url.searchParams.delete("intent");
+    window.history.replaceState(null, "", url);
+    if (!isOnline()) return setShowDrafts("blocked");
+    setTyping(false);
+    if (chatHome && voice) {
+      setTab("home");
+      setVoiceAway(false);
+      void voice.ask(words);
+      return;
+    }
+    const session = newSession();
+    session.setNextOutcome(outcome);
+    setVoice(session);
+    void session.ask(words);
+  }, [shortcut, onboarding, mode, voice]); // eslint-disable-line react-hooks/exhaustive-deps
   /** The mic in the bar: on the chat home, listen in the conversation; otherwise open the assistant. */
   const barMic = () => {
     if (!chatHome) return openVoice();

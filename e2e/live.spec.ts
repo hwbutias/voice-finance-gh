@@ -180,6 +180,17 @@ test("real mode: invite-only SMS sign-in, connect a real account, pay with appro
   await page.keyboard.press("Enter");
   await expect(page.getByText(/Sending to bank accounts isn't available yet/).last()).toBeVisible();
   await noDemoAnywhere(page);
+
+  // A Siri Shortcut link opens the confirmation for its request; a link never sends anything.
+  const shortcut = { type: "SEND_MOMO", sourceCarrier: null, recipient: { query: "Ama", phone: "0558800487", name: null, bankCode: null, accountNumber: null, meterId: null, customerId: null }, networkOverride: null, networkSource: null, amountGhs: 12, reference: "rent", extraConfirmation: false, spokenLanguage: "en" };
+  await page.goto(`/?intent=${Buffer.from(JSON.stringify(shortcut)).toString("base64url")}`);
+  // A wallet is connected by now, so it is the payment partner's confirmation (registered name and fee).
+  const payoutsBefore = await (await fetch(`${LIVE_SITE}/__test/payouts`)).json();
+  await expect(page.getByText(/Send GH₵12\.00 to AMA MENSAH on MTN\?/).last()).toBeVisible();
+  await expect(page.getByRole("region", { name: "Please confirm" })).toContainText("Reference: “Rent”");
+  await expect(page.getByRole("button", { name: "Send to AMA" })).toBeVisible();
+  await expect(page).not.toHaveURL(/intent=/);
+  expect(await (await fetch(`${LIVE_SITE}/__test/payouts`)).json()).toEqual(payoutsBefore);
 });
 
 test("real mode: features still on sample data say they aren't available yet, and serve nothing made up", async ({ request }) => {

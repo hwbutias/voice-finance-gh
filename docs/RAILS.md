@@ -93,8 +93,11 @@ Hubtel adapter with Hubtel's documented example replies (`tests/hubtel.test.ts`)
 - **"Pause accessibility and open the bank app" on Android:** possible (an accessibility service
   can switch itself off), but no bank app links are verified and nothing on screen would call it
   yet, and it would mean another reinstall while 0.2.0 is being tested. Next Android update.
-- **Screens:** nothing here changes the app's screens; showing the guided checklist and reading
-  Shortcut links are the next wiring steps.
+- **Screens (wired 19 Dec 2026):** the MTN card on iPhone and web now shows the catalog's steps with
+  the person's own number, amount and reference, and copy buttons for each
+  (`app/src/voice/guided.ts`, `UssdCard.tsx`). A Shortcut link (`?intent=…`) becomes an ordinary
+  typed request in the chat, so the usual checks and confirmation apply; it is cleared from the
+  address bar, and nothing is sent from a link (checked in `e2e/live.spec.ts`).
 
 ## Batch 2 needs (older notes)
 
