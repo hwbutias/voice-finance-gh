@@ -1,5 +1,10 @@
 package gh.voicefinance.app;
 
+import gh.voicefinance.app.flow.MtnFlowRunner;
+
+import java.util.Collections;
+import java.util.Map;
+
 /**
  * The one USSD menu the app is going through right now, started by the person's request in the app.
  * The accessibility service acts on the phone's USSD screens only while a session is armed, and
@@ -10,6 +15,11 @@ public final class UssdSession {
     public interface Listener {
         /** status: "filling", "pin", "result", "lost", "ended". text: MTN's words for "pin" and "result". */
         void onUssdUpdate(String id, String status, String text);
+
+        /** The same, with details for the page (clientTxnId, error code, the PIN screen's summary). */
+        default void onUssdDetail(String id, String status, String text, Map<String, String> detail) {
+            onUssdUpdate(id, status, text);
+        }
     }
 
     /** Started, so the service can show its status card. */
@@ -29,6 +39,9 @@ public final class UssdSession {
         public String pinAfter = "";
         public String result = "";
         public String lost = "";
+        public String failed = "";
+        public String pendingCheck = "";
+        public String handoff = "";
         public String close = "Close";
     }
 
@@ -48,17 +61,20 @@ public final class UssdSession {
     public final boolean speakResult;
     /** One answer to read (a code like *124# opened on screen): the first screen is the result. */
     public final boolean readOnly;
+    /** The declared flow for this attempt (MtnFlowRegistry), or null for the older menu-words plan. */
+    public final MtnFlowRunner runner;
     public Stage stage = Stage.DRIVING;
     public String pinScreen = null;
     private final long until;
 
-    private UssdSession(String id, UssdDriver driver, Words words, boolean speak, boolean speakResult, boolean readOnly, long now) {
+    private UssdSession(String id, UssdDriver driver, Words words, boolean speak, boolean speakResult, boolean readOnly, MtnFlowRunner runner, long now) {
         this.id = id;
         this.driver = driver;
         this.words = words;
         this.speak = speak;
         this.speakResult = speakResult;
         this.readOnly = readOnly;
+        this.runner = runner;
         this.until = now + LIMIT_MS;
     }
 
@@ -67,10 +83,14 @@ public final class UssdSession {
     public static synchronized void setStarter(Starter s) { starter = s; }
 
     public static UssdSession start(String id, UssdDriver.Plan plan, Words words, boolean speak, boolean speakResult, boolean readOnly) {
+        return start(id, plan, words, speak, speakResult, readOnly, null);
+    }
+
+    public static UssdSession start(String id, UssdDriver.Plan plan, Words words, boolean speak, boolean speakResult, boolean readOnly, MtnFlowRunner runner) {
         UssdSession s;
         Starter st;
         synchronized (UssdSession.class) {
-            current = new UssdSession(id, new UssdDriver(plan), words, speak, speakResult, readOnly, System.currentTimeMillis());
+            current = new UssdSession(id, new UssdDriver(plan), words, speak, speakResult, readOnly, runner, System.currentTimeMillis());
             s = current;
             st = starter;
         }
@@ -89,7 +109,17 @@ public final class UssdSession {
 
     public static synchronized void end() { current = null; }
 
+    /** Whether MTN is waiting for the person's PIN right now: the microphone stays off until it's over. */
+    public static synchronized boolean pausedAtPin() {
+        return current != null && current.stage == Stage.AWAIT_RESULT && current.pinScreen != null
+            && System.currentTimeMillis() <= current.until;
+    }
+
     public static synchronized void report(String id, String status, String text) {
         if (listener != null) listener.onUssdUpdate(id, status, text);
+    }
+
+    public static synchronized void report(String id, String status, String text, Map<String, String> detail) {
+        if (listener != null) listener.onUssdDetail(id, status, text, detail == null ? Collections.emptyMap() : detail);
     }
 }

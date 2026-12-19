@@ -17,8 +17,16 @@ import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import gh.voicefinance.app.flow.ConfirmationSummary;
+import gh.voicefinance.app.flow.FlowDecision;
+import gh.voicefinance.app.flow.FlowLocks;
+import gh.voicefinance.app.flow.MenuOption;
+import gh.voicefinance.app.flow.UssdMenuParser;
+
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Locale;
 import java.util.regex.Pattern;
 
@@ -192,7 +200,16 @@ public class UssdService extends AccessibilityService implements UssdSession.Sta
 
         if (s.readOnly || s.stage == UssdSession.Stage.AWAIT_RESULT) {
             if (text.equals(s.pinScreen)) return;
-            UssdSession.report(s.id, "result", text);
+            if (s.runner != null) {
+                Map<String, String> detail = new HashMap<>();
+                detail.put("clientTxnId", s.runner.getIntent().getClientTxnId());
+                gh.voicefinance.app.flow.CarrierError err = gh.voicefinance.app.flow.MtnErrorClassifier.INSTANCE.classify(text);
+                if (err != null) detail.put("error", err.getCode());
+                UssdLog.i("Flow", "result txn=" + detail.get("clientTxnId") + " error=" + err);
+                UssdSession.report(s.id, "result", text, detail);
+            } else {
+                UssdSession.report(s.id, "result", text);
+            }
             showCard(s.words.title, s.words.result + "\n" + text);
             say(s, s.speakResult ? s.words.result + " " + text : s.words.result.replaceAll("[:：]\\s*$", "") + ".");
             UssdSession.end();
@@ -200,9 +217,13 @@ public class UssdService extends AccessibilityService implements UssdSession.Sta
             return;
         }
         boolean password = hasPassword(root);
-        UssdDriver.Action action = s.driver.next(text, password);
+        UssdDriver.Action action = s.driver.next(text, password); // the PIN firewall: always first
         // Never the typed value or anything from a PIN screen: only what was decided.
         UssdLog.i("UssdService", "screen pkg=" + root.getPackageName() + " box=" + (box != null) + " password=" + password + " action=" + action.kind + (action.what != null ? " step=" + action.what : ""));
+        if (action.kind != UssdDriver.Kind.PIN && s.runner != null) {
+            flowStep(s, root, box, text);
+            return;
+        }
         switch (action.kind) {
             case PIN: {
                 s.stage = UssdSession.Stage.AWAIT_RESULT;
@@ -233,6 +254,90 @@ public class UssdService extends AccessibilityService implements UssdSession.Sta
                 UssdSession.end();
                 main.postDelayed(hideCard, 15_000);
         }
+    }
+
+    // ---- declared flows (MtnFlowRegistry) --------------------------------------------------------
+
+    private static void log(String line) {
+        UssdLog.i("Flow", line);
+    }
+
+    private void flowStep(UssdSession s, AccessibilityNodeInfo root, AccessibilityNodeInfo box, String text) {
+        if (BuildConfig.DEBUG) {
+            StringBuilder parsed = new StringBuilder();
+            for (MenuOption o : UssdMenuParser.INSTANCE.parse(text).getOptions()) parsed.append(" [").append(o.getIndex()).append("|").append(o.getLabel()).append("]");
+            // Menu labels and the question only: this is never a PIN screen (the firewall stopped those).
+            log("txn=" + s.runner.getIntent().getClientTxnId() + " step=" + s.runner.getCurrentStep().getName() + " box=" + (box != null)
+                + " question=" + UssdMenuParser.INSTANCE.parse(text).getPrompt().replace('\n', '/') + " options:" + parsed);
+        }
+        FlowDecision d;
+        try {
+            d = s.runner.next(text, box != null);
+        } catch (RuntimeException e) {
+            log("runner error " + e);
+            d = new FlowDecision.Lost("runner_error");
+        }
+        log("decision=" + (d instanceof FlowDecision.PinHandoff ? "PinHandoff" : d.toString()));
+        Map<String, String> detail = new HashMap<>();
+        detail.put("clientTxnId", s.runner.getIntent().getClientTxnId());
+
+        if (d instanceof FlowDecision.Reply) {
+            FlowDecision.Reply r = (FlowDecision.Reply) d;
+            if (box == null || !type(root, box, r.getValue())) {
+                endFlow(s, "lost", text, detail, s.words.lost);
+                return;
+            }
+            UssdSession.report(s.id, "filling", null, detail);
+            switch (r.getWhat()) {
+                case "menu": addStep(s, s.words.chose.replace("{x}", r.getLabel())); break;
+                case "bank": addStep(s, s.words.chose.replace("{x}", r.getValue())); break;
+                case "phone": case "confirm_phone": case "account_number": case "confirm_account_number": case "merchant_id":
+                    addStep(s, s.words.number + " " + r.getValue()); break;
+                case "amount": addStep(s, s.words.amount + " " + r.getValue()); break;
+                case "reference": addStep(s, s.words.reference + " " + r.getValue()); break;
+                default: break; // "page": next page of a menu
+            }
+        } else if (d instanceof FlowDecision.PinHandoff) {
+            ConfirmationSummary sum = ((FlowDecision.PinHandoff) d).getSummary();
+            putIf(detail, "name", sum.getName());
+            putIf(detail, "amount", sum.getAmount());
+            putIf(detail, "fee", sum.getFee());
+            putIf(detail, "tax", sum.getTax());
+            putIf(detail, "total", sum.getTotal());
+            // Same as the firewall's PIN stop: the person types the PIN; the card reads MTN's own words.
+            s.stage = UssdSession.Stage.AWAIT_RESULT;
+            s.pinScreen = text;
+            UssdSession.report(s.id, "pin", text, detail);
+            String shown = UssdDriver.withoutPinQuestion(text);
+            showCard(s.words.title, s.words.pinBefore + " " + shown + "\n\n" + s.words.pinAfter);
+            say(s, s.words.pinBefore + " " + shown + ". " + s.words.pinAfter);
+        } else if (d instanceof FlowDecision.Handoff) {
+            detail.put("reason", ((FlowDecision.Handoff) d).getReason());
+            endFlow(s, "handoff", text, detail, s.words.handoff.isEmpty() ? s.words.lost : s.words.handoff);
+        } else if (d instanceof FlowDecision.Failed) {
+            detail.put("error", ((FlowDecision.Failed) d).getError().getCode());
+            endFlow(s, "carrier_error", text, detail, s.words.failed.isEmpty() ? s.words.lost : s.words.failed);
+        } else if (d instanceof FlowDecision.PendingCheckApprovals) {
+            FlowDecision.PendingCheckApprovals p = (FlowDecision.PendingCheckApprovals) d;
+            if (p.getError() != null) detail.put("error", p.getError().getCode());
+            FlowLocks.get(this).lock(s.runner.getIntent()); // never redialled by itself
+            endFlow(s, "pending_check_approvals", text, detail, s.words.pendingCheck.isEmpty() ? s.words.lost : s.words.pendingCheck);
+        } else {
+            detail.put("reason", ((FlowDecision.Lost) d).getReason());
+            endFlow(s, "lost", text, detail, s.words.lost);
+        }
+    }
+
+    private static void putIf(Map<String, String> m, String k, String v) {
+        if (v != null) m.put(k, v);
+    }
+
+    private void endFlow(UssdSession s, String status, String text, Map<String, String> detail, String words) {
+        UssdSession.report(s.id, status, text, detail);
+        showCard(s.words.title, words + "\n" + text);
+        say(s, words);
+        UssdSession.end();
+        main.postDelayed(hideCard, 15_000);
     }
 
     private void say(UssdSession s, String text) {

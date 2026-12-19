@@ -31,8 +31,16 @@ import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
+import gh.voicefinance.app.flow.FlowLocks;
+import gh.voicefinance.app.flow.MtnFlowIntent;
+import gh.voicefinance.app.flow.MtnFlowPlan;
+import gh.voicefinance.app.flow.MtnFlowRunner;
+import gh.voicefinance.app.flow.UnsupportedSensitiveFlowException;
+
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.Locale;
+import java.util.Map;
 
 /**
  * The Voice Finance app on Android: the same web app, plus what a website can't do. The page talks
@@ -93,8 +101,8 @@ public class MainActivity extends Activity implements UssdSession.Listener {
         web.setWebChromeClient(new WebChromeClient() {
             @Override
             public void onPermissionRequest(PermissionRequest request) {
-                // The site's own microphone use (Twi listening through the server).
-                if (!ours(request.getOrigin())) {
+                // The site's own microphone use (Twi listening through the server). Never while MTN asks for the PIN.
+                if (!ours(request.getOrigin()) || UssdSession.pausedAtPin()) {
                     request.deny();
                     return;
                 }
@@ -170,7 +178,26 @@ public class MainActivity extends Activity implements UssdSession.Listener {
 
     @Override
     public void onUssdUpdate(String id, String status, String text) {
-        emit(event("ussd").putSafe("id", id).putSafe("status", status).putSafe("text", text));
+        onUssdDetail(id, status, text, null);
+    }
+
+    @Override
+    public void onUssdDetail(String id, String status, String text, Map<String, String> detail) {
+        if ("pin".equals(status)) main.post(this::micOffForPin);
+        Event e = event("ussd").putSafe("id", id).putSafe("status", status).putSafe("text", text);
+        if (detail != null && !detail.isEmpty()) e.putSafe("detail", new JSONObject(detail));
+        emit(e);
+    }
+
+    /** MTN is asking for the PIN: nothing listens until it's over. */
+    private void micOffForPin() {
+        String id = listenId;
+        listenId = null;
+        if (recognizer != null) recognizer.cancel();
+        if (id != null) {
+            emit(event("listen").putSafe("id", id).putSafe("event", "error").putSafe("error", "not-allowed"));
+            emit(event("listen").putSafe("id", id).putSafe("event", "end"));
+        }
     }
 
     // ---- permissions ---------------------------------------------------------------------------
@@ -204,6 +231,21 @@ public class MainActivity extends Activity implements UssdSession.Listener {
 
     private void ussd(String id, String status, String text) {
         emit(event("ussd").putSafe("id", id).putSafe("status", status).putSafe("text", text));
+    }
+
+    /**
+     * The declared flow in a plan ({"flow": "SEND_MOMO_ON_NET", "phone": ..., "amountPesewas": ...}),
+     * or null when the plan has none. Throws for a blocked flow or a bad value.
+     */
+    static MtnFlowRunner flowRunner(android.content.Context context, JSONObject flow) {
+        if (flow == null) return null;
+        Map<String, String> values = new HashMap<>();
+        for (java.util.Iterator<String> it = flow.keys(); it.hasNext(); ) {
+            String k = it.next();
+            values.put(k, flow.isNull(k) ? null : flow.optString(k, null));
+        }
+        MtnFlowIntent intent = MtnFlowPlan.INSTANCE.intent(values);
+        return new MtnFlowRunner(intent, 20);
     }
 
     private static boolean validCode(String code) { return code != null && code.matches("\\*[0-9*]{1,20}#"); }
@@ -244,8 +286,8 @@ public class MainActivity extends Activity implements UssdSession.Listener {
     // ---- speech --------------------------------------------------------------------------------
 
     private void listenNow(String id, String lang) {
-        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
-            emit(event("listen").putSafe("id", id).putSafe("event", "error").putSafe("error", "service-not-allowed"));
+        if (UssdSession.pausedAtPin() || !SpeechRecognizer.isRecognitionAvailable(this)) {
+            emit(event("listen").putSafe("id", id).putSafe("event", "error").putSafe("error", UssdSession.pausedAtPin() ? "not-allowed" : "service-not-allowed"));
             emit(event("listen").putSafe("id", id).putSafe("event", "end"));
             return;
         }
@@ -381,14 +423,34 @@ public class MainActivity extends Activity implements UssdSession.Listener {
                         words.pinAfter = w.optString("pinAfter", words.pinAfter);
                         words.result = w.optString("result", words.result);
                         words.lost = w.optString("lost", words.lost);
+                        words.failed = w.optString("failed", words.failed);
+                        words.pendingCheck = w.optString("pendingCheck", words.pendingCheck);
+                        words.handoff = w.optString("handoff", words.handoff);
                         words.close = w.optString("close", words.close);
                     }
                     boolean speak = p.optBoolean("speak", false);
                     boolean speakResult = p.optBoolean("speakResult", false);
                     boolean readOnly = p.optBoolean("readOnly", false);
+                    MtnFlowRunner runner;
+                    try {
+                        runner = flowRunner(MainActivity.this, p.optJSONObject("flow"));
+                    } catch (UnsupportedSensitiveFlowException e) {
+                        ussd(id, "blocked", e.getMessage());
+                        return;
+                    } catch (IllegalArgumentException e) {
+                        ussd(id, "failed", null);
+                        return;
+                    }
+                    if (runner != null && FlowLocks.get(MainActivity.this).heldFor(runner.getIntent()) > 0) {
+                        // The same payment broke a moment ago: My Approvals first, never a silent redial.
+                        ussd(id, "pending_check_approvals", null);
+                        return;
+                    }
                     withCall(() -> {
-                        UssdSession.start(id, plan, words, speak, speakResult, readOnly);
-                        call(code, () -> ussd(id, "filling", null), () -> {
+                        UssdSession.start(id, plan, words, speak, speakResult, readOnly, runner);
+                        Map<String, String> detail = new HashMap<>();
+                        if (runner != null) detail.put("clientTxnId", runner.getIntent().getClientTxnId());
+                        call(code, () -> onUssdDetail(id, "filling", null, detail), () -> {
                             UssdSession.end();
                             ussd(id, "failed", null);
                         });

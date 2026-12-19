@@ -861,6 +861,20 @@ PRD LANG-02 (Ghanaian English), BILL-07 (read the confirmation aloud), and the a
 - Arkesel SMS rechecked against Arkesel's current spec (no change needed). A free sandbox test send was added: `npm run sms:check -- --test-send 024XXXXXXX`.
 - **Checks:** 1,348 unit tests, 5 Android tests (menu logic), 31 browser tests. The new browser test uses a stand-in phone: asked by voice, it dials `*124#` itself and reads MTN's answer aloud.
 
+## 20 Dec 2026: MTN flow registry (Batch 1) and the bilingual voice layer (built; waiting for a real phone)
+
+Asked for: a modular flow registry for MTN MoMo (Batch 1: parser, flows 1–4, blocked list, error classifier), then Batch 2 after real-phone logs; and a bilingual English/Twi voice layer (normalizer, prompt player, prompt key map, server contract), with the microphone off at the PIN.
+
+- **Flows (Kotlin, `android/…/flow/`)**: menus parsed into (index, label) and chosen by words, with pages followed (up to 5). Flows: send to an MTN MoMo user, to another network (Telecel/AT/GhanaPay, from the contact's saved network, never the number's prefix), to a bank account (picked across pages or typed when MTN asks to search), and MoMoPay (merchant ID as digits). Change/Reset PIN, Upgrade Profile and Link Bank are refused before dialling and never chosen on a screen; one-time codes and a final Confirm screen are left to the person.
+- **Errors**: limits (daily, monthly, wallet, recipient KYC), insufficient funds, invalid merchant/account, unregistered wallet, connection/MMI, timeout, busy, cancelled. Reported, never retried. A break after the amount (or an unclear answer) means "check My Approvals", and the same payment is held for 15 minutes. Every attempt has its own clientTxnId.
+- **The PIN screen**: name, amount, fee, tax and total read from MTN's printed text only (no fee table; E-Levy figures are not assumed).
+- The app's own sends now use the registry; the older menu-words engine still does the balance check. The existing PIN check runs first on every screen and was not changed (it was also made stronger in 08a3ebf by another session, which this builds on).
+- **Voice layer (`android/…/voice/`)**: language choice kept on the phone (English/Twi; both understand mixed speech); `TwiNormalizer` (currency, verbs, yes/no, number words: unreviewed drafts) → canonical English → `TransferIntent`; prompt key map in both languages with digits read one by one and MTN's live name at the PIN; a player that uses recordings when added (none yet: they need a Twi speaker), else the server's Twi voice, else the phone's voice. Twi speech goes through our server; the contract is in `docs/ANDROID-VOICE-PROXY.md`. No translation endpoint: names aren't translated, and Khaya's translate documentation hasn't been read.
+- **Microphone off at the PIN**: the phone's recogniser is stopped, new listening refused, and the page's microphone request denied while MTN waits for the PIN.
+- **Not yet wired**: the Kotlin voice layer is a library for the native side. The app's conversation still runs in the web page, which already handles Twi through the same server. Nothing has been checked on a real MTN line yet.
+- Tests: Android 41 (flows, pages, blocked list, errors, the lock, Twi normalizer, digit reading, prompts).
+- Waiting for: real-phone Logcat from the four flows (`android/README.md`, "Batch 1 flows"); then Batch 2.
+
 ## 19 Dec 2026 (late night): the app goes through MTN's menu live, like a person beside you (done)
 
 Asked for: "It needs to be typing itself… following the prompt… live with our voice assistant whilst it does the sending" (copying the pattern in the Nexus video: confirm card, a live status line while the menu runs, the PIN summary read aloud, the result).

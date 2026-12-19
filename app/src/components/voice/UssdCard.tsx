@@ -238,6 +238,33 @@ function NativeStatus({
           )}
         </div>
       );
+    case "handoff":
+    case "carrier_error":
+    case "pending_check_approvals":
+    case "blocked":
+      return (
+        <div
+          role="status"
+          data-testid="ussd-native"
+          data-outcome={update.status}
+          className={`${box} border border-warning/40`}
+        >
+          <p className="font-medium">
+            {update.status === "handoff"
+              ? n.handoff
+              : update.status === "carrier_error"
+                ? n.carrierError
+                : update.status === "blocked"
+                  ? n.blocked
+                  : n.pendingCheck}
+          </p>
+          {update.text && update.status !== "blocked" && (
+            <p className="mt-1 whitespace-pre-line text-xs text-muted">
+              {update.text}
+            </p>
+          )}
+        </div>
+      );
     case "no_permission":
       return (
         <p

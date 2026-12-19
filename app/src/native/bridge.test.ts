@@ -105,6 +105,9 @@ describe("USSD through the phone", () => {
     pinAfter: "If that's right, enter your PIN.",
     result: "MTN says:",
     lost: "Carry on",
+    failed: "MTN said no.",
+    pendingCheck: "Check My Approvals.",
+    handoff: "Your step.",
     close: "Close",
   };
   const options = { words, speak: true, speakResult: false };
@@ -149,10 +152,23 @@ describe("USSD through the phone", () => {
       words,
       speak: true,
       speakResult: false,
+      flow: { flow: "SEND_MOMO_ON_NET", phone: "0551234567", amountPesewas: "550", reference: "Transport" },
     });
     emit({ type: "ussd", id, status: "pin", text: "Send GHS5.50 to KOFI. Enter PIN" });
     expect(updates.at(-1)).toEqual({ status: "pin", text: "Send GHS5.50 to KOFI. Enter PIN" });
     expect(Object.keys(plan as object)).not.toContain("pin");
+  });
+
+  it("passes MTN's outcome and details on, and stops listening for that run after it", () => {
+    const { calls, emit } = fakePhone();
+    const updates: UssdUpdate[] = [];
+    runNativeUssd(send, options, (u) => updates.push(u));
+    const id = calls[0]![1];
+    emit({ type: "ussd", id, status: "pending_check_approvals", text: "Connection problem or invalid MMI code", detail: { clientTxnId: "vf-1", error: "connection_or_invalid_mmi" } });
+    emit({ type: "ussd", id, status: "result", text: "late" });
+    expect(updates.slice(1)).toEqual([
+      { status: "pending_check_approvals", text: "Connection problem or invalid MMI code", detail: { clientTxnId: "vf-1", error: "connection_or_invalid_mmi" } },
+    ]);
   });
 
   it("checks the balance through My Wallet, with nothing to type", () => {

@@ -405,6 +405,7 @@ test.describe("inside the Android app: sending", () => {
       reference: "Food",
       speak: true,
       words: { working: "Going through MTN's menu…", pinBefore: "MTN shows:" },
+      flow: { flow: "SEND_MOMO_ON_NET", phone: "0244001250", amountPesewas: "200", reference: "Food" },
     });
     expect(JSON.stringify(phone.plans[0])).not.toMatch(/"pin"\s*:/i);
     expect(phone.said.join(" | ")).toMatch(/Please confirm: send 2 cedis to 0 2 4, 4 0 0, 1 2 5 0, reference Food.*Say yes or no/);

@@ -90,6 +90,46 @@ it is refused, the phone's default SIM dials.
 
 Never logged: what is typed in a box, or the PIN screen's text.
 
+### Batch 1 flows (declared flows, `flow/`)
+
+A send from the app now runs a declared flow (`MtnFlowRegistry`). Logcat shows
+`Flow: txn=vf-… step=… question=… options: [1|Transfer Money] [2|…]` for each screen, then
+`Flow: decision=Reply(…)`, `PinHandoff`, `Failed(error=…)`, `PendingCheckApprovals(…)` or `Lost(reason=…)`.
+
+To run any of the four Batch 1 flows from a computer, with the app open on the phone (debug
+builds only; protected so only `adb` can send it):
+
+```
+adb shell am broadcast -a gh.voicefinance.app.RUN_FLOW -n gh.voicefinance.app/.DebugFlowReceiver \
+  --es flow '{"flow":"SEND_MOMO_ON_NET","phone":"0244001250","amountPesewas":"100","reference":"Test"}'
+# other flows:
+#  {"flow":"SEND_OTHER_NETWORK","phone":"020…","network":"TELECEL","amountPesewas":"100","reference":"Test"}   (or AT, GHANAPAY)
+#  {"flow":"SEND_BANK_ACCOUNT","bankName":"GCB","accountNumber":"…","amountPesewas":"100","reference":"Test"}
+#  {"flow":"PAY_MOMOPAY","merchantId":"…","amountPesewas":"100","reference":"Test"}
+adb logcat -s VF-USSD
+```
+
+Every flow stops at the PIN. Nothing is sent unless you type the PIN. Press Cancel on MTN's
+screen to end the test without sending.
+
+What each outcome means:
+
+- **Menus**: options are picked by their words, never by number. "More", "Next", "#" and
+  "99" pages are followed, up to 5 pages, then it stops.
+- **Never chosen or answered**: Change/Reset PIN, Upgrade Profile and Link Bank options;
+  one-time codes, passwords and security codes; a final "1. Confirm 2. Cancel" screen (you
+  choose).
+- **MTN said no** (limit, funds, wrong merchant, account or number, unregistered wallet,
+  connection or MMI error, timeout, busy, cancelled): reported with a code and never retried.
+- **The session breaks after the amount, or MTN's answer is unclear**: "check My Approvals".
+  The same payment (same recipient and amount) is then refused for 15 minutes, so nothing is
+  redialled by itself.
+- **The PIN screen**: the recipient name, amount, fee, tax and total are read from MTN's
+  printed text. A value MTN didn't print is left out, never taken from a fee table.
+
+The menu paths and error wordings come from the project's description of MTN's menu, not from
+screens published by MTN. The Logcat lines from a real phone are what confirm or correct them.
+
 ## Build
 
 Needs Java 17+ and the Android SDK (platform 35, build-tools 35):
@@ -112,4 +152,12 @@ needed before wider sharing.
 - `UssdDriver.java`: decides each reply from MTN's screen (tested in `UssdDriverTest.java`).
 - `UssdService.java`: the accessibility service that types the replies and stops at the PIN.
 - `UssdSession.java`: the one armed request, two minutes at most.
+- `flow/`: `UssdMenuParser` (options and pages), `MtnFlowIntent` (what is asked, with its
+  clientTxnId), `MtnFlowRegistry` (the steps of each flow and the blocked list), `MtnFlowRunner`,
+  `MtnErrorClassifier` (with `ConfirmationSummary`), and `PendingApprovalsLock`.
+- `voice/`: `TwiNormalizer` (Twi and mixed sentences turned into canonical English and a
+  `TransferIntent`), `VoicePrompts` (the prompt key map and digit-by-digit reading),
+  `VoicePromptPlayer` (recordings, the server's Twi voice, or the phone's voice; and
+  `KhayaSpeechClient`, which uses our server, see `docs/ANDROID-VOICE-PROXY.md`), `VoiceLanguage`.
+- `src/debug/`: `DebugFlowReceiver`, the adb trigger above.
 - Web side: `app/src/native/bridge.ts` (Web Speech on top of the phone, USSD plans).

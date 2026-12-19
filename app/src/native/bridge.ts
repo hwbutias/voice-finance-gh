@@ -21,14 +21,35 @@ export type NativeApi = {
   stopSpeaking(): void;
 };
 
-export type UssdStatus = "starting" | "filling" | "pin" | "result" | "lost" | "ended" | "failed" | "no_permission" | "menus_off" | "opened";
+export type UssdStatus =
+  | "starting"
+  | "filling"
+  | "pin"
+  | "result"
+  | "lost"
+  | "ended"
+  | "failed"
+  | "no_permission"
+  | "menus_off"
+  | "opened"
+  /** A step the person must do (a one-time code, a final Confirm/Cancel): nothing typed by the app. */
+  | "handoff"
+  /** MTN said no (limit, funds, wrong number...): nothing sent, never retried. */
+  | "carrier_error"
+  /** The session broke after the amount: money may have moved. Check My Approvals; never redialled. */
+  | "pending_check_approvals"
+  /** A flow the app never does (PIN change, profile upgrade, linking a bank). */
+  | "blocked";
+
+/** Extra facts from the phone: the attempt's clientTxnId, MTN's error code, the PIN screen's printed values. */
+export type UssdDetail = Partial<Record<"clientTxnId" | "error" | "reason" | "name" | "amount" | "fee" | "tax" | "total", string>>;
 
 type NativeEvent =
   | { type: "listen"; id: string; event: "partial" | "final" | "error" | "end"; text?: string; confidence?: number; error?: string }
   | { type: "tts"; id: string; event: "end" }
   | { type: "voices" }
   | { type: "level"; level: number }
-  | { type: "ussd"; id: string; status: UssdStatus; text: string | null };
+  | { type: "ussd"; id: string; status: UssdStatus; text: string | null; detail?: UssdDetail };
 
 type NativeWindow = { VFNative?: NativeApi; __vfNative?: { emit(json: string): void } };
 
@@ -188,7 +209,7 @@ export function cedisForMenu(pesewas: number): string {
   return pesewas % 100 === 0 ? String(pesewas / 100) : (pesewas / 100).toFixed(2);
 }
 
-export type UssdUpdate = { status: UssdStatus; text: string | null };
+export type UssdUpdate = { status: UssdStatus; text: string | null; detail?: UssdDetail };
 
 /** The words the phone shows on its live card over MTN's screens (and says, when speak is on). */
 export type UssdCardWords = {
@@ -202,6 +223,9 @@ export type UssdCardWords = {
   pinAfter: string;
   result: string;
   lost: string;
+  failed: string;
+  pendingCheck: string;
+  handoff: string;
   close: string;
 };
 
@@ -213,7 +237,7 @@ export type UssdRunOptions = {
   speakResult: boolean;
 };
 
-const FINAL: UssdStatus[] = ["result", "lost", "ended", "failed", "no_permission", "opened"];
+const FINAL: UssdStatus[] = ["result", "lost", "ended", "failed", "no_permission", "opened", "handoff", "carrier_error", "pending_check_approvals", "blocked"];
 
 /**
  * Does a USSD hand-off with the phone: *124# is asked in the background and MTN's answer comes
@@ -249,7 +273,7 @@ export function runNativeUssd(
       off(); // after menus_off: keep showing how to turn it on
       return;
     }
-    onUpdate({ status: e.status, text: e.text });
+    onUpdate(e.detail ? { status: e.status, text: e.text, detail: e.detail } : { status: e.status, text: e.text });
     if (FINAL.includes(e.status)) off();
   });
   onUpdate({ status: "starting", text: null });
@@ -266,6 +290,12 @@ export function runNativeUssd(
         amount: send ? cedisForMenu(send.amount) : null,
         // MTN asks for a reference on every transfer: the person's note, else "Payment".
         reference: send ? send.reference || "Payment" : null,
+        // A send runs the declared flow (android flow/MtnFlowRegistry): menus by their words,
+        // pages followed, MTN's errors told apart. The network is MTN's own unless the person
+        // chose another; it is never guessed from the number.
+        ...(send
+          ? { flow: { flow: "SEND_MOMO_ON_NET", phone: send.national, amountPesewas: String(send.amount), reference: send.reference || "Payment" } }
+          : {}),
       }),
     );
   } else {
