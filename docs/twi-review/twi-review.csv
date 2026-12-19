@@ -1391,6 +1391,7 @@ voice.ussd.follow,voice,Change freely,,"Tap the button, press call, and follow M
 voice.ussd.pin,voice,Change freely,,Your PIN only goes into MTN's screen. This app never sees it.,Wo PIN kɔ MTN screen no so nko ara. App yi nhu da.,,,,
 voice.ussd.notHere,voice,Change freely,,"This happens in MTN's menu, so it won't appear in Activity here.","Yei kɔ so wɔ MTN menu mu, enti ɛrenna Activity ha.",,,,
 voice.ussd.iphone,voice,Keep every {gap},{code},"If nothing opens (some iPhones), dial {code} yourself.","Sɛ biribiara ammue a (iPhone binom), fa wo nsa frɛ {code}.",,,,
+voice.ussd.iphoneNoAuto,voice,Change freely,,"On iPhone, Apple doesn't let any app or website dial MTN codes or fill in the menu by itself. That works in the Voice Finance app on Android.","Wɔ iPhone so, Apple mma app anaa website biara nfrɛ MTN code anaa ntumi menu no ankasa. Ɛyɛ adwuma wɔ Voice Finance app a ɛwɔ Android so.",,,,
 voice.ussd.mtnOnly,voice,Change freely,,MTN only for now: Telecel Cash and AT Money menus aren't supported yet.,MTN nko ara seesei: Telecel Cash ne AT Money menu nni ha nnya.,,,,
 voice.ussd.opening,voice,Keep every {gap},{code},Opening {code} on your phone…,Mebue {code} wɔ wo fon so…,,,,
 voice.ussd.copiedNumber,voice,Change freely,,The number is copied: paste it when MTN asks for it.,Mayɛ nɔma no copy: fa hyɛ mu bere a MTN bisa.,,,,

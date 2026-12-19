@@ -8,6 +8,7 @@ import { formatCedis } from "../../../../src/money.js";
 import type { Strings } from "../../i18n";
 import {
   onAndroid,
+  onIphone,
   onPhone,
   telLink,
   type UssdHandoff,
@@ -169,6 +170,11 @@ export function UssdCard({
       </p>
       {!app && (
         <p className="mt-1 text-xs text-muted">{u.iphone(handoff.code)}</p>
+      )}
+      {!app && onIphone() && (
+        <p data-testid="ussd-iphone-no-auto" className="mt-1 text-xs text-muted">
+          {u.iphoneNoAuto}
+        </p>
       )}
       {send && <p className="mt-1 text-xs text-muted">{u.notHere}</p>}
       {!app && onAndroid() && (

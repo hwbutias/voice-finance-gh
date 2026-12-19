@@ -44,6 +44,12 @@ export function onAndroid(): boolean {
   return typeof navigator !== "undefined" && /Android/i.test(navigator.userAgent);
 }
 
+/** An iPhone or iPad (iPads can report themselves as a Mac with a touch screen). */
+export function onIphone(): boolean {
+  if (typeof navigator === "undefined") return false;
+  return /iPhone|iPad|iPod/i.test(navigator.userAgent) || (/Macintosh/i.test(navigator.userAgent) && (navigator.maxTouchPoints ?? 0) > 1);
+}
+
 /** A phone or tablet of any kind (a computer has no dialer to open). */
 export function onPhone(): boolean {
   if (typeof navigator === "undefined") return false;
