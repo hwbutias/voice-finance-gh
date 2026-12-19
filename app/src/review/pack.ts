@@ -49,6 +49,7 @@ export const ASSISTANT_SAMPLES: { [K in AssistantMessage["kind"]]: Array<Extract
     { kind: "need_details", missing: ["bank", "account_number"] },
   ],
   only_transfers: [{ kind: "only_transfers" }, { kind: "only_transfers", limited: true }],
+  small_talk: (["greeting", "how_are_you", "thanks", "identity", "goodbye", "capabilities", "frustrated", "okay"] as const).map((topic) => ({ kind: "small_talk" as const, topic })),
   insight_answer: [{ kind: "insight_answer", text: "" }],
   no_accounts: [{ kind: "no_accounts" }],
   ussd: (["send", "balance", "momo", "airtime_balance", "data", "mashup"] as const).map((purpose) => ({

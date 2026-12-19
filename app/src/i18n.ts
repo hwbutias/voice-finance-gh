@@ -7,6 +7,7 @@
 
 import { formatCedis, type Pesewas } from "../../src/money.js";
 import type { AssistantMessage, RequestSummary } from "./voice/session";
+import type { SmallTalkTopic } from "./voice/smalltalk";
 import { TW_REVIEW } from "./review/tw-review";
 import { applyReview } from "./review/twi";
 import { inNativeApp } from "./native/bridge";
@@ -3166,6 +3167,36 @@ export function formatTime(iso: string): string {
 }
 
 /** Turn an assistant message into text in the chosen language (Twi: unreviewed draft). */
+/** Replies to everyday chat. Plain and short; every one says what to try next. */
+function smallTalkText(topic: SmallTalkTopic, en: boolean): string {
+  switch (topic) {
+    case "greeting":
+      return en
+        ? "Hello! I'm here to help with your money. You can say things like “Send Ama 20 cedis”, “Check my airtime” or “Show my balance”. What would you like to do?"
+        : "Agoo, akwaaba! Mewɔ ha sɛ mɛboa wo wɔ wo sika ho. Wobɛtumi aka sɛ “Fa sidi 20 kɔma Ama”, “Hwɛ me credit” anaa “Kyerɛ me sika dodoɔ”. Dɛn na wopɛ sɛ yɛyɛ?";
+    case "how_are_you":
+      return en
+        ? "I'm doing well, thank you for asking! How can I help with your money today?"
+        : "Me ho yɛ, meda wo ase sɛ wobisaeɛ! Ɛnnɛ, dɛn na menyɛ mmoa wo wɔ wo sika ho?";
+    case "thanks":
+      return en ? "You're welcome! Anything else I can do for you?" : "Ɛnna ase! Biribi foforɔ wɔ hɔ a menyɛ mma wo?";
+    case "identity":
+      return en
+        ? "I'm Voice Finance, your money assistant. I'm a computer program, not a person. I get payments and MoMo menus ready from what you type or say, in English or Twi. You always approve on your own phone, and I never see your PIN."
+        : "Me ne Voice Finance, wo sika ho boafoɔ. Meyɛ kɔmputa dwumadie, ɛnyɛ onipa. Mesiesie sika soma ne MoMo menu firi deɛ wokyerɛw anaa wokaeɛ mu, Borɔfo anaa Twi mu. Wo ara na wopene so wɔ wo fon so, na menhu wo PIN da.";
+    case "goodbye":
+      return en ? "Goodbye! Come back any time you need to send money or check something." : "Nante yie! San bra berɛ biara a wopɛ sɛ wosoma sika anaa wohwɛ biribi.";
+    case "frustrated":
+      return en
+        ? "Sorry about that. I understand short, direct requests best. Try one of these: “Send Ama 20 cedis”, “Send 50 to 024 123 4567”, “Check my airtime”, “Buy data”, or tap a suggestion below."
+        : "Kafra. Mete nkyerɛkyerɛ tiawa a ɛda adi no ase yie. Sɔ yeinom mu baako hwɛ: “Fa sidi 20 kɔma Ama”, “Fa 50 kɔma 024 123 4567”, “Hwɛ me credit”, “Tɔ data”, anaa mia nea ɛwɔ aseɛ ha no baako.";
+    case "okay":
+      return en ? "Okay. Tell me when you're ready, for example “Send Ama 20 cedis”." : "Yoo. Ka kyerɛ me berɛ a woasiesie wo ho, sɛ nhwɛsoɔ “Fa sidi 20 kɔma Ama”.";
+    case "capabilities":
+      return en ? "Ask me to send money, check your airtime or buy data." : "Ka sɛ mensoma sika, menhwɛ wo credit anaa mentɔ data.";
+  }
+}
+
 export function assistantText(message: AssistantMessage, language: Language): string {
   const en = language === "en";
   switch (message.kind) {
@@ -3254,9 +3285,9 @@ export function assistantText(message: AssistantMessage, language: Language): st
       }
       const amount = message.missing.includes("amount");
       const recipient = message.missing.includes("recipient");
-      if (amount && recipient) return en ? "How much, and to whom? For example: “Send Ama 20 cedis”." : "Sɛn, na hwan na wopɛ sɛ wode kɔma? Sɛ nhwɛsoɔ: “Fa sidi 20 kɔma Ama”.";
-      if (amount) return en ? "How much should I send? Please type the request again with the amount." : "Sɛn na memfa nkɔ? Kyerɛw bio na fa sika dodoɔ no ka ho.";
-      return en ? "Who should I send it to? Please type the request again with a name or number." : "Hwan na memfa nkɔma no? Kyerɛw bio na fa din anaa nɔma ka ho.";
+      if (amount && recipient) return en ? "Sure. How much, and to whom? For example: “Ama 20” or “50 cedis to 024 123 4567”." : "Yoo. Sɛn, na hwan na wopɛ sɛ wode kɔma? Sɛ nhwɛsoɔ: “Ama 20” anaa “sidi 50 kɔma 024 123 4567”.";
+      if (amount) return en ? "How much should I send? Just type the amount, like “20”." : "Sɛn na memfa nkɔ? Kyerɛw sika dodoɔ no ara kwa, te sɛ “20”.";
+      return en ? "Who should I send it to? Just type their name or number." : "Hwan na memfa nkɔma no? Kyerɛw ne din anaa ne nɔma ara kwa.";
     }
     case "only_transfers":
       if (message.limited)
@@ -3266,6 +3297,8 @@ export function assistantText(message: AssistantMessage, language: Language): st
       return en
         ? "By typing, I can send money, buy airtime and data, pay bills, withdraw or deposit cash at an agent, draft an automatic rule, and check balances for now. Other tasks are on the Home screen."
         : "Seesei de, sɛ wokyerɛw a, metumi asoma sika, atɔ airtime ne data, atua ka, ayi anaa de sika agu mu wɔ agent hɔ, yɛ mmara a ɛyɛ ne ho adwuma ho draft, na mahwɛ wo sika dodoɔ. Nneɛma foforɔ wɔ Home so.";
+    case "small_talk":
+      return smallTalkText(message.topic, en);
     case "plan":
       return en
         ? `I'll do these one at a time, and you'll approve each one on its own: ${message.items.map((item, i) => `${i + 1}. ${requestText(item, true)}`).join(" ")}`

@@ -24,8 +24,9 @@ import { cheaperRoute, type Route, type RouteStatus } from "../../../src/routing
 import { scamPatternIn, type RiskSignal } from "../../../src/risk.js";
 import { matchContacts } from "./contacts";
 import { ussdCode, ussdShortcut, type UssdHandoff, type UssdPurpose } from "./ussd";
+import { smallTalk, soundsTwi, type SmallTalkTopic } from "./smalltalk";
 import { matchSavedByName, namesAgree, RecipientBook, recencyOf, type SaveError } from "../recipients/book";
-import { draftToRaw, type AssistantErrorCode, type TextAssistant } from "./assistant";
+import { draftToRaw, type AssistantErrorCode, type TextAnswer, type TextAssistant } from "./assistant";
 import { MIN_CONFIDENCE, type HeardError, type SpeechInput } from "./speech";
 import { LocalGateway, phonePayee, type GatewayResult, type Payee, type PaymentGateway, type PaymentRisk, type Quote, type ScamReportReason } from "./gateway";
 import { bankNamed, checkAccountNumber, maskAccount } from "../../../src/banks.js";
@@ -95,6 +96,8 @@ export type AssistantMessage =
   /** Typed request for something other than sending money (not handled here yet). */
   /** limited: real mode before partners, so only sending, balances and spending questions work. */
   | { kind: "only_transfers"; limited?: boolean }
+  /** Everyday chat (hello, thanks, who are you), answered on the phone without the assistant service. */
+  | { kind: "small_talk"; topic: SmallTalkTopic }
   /** An answer about the user's own spending, worked out from their records (already in their language). */
   | { kind: "insight_answer"; text: string }
   /** Asked for balances with no account connected. */
@@ -477,6 +480,8 @@ export class VoiceSession {
   private readonly ussd: boolean;
   /** Where to carry on once the reference question is answered. */
   private pendingNote: { payee: Payee; expected: string | null } | null = null;
+  /** A send that was missing its amount or recipient: the next short answer ("20", "Ama") completes it. */
+  private followUp: { words: string; missing: Array<"amount" | "recipient"> } | null = null;
   private readonly insights: SessionOptions["insights"];
   private readonly unavailable: ReadonlySet<"bills" | "cash" | "rules" | "bank">;
 
@@ -666,14 +671,32 @@ export class VoiceSession {
       if (words.trim().split(/\s+/).length <= 3) return this.speak(run, { kind: "ussd_confirm_again" }, "ready");
       this.set({ ussdConfirm: null });
     }
+    const followUp = this.followUp;
+    this.followUp = null;
+    const topic = smallTalk(words);
+    if (topic) {
+      this.set({ language: soundsTwi(words) ? "tw" : "en" });
+      if (topic === "capabilities") return this.speak(run, { kind: "only_transfers", limited: this.unavailable.has("bills") }, "ready");
+      return this.speak(run, { kind: "small_talk", topic }, "ready");
+    }
     const shortcut = this.ussd ? ussdShortcut(words) : null;
     if (shortcut) {
       this.set({ language: /[ɛɔ]/.test(words) ? "tw" : "en", ussd: null });
       return this.offerUssd(run, shortcut, null);
     }
     await this.enter(run, "processing");
-    const answer = await assistant.interpret(words);
+    let answer = await assistant.interpret(words);
     this.check(run);
+    // "Send money" → "How much, and to whom?" → "Ama 20": the answer completes the earlier request.
+    if (followUp && answer.ok && gapsIn(answer) > 0) {
+      const together = joinFollowUp(followUp, words);
+      const joined = await assistant.interpret(together);
+      this.check(run);
+      if (joined.ok && gapsIn(joined) >= 0 && gapsIn(joined) < gapsIn(answer)) {
+        answer = joined;
+        this.lastWords = together;
+      }
+    }
     if (!answer.ok) return this.speak(run, { kind: "assistant_error", error: answer.error }, "ready");
 
     // A feature that isn't available yet is said so plainly, before any check of its details
@@ -769,7 +792,11 @@ export class VoiceSession {
       if (!r.bank_code || !bankNamed(r.bank_code)) missing.push("bank");
       if (!r.account_number || !checkAccountNumber(r.account_number).ok) missing.push("account_number");
     }
-    if (missing.length > 0) return this.speak(run, { kind: "need_details", missing }, "ready");
+    if (missing.length > 0) {
+      const simple = missing.filter((m): m is "amount" | "recipient" => m === "amount" || m === "recipient");
+      if (simple.length === missing.length && this.queued.length === 0) this.followUp = { words: this.lastWords, missing: simple };
+      return this.speak(run, { kind: "need_details", missing }, "ready");
+    }
     await this.proceed(run, intent);
   }
 
@@ -1634,6 +1661,30 @@ export function noteFrom(reference: string | null): string | null {
   const words = reference?.trim().replace(/\s+/g, " ") ?? "";
   if (words === "" || words.length > 40 || /\d{4,}/.test(words) || mentionsSecret(words)) return null;
   return /^[\p{L}\p{N} .,'&()-]+$/u.test(words) ? words : null;
+}
+
+/**
+ * How much of a send is still missing from an answer: 0 or more for one money transfer,
+ * 3 for "didn't understand" (anything beats it), -1 for some other clear request
+ * (left alone), and -1 for several requests at once.
+ */
+export function gapsIn(answer: TextAnswer): number {
+  if (!answer.ok || (answer.drafts && answer.drafts.length > 1)) return -1;
+  const raw = draftToRaw(answer.draft);
+  const intent = typeof raw === "object" && raw !== null ? (raw as { intent?: unknown }).intent : undefined;
+  if (intent === "help_request") return 3;
+  if (intent !== "money_transfer") return -1;
+  const validated = validateIntent(raw, { accountIds: ACCOUNT_IDS });
+  if (!validated.ok) return 3;
+  return (validated.intent.amountMinor === null ? 1 : 0) + (validated.intent.recipient === null ? 1 : 0);
+}
+
+/** The earlier request and the short answer to "how much, and to whom?" as one sentence. */
+export function joinFollowUp(followUp: { words: string; missing: ReadonlyArray<"amount" | "recipient"> }, answer: string): string {
+  const said = answer.trim().replace(/[.!?]+$/, "");
+  if (followUp.missing.length === 2) return `send ${said}`;
+  if (followUp.missing[0] === "recipient") return `${followUp.words} to ${said.replace(/^to\s+/i, "")}`;
+  return `${followUp.words} ${said}`;
 }
 
 /** Ghana mobile numbers only, one entry per name and number, at most 10. */

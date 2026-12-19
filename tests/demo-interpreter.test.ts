@@ -257,3 +257,24 @@ describe("a transfer's reference", () => {
     expect(interpretWithRules({ text: "Send 50 cedis to Ama for food", accounts: [] })).toMatchObject({ intent: "money_transfer", recipient: { type: "contact_name", name: "Ama" }, reference: "Food" });
   });
 });
+
+describe("more ways of asking to send", () => {
+  it("give, dash and momo someone", () => {
+    expect(understand("Give Ama 20 cedis")).toMatchObject({ intent: "money_transfer", amountMinor: 2000, recipient: { name: "Ama" } });
+    expect(understand("dash Kofi 10")).toMatchObject({ intent: "money_transfer", amountMinor: 1000, recipient: { name: "Kofi" } });
+    expect(understand("momo Yaw 15")).toMatchObject({ intent: "money_transfer", amountMinor: 1500, recipient: { name: "Yaw" } });
+  });
+  it("polite and indirect requests", () => {
+    expect(understand("Can you send 30 cedis to Esi?")).toMatchObject({ intent: "money_transfer", amountMinor: 3000, recipient: { name: "Esi" } });
+    expect(understand("I want to transfer money")).toMatchObject({ intent: "money_transfer", amountMinor: null, recipient: null });
+    expect(understand("help me send 5 cedis to 024 412 3456")).toMatchObject({ amountMinor: 500, recipient: { type: "phone_number" } });
+  });
+  it("the follow-up sentences the app builds are understood", () => {
+    expect(understand("send Ama 20")).toMatchObject({ amountMinor: 2000, recipient: { name: "Ama" } });
+    expect(understand("send money to Ama 50")).toMatchObject({ amountMinor: 5000, recipient: { name: "Ama" } });
+    expect(understand("send 20 cedis to 024 412 3456")).toMatchObject({ amountMinor: 2000, recipient: { type: "phone_number" } });
+  });
+  it("balance and airtime still win over 'give'", () => {
+    expect(understand("give me my balance").intent).toBe("balance_enquiry");
+  });
+});

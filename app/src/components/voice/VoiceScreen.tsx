@@ -455,6 +455,22 @@ export function VoiceScreen({ session, t, language, onClose, startTyping = false
           )}
         </ul>
 
+        {/* After chat, a "didn't understand" or a help answer, offer the same tappable starters as the greeting. */}
+        {!live && phase === "ready" && chips.length > 0 && followUpChips(state.messages.at(-1)) && (
+          <div className="flex flex-wrap gap-2" data-testid="reply-suggestions">
+            {chips.map((chip) => (
+              <button
+                key={chip.label}
+                type="button"
+                onClick={chip.onClick}
+                className="min-h-10 rounded-full border border-line bg-surface px-3.5 text-sm hover:border-accent focus-visible:outline-2 focus-visible:outline-accent"
+              >
+                {chip.label}
+              </button>
+            ))}
+          </div>
+        )}
+
         {live && (
           <p className="ml-auto max-w-[80%] rounded-2xl rounded-br-md border-2 border-dashed border-accent px-4 py-2.5 text-ink">
             {state.transcript}
@@ -924,4 +940,12 @@ function voiceModeChip(t: Strings, handoff: UssdHandoff | null, run: { handoff: 
     default:
       return null;
   }
+}
+
+/** Replies after which the starter suggestions are worth showing again. */
+function followUpChips(m: VoiceState["messages"][number] | undefined): boolean {
+  if (m?.from !== "assistant") return false;
+  const kind = m.message.kind;
+  if (kind === "small_talk") return m.message.topic !== "thanks" && m.message.topic !== "goodbye";
+  return kind === "only_transfers" || (kind === "assistant_error" && m.message.error === "assistant_unclear");
 }

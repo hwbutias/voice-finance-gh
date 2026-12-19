@@ -34,6 +34,22 @@ Before launch (`VF_PRELAUNCH=1`) no payment partner is needed: people send throu
 voices; without it English uses the phone's own voice. `ANTHROPIC_API_KEY` uses Claude for the assistant
 (paid); without it the assistant uses the free keyword rules (decision 5).
 
+### The free assistant
+
+Without a paid AI, the chat still holds a conversation:
+
+- **Everyday chat is answered on the phone** (`app/src/voice/smalltalk.ts`), instantly and even while the
+  server is waking up: hello and good morning (also maakye, maaha, maadwo), how are you / how far,
+  thanks / medaase, who are you, bye, "what can you do", ok, and "you don't understand". Only a message
+  that is nothing but chat matches; "Hi, send Ama 20" goes to the assistant as a request.
+- **It remembers a half-finished send.** "Send money" gets "How much, and to whom?", and the very next
+  short answer ("Ama 20", "20", "to Kofi", a number) completes it. A different, clear request is taken as it is.
+- **More ways of asking:** give, dash and momo someone; "can you send…", "I want to transfer…".
+- After a help answer, a "didn't understand" or chat, the starter suggestions show again to tap.
+
+It is still keyword rules, not an AI: long or unusual sentences can miss. A paid AI (decision 5) would
+understand free-form speech.
+
 ## Before launch (VF_PRELAUNCH=1)
 
 The same real app and an empty database, for using it before Hubtel is connected. It needs

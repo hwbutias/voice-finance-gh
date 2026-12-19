@@ -281,6 +281,26 @@ async function signInLive(page: Page, phone = PHONE) {
   await expect(page.locator("#assistant-text")).toBeVisible();
 }
 
+test("chatting: hello, 'send money', then just 'Ama 20', and starters to tap after 'you don't understand'", async ({ page }) => {
+  await signInLive(page);
+  const box = page.locator("#assistant-text");
+  const reply = page.locator("li").last();
+  await box.fill("Hello");
+  await box.press("Enter");
+  await expect(reply).toContainText("I'm here to help with your money");
+  await box.fill("send money");
+  await box.press("Enter");
+  await expect(reply).toContainText("How much, and to whom?");
+  // The short answer completes the request: on a computer there are no phone contacts, so it asks for Ama's number.
+  await box.fill("Ama 20");
+  await box.press("Enter");
+  await expect(reply).toContainText("I need their number");
+  await box.fill("you don't understand");
+  await box.press("Enter");
+  await expect(reply).toContainText("Sorry about that");
+  await expect(page.getByTestId("reply-suggestions").getByRole("button", { name: "Check my airtime" })).toBeVisible();
+});
+
 test("talking hands-free: it listens again after each spoken reply, until 'stop'", async ({ page }) => {
   await page.addInitScript(fakeVoice([]), { phrases: ["What can you do", "Check my airtime"] });
   await signInLive(page);

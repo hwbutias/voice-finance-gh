@@ -1,0 +1,154 @@
+import { describe, expect, it } from "vitest";
+import type { TextAnswer, TextAssistant } from "./assistant";
+import { assistantText } from "../i18n";
+import { smallTalk, soundsTwi } from "./smalltalk";
+import { VoiceSession, joinFollowUp, type AssistantMessage } from "./session";
+
+const draft = (overrides: Record<string, unknown> = {}) => ({
+  intent: "money_transfer",
+  language: "en",
+  currency: "GHS",
+  amount_minor: 2000,
+  source_account_id: "telecel-cash-main",
+  recipient: { type: "phone_number", e164: "+233558800487", national: "0558800487" },
+  reference: null,
+  missing_fields: [],
+  requires_recipient_verification: true,
+  requires_confirmation: true,
+  requires_authentication: true,
+  status: "draft",
+  ...overrides,
+});
+
+/** Answers by the exact words asked; anything else is "didn't understand". */
+class ByWords implements TextAssistant {
+  asked: string[] = [];
+  constructor(private readonly answers: Record<string, TextAnswer>) {}
+  async kind() {
+    return "demo_rules" as const;
+  }
+  async interpret(text: string): Promise<TextAnswer> {
+    this.asked.push(text);
+    return this.answers[text] ?? { ok: true, draft: draft({ intent: "help_request", amount_minor: null, recipient: null }) };
+  }
+}
+
+const last = (s: VoiceSession): AssistantMessage | undefined => {
+  const m = s.getState().messages.filter((x) => x.from === "assistant").at(-1);
+  return m?.from === "assistant" ? m.message : undefined;
+};
+
+describe("smallTalk()", () => {
+  it("recognises everyday chat in English and Twi", () => {
+    expect(smallTalk("Hi")).toBe("greeting");
+    expect(smallTalk("Good morning!")).toBe("greeting");
+    expect(smallTalk("maakye")).toBe("greeting");
+    expect(smallTalk("How are you?")).toBe("how_are_you");
+    expect(smallTalk("how far")).toBe("how_are_you");
+    expect(smallTalk("wo ho te sɛn")).toBe("how_are_you");
+    expect(smallTalk("Thank you so much")).toBe("thanks");
+    expect(smallTalk("medaase")).toBe("thanks");
+    expect(smallTalk("Who are you?")).toBe("identity");
+    expect(smallTalk("are you a robot")).toBe("identity");
+    expect(smallTalk("bye")).toBe("goodbye");
+    expect(smallTalk("What can you do?")).toBe("capabilities");
+    expect(smallTalk("you don't understand")).toBe("frustrated");
+    expect(smallTalk("ok")).toBe("okay");
+  });
+
+  it("leaves requests to the assistant, even with a greeting in front", () => {
+    expect(smallTalk("Hi, send Ama 20 cedis")).toBeNull();
+    expect(smallTalk("thanks, now check my balance")).toBeNull();
+    expect(smallTalk("send money")).toBeNull();
+    expect(smallTalk("20")).toBeNull();
+    expect(smallTalk("")).toBeNull();
+  });
+
+  it("answers in Twi when the words are Twi", () => {
+    expect(soundsTwi("maakye")).toBe(true);
+    expect(soundsTwi("medaase")).toBe(true);
+    expect(soundsTwi("hello")).toBe(false);
+  });
+
+  it("every topic has an answer in both languages", () => {
+    for (const topic of ["greeting", "how_are_you", "thanks", "identity", "goodbye", "capabilities", "frustrated", "okay"] as const) {
+      expect(assistantText({ kind: "small_talk", topic }, "en")).not.toBe("");
+      expect(assistantText({ kind: "small_talk", topic }, "tw")).not.toBe("");
+    }
+  });
+});
+
+describe("chatting with the assistant", () => {
+  it("answers hello on the phone, without asking the assistant service", async () => {
+    const assistant = new ByWords({});
+    const voice = new VoiceSession({ delay: async () => {}, assistant });
+    await voice.ask("Hello");
+    expect(assistant.asked).toEqual([]);
+    expect(last(voice)).toEqual({ kind: "small_talk", topic: "greeting" });
+    expect(voice.getState().phase).toBe("ready");
+    await voice.ask("maakye");
+    expect(voice.getState().language).toBe("tw");
+  });
+
+  it("'What can you do?' lists what typing can do", async () => {
+    const voice = new VoiceSession({ delay: async () => {}, assistant: new ByWords({}) });
+    await voice.ask("What can you do?");
+    expect(last(voice)).toEqual({ kind: "only_transfers", limited: false });
+  });
+
+  it("'send money', then 'Ama 20': the answer completes the request", async () => {
+    const assistant = new ByWords({
+      "send money": { ok: true, draft: draft({ amount_minor: null, recipient: null }) },
+      "send Ama 20": { ok: true, draft: draft({ recipient: { type: "contact_name", name: "Ama" } }) },
+    });
+    const voice = new VoiceSession({ delay: async () => {}, assistant });
+    await voice.ask("send money");
+    expect(last(voice)).toEqual({ kind: "need_details", missing: ["amount", "recipient"] });
+    await voice.ask("Ama 20");
+    expect(assistant.asked).toEqual(["send money", "Ama 20", "send Ama 20"]);
+    // Two people called Ama on this phone: it asks which one, ready to send GH₵20.
+    expect(voice.getState().phase).toBe("clarification");
+  });
+
+  it("asks for the amount, then takes a bare number", async () => {
+    const assistant = new ByWords({
+      "Send money to 0558800487": { ok: true, draft: draft({ amount_minor: null }) },
+      "Send money to 0558800487 20": { ok: true, draft: draft() },
+    });
+    const voice = new VoiceSession({ delay: async () => {}, assistant });
+    await voice.ask("Send money to 0558800487");
+    expect(last(voice)).toEqual({ kind: "need_details", missing: ["amount"] });
+    await voice.ask("20");
+    expect(voice.getState().phase).toBe("prepared");
+    expect(voice.getState().prepared).toMatchObject({ amount: 2000 });
+  });
+
+  it("a new, clear request after the question is taken as it is", async () => {
+    const assistant = new ByWords({
+      "send money": { ok: true, draft: draft({ amount_minor: null, recipient: null }) },
+      "check my balance": { ok: true, draft: draft({ intent: "balance_enquiry", amount_minor: null, recipient: null, source_account_id: null }) },
+    });
+    const voice = new VoiceSession({ delay: async () => {}, assistant });
+    await voice.ask("send money");
+    await voice.ask("check my balance");
+    expect(assistant.asked).toEqual(["send money", "check my balance"]);
+  });
+
+  it("only the very next message can complete it", async () => {
+    const assistant = new ByWords({ "send money": { ok: true, draft: draft({ amount_minor: null, recipient: null }) } });
+    const voice = new VoiceSession({ delay: async () => {}, assistant });
+    await voice.ask("send money");
+    await voice.ask("thanks");
+    await voice.ask("Ama 20");
+    expect(assistant.asked).toEqual(["send money", "Ama 20"]);
+  });
+});
+
+describe("joinFollowUp()", () => {
+  it("puts the answer where the gap was", () => {
+    expect(joinFollowUp({ words: "send money", missing: ["amount", "recipient"] }, "20 cedis to Ama.")).toBe("send 20 cedis to Ama");
+    expect(joinFollowUp({ words: "send 20 cedis", missing: ["recipient"] }, "to Kofi")).toBe("send 20 cedis to Kofi");
+    expect(joinFollowUp({ words: "send 20 cedis", missing: ["recipient"] }, "024 123 4567")).toBe("send 20 cedis to 024 123 4567");
+    expect(joinFollowUp({ words: "send money to Ama", missing: ["amount"] }, "50")).toBe("send money to Ama 50");
+  });
+});

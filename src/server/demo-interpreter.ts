@@ -38,7 +38,7 @@ const BALANCE = /\b(balance|balances)\b|how much (?:money )?(?:do i have|is in|i
 /** A question about past money (INS-001), not a request to move any. */
 const MONEY_QUESTION =
   /^(?:please\s+)?(?:how much (?:did|have|money) i?\s*(?:i\s+)?(?:send|sent|spend|spent|pay|paid|give|gave|receive|received|get|got|earn|earned|transfer|transferred)|how much (?:money )?(?:came|come) in|how much (?:did|have) i (?:pay|paid) in fees|how am i doing|anything unusual|is there anything unusual|what are my (?:regular|recurring|monthly) payments|where did my money go|(?:give me|show me|read me) (?:a |my )?(?:summary|insights|spending)|download my statement)|sika s(?:ɛ|e)n na me(?:de|fa)\s+maa/i;
-const TRANSFER = /\b(send|sendi|transfer|pay|soma|kɔma|koma)\b/i;
+const TRANSFER = /\b(send|sendi|transfer|pay|give|dash|momo|soma|kɔma|koma)\b/i;
 const AIRTIME = /\b(airtime|credit|top[\s-]?up|recharge)\b/i;
 const DATA = /\b(data|bundles?)\b/i;
 const CASH_OUT = /\b(withdraw|cash[\s-]?out|yi\s+sika)\b/i;
@@ -46,10 +46,12 @@ const CASH_IN = /\b(deposit|cash[\s-]?in)\b/i;
 const PAY_WORD = /\b(pay|tua)\b/i;
 const BILL = /\b(bill|bills|ecg|light|electricity|prepaid|postpaid|water|dstv|tv|internet|wifi|surfline)\b/i;
 /** What starts a new request inside one message. */
-const ACTION = /^(?:please\s+)?(?:also\s+)?(send|sendi|transfer|pay|buy|get|top[\s-]?up|recharge|check|what|how|soma|tɔ|tua|withdraw|deposit|cash)\b/i;
+const ACTION = /^(?:please\s+)?(?:also\s+)?(send|sendi|transfer|pay|give|dash|momo|buy|get|top[\s-]?up|recharge|check|what|how|soma|tɔ|tua|withdraw|deposit|cash)\b/i;
 /** Long digit runs that are not phone numbers: meter, customer or smartcard numbers. */
 const REFERENCE = /\b\d(?:[\s-]?\d){5,15}\b/;
-const NOT_NAMES = new Set(["money", "cedi", "cedis", "ghs", "me", "my", "the", "some", "it", "him", "her", "them", "sika", "from", "to"]);
+const NOT_NAMES = new Set(["money", "cedi", "cedis", "ghs", "me", "my", "the", "some", "it", "him", "her", "them", "sika", "from", "to",
+  // Verbs and fillers after "to" ("I want to transfer money") or after "send" ("send someone"), never a person.
+  "send", "sendi", "transfer", "pay", "give", "dash", "momo", "buy", "get", "help", "make", "do", "check", "you", "your", "us", "someone", "somebody", "anyone", "a", "an"]);
 
 function language(text: string): "en" | "tw" | "mixed" {
   // English "me" ("buy me airtime", "send it to me") is not Twi "me".
@@ -132,7 +134,7 @@ function recipient(text: string): Record<string, string | null> | null {
   if (mine && !NOT_NAMES.has(mine.toLowerCase())) return { type: "contact_name", name: mine };
   const candidates = [
     /\bto\s+([A-Za-z][A-Za-z'-]+)/i.exec(text)?.[1],
-    /\b(?:send|sendi|pay|soma|kɔma|koma)\s+([A-Za-z][A-Za-z'-]+)/i.exec(text)?.[1],
+    /\b(?:send|sendi|pay|give|dash|momo|soma|kɔma|koma)\s+([A-Za-z][A-Za-z'-]+)/i.exec(text)?.[1],
   ];
   const name = candidates.find((n) => n !== undefined && !NOT_NAMES.has(n.toLowerCase()));
   return name ? { type: "contact_name", name } : null;
