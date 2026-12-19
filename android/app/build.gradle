@@ -15,9 +15,38 @@ android {
         // 26 (Android 8): the first with TelephonyManager.sendUssdRequest.
         minSdk 26
         targetSdk 35
-        versionCode 3
-        versionName "0.3.0"
+        versionCode 4
+        versionName "0.3.1"
         buildConfigField "String", "APP_URL", "\"${appUrl}\""
+    }
+
+    // The pilot key, so every build installs over the last one. Never in git: it comes from
+    // the environment, as a file path (VF_SIGNING_KEYSTORE_FILE) or base64 (VF_SIGNING_KEYSTORE_B64),
+    // with VF_SIGNING_PASSWORD. Without it, Android's per-machine debug key is used and
+    // `npm run android:build` refuses to publish the APK (see scripts/android-build.mjs).
+    def pilotKeystore = null
+    def pilotPassword = System.getenv("VF_SIGNING_PASSWORD")
+    if (System.getenv("VF_SIGNING_KEYSTORE_FILE")) {
+        pilotKeystore = file(System.getenv("VF_SIGNING_KEYSTORE_FILE"))
+    } else if (System.getenv("VF_SIGNING_KEYSTORE_B64")) {
+        pilotKeystore = new File(project.layout.buildDirectory.get().asFile, "pilot-signing/pilot.keystore")
+        pilotKeystore.parentFile.mkdirs()
+        pilotKeystore.bytes = System.getenv("VF_SIGNING_KEYSTORE_B64").replaceAll("\\s", "").decodeBase64()
+    }
+    signingConfigs {
+        if (pilotKeystore != null && pilotPassword) {
+            pilot {
+                storeFile pilotKeystore
+                storePassword pilotPassword
+                keyAlias "pilot"
+                keyPassword pilotPassword
+            }
+        }
+    }
+    buildTypes {
+        debug {
+            if (pilotKeystore != null && pilotPassword) signingConfig signingConfigs.pilot
+        }
     }
 
     buildFeatures {

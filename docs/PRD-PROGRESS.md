@@ -861,6 +861,13 @@ PRD LANG-02 (Ghanaian English), BILL-07 (read the confirmation aloud), and the a
 - Arkesel SMS rechecked against Arkesel's current spec (no change needed). A free sandbox test send was added: `npm run sms:check -- --test-send 024XXXXXXX`.
 - **Checks:** 1,348 unit tests, 5 Android tests (menu logic), 31 browser tests. The new browser test uses a stand-in phone: asked by voice, it dials `*124#` itself and reads MTN's answer aloud.
 
+## 20 Dec 2026 (later): one signing key for the Android app (done)
+
+- Builds are now signed with one pilot key, so updates install over the old app. Before this, each build machine used its own debug key, which forced an uninstall every time.
+- The key is never in git. A build reads it from `VF_SIGNING_KEYSTORE_B64` and `VF_SIGNING_PASSWORD`. Only the public fingerprint is committed (`android/pilot-cert.sha256`). `npm run android:build` refuses to publish an APK signed with any other key.
+- Version 0.3.1 is the first build with this key. Phones need to uninstall the old app one last time.
+- Waiting for: the owner to save the two values in the cloud environment's settings, and keep a backup.
+
 ## 20 Dec 2026: MTN flow registry (Batch 1) and the bilingual voice layer (built; waiting for a real phone)
 
 Asked for: a modular flow registry for MTN MoMo (Batch 1: parser, flows 1–4, blocked list, error classifier), then Batch 2 after real-phone logs; and a bilingual English/Twi voice layer (normalizer, prompt player, prompt key map, server contract), with the microphone off at the PIN.

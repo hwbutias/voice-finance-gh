@@ -14,3 +14,8 @@ android/.gradle/
 android/build/
 android/app/build/
 android/local.properties
+
+# The pilot signing key and its hand-off note: never committed.
+*.keystore
+*.jks
+PILOT-SIGNING-KEY-*.txt

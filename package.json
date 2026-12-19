@@ -34,7 +34,7 @@
     "backup:check": "node dist/src/server/backup-cli.js check",
     "backup:restore": "node dist/src/server/backup-cli.js restore",
     "sms:check": "node dist/src/provider/sms-check-cli.js",
-    "android:build": "cd android && ./gradlew --no-daemon -q testDebugUnitTest assembleDebug && mkdir -p ../app/public/download && cp app/build/outputs/apk/debug/app-debug.apk ../app/public/download/voice-finance.apk"
+    "android:build": "node scripts/android-build.mjs"
   },
   "devDependencies": {
     "@playwright/test": "1.63.0",
