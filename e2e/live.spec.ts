@@ -7,9 +7,11 @@ import { expect, test, type Page } from "@playwright/test";
 import { LIVE_SITE } from "../playwright.config.js";
 
 const PHONE = "0244001250";
+/** Invited too, but never links a wallet: sending goes through the person's own MTN menu. */
+const NO_WALLET_PHONE = "0208000111";
 
-async function smsCode(): Promise<string> {
-  const r = (await (await fetch(`${LIVE_SITE}/__test/sms?to=%2B233244001250`)).json()) as { text: string | null };
+async function smsCode(phone = PHONE): Promise<string> {
+  const r = (await (await fetch(`${LIVE_SITE}/__test/sms?to=${encodeURIComponent("+233" + phone.slice(1))}`)).json()) as { text: string | null };
   expect(r.text).toMatch(/^Your Voice Finance code is \d{6}\./);
   return /(\d{6})/.exec(r.text!)![1]!;
 }
@@ -64,9 +66,26 @@ test("real mode: invite-only SMS sign-in, connect a real account, pay with appro
   await expect(page.getByText(/Your balance is in your MTN MoMo menu/).last()).toBeVisible();
   await page.getByRole("button", { name: "Check my airtime" }).first().click();
   await expect(page.getByRole("link", { name: "Open *124#" })).toHaveAttribute("href", "tel:*124%23");
-  // Sending before a wallet is linked: the card opens *170# with what to type; the PIN goes into MTN's screen.
+  // Sending before a wallet is linked: first a confirm (nothing is dialled before a yes) ...
   await page.locator("#assistant-text").fill("Send 5 cedis to 0558800487 for transport");
   await page.keyboard.press("Enter");
+  const confirm = page.getByTestId("ussd-confirm");
+  await expect(confirm).toContainText("055 880 0487");
+  await expect(confirm).toContainText("GH₵5.00");
+  await expect(confirm).toContainText("Transport");
+  await expect(confirm).toContainText("I'll stop at the PIN for you.");
+  await expect(page.getByTestId("ussd-card")).toHaveCount(0);
+  await confirm.getByRole("button", { name: "Cancel" }).click();
+  await expect(page.getByText("Cancelled. Nothing was sent.").last()).toBeVisible();
+  await expect(confirm).toHaveCount(0);
+  await expect(page.getByTestId("ussd-card")).toHaveCount(0);
+  // ... then a yes (typed or spoken) opens *170# with what to type; the PIN goes into MTN's screen.
+  await page.locator("#assistant-text").fill("Send 5 cedis to 0558800487 for transport");
+  await page.keyboard.press("Enter");
+  await expect(confirm).toBeVisible();
+  await page.locator("#assistant-text").fill("yes");
+  await page.keyboard.press("Enter");
+  await expect(confirm).toHaveCount(0);
   const card = page.getByTestId("ussd-card");
   await expect(card).toContainText("055 880 0487");
   await expect(card).toContainText("GH₵5.00");
@@ -227,14 +246,14 @@ function fakeVoice(phrases: string[]) {
   };
 }
 
-async function signInLive(page: Page) {
+async function signInLive(page: Page, phone = PHONE) {
   await page.goto("/");
   await page.getByRole("button", { name: "Get started" }).click();
   await page.getByRole("button", { name: "Continue" }).click();
-  await page.locator("input[type=tel]").fill(PHONE);
+  await page.locator("input[type=tel]").fill(phone);
   await page.getByRole("button", { name: "Send code" }).click();
   await expect(page.getByText(/We sent a 6-digit code/)).toBeVisible();
-  await page.locator("#app-frame input:visible").first().fill(await smsCode());
+  await page.locator("#app-frame input:visible").first().fill(await smsCode(phone));
   await page.getByRole("button", { name: "Verify" }).click();
   // Already set up on this server (first test): straight in; otherwise finish onboarding.
   const personal = page.getByRole("radio", { name: /^Personal/ });
@@ -308,18 +327,23 @@ test("talking hands-free ends when the person says stop", async ({ page }) => {
  * `phrases`, answers *124# with `mtnSays`, and records what was dialled and said.
  */
 function fakeAndroidApp() {
-  return ({ phrases, mtnSays }: { phrases: string[]; mtnSays: string }) => {
+  return ({ phrases, mtnSays, pinScreen }: { phrases: string[]; mtnSays: string; pinScreen?: string }) => {
     localStorage.setItem("voiceConsent", JSON.stringify({ version: 1, at: new Date().toISOString() }));
     const w = window as unknown as Record<string, any>;
     const emit = (e: object) => setTimeout(() => w.__vfNative?.emit(JSON.stringify(e)), 30);
-    w.__phone = { said: [] as string[], asked: [] as string[], listens: 0 };
+    w.__phone = { said: [] as string[], asked: [] as string[], plans: [] as object[], listens: 0 };
     w.VFNative = {
       status: () => JSON.stringify({ version: "0.1.0", call: true, mic: true, menus: true }),
       askUssd: (id: string, code: string) => {
         w.__phone.asked.push(code);
         emit({ type: "ussd", id, status: "result", text: mtnSays });
       },
-      runUssd: (id: string, plan: string) => w.__phone.asked.push(JSON.parse(plan).code),
+      runUssd: (id: string, plan: string) => {
+        w.__phone.asked.push(JSON.parse(plan).code);
+        w.__phone.plans.push(JSON.parse(plan));
+        emit({ type: "ussd", id, status: "filling", text: null });
+        if (pinScreen) setTimeout(() => emit({ type: "ussd", id, status: "pin", text: pinScreen }), 200);
+      },
       dial: (id: string, code: string) => w.__phone.asked.push(code),
       openMenuSettings: () => {},
       listen: (id: string) => {
@@ -356,6 +380,34 @@ test.describe("inside the Android app", () => {
     await expect(page.getByTestId("ussd-computer")).toHaveCount(0);
     await expect(page.getByText(/some iPhones/)).toHaveCount(0);
     await expect(page.getByTestId("get-android-app")).toHaveCount(0);
+  });
+});
+
+test.describe("inside the Android app: sending", () => {
+  test.use({ userAgent: "Mozilla/5.0 (Linux; Android 14; Pixel 7; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/131.0.0.0 Mobile Safari/537.36 VoiceFinanceApp/0.1.0" });
+  test("asked by voice, it confirms first, then the phone goes through *170# itself and stops at the PIN", async ({ page }) => {
+    await page.addInitScript(fakeAndroidApp(), {
+      phrases: ["Send 2 cedis to 0244001250 for food", "yes"],
+      mtnSays: "",
+      pinScreen: "Transfer GHS 2.00 to ZELIA AWINI. Fee GHS 0.00. Enter MM PIN",
+    });
+    await signInLive(page, NO_WALLET_PHONE);
+    await page.getByRole("button", { name: "Voice", exact: true }).click();
+    // The phone dials only after the yes, and with the live-card words for MTN's screens.
+    await expect(page.getByTestId("ussd-native")).toContainText(/PIN/);
+    const phone = await page.evaluate(() => (window as unknown as { __phone: { said: string[]; asked: string[]; plans: Record<string, unknown>[] } }).__phone);
+    expect(phone.asked).toEqual(["*170#"]);
+    expect(phone.plans[0]).toMatchObject({
+      code: "*170#",
+      menu: ["Transfer Money", "MoMo User"],
+      number: "0244001250",
+      amount: "2",
+      reference: "Food",
+      speak: true,
+      words: { working: "Going through MTN's menu…", pinBefore: "MTN shows:" },
+    });
+    expect(JSON.stringify(phone.plans[0])).not.toMatch(/"pin"\s*:/i);
+    expect(phone.said.join(" | ")).toMatch(/Please confirm: send 2 cedis to 0 2 4, 4 0 0, 1 2 5 0, reference Food.*Say yes or no/);
   });
 });
 

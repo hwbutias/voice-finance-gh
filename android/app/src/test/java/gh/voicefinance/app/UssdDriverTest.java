@@ -65,4 +65,20 @@ public class UssdDriverTest {
         assertEquals("LOST", new UssdDriver(p).next("Enter amount").toString());
         assertEquals("LOST", new UssdDriver(p).next("").toString());
     }
+
+    @Test
+    public void saysWhatEachReplyWas() {
+        UssdDriver d = new UssdDriver(send());
+        UssdDriver.Action a = d.next("1) Transfer Money\n2) Airtime");
+        assertEquals("menu", a.what);
+        assertEquals("Transfer Money", a.label);
+        assertEquals("amount", d.next("Enter amount").what);
+    }
+
+    @Test
+    public void readsThePinScreenWithoutThePinQuestion() {
+        assertEquals("Transfer GHS 2.00 to ZELIA AWINI. Fee GHS 0.00.",
+            UssdDriver.withoutPinQuestion("Transfer GHS 2.00 to ZELIA AWINI. Fee GHS 0.00. Enter MM PIN to confirm"));
+        assertEquals("Send GHS 5 to KOFI", UssdDriver.withoutPinQuestion("Send GHS 5 to KOFI\nEnter PIN:"));
+    }
 }

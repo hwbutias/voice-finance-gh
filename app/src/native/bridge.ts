@@ -190,6 +190,29 @@ export function cedisForMenu(pesewas: number): string {
 
 export type UssdUpdate = { status: UssdStatus; text: string | null };
 
+/** The words the phone shows on its live card over MTN's screens (and says, when speak is on). */
+export type UssdCardWords = {
+  title: string;
+  working: string;
+  chose: string;
+  number: string;
+  amount: string;
+  reference: string;
+  pinBefore: string;
+  pinAfter: string;
+  result: string;
+  lost: string;
+  close: string;
+};
+
+export type UssdRunOptions = {
+  words: UssdCardWords;
+  /** Say each step aloud with the phone's voice (English: the phone has no Twi voice). */
+  speak: boolean;
+  /** Read MTN's answer aloud (off when the person hides balances). */
+  speakResult: boolean;
+};
+
 const FINAL: UssdStatus[] = ["result", "lost", "ended", "failed", "no_permission", "opened"];
 
 /**
@@ -199,14 +222,23 @@ const FINAL: UssdStatus[] = ["result", "lost", "ended", "failed", "no_permission
  */
 export function runNativeUssd(
   handoff: UssdHandoff,
-  options: { sayAtPin: string | null; sayWhenLost: string | null; readResult: boolean },
+  options: UssdRunOptions,
   onUpdate: (u: UssdUpdate) => void,
 ): boolean {
   const api = nativeApi();
   if (!api) return false;
   const id = nextId("u");
+  const plan = (fields: Record<string, unknown>) =>
+    JSON.stringify({ ...fields, words: options.words, speak: options.speak, speakResult: options.speakResult });
+  let fellBack = false;
   const off = onNative((e) => {
     if (e.type !== "ussd" || e.id !== id) return;
+    if (e.status === "failed" && handoff.purpose === "airtime_balance" && !fellBack) {
+      // Some phones can't ask *124# in the background: open it and read MTN's screen instead.
+      fellBack = true;
+      api.runUssd(id, plan({ code: handoff.code, menu: [], number: null, amount: null, reference: null, readOnly: true }));
+      return;
+    }
     if (e.status === "menus_off") {
       // Menu filling is off: open the code for the person to do it themselves.
       api.dial(id, handoff.code);
@@ -227,16 +259,13 @@ export function runNativeUssd(
     const send = handoff.purpose === "send" ? handoff.send : null;
     api.runUssd(
       id,
-      JSON.stringify({
+      plan({
         code: handoff.code,
         menu: MTN_MENUS[handoff.purpose],
         number: send?.national ?? null,
         amount: send ? cedisForMenu(send.amount) : null,
         // MTN asks for a reference on every transfer: the person's note, else "Payment".
         reference: send ? send.reference || "Payment" : null,
-        sayAtPin: options.sayAtPin,
-        sayWhenLost: options.sayWhenLost,
-        readResult: options.readResult,
       }),
     );
   } else {

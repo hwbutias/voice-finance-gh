@@ -77,7 +77,7 @@ const hubtel = new HubtelProvider({
 // The assistant and speech exactly as real mode sets them up (no AI key here: the keyword rules).
 const { interpreter, transcriber, synthesizer } = assistantAndSpeech(process.env);
 const { handler, callbacksSettled } = createLiveApi(db, sessionAuthenticator(db), { sms, providers: { hubtel: { adapter: hubtel, fee } } }, {
-  env: { VF_INVITED_PHONES: "0244001250" },
+  env: { VF_INVITED_PHONES: "0244001250,0208000111" }, // the second has no wallet linked: MTN's own menu
   interpreter,
   transcriber,
   synthesizer,

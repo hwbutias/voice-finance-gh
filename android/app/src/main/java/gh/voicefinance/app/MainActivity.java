@@ -320,8 +320,8 @@ public class MainActivity extends Activity implements UssdSession.Listener {
 
         /**
          * Menus like *170#: opens the code and, with the accessibility service on, goes through the
-         * menu by plan (JSON: menu labels, number, amount, reference, sayAtPin, sayWhenLost,
-         * readResult) and stops at the PIN.
+         * menu by plan (JSON: menu labels, number, amount, reference, words for the status card,
+         * speak, readOnly) and stops at the PIN.
          */
         @JavascriptInterface
         public void runUssd(String id, String planJson) {
@@ -338,11 +338,26 @@ public class MainActivity extends Activity implements UssdSession.Listener {
                     plan.number = p.isNull("number") ? null : p.optString("number", null);
                     plan.amount = p.isNull("amount") ? null : p.optString("amount", null);
                     plan.reference = p.isNull("reference") ? null : p.optString("reference", null);
-                    String atPin = p.optString("sayAtPin", "");
-                    String lost = p.optString("sayWhenLost", "");
-                    boolean read = p.optBoolean("readResult", false);
+                    UssdSession.Words words = new UssdSession.Words();
+                    JSONObject w = p.optJSONObject("words");
+                    if (w != null) {
+                        words.title = w.optString("title", words.title);
+                        words.working = w.optString("working", words.working);
+                        words.chose = w.optString("chose", words.chose);
+                        words.number = w.optString("number", words.number);
+                        words.amount = w.optString("amount", words.amount);
+                        words.reference = w.optString("reference", words.reference);
+                        words.pinBefore = w.optString("pinBefore", words.pinBefore);
+                        words.pinAfter = w.optString("pinAfter", words.pinAfter);
+                        words.result = w.optString("result", words.result);
+                        words.lost = w.optString("lost", words.lost);
+                        words.close = w.optString("close", words.close);
+                    }
+                    boolean speak = p.optBoolean("speak", false);
+                    boolean speakResult = p.optBoolean("speakResult", false);
+                    boolean readOnly = p.optBoolean("readOnly", false);
                     withCall(() -> {
-                        UssdSession.start(id, plan, atPin, lost, read);
+                        UssdSession.start(id, plan, words, speak, speakResult, readOnly);
                         ussd(id, "filling", null);
                         call(code);
                     }, () -> ussd(id, "no_permission", null));

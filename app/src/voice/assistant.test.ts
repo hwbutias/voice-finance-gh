@@ -604,7 +604,14 @@ describe("no payment partner: the person's own MTN menu (USSD)", () => {
     const { voice } = make({ ok: true, draft: draft({ source_account_id: null, reference: "Food" }) });
     await voice.ask("Send 20 cedis to 055 880 0487 for food");
     const handoff = { code: "*170#", purpose: "send", send: { amount: pesewas(2000), national: "0558800487", reference: "Food" } };
+    // First the person confirms: nothing is dialled before a yes.
+    expect(last(voice)).toEqual({ kind: "ussd_confirm", handoff });
+    expect(voice.getState().ussdConfirm).toEqual(handoff);
+    expect(voice.getState().ussd).toBeNull();
+    expect(assistantText(last(voice)!, "en")).toMatch(/Please confirm: send GH₵20\.00 to 055 880 0487, reference “Food”.*Say yes or no/);
+    await voice.ask("yes");
     expect(last(voice)).toEqual({ kind: "ussd", handoff });
+    expect(voice.getState().ussdConfirm).toBeNull();
     expect(voice.getState().ussd).toEqual(handoff);
     expect(voice.getState().prepared).toBeNull();
     const text = assistantText(last(voice)!, "en");
@@ -615,7 +622,20 @@ describe("no payment partner: the person's own MTN menu (USSD)", () => {
   it("never puts a number-like or secret reference into the steps", async () => {
     const { voice } = make({ ok: true, draft: draft({ source_account_id: null, reference: "123456" }) });
     await voice.ask("Send 20 cedis to 055 880 0487 ref 123456");
-    expect(voice.getState().ussd?.send?.reference).toBeNull();
+    expect(voice.getState().ussdConfirm?.send?.reference).toBeNull();
+  });
+
+  it("sends nothing when the person says no at the confirm, and asks again on an unclear answer", async () => {
+    const { voice } = make({ ok: true, draft: draft({ source_account_id: null, reference: "Food" }) });
+    await voice.ask("Send 20 cedis to 055 880 0487 for food");
+    await voice.ask("hmm");
+    expect(last(voice)).toEqual({ kind: "ussd_confirm_again" });
+    expect(voice.getState().ussdConfirm).not.toBeNull();
+    await voice.ask("no");
+    expect(last(voice)).toEqual({ kind: "ussd_cancelled" });
+    expect(voice.getState().ussd).toBeNull();
+    expect(voice.getState().ussdConfirm).toBeNull();
+    expect(assistantText(last(voice)!, "en")).toMatch(/Nothing was sent/);
   });
 
   it("asks for a number when the name isn't a saved recipient (no contacts on the web)", async () => {

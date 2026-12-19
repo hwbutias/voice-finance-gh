@@ -11,6 +11,22 @@ The same Voice Finance app as the website, plus three things a website can't do:
    the PIN the same way.
 3. **The phone's own voice and speech recognition.** Android's built-in browser view has neither.
 
+While it goes through MTN's menu, a small **live card sits at the top of the screen, over MTN's
+screens**: "Going through MTN's menu…", then a tick for each step as it types ("Chose: Transfer
+Money", "Typed the number 0244001250", "Typed the amount 2", "Typed the reference Food"). At the
+PIN screen it shows and reads out MTN's own summary without the PIN question, for example "MTN
+shows: Transfer GHS 2.00 to ZELIA AWINI. Fee GHS 0.00. If that's right, enter your PIN. If not,
+press Cancel. I never see or type your PIN." After the PIN it shows and reads MTN's answer, then
+the card closes by itself (or tap Close). The card never takes the keyboard, so the PIN goes
+straight into MTN's box. Spoken steps are in English (the phone has no Twi voice); the card's
+words are in the app's language. With "Hide balances" on, MTN's answer is shown but not read out.
+
+Before anything is dialled, the app asks: "Please confirm: send GH₵2.00 to 024 400 1250, reference
+“Food”, with your MTN MoMo. Say yes or no." Nothing happens until you say or tap yes.
+
+If a phone can't ask `*124#` in the background, the app opens it on screen instead and reads MTN's
+answer off the screen (with menu filling on).
+
 `*138#` (data bundles) and `*567#` (Mashup) open by themselves; you choose in MTN's menu.
 
 ## Install (pilot)

@@ -1,12 +1,21 @@
 package gh.voicefinance.app;
 
 import android.accessibilityservice.AccessibilityService;
+import android.graphics.Color;
+import android.graphics.PixelFormat;
+import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.speech.tts.TextToSpeech;
+import android.util.TypedValue;
+import android.view.Gravity;
+import android.view.WindowManager;
 import android.view.accessibility.AccessibilityEvent;
 import android.view.accessibility.AccessibilityNodeInfo;
+import android.widget.Button;
+import android.widget.LinearLayout;
+import android.widget.TextView;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -19,7 +28,7 @@ import java.util.regex.Pattern;
  * says so; the person types the PIN. It never reads what is typed into the box, so it never sees
  * the PIN, and it only looks at the phone's own USSD window.
  */
-public class UssdService extends AccessibilityService {
+public class UssdService extends AccessibilityService implements UssdSession.Starter {
 
     /** Packages that show USSD screens on common Android phones. */
     private static final String[] PHONE_PACKAGES = {
@@ -40,6 +49,11 @@ public class UssdService extends AccessibilityService {
     private String lastSessionId;
     private TextToSpeech tts;
     private boolean ttsReady = false;
+    private WindowManager windows;
+    private LinearLayout card;
+    private TextView cardTitle, cardLines;
+    private final StringBuilder steps = new StringBuilder();
+    private final Runnable hideCard = this::hideCard;
 
     /** Whether the person turned the service on in Accessibility settings. */
     public static boolean isOn() { return running; }
@@ -48,11 +62,95 @@ public class UssdService extends AccessibilityService {
     protected void onServiceConnected() {
         running = true;
         tts = new TextToSpeech(this, status -> ttsReady = status == TextToSpeech.SUCCESS);
+        windows = getSystemService(WindowManager.class);
+        UssdSession.setStarter(this);
+    }
+
+    @Override
+    public void onSessionStarted(UssdSession s) {
+        main.post(() -> {
+            steps.setLength(0);
+            showCard(s.words.title, s.words.working);
+            say(s, s.words.working);
+        });
+    }
+
+    // ---- the status card on top of MTN's screens (an accessibility overlay: no extra permission) ----
+
+    private int dp(int v) { return (int) TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, getResources().getDisplayMetrics()); }
+
+    private void showCard(String title, String lines) {
+        main.removeCallbacks(hideCard);
+        if (card == null) {
+            card = new LinearLayout(this);
+            card.setOrientation(LinearLayout.VERTICAL);
+            card.setPadding(dp(16), dp(12), dp(16), dp(12));
+            GradientDrawable bg = new GradientDrawable();
+            bg.setColor(Color.parseColor("#F00E1640"));
+            bg.setCornerRadius(dp(18));
+            bg.setStroke(dp(1), Color.parseColor("#557FD8FF"));
+            card.setBackground(bg);
+            cardTitle = new TextView(this);
+            cardTitle.setTextColor(Color.parseColor("#7FD8FF"));
+            cardTitle.setTextSize(13);
+            cardLines = new TextView(this);
+            cardLines.setTextColor(Color.WHITE);
+            cardLines.setTextSize(15);
+            cardLines.setMaxLines(7);
+            Button close = new Button(this);
+            close.setAllCaps(false);
+            close.setTextSize(13);
+            close.setOnClickListener(v -> {
+                UssdSession.end();
+                hideCard();
+            });
+            card.addView(cardTitle);
+            card.addView(cardLines);
+            card.addView(close, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(40)));
+            WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
+                WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.WRAP_CONTENT,
+                WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+                PixelFormat.TRANSLUCENT);
+            lp.gravity = Gravity.TOP;
+            lp.x = 0;
+            lp.y = dp(28);
+            lp.horizontalMargin = 0.03f;
+            try {
+                windows.addView(card, lp);
+            } catch (Exception e) {
+                card = null;
+                return;
+            }
+        }
+        UssdSession s = UssdSession.active();
+        ((Button) card.getChildAt(2)).setText(s != null ? s.words.close : "OK");
+        cardTitle.setText(title);
+        cardLines.setText(lines);
+    }
+
+    private void addStep(UssdSession s, String line) {
+        if (line == null || line.isEmpty()) return;
+        if (steps.length() > 0) steps.append('\n');
+        steps.append("✓ ").append(line);
+        showCard(s.words.title, s.words.working + "\n" + steps);
+    }
+
+    private void hideCard() {
+        if (card != null) {
+            try {
+                windows.removeView(card);
+            } catch (Exception ignored) {
+            }
+            card = null;
+        }
     }
 
     @Override
     public boolean onUnbind(android.content.Intent intent) {
         running = false;
+        UssdSession.setStarter(null);
+        hideCard();
         if (tts != null) tts.shutdown();
         return super.onUnbind(intent);
     }
@@ -89,36 +187,50 @@ public class UssdService extends AccessibilityService {
         if (box == null && WAITING.matcher(text).find()) return; // "USSD code running…"
         lastSeen = text;
 
-        if (s.stage == UssdSession.Stage.AWAIT_RESULT) {
+        if (s.readOnly || s.stage == UssdSession.Stage.AWAIT_RESULT) {
             if (text.equals(s.pinScreen)) return;
             UssdSession.report(s.id, "result", text);
-            if (s.readResult) say(text);
+            showCard(s.words.title, s.words.result + "\n" + text);
+            say(s, s.speakResult ? s.words.result + " " + text : s.words.result.replaceAll("[:：]\\s*$", "") + ".");
             UssdSession.end();
+            main.postDelayed(hideCard, 15_000);
             return;
         }
         UssdDriver.Action action = s.driver.next(text);
         switch (action.kind) {
-            case PIN:
+            case PIN: {
                 s.stage = UssdSession.Stage.AWAIT_RESULT;
                 s.pinScreen = text;
                 UssdSession.report(s.id, "pin", text);
-                say(s.sayAtPin);
+                String shown = UssdDriver.withoutPinQuestion(text);
+                showCard(s.words.title, s.words.pinBefore + " " + shown + "\n\n" + s.words.pinAfter);
+                say(s, s.words.pinBefore + " " + shown + ". " + s.words.pinAfter);
                 break;
+            }
             case REPLY:
                 if (box != null && type(root, box, action.reply)) {
                     UssdSession.report(s.id, "filling", null);
+                    switch (action.what) {
+                        case "menu": addStep(s, s.words.chose.replace("{x}", action.label)); break;
+                        case "number": addStep(s, s.words.number + " " + action.reply); break;
+                        case "amount": addStep(s, s.words.amount + " " + action.reply); break;
+                        case "reference": addStep(s, s.words.reference + " " + action.reply); break;
+                        default: break;
+                    }
                     break;
                 }
                 // fall through: no box to type in
             default:
                 UssdSession.report(s.id, "lost", text);
-                say(s.sayWhenLost);
+                showCard(s.words.title, s.words.lost + "\n" + text);
+                say(s, s.words.lost);
                 UssdSession.end();
+                main.postDelayed(hideCard, 15_000);
         }
     }
 
-    private void say(String text) {
-        if (text == null || text.isEmpty() || tts == null || !ttsReady) return;
+    private void say(UssdSession s, String text) {
+        if (!s.speak || text == null || text.trim().isEmpty() || tts == null || !ttsReady) return;
         tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "ussd");
     }
 

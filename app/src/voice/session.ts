@@ -101,6 +101,9 @@ export type AssistantMessage =
   | { kind: "ussd"; handoff: UssdHandoff }
   /** Sending through MTN's menu needs a number (or a saved recipient). */
   | { kind: "ussd_need_number" }
+  | { kind: "ussd_confirm"; handoff: UssdHandoff }
+  | { kind: "ussd_confirm_again" }
+  | { kind: "ussd_cancelled" }
   /** "Yes" with a serious scam warning still unticked: tick it first. */
   | { kind: "tick_first" }
   /** One optional question before the fee is asked for: what the reference should say. */
@@ -280,6 +283,8 @@ export type VoiceState = {
   saveOffer: { name: string; masked: string; saved: boolean } | null;
   /** Open the person's own MTN menu with these details (no payment partner connected). */
   ussd?: UssdHandoff | null;
+  /** A send through MTN's menu waiting for the person's yes (nothing is dialled before it). */
+  ussdConfirm?: UssdHandoff | null;
 };
 
 export type SessionOptions = {
@@ -398,6 +403,7 @@ const initialState = (nextOutcome: MockOutcome = "successful"): VoiceState => ({
   safetyHandoff: null,
   saveOffer: null,
   ussd: null,
+  ussdConfirm: null,
 });
 
 const RULE_INTENTS: ReadonlySet<string> = new Set(["create_automation", "modify_automation", "pause_automation"]);
@@ -522,7 +528,9 @@ export class VoiceSession {
     return this.guarded(async (run) => {
       this.draft = null;
       this.queued = [];
-      this.set({ ...initialState(this.state.nextOutcome), messages: [...this.state.messages, { from: "user", text: words }] });
+      // A send through MTN's menu waiting for yes or no stays until understand() has heard the answer.
+      const ussdConfirm = this.state.ussdConfirm ?? null;
+      this.set({ ...initialState(this.state.nextOutcome), ussdConfirm, messages: [...this.state.messages, { from: "user", text: words }] });
       await this.understand(run, words);
     });
   }
@@ -567,7 +575,8 @@ export class VoiceSession {
     return this.guarded(async (run) => {
       this.draft = null;
       this.queued = [];
-      this.set({ ...initialState(this.state.nextOutcome), messages: this.state.messages });
+      const ussdConfirm = this.state.ussdConfirm ?? null; // still waiting for the spoken yes or no
+      this.set({ ...initialState(this.state.nextOutcome), ussdConfirm, messages: this.state.messages });
       await this.enter(run, "listening", { transcript: "" });
       const heard = await speech.listen((partial) => {
         if (run === this.run) this.set({ transcript: partial });
@@ -630,6 +639,15 @@ export class VoiceSession {
     this.lastWords = words;
     // Never pass on anything that looks like a PIN, password or one-time code.
     if (mentionsSecret(words)) return this.speak(run, { kind: "secret_warning" }, "ready");
+    // A send through MTN's menu waits for yes or no; a longer sentence is a new request instead.
+    const pending = this.state.ussdConfirm;
+    if (pending) {
+      const answer = yesOrNo(words);
+      if (answer === "yes") return this.startUssdSend(run, pending);
+      if (answer === "no") return this.speak(run, { kind: "ussd_cancelled" }, "ready", { ussdConfirm: null });
+      if (words.trim().split(/\s+/).length <= 3) return this.speak(run, { kind: "ussd_confirm_again" }, "ready");
+      this.set({ ussdConfirm: null });
+    }
     const shortcut = this.ussd ? ussdShortcut(words) : null;
     if (shortcut) {
       this.set({ language: /[ɛɔ]/.test(words) ? "tw" : "en", ussd: null });
@@ -667,7 +685,7 @@ export class VoiceSession {
   /** One request: answer it, start the transfer, or hand over to the Bills screen. */
   private async handle(run: number, intent: ValidatedIntent): Promise<void> {
     // A handoff belongs to one request only.
-    this.set({ handoff: null, cashHandoff: null, ruleHandoff: null, ruleControl: null, insightsHandoff: null, safetyHandoff: null, ussd: null });
+    this.set({ handoff: null, cashHandoff: null, ruleHandoff: null, ruleControl: null, insightsHandoff: null, safetyHandoff: null, ussd: null, ussdConfirm: null });
     if (RULE_INTENTS.has(intent.intent) && this.unavailable.has("rules")) {
       return this.speak(run, { kind: "not_available_yet", feature: "rules" }, "ready");
     }
@@ -839,7 +857,28 @@ export class VoiceSession {
       national = saved?.national ?? null;
     }
     if (national === null || intent.amountMinor === null) return this.speak(run, { kind: "ussd_need_number" }, "ready");
-    return this.offerUssd(run, "send", { amount: intent.amountMinor, national, reference: noteFrom(intent.reference) });
+    // Confirm first: on the phone app the menu is filled in by itself, so a misheard amount or
+    // number must be caught here, before anything is dialled.
+    const handoff: UssdHandoff = { code: ussdCode("send"), purpose: "send", send: { amount: intent.amountMinor, national, reference: noteFrom(intent.reference) } };
+    return this.speak(run, { kind: "ussd_confirm", handoff }, "ready", { ussdConfirm: handoff });
+  }
+
+  private startUssdSend(run: number, handoff: UssdHandoff): Promise<void> {
+    this.set({ ussdConfirm: null });
+    return this.speak(run, { kind: "ussd", handoff }, "ready", { ussd: handoff });
+  }
+
+  /** The Send button on the confirm card. */
+  confirmUssd(): Promise<void> {
+    const pending = this.state.ussdConfirm;
+    if (!pending) return Promise.resolve();
+    return this.guarded((run) => this.startUssdSend(run, pending));
+  }
+
+  /** The Cancel button on the confirm card. */
+  cancelUssd(): Promise<void> {
+    if (!this.state.ussdConfirm) return Promise.resolve();
+    return this.guarded((run) => this.speak(run, { kind: "ussd_cancelled" }, "ready", { ussdConfirm: null }));
   }
 
   /** Ask which account to pay from, showing what each one's provider quoted. */
