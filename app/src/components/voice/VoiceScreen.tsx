@@ -1,7 +1,7 @@
 import { LIVE } from "../../live";
 import { DemoBadge } from "../DemoBadge";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { MessageCirclePlus, SendHorizontal, Volume2, VolumeX, X } from "lucide-react";
+import { AudioLines, MessageCirclePlus, SendHorizontal, Volume2, VolumeX, X } from "lucide-react";
 import { formatCedis } from "../../../../src/money.js";
 import { SAMPLES } from "../../voice/samples";
 import type { AssistantKind } from "../../voice/assistant";
@@ -17,6 +17,7 @@ import { repliesMuted, setRepliesMuted, spokenReply, type SpeechOutput } from ".
 import { Orb } from "./Orb";
 import { ResultCard } from "./ResultCard";
 import { UssdCard } from "./UssdCard";
+import { VoiceMode, type VoiceModeStatus } from "./VoiceMode";
 import { onAndroid, telLink, type UssdHandoff } from "../../voice/ussd";
 import { runNativeUssd, type UssdUpdate } from "../../native/bridge";
 import { endsConversation } from "../../voice/conversation";
@@ -67,6 +68,8 @@ export function VoiceScreen({ session, t, language, onClose, startTyping = false
   // English with the phone's voice; Twi only with a Twi voice (Khaya's, through our server).
   const canSpeak = voiceOut?.available === true && (language === "en" || voiceOut.canSpeak?.(language) === true);
   const [muted, setMuted] = useState(repliesMuted);
+  /** The reply being read aloud, for voice mode's captions (words light up as they're said). */
+  const [saying, setSaying] = useState<{ text: string; start: number; ms: number } | null>(null);
   const latest = state.messages.at(-1);
   // Read each new reply aloud once (not when muted, and never while listening).
   const spoken = useRef<unknown>(null);
@@ -108,7 +111,11 @@ export function VoiceScreen({ session, t, language, onClose, startTyping = false
     spoken.current = latest;
     const text = spokenReply(latest.message, { language, hideBalances, twi: canSpeak });
     if (!text) return;
-    const after = () => relistenRef.current();
+    setSaying({ text: assistantText(latest.message, language), start: Date.now(), ms: Math.max(1500, text.length * 65) });
+    const after = () => {
+      setSaying(null);
+      relistenRef.current();
+    };
     if (language === "en") voiceOut?.speak(text, after);
     else voiceOut?.speakIn?.(text, language, after);
   }, [latest, canSpeak, muted, language, hideBalances, voiceOut]);
@@ -171,6 +178,57 @@ export function VoiceScreen({ session, t, language, onClose, startTyping = false
     if (consented) return void session.listen();
     setAsking(true);
   };
+  // ---- Voice mode: the whole screen for talking (switch in the header, remembered) ----
+  const canVoiceMode = home !== undefined && realMic && voiceOut?.available === true;
+  const [voiceMode, setVoiceModeState] = useState(() => {
+    try {
+      return localStorage.getItem(VOICE_MODE_KEY) === "1";
+    } catch {
+      return false;
+    }
+  });
+  const [micMuted, setMicMuted] = useState(false);
+  const setVoiceMode = (on: boolean) => {
+    setVoiceModeState(on);
+    try {
+      localStorage.setItem(VOICE_MODE_KEY, on ? "1" : "0");
+    } catch {
+      /* private mode: not remembered */
+    }
+  };
+  const stopTalkingNow = () => {
+    setTalking(false);
+    if (phase === "listening" || phase === "processing") session.cancel();
+    voiceOut?.stop();
+    setSaying(null);
+  };
+  const openVoiceMode = () => {
+    setVoiceMode(true);
+    setMicMuted(false);
+    if (muted) {
+      setRepliesMuted(false);
+      setMuted(false);
+    }
+    // Listen at once (the switch is a tap); talking needs the replies on, set just above.
+    voiceOut?.stop();
+    if (phase === "prepared" || !consented) return tapMic();
+    setTalking(true);
+    void session.listen();
+  };
+  const closeVoiceMode = () => {
+    stopTalkingNow();
+    setVoiceMode(false);
+  };
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    if (!saying || !voiceMode) return;
+    const id = setInterval(() => setTick((n) => n + 1), 120);
+    return () => clearInterval(id);
+  }, [saying, voiceMode]);
+  void tick;
+  const voiceModeStatus: VoiceModeStatus =
+    phase === "listening" ? "listening" : phase === "processing" ? "thinking" : saying ? "speaking" : talking ? "thinking" : "paused";
+
   useEffect(() => {
     if (startTyping && canType) input.current?.focus();
   }, [startTyping, canType]);
@@ -257,6 +315,18 @@ export function VoiceScreen({ session, t, language, onClose, startTyping = false
             className="grid size-12 place-items-center rounded-full hover:bg-line/60 focus-visible:outline-2 focus-visible:outline-accent"
           >
             <MessageCirclePlus {...ICON} size={22} />
+          </button>
+        )}
+        {canVoiceMode && (
+          <button
+            type="button"
+            role="switch"
+            aria-checked={voiceMode}
+            onClick={() => (voiceMode ? closeVoiceMode() : openVoiceMode())}
+            className="flex min-h-9 items-center gap-1.5 rounded-full border border-line px-3 text-xs font-medium focus-visible:outline-2 focus-visible:outline-accent aria-checked:border-transparent aria-checked:bg-[linear-gradient(90deg,#1463f3,#853bff)] aria-checked:text-white"
+          >
+            <AudioLines {...ICON} size={16} />
+            {t.voice.mode.toggle}
           </button>
         )}
         {canSpeak && (
@@ -685,6 +755,33 @@ export function VoiceScreen({ session, t, language, onClose, startTyping = false
         )}
       </div>
 
+      {voiceMode && canVoiceMode && (
+        <VoiceMode
+          t={t}
+          languageLabel={language === "en" ? "English" : "Twi"}
+          status={voiceModeStatus}
+          heard={phase === "listening" ? state.transcript : (state.messages.filter((m) => m.from === "user").at(-1) as { text: string } | undefined)?.text ?? ""}
+          reply={saying?.text ?? (latest?.from === "assistant" ? assistantText(latest.message, language) : "")}
+          progress={saying ? Math.min(1, (Date.now() - saying.start) / saying.ms) : null}
+          chip={voiceModeChip(t, state.ussd ?? null, nativeRun)}
+          muted={micMuted}
+          onOrb={() => {
+            setMicMuted(false);
+            openVoiceMode();
+          }}
+          onMute={() => {
+            if (micMuted) return openVoiceMode();
+            stopTalkingNow();
+            setMicMuted(true);
+          }}
+          onEnd={closeVoiceMode}
+          onType={() => {
+            closeVoiceMode();
+            requestAnimationFrame(() => input.current?.focus());
+          }}
+          onDetails={hasCard || (state.ussd && !(nativeRun?.handoff === state.ussd && nativeRun.update.status !== "menus_off")) ? closeVoiceMode : null}
+        />
+      )}
       {asking && (
         <ConsentSheet
           t={t}
@@ -773,4 +870,25 @@ function SaveOffer({ offer, t, onSave }: { offer: { name: string; masked: string
       )}
     </form>
   );
+}
+
+const VOICE_MODE_KEY = "vfVoiceMode";
+
+/** Voice mode's one line about MTN's menu, when the phone is doing it (Android app). */
+function voiceModeChip(t: Strings, handoff: UssdHandoff | null, run: { handoff: UssdHandoff; update: UssdUpdate } | null): string | null {
+  if (!handoff || !run || run.handoff !== handoff) return null;
+  const n = t.voice.ussd.native;
+  switch (run.update.status) {
+    case "starting":
+    case "filling":
+      return handoff.purpose === "airtime_balance" ? n.asking(handoff.code) : handoff.purpose === "send" || handoff.purpose === "balance" ? n.filling : t.voice.ussd.opening(handoff.code);
+    case "pin":
+      return n.pin;
+    case "result":
+      return run.update.text ? `${n.result} ${run.update.text}` : null;
+    case "lost":
+      return n.lost;
+    default:
+      return null;
+  }
 }

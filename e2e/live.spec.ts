@@ -268,6 +268,30 @@ test("talking hands-free: it listens again after each spoken reply, until 'stop'
   await expect(page.getByTestId("ussd-computer")).toBeVisible();
 });
 
+test("voice mode: the switch opens the talking screen, it listens, answers in captions, and End closes it", async ({ page }) => {
+  await page.addInitScript(fakeVoice([]), { phrases: ["What can you do", "Check my airtime"] });
+  await signInLive(page);
+  const toggle = page.getByRole("switch", { name: "Voice mode" });
+  await toggle.click();
+  const mode = page.getByTestId("voice-mode");
+  await expect(mode).toBeVisible();
+  // It heard both phrases hands-free; MTN's menu needs a tap on the web, so it pauses with a way to the card.
+  await expect(page.getByTestId("voice-mode-heard")).toContainText("Check my airtime");
+  await expect(mode).toHaveAttribute("data-status", "paused");
+  await expect(page.getByTestId("voice-mode-reply")).toContainText("*124#");
+  await page.getByRole("button", { name: "See details" }).click();
+  await expect(mode).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Open *124#" })).toBeVisible();
+  await expect(toggle).toHaveAttribute("aria-checked", "false");
+  // Remembered: on again, and a reload opens straight into voice mode (waiting for a tap).
+  await toggle.click();
+  await page.getByRole("button", { name: "End" }).first().click();
+  await expect(mode).toHaveCount(0);
+  await toggle.click();
+  await page.reload();
+  await expect(page.getByTestId("voice-mode")).toBeVisible();
+});
+
 test("talking hands-free ends when the person says stop", async ({ page }) => {
   await page.addInitScript(fakeVoice([]), { phrases: ["What can you do", "stop"] });
   await signInLive(page);

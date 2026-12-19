@@ -203,3 +203,18 @@ html[data-low-data] h2 {
 .caret {
   animation: caret 1s step-end infinite;
 }
+
+/* Voice mode (VoiceMode.tsx): soft colour blobs drifting inside the orb; a slow swirl while thinking. */
+.vm-blob {
+  filter: blur(14px);
+  mix-blend-mode: screen;
+}
+@keyframes vm-drift-a { 0%, 100% { transform: translate(0, 0); } 50% { transform: translate(18px, 14px); } }
+@keyframes vm-drift-b { 0%, 100% { transform: translate(0, 0); } 50% { transform: translate(-16px, 18px); } }
+@keyframes vm-drift-c { 0%, 100% { transform: translate(0, 0); } 50% { transform: translate(12px, -18px); } }
+.vm-blob-a { animation: vm-drift-a 6s ease-in-out infinite; }
+.vm-blob-b { animation: vm-drift-b 7s ease-in-out infinite; }
+.vm-blob-c { animation: vm-drift-c 5s ease-in-out infinite; }
+.vm-swirl { animation: spin 9s linear infinite; }
+@keyframes vm-halo { 0%, 100% { opacity: 0.85; } 50% { opacity: 1; } }
+.vm-halo { animation: vm-halo 3s ease-in-out infinite; }

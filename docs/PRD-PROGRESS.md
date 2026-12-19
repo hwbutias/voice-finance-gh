@@ -861,6 +861,18 @@ PRD LANG-02 (Ghanaian English), BILL-07 (read the confirmation aloud), and the a
 - Arkesel SMS rechecked against Arkesel's current spec (no change needed). A free sandbox test send was added: `npm run sms:check -- --test-send 024XXXXXXX`.
 - **Checks:** 1,348 unit tests, 5 Android tests (menu logic), 31 browser tests. The new browser test uses a stand-in phone: asked by voice, it dials `*124#` itself and reads MTN's answer aloud.
 
+## 19 Dec 2026 (night): voice mode (done)
+
+- **Voice mode** (the approved design): a "Voice mode" switch in the chat header opens a full-screen talking view.
+  - One orb whose look follows the state: listening, thinking, speaking, or paused (tap to talk). In the Android app it swells with the microphone level.
+  - Live captions: what you're saying, then the reply, with words lighting up as they're spoken.
+  - Mute, End and Type controls. A line about what the phone is doing with MTN's menu.
+  - "See details" opens the card when something needs a tap or a look.
+  - The switch is remembered: on means the app opens straight into voice mode, waiting for a tap.
+- MTN's site confirms `*170#` → option 6 "My Wallet" (its limits page), the path the Android app follows for the balance. MTN publishes no other menu screens.
+- The app doesn't guess the receiver's network from the number (PRD §10: numbers move between networks). For a non-MTN number, MTN's own screen says so; the Android app stops there and the person carries on.
+- **Checks:** 1,348 unit tests, 32 browser tests (new: voice mode opens, listens hands-free, shows captions, pauses at MTN's menu with "See details", End closes it, and it stays on after a reload).
+
 ## Open decisions (not settled in code)
 Still open:
 - 4, the native Twi reviewer;
