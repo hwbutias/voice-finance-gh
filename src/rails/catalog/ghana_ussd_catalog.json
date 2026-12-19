@@ -1,0 +1,759 @@
+{
+  "version": "2026-12-19.1",
+  "source": "Codes from the owner's brief of 19 Dec 2026, not yet checked with each provider. Menu paths only where the app already uses them (MTN send and balance). Every entry needs a live check on a real line before it is relied on.",
+  "flows": [
+    {
+      "flowId": "MTN_SEND_MOMO",
+      "intentTypes": [
+        "SEND_MOMO"
+      ],
+      "rail": "MOMO",
+      "provider": "MTN MoMo",
+      "ussdCode": "*170#",
+      "simCarrier": "MTN",
+      "steps": [
+        {
+          "type": "LABEL_SELECT",
+          "labels": [
+            "^transfer money\\b"
+          ],
+          "moreLabels": [
+            "^more\\b",
+            "^next\\b",
+            "^00$"
+          ]
+        },
+        {
+          "type": "LABEL_SELECT",
+          "labels": [
+            "^momo user\\b"
+          ],
+          "moreLabels": [
+            "^more\\b",
+            "^next\\b",
+            "^00$"
+          ]
+        },
+        {
+          "type": "INPUT_PHONE"
+        },
+        {
+          "type": "INPUT_PHONE"
+        },
+        {
+          "type": "INPUT_AMOUNT"
+        },
+        {
+          "type": "INPUT_REF"
+        },
+        {
+          "type": "PIN_HANDOFF"
+        },
+        {
+          "type": "READ_RESULT"
+        }
+      ],
+      "requiredConfirmations": 1,
+      "timeoutSec": 120,
+      "recoveryFlowId": "MTN_MY_APPROVALS",
+      "apiNeed": "collection_then_disbursement",
+      "needsLiveVerify": true,
+      "notes": "Menu words from app/src/native/bridge.ts (MTN_MENUS), as MTN's menu is known today; the engine stops on any wording it doesn't match."
+    },
+    {
+      "flowId": "MTN_SEND_OTHER_NETWORK",
+      "intentTypes": [
+        "SEND_OTHER_NETWORK"
+      ],
+      "rail": "MOMO",
+      "provider": "MTN MoMo",
+      "ussdCode": "*170#",
+      "simCarrier": "MTN",
+      "steps": [
+        {
+          "type": "LABEL_SELECT",
+          "labels": [
+            "^transfer money\\b"
+          ],
+          "moreLabels": [
+            "^more\\b",
+            "^next\\b",
+            "^00$"
+          ]
+        },
+        {
+          "type": "LABEL_SELECT",
+          "labels": [
+            "^other networks?\\b"
+          ],
+          "moreLabels": [
+            "^more\\b",
+            "^next\\b",
+            "^00$"
+          ]
+        },
+        {
+          "type": "INPUT_PHONE"
+        },
+        {
+          "type": "INPUT_PHONE"
+        },
+        {
+          "type": "INPUT_AMOUNT"
+        },
+        {
+          "type": "INPUT_REF"
+        },
+        {
+          "type": "PIN_HANDOFF"
+        },
+        {
+          "type": "READ_RESULT"
+        }
+      ],
+      "requiredConfirmations": 1,
+      "timeoutSec": 120,
+      "recoveryFlowId": "MTN_MY_APPROVALS",
+      "apiNeed": "collection_then_disbursement",
+      "needsLiveVerify": true,
+      "notes": "'Other Networks' wording from the owner's brief, not yet seen on a real line."
+    },
+    {
+      "flowId": "MTN_SEND_BANK",
+      "intentTypes": [
+        "SEND_BANK"
+      ],
+      "rail": "MOMO",
+      "provider": "MTN MoMo",
+      "ussdCode": "*170#",
+      "simCarrier": "MTN",
+      "steps": [],
+      "requiredConfirmations": 1,
+      "timeoutSec": 120,
+      "recoveryFlowId": null,
+      "apiNeed": "collection_then_disbursement",
+      "needsLiveVerify": true,
+      "notes": "Menu path not confirmed: the engine opens the code and the person goes through the menu."
+    },
+    {
+      "flowId": "MTN_CHECK_BALANCE",
+      "intentTypes": [
+        "CHECK_BALANCE"
+      ],
+      "rail": "MOMO",
+      "provider": "MTN MoMo",
+      "ussdCode": "*170#",
+      "simCarrier": "MTN",
+      "steps": [
+        {
+          "type": "LABEL_SELECT",
+          "labels": [
+            "^my wallet\\b"
+          ],
+          "moreLabels": [
+            "^more\\b",
+            "^next\\b",
+            "^00$"
+          ]
+        },
+        {
+          "type": "LABEL_SELECT",
+          "labels": [
+            "^check balance\\b"
+          ],
+          "moreLabels": [
+            "^more\\b",
+            "^next\\b",
+            "^00$"
+          ]
+        },
+        {
+          "type": "PIN_HANDOFF"
+        },
+        {
+          "type": "READ_RESULT"
+        }
+      ],
+      "requiredConfirmations": 1,
+      "timeoutSec": 90,
+      "recoveryFlowId": null,
+      "apiNeed": "none",
+      "needsLiveVerify": true,
+      "notes": "Menu words from app/src/native/bridge.ts (MTN_MENUS), as MTN's menu is known today; the engine stops on any wording it doesn't match."
+    },
+    {
+      "flowId": "MTN_MY_APPROVALS",
+      "intentTypes": [
+        "MY_APPROVALS"
+      ],
+      "rail": "MOMO",
+      "provider": "MTN MoMo",
+      "ussdCode": "*170#",
+      "simCarrier": "MTN",
+      "steps": [],
+      "requiredConfirmations": 1,
+      "timeoutSec": 120,
+      "recoveryFlowId": null,
+      "apiNeed": "none",
+      "needsLiveVerify": true,
+      "notes": "Menu path not confirmed: the engine opens the code and the person goes through the menu. Approving or declining a pending debit needs the PIN on MTN's screen."
+    },
+    {
+      "flowId": "MTN_ALLOW_CASH_OUT",
+      "intentTypes": [
+        "ALLOW_CASH_OUT"
+      ],
+      "rail": "MOMO",
+      "provider": "MTN MoMo",
+      "ussdCode": "*170#",
+      "simCarrier": "MTN",
+      "steps": [],
+      "requiredConfirmations": 2,
+      "timeoutSec": 120,
+      "recoveryFlowId": null,
+      "apiNeed": "none",
+      "needsLiveVerify": true,
+      "notes": "Menu path not confirmed: the engine opens the code and the person goes through the menu. Needs two confirmations: it lets someone take cash from this wallet."
+    },
+    {
+      "flowId": "MTN_PAY_MERCHANT",
+      "intentTypes": [
+        "PAY_MERCHANT"
+      ],
+      "rail": "MOMO",
+      "provider": "MTN MoMo",
+      "ussdCode": "*170#",
+      "simCarrier": "MTN",
+      "steps": [],
+      "requiredConfirmations": 1,
+      "timeoutSec": 120,
+      "recoveryFlowId": null,
+      "apiNeed": "collection",
+      "needsLiveVerify": true,
+      "notes": "Menu path not confirmed: the engine opens the code and the person goes through the menu."
+    },
+    {
+      "flowId": "MTN_BUY_AIRTIME",
+      "intentTypes": [
+        "BUY_AIRTIME"
+      ],
+      "rail": "MOMO",
+      "provider": "MTN MoMo",
+      "ussdCode": "*170#",
+      "simCarrier": "MTN",
+      "steps": [],
+      "requiredConfirmations": 1,
+      "timeoutSec": 120,
+      "recoveryFlowId": null,
+      "apiNeed": "collection",
+      "needsLiveVerify": true,
+      "notes": "Menu path not confirmed: the engine opens the code and the person goes through the menu."
+    },
+    {
+      "flowId": "MTN_BUY_DATA",
+      "intentTypes": [
+        "BUY_DATA"
+      ],
+      "rail": "TELCO",
+      "provider": "MTN",
+      "ussdCode": "*138#",
+      "simCarrier": "MTN",
+      "steps": [],
+      "requiredConfirmations": 1,
+      "timeoutSec": 120,
+      "recoveryFlowId": null,
+      "apiNeed": "collection",
+      "needsLiveVerify": true,
+      "notes": "Data bundles; the person chooses in MTN's menu."
+    },
+    {
+      "flowId": "MTN_CHANGE_PIN",
+      "intentTypes": [],
+      "rail": "MOMO",
+      "provider": "MTN MoMo",
+      "ussdCode": "*170#",
+      "simCarrier": "MTN",
+      "steps": [],
+      "requiredConfirmations": 1,
+      "timeoutSec": 120,
+      "recoveryFlowId": null,
+      "apiNeed": "none",
+      "needsLiveVerify": true,
+      "blocked": {
+        "reason": "Changing a PIN is never automated or assisted."
+      }
+    },
+    {
+      "flowId": "MTN_RESET_PIN",
+      "intentTypes": [],
+      "rail": "MOMO",
+      "provider": "MTN MoMo",
+      "ussdCode": "*170#",
+      "simCarrier": "MTN",
+      "steps": [],
+      "requiredConfirmations": 1,
+      "timeoutSec": 120,
+      "recoveryFlowId": null,
+      "apiNeed": "none",
+      "needsLiveVerify": true,
+      "blocked": {
+        "reason": "Resetting a PIN is never automated or assisted."
+      }
+    },
+    {
+      "flowId": "MTN_UPGRADE_KYC",
+      "intentTypes": [],
+      "rail": "MOMO",
+      "provider": "MTN MoMo",
+      "ussdCode": "*170#",
+      "simCarrier": "MTN",
+      "steps": [],
+      "requiredConfirmations": 1,
+      "timeoutSec": 120,
+      "recoveryFlowId": null,
+      "apiNeed": "none",
+      "needsLiveVerify": true,
+      "blocked": {
+        "reason": "Profile and identity upgrades are done with MTN directly."
+      }
+    },
+    {
+      "flowId": "MTN_LINK_BANK_OTP",
+      "intentTypes": [],
+      "rail": "MOMO",
+      "provider": "MTN MoMo",
+      "ussdCode": "*170#",
+      "simCarrier": "MTN",
+      "steps": [],
+      "requiredConfirmations": 1,
+      "timeoutSec": 120,
+      "recoveryFlowId": null,
+      "apiNeed": "none",
+      "needsLiveVerify": true,
+      "blocked": {
+        "reason": "Linking a bank account uses a one-time code, which the app never sees."
+      }
+    },
+    {
+      "flowId": "TELECEL_SEND_MOMO",
+      "intentTypes": [
+        "SEND_MOMO"
+      ],
+      "rail": "MOMO",
+      "provider": "Telecel Cash",
+      "ussdCode": "*110#",
+      "simCarrier": "TELECEL",
+      "steps": [],
+      "requiredConfirmations": 1,
+      "timeoutSec": 120,
+      "recoveryFlowId": "TELECEL_CHECK_BALANCE",
+      "apiNeed": "collection_then_disbursement",
+      "needsLiveVerify": true,
+      "notes": "Menu path not confirmed: the engine opens the code and the person goes through the menu."
+    },
+    {
+      "flowId": "TELECEL_CHECK_BALANCE",
+      "intentTypes": [
+        "CHECK_BALANCE"
+      ],
+      "rail": "MOMO",
+      "provider": "Telecel Cash",
+      "ussdCode": "*110#",
+      "simCarrier": "TELECEL",
+      "steps": [],
+      "requiredConfirmations": 1,
+      "timeoutSec": 90,
+      "recoveryFlowId": null,
+      "apiNeed": "none",
+      "needsLiveVerify": true,
+      "notes": "Menu path not confirmed: the engine opens the code and the person goes through the menu."
+    },
+    {
+      "flowId": "TELECEL_ATM_TOKEN",
+      "intentTypes": [
+        "ATM_TOKEN"
+      ],
+      "rail": "MOMO",
+      "provider": "Telecel Cash",
+      "ussdCode": "*110#",
+      "simCarrier": "TELECEL",
+      "steps": [
+        {
+          "type": "SECURITY_CODE_HANDOFF"
+        }
+      ],
+      "requiredConfirmations": 2,
+      "timeoutSec": 120,
+      "recoveryFlowId": null,
+      "apiNeed": "none",
+      "needsLiveVerify": true,
+      "notes": "Menu path not confirmed: the engine opens the code and the person goes through the menu. Per the owner's brief the 6-digit ATM voucher expires after 10 minutes. The app never reads or stores the voucher."
+    },
+    {
+      "flowId": "AT_SEND_MOMO",
+      "intentTypes": [
+        "SEND_MOMO"
+      ],
+      "rail": "MOMO",
+      "provider": "AT Money",
+      "ussdCode": "*110#",
+      "simCarrier": "AT",
+      "steps": [],
+      "requiredConfirmations": 1,
+      "timeoutSec": 120,
+      "recoveryFlowId": null,
+      "apiNeed": "collection_then_disbursement",
+      "needsLiveVerify": true,
+      "notes": "Menu path not confirmed: the engine opens the code and the person goes through the menu. Legacy code *500# per the owner's brief."
+    },
+    {
+      "flowId": "AT_CHECK_BALANCE",
+      "intentTypes": [
+        "CHECK_BALANCE"
+      ],
+      "rail": "MOMO",
+      "provider": "AT Money",
+      "ussdCode": "*110#",
+      "simCarrier": "AT",
+      "steps": [],
+      "requiredConfirmations": 1,
+      "timeoutSec": 90,
+      "recoveryFlowId": null,
+      "apiNeed": "none",
+      "needsLiveVerify": true,
+      "notes": "Menu path not confirmed: the engine opens the code and the person goes through the menu."
+    },
+    {
+      "flowId": "GHANAPAY_SEND",
+      "intentTypes": [
+        "SEND_MOMO"
+      ],
+      "rail": "MOMO",
+      "provider": "GhanaPay",
+      "ussdCode": "*707#",
+      "simCarrier": "ANY",
+      "steps": [],
+      "requiredConfirmations": 1,
+      "timeoutSec": 120,
+      "recoveryFlowId": null,
+      "apiNeed": "collection_then_disbursement",
+      "needsLiveVerify": true,
+      "notes": "Menu path not confirmed: the engine opens the code and the person goes through the menu."
+    },
+    {
+      "flowId": "GHANAPAY_CHECK_BALANCE",
+      "intentTypes": [
+        "CHECK_BALANCE"
+      ],
+      "rail": "MOMO",
+      "provider": "GhanaPay",
+      "ussdCode": "*707#",
+      "simCarrier": "ANY",
+      "steps": [],
+      "requiredConfirmations": 1,
+      "timeoutSec": 90,
+      "recoveryFlowId": null,
+      "apiNeed": "none",
+      "needsLiveVerify": true,
+      "notes": "Menu path not confirmed: the engine opens the code and the person goes through the menu."
+    },
+    {
+      "flowId": "ZEEPAY_SEND",
+      "intentTypes": [
+        "SEND_MOMO"
+      ],
+      "rail": "MOMO",
+      "provider": "Zeepay",
+      "ussdCode": "*270#",
+      "simCarrier": "ANY",
+      "steps": [],
+      "requiredConfirmations": 1,
+      "timeoutSec": 120,
+      "recoveryFlowId": null,
+      "apiNeed": "collection_then_disbursement",
+      "needsLiveVerify": true,
+      "notes": "Menu path not confirmed: the engine opens the code and the person goes through the menu."
+    },
+    {
+      "flowId": "GMONEY_SEND",
+      "intentTypes": [
+        "SEND_MOMO"
+      ],
+      "rail": "MOMO",
+      "provider": "G-Money",
+      "ussdCode": "*422#",
+      "simCarrier": "ANY",
+      "steps": [],
+      "requiredConfirmations": 1,
+      "timeoutSec": 120,
+      "recoveryFlowId": null,
+      "apiNeed": "collection_then_disbursement",
+      "needsLiveVerify": true,
+      "notes": "Menu path not confirmed: the engine opens the code and the person goes through the menu. Same code as GCB's banking USSD per the owner's brief."
+    },
+    {
+      "flowId": "ECG_PAY",
+      "intentTypes": [
+        "PAY_BILL_ECG"
+      ],
+      "rail": "UTILITY",
+      "provider": "ECG",
+      "ussdCode": "*226#",
+      "simCarrier": "ANY",
+      "steps": [],
+      "requiredConfirmations": 1,
+      "timeoutSec": 120,
+      "recoveryFlowId": null,
+      "apiNeed": "collection",
+      "needsLiveVerify": true,
+      "notes": "Menu path not confirmed: the engine opens the code and the person goes through the menu. Prepaid and postpaid. NEDCo customers are not covered.",
+      "inputRules": [
+        {
+          "field": "meterId",
+          "pattern": "^\\d{11,13}$",
+          "description": "Prepaid meter number: 11 to 13 digits"
+        },
+        {
+          "field": "token",
+          "pattern": "^\\d{20}$",
+          "description": "STS token: 20 digits (shown to the person, never stored)"
+        }
+      ]
+    },
+    {
+      "flowId": "ECG_OTP",
+      "intentTypes": [],
+      "rail": "UTILITY",
+      "provider": "ECG",
+      "ussdCode": "*713*414#",
+      "simCarrier": "ANY",
+      "steps": [],
+      "requiredConfirmations": 1,
+      "timeoutSec": 120,
+      "recoveryFlowId": null,
+      "apiNeed": "none",
+      "needsLiveVerify": true,
+      "blocked": {
+        "reason": "One-time-code service: the app never reads, stores or sends one-time codes."
+      }
+    },
+    {
+      "flowId": "GWL_PAY",
+      "intentTypes": [
+        "PAY_BILL_GWL"
+      ],
+      "rail": "UTILITY",
+      "provider": "Ghana Water",
+      "ussdCode": "*1010#",
+      "simCarrier": "ANY",
+      "steps": [],
+      "requiredConfirmations": 1,
+      "timeoutSec": 120,
+      "recoveryFlowId": null,
+      "apiNeed": "collection",
+      "needsLiveVerify": true,
+      "notes": "Menu path not confirmed: the engine opens the code and the person goes through the menu.",
+      "inputRules": [
+        {
+          "field": "customerId",
+          "pattern": "^\\d{12}$",
+          "description": "Customer ID: 12 digits"
+        }
+      ]
+    },
+    {
+      "flowId": "BILL_OTHER",
+      "intentTypes": [
+        "PAY_BILL_OTHER"
+      ],
+      "rail": "UTILITY",
+      "provider": "Other billers",
+      "ussdCode": null,
+      "simCarrier": "ANY",
+      "steps": [],
+      "requiredConfirmations": 1,
+      "timeoutSec": 120,
+      "recoveryFlowId": null,
+      "apiNeed": "collection",
+      "needsLiveVerify": true,
+      "notes": "Only through a partner that lists the biller."
+    },
+    {
+      "flowId": "AUDIT_VAS",
+      "intentTypes": [
+        "AUDIT_VAS"
+      ],
+      "rail": "TELCO",
+      "provider": "Value-added services",
+      "ussdCode": null,
+      "simCarrier": "ANY",
+      "steps": [],
+      "requiredConfirmations": 1,
+      "timeoutSec": 120,
+      "recoveryFlowId": null,
+      "apiNeed": "none",
+      "needsLiveVerify": true,
+      "notes": "No confirmed code: the owner's brief lists MTN codes without saying which one does this."
+    },
+    {
+      "flowId": "SIM_CHECK",
+      "intentTypes": [
+        "SIM_CHECK"
+      ],
+      "rail": "TELCO",
+      "provider": "SIM registration check",
+      "ussdCode": null,
+      "simCarrier": "ANY",
+      "steps": [],
+      "requiredConfirmations": 1,
+      "timeoutSec": 120,
+      "recoveryFlowId": null,
+      "apiNeed": "none",
+      "needsLiveVerify": true,
+      "notes": "No confirmed code: the owner's brief lists telco codes without saying which one does this."
+    }
+  ],
+  "standaloneCodes": [
+    {
+      "code": "*124#",
+      "carrier": "MTN",
+      "purpose": "Airtime balance (MTN, per app/src/native/bridge.ts)",
+      "needsLiveVerify": true
+    },
+    {
+      "code": "*138#",
+      "carrier": "MTN",
+      "purpose": "Data bundles",
+      "needsLiveVerify": true
+    },
+    {
+      "code": "*567#",
+      "carrier": "MTN",
+      "purpose": "Mashup bundles",
+      "needsLiveVerify": true
+    },
+    {
+      "code": "*156#",
+      "carrier": "MTN",
+      "purpose": null,
+      "needsLiveVerify": true
+    },
+    {
+      "code": "*175*1#",
+      "carrier": "MTN",
+      "purpose": null,
+      "needsLiveVerify": true
+    },
+    {
+      "code": "*198#",
+      "carrier": "MTN",
+      "purpose": null,
+      "needsLiveVerify": true
+    },
+    {
+      "code": "*400#",
+      "carrier": "MTN",
+      "purpose": null,
+      "needsLiveVerify": true
+    },
+    {
+      "code": "*402*1#",
+      "carrier": "MTN",
+      "purpose": null,
+      "needsLiveVerify": true
+    },
+    {
+      "code": "*404#",
+      "carrier": "MTN",
+      "purpose": null,
+      "needsLiveVerify": true
+    },
+    {
+      "code": "*124#",
+      "carrier": "TELECEL",
+      "purpose": null,
+      "needsLiveVerify": true
+    },
+    {
+      "code": "*126#",
+      "carrier": "TELECEL",
+      "purpose": null,
+      "needsLiveVerify": true
+    },
+    {
+      "code": "*700#",
+      "carrier": "TELECEL",
+      "purpose": null,
+      "needsLiveVerify": true
+    },
+    {
+      "code": "*127#",
+      "carrier": "TELECEL",
+      "purpose": null,
+      "needsLiveVerify": true
+    },
+    {
+      "code": "*134*PIN#",
+      "carrier": "TELECEL",
+      "purpose": null,
+      "needsLiveVerify": true,
+      "blocked": {
+        "reason": "The PIN would be part of the dialled code: never built, dialled or logged by the app."
+      }
+    },
+    {
+      "code": "*505#",
+      "carrier": "TELECEL",
+      "purpose": null,
+      "needsLiveVerify": true
+    },
+    {
+      "code": "*516#",
+      "carrier": "TELECEL",
+      "purpose": null,
+      "needsLiveVerify": true
+    },
+    {
+      "code": "*558#",
+      "carrier": "TELECEL",
+      "purpose": null,
+      "needsLiveVerify": true
+    },
+    {
+      "code": "*578#",
+      "carrier": "TELECEL",
+      "purpose": null,
+      "needsLiveVerify": true
+    },
+    {
+      "code": "*124#",
+      "carrier": "AT",
+      "purpose": null,
+      "needsLiveVerify": true
+    },
+    {
+      "code": "*111#",
+      "carrier": "AT",
+      "purpose": null,
+      "needsLiveVerify": true
+    },
+    {
+      "code": "*504#",
+      "carrier": "AT",
+      "purpose": null,
+      "needsLiveVerify": true
+    },
+    {
+      "code": "*585#",
+      "carrier": "AT",
+      "purpose": null,
+      "needsLiveVerify": true
+    },
+    {
+      "code": "*404#",
+      "carrier": "AT",
+      "purpose": null,
+      "needsLiveVerify": true
+    }
+  ]
+}

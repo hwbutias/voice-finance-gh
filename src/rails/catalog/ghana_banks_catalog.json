@@ -1,0 +1,349 @@
+{
+  "version": "2026-12-19.1",
+  "source": "Codes and developer portals from the owner's brief of 19 Dec 2026, not yet checked with each bank. No bank app package names are listed until verified, so the app never opens a wrong app.",
+  "banks": [
+    {
+      "bankCode": "gcb",
+      "name": "GCB Bank",
+      "ussdCode": "*422#",
+      "androidPackages": [],
+      "iosUrlSchemes": [],
+      "supports": [
+        "BANK_TO_MOMO",
+        "MOMO_TO_BANK",
+        "BANK_TO_BANK_GIP",
+        "BALANCE"
+      ],
+      "needsLiveVerify": true
+    },
+    {
+      "bankCode": "eco",
+      "name": "Ecobank Ghana",
+      "ussdCode": "*770#",
+      "androidPackages": [],
+      "iosUrlSchemes": [],
+      "supports": [
+        "BANK_TO_MOMO",
+        "MOMO_TO_BANK",
+        "BANK_TO_BANK_GIP",
+        "BALANCE"
+      ],
+      "needsLiveVerify": true,
+      "sandboxPortal": "ecobank.com/fintech"
+    },
+    {
+      "bankCode": "fid",
+      "name": "Fidelity Bank",
+      "ussdCode": "*776#",
+      "androidPackages": [],
+      "iosUrlSchemes": [],
+      "supports": [
+        "BANK_TO_MOMO",
+        "MOMO_TO_BANK",
+        "BANK_TO_BANK_GIP",
+        "BALANCE"
+      ],
+      "needsLiveVerify": true,
+      "sandboxPortal": "developer.fidelitybank.com.gh"
+    },
+    {
+      "bankCode": "absa",
+      "name": "Absa Bank Ghana",
+      "ussdCode": "*895#",
+      "androidPackages": [],
+      "iosUrlSchemes": [],
+      "supports": [
+        "BANK_TO_MOMO",
+        "MOMO_TO_BANK",
+        "BANK_TO_BANK_GIP",
+        "BALANCE",
+        "APPROVE_BANK_TO_WALLET"
+      ],
+      "needsLiveVerify": true,
+      "sandboxPortal": "developer.absa.africa",
+      "notes": "Hello Money, including My Approvals, per the owner's brief."
+    },
+    {
+      "bankCode": "cal",
+      "name": "CalBank",
+      "ussdCode": "*771#",
+      "androidPackages": [],
+      "iosUrlSchemes": [],
+      "supports": [
+        "BANK_TO_MOMO",
+        "MOMO_TO_BANK",
+        "BANK_TO_BANK_GIP",
+        "BALANCE"
+      ],
+      "needsLiveVerify": true
+    },
+    {
+      "bankCode": "stb",
+      "name": "Stanbic Bank",
+      "ussdCode": "*715#",
+      "androidPackages": [],
+      "iosUrlSchemes": [],
+      "supports": [
+        "BANK_TO_MOMO",
+        "MOMO_TO_BANK",
+        "BANK_TO_BANK_GIP",
+        "BALANCE"
+      ],
+      "needsLiveVerify": true
+    },
+    {
+      "bankCode": "access",
+      "name": "Access Bank",
+      "ussdCode": "*901#",
+      "androidPackages": [],
+      "iosUrlSchemes": [],
+      "supports": [
+        "BANK_TO_MOMO",
+        "MOMO_TO_BANK",
+        "BANK_TO_BANK_GIP",
+        "BALANCE"
+      ],
+      "needsLiveVerify": true
+    },
+    {
+      "bankCode": "cbg",
+      "name": "Consolidated Bank Ghana",
+      "ussdCode": "*924#",
+      "androidPackages": [],
+      "iosUrlSchemes": [],
+      "supports": [
+        "BANK_TO_MOMO",
+        "MOMO_TO_BANK",
+        "BANK_TO_BANK_GIP",
+        "BALANCE"
+      ],
+      "needsLiveVerify": true
+    },
+    {
+      "bankCode": "adb",
+      "name": "Agricultural Development Bank",
+      "ussdCode": "*767#",
+      "androidPackages": [],
+      "iosUrlSchemes": [],
+      "supports": [
+        "BANK_TO_MOMO",
+        "MOMO_TO_BANK",
+        "BANK_TO_BANK_GIP",
+        "BALANCE"
+      ],
+      "needsLiveVerify": true
+    },
+    {
+      "bankCode": "boa",
+      "name": "Bank of Africa",
+      "ussdCode": "*840#",
+      "androidPackages": [],
+      "iosUrlSchemes": [],
+      "supports": [
+        "BANK_TO_MOMO",
+        "MOMO_TO_BANK",
+        "BANK_TO_BANK_GIP",
+        "BALANCE"
+      ],
+      "needsLiveVerify": true
+    },
+    {
+      "bankCode": "fbn",
+      "name": "FirstBank",
+      "ussdCode": "*894#",
+      "androidPackages": [],
+      "iosUrlSchemes": [],
+      "supports": [
+        "BANK_TO_MOMO",
+        "MOMO_TO_BANK",
+        "BANK_TO_BANK_GIP",
+        "BALANCE"
+      ],
+      "needsLiveVerify": true
+    },
+    {
+      "bankCode": "fab",
+      "name": "First Atlantic Bank",
+      "ussdCode": "*442#",
+      "androidPackages": [],
+      "iosUrlSchemes": [],
+      "supports": [
+        "BANK_TO_MOMO",
+        "MOMO_TO_BANK",
+        "BANK_TO_BANK_GIP",
+        "BALANCE"
+      ],
+      "needsLiveVerify": true
+    },
+    {
+      "bankCode": "gtb",
+      "name": "GTBank",
+      "ussdCode": "*737#",
+      "androidPackages": [],
+      "iosUrlSchemes": [],
+      "supports": [
+        "BANK_TO_MOMO",
+        "MOMO_TO_BANK",
+        "BANK_TO_BANK_GIP",
+        "BALANCE"
+      ],
+      "needsLiveVerify": true
+    },
+    {
+      "bankCode": "pbl",
+      "name": "Prudential Bank",
+      "ussdCode": "*772#",
+      "androidPackages": [],
+      "iosUrlSchemes": [],
+      "supports": [
+        "BANK_TO_MOMO",
+        "MOMO_TO_BANK",
+        "BANK_TO_BANK_GIP",
+        "BALANCE"
+      ],
+      "needsLiveVerify": true
+    },
+    {
+      "bankCode": "rep",
+      "name": "Republic Bank",
+      "ussdCode": "*414#",
+      "androidPackages": [],
+      "iosUrlSchemes": [],
+      "supports": [
+        "BANK_TO_MOMO",
+        "MOMO_TO_BANK",
+        "BANK_TO_BANK_GIP",
+        "BALANCE"
+      ],
+      "needsLiveVerify": true,
+      "notes": "Per the owner's brief: *414# is the current code, not the older *774#."
+    },
+    {
+      "bankCode": "scb",
+      "name": "Standard Chartered",
+      "ussdCode": "*977#",
+      "androidPackages": [],
+      "iosUrlSchemes": [],
+      "supports": [
+        "BANK_TO_MOMO",
+        "MOMO_TO_BANK",
+        "BANK_TO_BANK_GIP",
+        "BALANCE"
+      ],
+      "needsLiveVerify": true
+    },
+    {
+      "bankCode": "uba",
+      "name": "UBA Ghana",
+      "ussdCode": "*822#",
+      "androidPackages": [],
+      "iosUrlSchemes": [],
+      "supports": [
+        "BANK_TO_MOMO",
+        "MOMO_TO_BANK",
+        "BANK_TO_BANK_GIP",
+        "BALANCE"
+      ],
+      "needsLiveVerify": true
+    },
+    {
+      "bankCode": "zen",
+      "name": "Zenith Bank",
+      "ussdCode": "*966#",
+      "androidPackages": [],
+      "iosUrlSchemes": [],
+      "supports": [
+        "BANK_TO_MOMO",
+        "MOMO_TO_BANK",
+        "BANK_TO_BANK_GIP",
+        "BALANCE"
+      ],
+      "needsLiveVerify": true
+    },
+    {
+      "bankCode": "nib",
+      "name": "National Investment Bank",
+      "ussdCode": "*804#",
+      "androidPackages": [],
+      "iosUrlSchemes": [],
+      "supports": [
+        "BANK_TO_MOMO",
+        "MOMO_TO_BANK",
+        "BANK_TO_BANK_GIP",
+        "BALANCE"
+      ],
+      "needsLiveVerify": true
+    },
+    {
+      "bankCode": "sg",
+      "name": "Societe Generale Ghana",
+      "ussdCode": "*989#",
+      "androidPackages": [],
+      "iosUrlSchemes": [],
+      "supports": [
+        "BANK_TO_MOMO",
+        "MOMO_TO_BANK",
+        "BANK_TO_BANK_GIP",
+        "BALANCE"
+      ],
+      "needsLiveVerify": true
+    },
+    {
+      "bankCode": "obsic",
+      "name": "OmniBSIC Bank",
+      "ussdCode": "*788#",
+      "androidPackages": [],
+      "iosUrlSchemes": [],
+      "supports": [
+        "BANK_TO_MOMO",
+        "MOMO_TO_BANK",
+        "BANK_TO_BANK_GIP",
+        "BALANCE"
+      ],
+      "needsLiveVerify": true
+    },
+    {
+      "bankCode": "umb",
+      "name": "Universal Merchant Bank",
+      "ussdCode": "*716#",
+      "androidPackages": [],
+      "iosUrlSchemes": [],
+      "supports": [
+        "BANK_TO_MOMO",
+        "MOMO_TO_BANK",
+        "BANK_TO_BANK_GIP",
+        "BALANCE"
+      ],
+      "needsLiveVerify": true
+    },
+    {
+      "bankCode": "fiaseman",
+      "name": "Fiaseman Rural Bank",
+      "ussdCode": "*992#",
+      "androidPackages": [],
+      "iosUrlSchemes": [],
+      "supports": [
+        "BANK_TO_MOMO",
+        "MOMO_TO_BANK",
+        "BANK_TO_BANK_GIP",
+        "BALANCE"
+      ],
+      "needsLiveVerify": true
+    },
+    {
+      "bankCode": "ghanapay",
+      "name": "GhanaPay (bank wallet)",
+      "ussdCode": "*707#",
+      "androidPackages": [],
+      "iosUrlSchemes": [],
+      "supports": [
+        "BANK_TO_MOMO",
+        "MOMO_TO_BANK",
+        "BANK_TO_BANK_GIP",
+        "BALANCE"
+      ],
+      "needsLiveVerify": true,
+      "notes": "Universal bank wallet."
+    }
+  ]
+}

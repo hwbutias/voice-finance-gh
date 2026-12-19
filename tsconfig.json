@@ -15,6 +15,7 @@
     "outDir": "dist",
     "declaration": true,
     "sourceMap": true,
+    "resolveJsonModule": true,
     "types": ["node"]
   },
   "include": ["src", "tests"]
