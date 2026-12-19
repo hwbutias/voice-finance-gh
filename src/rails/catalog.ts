@@ -41,6 +41,14 @@ export function dialableCode(entry: { ussdCode: string | null; verification: { s
 }
 const STEP_TYPES = new Set(["LABEL_SELECT", "INPUT_PHONE", "INPUT_ACCOUNT", "INPUT_METER_ID", "INPUT_AMOUNT", "INPUT_REF", "PIN_HANDOFF", "SECURITY_CODE_HANDOFF", "READ_RESULT"]);
 
+function safeTest(pattern: string, text: string): boolean {
+  try {
+    return new RegExp(pattern, "i").test(text);
+  } catch {
+    return false;
+  }
+}
+
 /** Checks a catalog's shape and safety rules; returns the problems (empty when fine). */
 export function catalogProblems(catalog: UssdCatalog, banks: BanksCatalog): string[] {
   const problems: string[] = [];
@@ -52,6 +60,7 @@ export function catalogProblems(catalog: UssdCatalog, banks: BanksCatalog): stri
     for (const s of f.steps) {
       if (!STEP_TYPES.has(s.type)) problems.push(`${f.flowId}: unknown step ${s.type}`);
       if (s.type === "LABEL_SELECT" && !(s.labels && s.labels.length > 0)) problems.push(`${f.flowId}: LABEL_SELECT without labels`);
+      if (s.type === "LABEL_SELECT" && !(s.text && (s.labels ?? []).some((p) => safeTest(p, s.text!)))) problems.push(`${f.flowId}: LABEL_SELECT text missing or not matched by its labels`);
       for (const p of [...(s.labels ?? []), ...(s.moreLabels ?? [])]) {
         try {
           new RegExp(p, "i");
