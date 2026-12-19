@@ -16,6 +16,13 @@ try {
   const sms = arkeselSms({ apiKey: env.ARKESEL_API_KEY!, sender: env.ARKESEL_SENDER! });
   const balance = await sms.balance();
   console.log(`Arkesel: key accepted. SMS balance ${balance.sms}, main balance ${balance.main}. Sender ID: ${env.ARKESEL_SENDER}.`);
+  const t = process.argv.indexOf("--test-send");
+  if (t > 0) {
+    const phone = normalizeGhanaPhone(process.argv[t + 1] ?? "");
+    if (!phone.ok) throw new Error("--test-send needs a Ghana mobile number.");
+    await sms.send(phone.phone.e164, "Voice Finance: this is a test message. No action needed.", { sandbox: true });
+    console.log("Arkesel accepted a free test send (sandbox): sender ID and number are fine. Nothing was delivered or charged; it shows in your Arkesel SMS history.");
+  }
   const i = process.argv.indexOf("--send");
   if (i > 0) {
     const phone = normalizeGhanaPhone(process.argv[i + 1] ?? "");

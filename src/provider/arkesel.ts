@@ -42,12 +42,16 @@ export function arkeselSms(config: ArkeselConfig) {
   const headers = { "api-key": config.apiKey, "Content-Type": "application/json", Accept: "application/json" };
   return {
     name: "Arkesel SMS",
-    async send(toE164: string, message: string): Promise<void> {
+    /**
+     * `sandbox: true` is Arkesel's free test send: accepted and checked like a real one, shown in
+     * the SMS history report, but not passed to the networks and not billed.
+     */
+    async send(toE164: string, message: string, options: { sandbox?: boolean } = {}): Promise<void> {
       const recipient = toE164.replace(/^\+/, "");
       const res = await f(`${host}/api/v2/sms/send`, {
         method: "POST",
         headers,
-        body: JSON.stringify({ sender: config.sender, message, recipients: [recipient] }),
+        body: JSON.stringify({ sender: config.sender, message, recipients: [recipient], ...(options.sandbox ? { sandbox: true } : {}) }),
         signal: AbortSignal.timeout(config.timeoutMs ?? 20_000),
       });
       const body = await readJson(res);

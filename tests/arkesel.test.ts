@@ -19,6 +19,13 @@ describe("Arkesel SMS", () => {
     expect(JSON.parse(String(seen[0]!.init.body))).toEqual({ sender: "VoiceFin", message: "Your code is 123456.", recipients: ["233244123456"] });
   });
 
+  it("adds sandbox: true only for the free test send", async () => {
+    const seen: Array<{ url: string; init: RequestInit }> = [];
+    const sms = arkeselSms({ apiKey: "k", sender: "VoiceFin", fetch: fakeFetch(200, { status: "success", data: [{ recipient: "233244123456", id: "x" }] }, seen) });
+    await sms.send("+233244123456", "test", { sandbox: true });
+    expect(JSON.parse(String(seen[0]!.init.body))).toEqual({ sender: "VoiceFin", message: "test", recipients: ["233244123456"], sandbox: true });
+  });
+
   it("reports Arkesel's reason when it refuses, and a number it called invalid", async () => {
     await expect(arkeselSms({ apiKey: "k", sender: "VoiceFin", fetch: fakeFetch(402, { status: "error", message: "Insufficient balance or invalid coverage!" }) }).send("+233244123456", "x")).rejects.toThrow(/Insufficient balance/);
     await expect(arkeselSms({ apiKey: "k", sender: "VoiceFin", fetch: fakeFetch(200, { status: "success", data: [{ "invalid numbers": ["233244123456"] }] }) }).send("+233244123456", "x")).rejects.toThrow(/didn't accept this number/);
