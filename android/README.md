@@ -148,6 +148,14 @@ works for local tests (`./gradlew assembleDebug`), but it is never published.
 If the key is ever lost, make a new one, update `pilot-cert.sha256`, and expect every phone to
 uninstall the app once.
 
+## Contacts
+
+"Send Ama 20 cedis": the app asks once for **Contacts**, then searches the phone's contacts for
+"Ama" on the phone (`PhoneContacts.kt`, bridge `findContacts`). Only the matches go back to the
+assistant (at most 10, Ghana mobile numbers): one match goes to the confirmation, several give
+"Which one?". The contact list never leaves the phone and is never stored or logged. If Contacts
+is refused, the assistant asks for the number instead.
+
 ## Build
 
 Needs Java 17+ and the Android SDK (platform 35, build-tools 35):

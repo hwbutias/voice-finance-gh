@@ -53,11 +53,12 @@ public class MainActivity extends Activity implements UssdSession.Listener {
 
     private static final int ASK_CALL = 1;
     private static final int ASK_MIC = 2;
+    private static final int ASK_CONTACTS = 3;
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private WebView web;
     private Uri home;
-    private Runnable afterCall, callRefused, afterMic, micRefused;
+    private Runnable afterCall, callRefused, afterMic, micRefused, afterContacts, contactsRefused;
 
     private SpeechRecognizer recognizer;
     private String listenId;
@@ -219,11 +220,24 @@ public class MainActivity extends Activity implements UssdSession.Listener {
         requestPermissions(new String[] {Manifest.permission.RECORD_AUDIO}, ASK_MIC);
     }
 
+    private void withContacts(Runnable then, Runnable refused) {
+        if (granted(Manifest.permission.READ_CONTACTS)) { then.run(); return; }
+        afterContacts = then;
+        contactsRefused = refused;
+        requestPermissions(new String[] {Manifest.permission.READ_CONTACTS}, ASK_CONTACTS);
+    }
+
     @Override
     public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
         boolean ok = results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED;
-        Runnable next = code == ASK_CALL ? (ok ? afterCall : callRefused) : (ok ? afterMic : micRefused);
-        afterCall = callRefused = afterMic = micRefused = null;
+        Runnable next;
+        if (code == ASK_CONTACTS) {
+            next = ok ? afterContacts : contactsRefused;
+            afterContacts = contactsRefused = null;
+        } else {
+            next = code == ASK_CALL ? (ok ? afterCall : callRefused) : (ok ? afterMic : micRefused);
+            afterCall = callRefused = afterMic = micRefused = null;
+        }
         if (next != null) next.run();
     }
 
@@ -467,6 +481,33 @@ public class MainActivity extends Activity implements UssdSession.Listener {
             main.post(() -> {
                 if (!onOurPage() || !validCode(code)) return;
                 withCall(() -> call(code, () -> ussd(id, "opened", null), () -> ussd(id, "failed", null)), () -> ussd(id, "no_permission", null));
+            });
+        }
+
+        /**
+         * Searches the phone's contacts for one spoken name, on the phone, and answers with only
+         * the matches (at most 10, Ghana mobile numbers): never the whole list, never stored or logged.
+         */
+        @JavascriptInterface
+        public void findContacts(String id, String name) {
+            main.post(() -> {
+                if (!onOurPage() || id == null || name == null || name.trim().isEmpty() || name.length() > 60) return;
+                withContacts(() -> new Thread(() -> {
+                    JSONArray matches = new JSONArray();
+                    try {
+                        for (kotlin.Pair<String, String> m : PhoneContacts.search(getContentResolver(), name)) {
+                            matches.put(new JSONObject().put("name", m.getFirst()).put("national", m.getSecond()));
+                        }
+                    } catch (SecurityException | JSONException e) {
+                        // Permission withdrawn meanwhile, or a bad row: answer with what we have.
+                    }
+                    Event e = event("contacts").putSafe("id", id).putSafe("status", "ok");
+                    try {
+                        e.put("matches", matches);
+                    } catch (JSONException ignored) {
+                    }
+                    emit(e);
+                }).start(), () -> emit(event("contacts").putSafe("id", id).putSafe("status", "no_permission")));
             });
         }
 
