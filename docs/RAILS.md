@@ -73,7 +73,30 @@ MTN `*124#` (the app uses it for airtime balance), `*400#`, `*402*1#`, `*175*1#`
 - Banks: no API can debit a person's own bank account without Open Banking consent, so only
   MoMo→bank uses the licensed GIP rail (collect, then pay out after an account-name check).
 
-## Batch 2 needs
+## Batch 2: adapters (built 19 Dec 2026, Hubtel as the partner)
+
+| File | What it does |
+|---|---|
+| `adapters/api-push.ts` | `ApiPushAdapter` on the app's provider contract (Hubtel in production): the registered name first, then the fee quote; the person confirms that same name and total before the quote expires; approval on their own phone; submit (idempotent per transaction; "not approved yet" means wait); success only on the provider's final status; pending too long or unclear → `PENDING_RECONCILE`, never resent. `apiCapabilitiesFor` gives the router Hubtel's four send flows (MTN, Telecel, AT wallets, any network); a simulated provider counts for nothing. Hubtel's callbacks stay where they are (the server, IP-restricted) |
+| `adapters/android-ussd.ts` | Turns an `ANDROID_USSD` decision into the JSON the existing Android bridge already runs (`window.VFNative.runUssd`): the menu by its words, number, amount, reference. No new native interface was needed |
+| `adapters/guided-handoff.ts` | iOS and web: `tel:` link (phones only), a checklist ending with "PIN on the network's screen", copy buttons, warnings for untested or press-only codes. Items are structured, so the app words them in English or Twi. Siri: `shortcutLink()` for a Shortcut to open; the app checks the intent and shows the confirmation card. A link never sends anything and never carries a second confirmation |
+| `adapters/open-banking.ts` | `OpenBankingAdapter`, `OAuth2MtlsClient`, `AccountInfoResponse`, `PaymentInitiationRequest`; the only implementation is off and refuses every call |
+
+Checked: unit tests in `tests/rails-adapters.test.ts`, and the API push rail running on the real
+Hubtel adapter with Hubtel's documented example replies (`tests/hubtel.test.ts`).
+
+**Deliberately not built:**
+- **Bank payouts over GIP with Hubtel:** Hubtel's documents in this repository don't cover them (its
+  adapter refuses bank accounts), so `bankApiCapabilitiesFor` returns nothing for Hubtel and the
+  bank router never picks the GIP rail. Needs Hubtel's "Send to Bank" documentation.
+- **A native iOS App Intent:** there is no iOS app; the Shortcut link covers Siri until there is.
+- **"Pause accessibility and open the bank app" on Android:** possible (an accessibility service
+  can switch itself off), but no bank app links are verified and nothing on screen would call it
+  yet, and it would mean another reinstall while 0.2.0 is being tested. Next Android update.
+- **Screens:** nothing here changes the app's screens; showing the guided checklist and reading
+  Shortcut links are the next wiring steps.
+
+## Batch 2 needs (older notes)
 
 - The Kowri WebPOS UAT spec (the brief's endpoints are recorded here, not yet built). Note from
   `docs/PROVIDER-CONTRACT.md`: Kowri's WebPOS API only collects into our own merchant account, so

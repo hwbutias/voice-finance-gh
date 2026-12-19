@@ -21,7 +21,8 @@
             "^more\\b",
             "^next\\b",
             "^00$"
-          ]
+          ],
+          "text": "Transfer Money"
         },
         {
           "type": "LABEL_SELECT",
@@ -32,7 +33,8 @@
             "^more\\b",
             "^next\\b",
             "^00$"
-          ]
+          ],
+          "text": "MoMo User"
         },
         {
           "type": "INPUT_PHONE"
@@ -87,7 +89,8 @@
             "^more\\b",
             "^next\\b",
             "^00$"
-          ]
+          ],
+          "text": "Transfer Money"
         },
         {
           "type": "LABEL_SELECT",
@@ -98,7 +101,8 @@
             "^more\\b",
             "^next\\b",
             "^00$"
-          ]
+          ],
+          "text": "Other Networks"
         },
         {
           "type": "INPUT_PHONE"
@@ -177,7 +181,8 @@
             "^more\\b",
             "^next\\b",
             "^00$"
-          ]
+          ],
+          "text": "My Wallet"
         },
         {
           "type": "LABEL_SELECT",
@@ -188,7 +193,8 @@
             "^more\\b",
             "^next\\b",
             "^00$"
-          ]
+          ],
+          "text": "Check Balance"
         },
         {
           "type": "PIN_HANDOFF"
@@ -456,7 +462,8 @@
             "^more\\b",
             "^next\\b",
             "^00$"
-          ]
+          ],
+          "text": "Send Money"
         },
         {
           "type": "LABEL_SELECT",
@@ -467,7 +474,8 @@
             "^more\\b",
             "^next\\b",
             "^00$"
-          ]
+          ],
+          "text": "Telecel Cash User"
         },
         {
           "type": "INPUT_PHONE"
@@ -882,7 +890,8 @@
             "^more\\b",
             "^next\\b",
             "^00$"
-          ]
+          ],
+          "text": "My Wallet"
         },
         {
           "type": "LABEL_SELECT",
@@ -893,7 +902,8 @@
             "^more\\b",
             "^next\\b",
             "^00$"
-          ]
+          ],
+          "text": "Statements"
         },
         {
           "type": "LABEL_SELECT",
@@ -904,7 +914,8 @@
             "^more\\b",
             "^next\\b",
             "^00$"
-          ]
+          ],
+          "text": "Check Transaction Status"
         },
         {
           "type": "READ_RESULT"

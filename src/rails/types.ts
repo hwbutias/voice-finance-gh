@@ -27,6 +27,8 @@ export type UssdStep = {
   type: StepType;
   /** LABEL_SELECT only: case-insensitive patterns matched against the menu option's words, never its number. */
   labels?: string[];
+  /** LABEL_SELECT only: the option's words as the provider shows them (what the Android engine matches). */
+  text?: string;
   /** Pagination: the option that shows more choices ("More", "Next", "00"). */
   moreLabels?: string[];
 };

@@ -12,6 +12,9 @@ import { DEMO_USER, seedDemoData } from "../src/server/dev.js";
 import { sessionAuthenticator } from "../src/server/auth.js";
 import type { ApiRequest } from "../src/server/http.js";
 import { createLiveApi, liveProblems, liveServicesFromEnv, parseFee } from "../src/server/live.js";
+import { ApiPushAdapter, HUBTEL_SEND_FLOWS, apiCapabilitiesFor } from "../src/rails/adapters/api-push.js";
+import { emptyIntent } from "../src/rails/catalog.js";
+import { routeExecution } from "../src/rails/router.js";
 
 type Call = { method: string; url: string; auth: string | null; body: any };
 type Answer = { status?: number; body: unknown } | "network_error";
@@ -484,5 +487,30 @@ describe("the user's reference (\"Buy food\")", () => {
       .on(/smp\.hubtel\.com/, { body: sendPending(PAYOUT, 5) });
     await provider.submitTransaction(TX, COLLECT);
     expect((hubtel.to("smp.hubtel.com")[0]!.body as { Description: string }).Description).toBe("Buy food: Voice Finance payment");
+  });
+});
+
+describe("the payment rails' API push on the real Hubtel adapter", () => {
+  it("routes a send to Hubtel, checks the name, quotes, asks for approval, and pays out only once it's Paid", async () => {
+    const caps = await provider.getCapabilities();
+    const decision = routeExecution({ platform: "ios", isOnline: true, flowId: "MTN_SEND_OTHER_NETWORK", apiCapabilities: apiCapabilitiesFor(caps, HUBTEL_SEND_FLOWS) });
+    expect(decision.rail).toBe("API_PUSH");
+
+    const rail = new ApiPushAdapter(provider);
+    const intent = { ...emptyIntent("SEND_OTHER_NETWORK"), recipient: { ...emptyIntent("SEND_OTHER_NETWORK").recipient, phone: "0558800487" }, amountGhs: 5 };
+    const prepared = await rail.prepare(intent, `mtn-gh:${SENDER}`, TX);
+    if (!prepared.ok) throw new Error(prepared.message);
+    // The registered name and network come from Hubtel (AT here), never from the number's prefix.
+    expect(prepared.value).toMatchObject({ recipientName: "AMA OWUSU", recipientNetwork: "AT", amount: 500, fee: 5, total: 505 });
+
+    hubtel.on(/rmp\.hubtel\.com/, { body: receivePending(COLLECT, 5.05) });
+    const auth = await rail.authorise(prepared.value, { recipientName: "AMA OWUSU", total: prepared.value.total }, "2026-12-18T10:00:30Z");
+    if (!auth.ok) throw new Error(auth.message);
+    expect(hubtel.to("rmp.hubtel.com")).toHaveLength(1);
+
+    // Not approved yet: wait, never a payout.
+    hubtel.on(/api-txnstatus\.hubtel\.com/, { body: collection(COLLECT, "Unpaid", 5.05) });
+    expect(await rail.submit(prepared.value, auth.value.authorisationId)).toMatchObject({ ok: false, error: "awaiting_approval" });
+    expect(hubtel.to("smp.hubtel.com")).toHaveLength(0);
   });
 });
