@@ -1,0 +1,246 @@
+/**
+ * Inside the Voice Finance Android app (android/), the page gets window.VFNative: the phone's own
+ * speech recognition and voices, and USSD dialing that a website can't do. On the web there is no
+ * VFNative and none of this runs.
+ *
+ * installNative() gives the app's existing voice code the standard Web Speech API, backed by the
+ * phone (Android's WebView has no speech recognition and no voices of its own).
+ */
+import type { UssdHandoff } from "../voice/ussd";
+
+export type NativeApi = {
+  status(): string;
+  askUssd(id: string, code: string): void;
+  runUssd(id: string, plan: string): void;
+  dial(id: string, code: string): void;
+  openMenuSettings(): void;
+  listen(id: string, lang: string): void;
+  stopListening(): void;
+  voices(): string;
+  speak(id: string, text: string, lang: string, voice: string, rate: number): void;
+  stopSpeaking(): void;
+};
+
+export type UssdStatus = "starting" | "filling" | "pin" | "result" | "lost" | "ended" | "failed" | "no_permission" | "menus_off" | "opened";
+
+type NativeEvent =
+  | { type: "listen"; id: string; event: "partial" | "final" | "error" | "end"; text?: string; confidence?: number; error?: string }
+  | { type: "tts"; id: string; event: "end" }
+  | { type: "voices" }
+  | { type: "level"; level: number }
+  | { type: "ussd"; id: string; status: UssdStatus; text: string | null };
+
+type NativeWindow = { VFNative?: NativeApi; __vfNative?: { emit(json: string): void } };
+
+const listeners = new Set<(e: NativeEvent) => void>();
+let counter = 0;
+const nextId = (prefix: string) => `${prefix}${Date.now().toString(36)}${(++counter).toString(36)}`;
+
+export function nativeApi(w: unknown = typeof window === "undefined" ? undefined : window): NativeApi | null {
+  return (w as NativeWindow | undefined)?.VFNative ?? null;
+}
+
+export const inNativeApp = () => nativeApi() !== null;
+
+export function onNative(fn: (e: NativeEvent) => void): () => void {
+  listeners.add(fn);
+  return () => listeners.delete(fn);
+}
+
+/** What the phone allows: calls, microphone, and whether menu filling is turned on. */
+export function nativeStatus(): { version: string; call: boolean; mic: boolean; menus: boolean } | null {
+  const api = nativeApi();
+  if (!api) return null;
+  try {
+    return JSON.parse(api.status());
+  } catch {
+    return null;
+  }
+}
+
+/** The microphone level while listening (0 to 1), for the voice orb. */
+export function onMicLevel(fn: (level: number) => void): () => void {
+  return onNative((e) => {
+    if (e.type === "level") fn(e.level);
+  });
+}
+
+type Alternative = { transcript: string; confidence: number };
+const results = (text: string, confidence: number, isFinal: boolean) => [Object.assign([{ transcript: text, confidence } as Alternative], { isFinal })];
+
+/** Sets up the bridge and the Web Speech API on top of it. False (nothing done) outside the app. */
+export function installNative(w: Window & typeof globalThis = window): boolean {
+  const api = nativeApi(w);
+  if (!api) return false;
+  const nw = w as unknown as NativeWindow & Record<string, unknown>;
+  nw.__vfNative = {
+    emit(json: string) {
+      let e: NativeEvent;
+      try {
+        e = JSON.parse(json);
+      } catch {
+        return;
+      }
+      for (const fn of [...listeners]) fn(e);
+    },
+  };
+
+  class NativeRecognition {
+    lang = "en-GH";
+    interimResults = false;
+    continuous = false;
+    maxAlternatives = 1;
+    onresult: ((e: { results: ReturnType<typeof results> }) => void) | null = null;
+    onerror: ((e: { error: string }) => void) | null = null;
+    onend: (() => void) | null = null;
+    start(): void {
+      const id = nextId("l");
+      const off = onNative((e) => {
+        if (e.type !== "listen" || e.id !== id) return;
+        if (e.event === "partial" && this.interimResults && e.text) this.onresult?.({ results: results(e.text, 0, false) });
+        else if (e.event === "final" && e.text) this.onresult?.({ results: results(e.text, e.confidence ?? 0, true) });
+        else if (e.event === "error") this.onerror?.({ error: e.error ?? "audio-capture" });
+        else if (e.event === "end") {
+          off();
+          this.onend?.();
+        }
+      });
+      api!.listen(id, this.lang);
+    }
+    abort(): void {
+      api!.stopListening();
+    }
+    stop(): void {
+      api!.stopListening();
+    }
+  }
+
+  class NativeUtterance {
+    lang = "";
+    voice: { name: string; lang: string } | null = null;
+    rate = 1;
+    pitch = 1;
+    volume = 1;
+    onend: (() => void) | null = null;
+    onerror: (() => void) | null = null;
+    constructor(public text: string) {}
+  }
+
+  const voiceListeners = new Set<() => void>();
+  const synth = {
+    speaking: false,
+    pending: false,
+    paused: false,
+    onvoiceschanged: null as (() => void) | null,
+    speak(u: NativeUtterance) {
+      const id = nextId("s");
+      synth.speaking = true;
+      const off = onNative((e) => {
+        if (e.type !== "tts" || e.id !== id) return;
+        off();
+        synth.speaking = false;
+        u.onend?.();
+      });
+      api.speak(id, u.text, u.lang || u.voice?.lang || "", u.voice?.name ?? "", u.rate || 1);
+    },
+    cancel() {
+      synth.speaking = false;
+      api.stopSpeaking();
+    },
+    pause() {},
+    resume() {},
+    getVoices(): Array<{ name: string; lang: string }> {
+      try {
+        return JSON.parse(api.voices());
+      } catch {
+        return [];
+      }
+    },
+    addEventListener(type: string, fn: () => void) {
+      if (type === "voiceschanged") voiceListeners.add(fn);
+    },
+    removeEventListener(type: string, fn: () => void) {
+      if (type === "voiceschanged") voiceListeners.delete(fn);
+    },
+  };
+  onNative((e) => {
+    if (e.type !== "voices") return;
+    synth.onvoiceschanged?.();
+    for (const fn of [...voiceListeners]) fn();
+  });
+
+  const define = (name: string, value: unknown) => Object.defineProperty(w, name, { value, configurable: true, writable: true });
+  define("SpeechRecognition", NativeRecognition);
+  define("webkitSpeechRecognition", NativeRecognition);
+  define("SpeechSynthesisUtterance", NativeUtterance);
+  define("speechSynthesis", synth);
+  return true;
+}
+
+/** MTN's menu words for each job. Chosen by words, never by number: an unknown menu stops. */
+export const MTN_MENUS = {
+  send: ["Transfer Money", "MoMo User"],
+  balance: ["My Wallet", "Check Balance"],
+} as const;
+
+/** Amount as typed into MTN's menu: "5" or "5.50" cedis. */
+export function cedisForMenu(pesewas: number): string {
+  return pesewas % 100 === 0 ? String(pesewas / 100) : (pesewas / 100).toFixed(2);
+}
+
+export type UssdUpdate = { status: UssdStatus; text: string | null };
+
+const FINAL: UssdStatus[] = ["result", "lost", "ended", "failed", "no_permission", "opened"];
+
+/**
+ * Does a USSD hand-off with the phone: *124# is asked in the background and MTN's answer comes
+ * back; a send or balance goes through *170# up to the PIN (menu filling on), or opens it for the
+ * person (menu filling off); other menus just open.
+ */
+export function runNativeUssd(
+  handoff: UssdHandoff,
+  options: { sayAtPin: string | null; sayWhenLost: string | null; readResult: boolean },
+  onUpdate: (u: UssdUpdate) => void,
+): boolean {
+  const api = nativeApi();
+  if (!api) return false;
+  const id = nextId("u");
+  const off = onNative((e) => {
+    if (e.type !== "ussd" || e.id !== id) return;
+    if (e.status === "menus_off") {
+      // Menu filling is off: open the code for the person to do it themselves.
+      api.dial(id, handoff.code);
+      onUpdate({ status: "menus_off", text: null });
+      return;
+    }
+    if (e.status === "opened" && handoff.purpose !== "momo" && handoff.purpose !== "data" && handoff.purpose !== "mashup") {
+      off(); // after menus_off: keep showing how to turn it on
+      return;
+    }
+    onUpdate({ status: e.status, text: e.text });
+    if (FINAL.includes(e.status)) off();
+  });
+  onUpdate({ status: "starting", text: null });
+  if (handoff.purpose === "airtime_balance") {
+    api.askUssd(id, handoff.code);
+  } else if (handoff.purpose === "send" || handoff.purpose === "balance") {
+    const send = handoff.purpose === "send" ? handoff.send : null;
+    api.runUssd(
+      id,
+      JSON.stringify({
+        code: handoff.code,
+        menu: MTN_MENUS[handoff.purpose],
+        number: send?.national ?? null,
+        amount: send ? cedisForMenu(send.amount) : null,
+        // MTN asks for a reference on every transfer: the person's note, else "Payment".
+        reference: send ? send.reference || "Payment" : null,
+        sayAtPin: options.sayAtPin,
+        sayWhenLost: options.sayWhenLost,
+        readResult: options.readResult,
+      }),
+    );
+  } else {
+    api.dial(id, handoff.code);
+  }
+  return true;
+}

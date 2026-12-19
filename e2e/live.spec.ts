@@ -279,6 +279,62 @@ test("talking hands-free ends when the person says stop", async ({ page }) => {
   expect(await page.evaluate(() => (window as unknown as { __starts: () => number }).__starts())).toBe(2);
 });
 
+/**
+ * A stand-in for the Android app's window.VFNative (android/MainActivity.java): the phone hears
+ * `phrases`, answers *124# with `mtnSays`, and records what was dialled and said.
+ */
+function fakeAndroidApp() {
+  return ({ phrases, mtnSays }: { phrases: string[]; mtnSays: string }) => {
+    localStorage.setItem("voiceConsent", JSON.stringify({ version: 1, at: new Date().toISOString() }));
+    const w = window as unknown as Record<string, any>;
+    const emit = (e: object) => setTimeout(() => w.__vfNative?.emit(JSON.stringify(e)), 30);
+    w.__phone = { said: [] as string[], asked: [] as string[], listens: 0 };
+    w.VFNative = {
+      status: () => JSON.stringify({ version: "0.1.0", call: true, mic: true, menus: true }),
+      askUssd: (id: string, code: string) => {
+        w.__phone.asked.push(code);
+        emit({ type: "ussd", id, status: "result", text: mtnSays });
+      },
+      runUssd: (id: string, plan: string) => w.__phone.asked.push(JSON.parse(plan).code),
+      dial: (id: string, code: string) => w.__phone.asked.push(code),
+      openMenuSettings: () => {},
+      listen: (id: string) => {
+        const text = phrases[w.__phone.listens++];
+        if (text) emit({ type: "listen", id, event: "final", text, confidence: 0.9 });
+        else emit({ type: "listen", id, event: "error", error: "no-speech" });
+        setTimeout(() => emit({ type: "listen", id, event: "end" }), 40);
+      },
+      stopListening: () => {},
+      voices: () => JSON.stringify([{ name: "en-gb-x-gba-local", lang: "en-GB" }]),
+      speak: (id: string, text: string) => {
+        w.__phone.said.push(text);
+        emit({ type: "tts", id, event: "end" });
+      },
+      stopSpeaking: () => {},
+    };
+  };
+}
+
+test.describe("inside the Android app", () => {
+  test.use({ userAgent: "Mozilla/5.0 (Linux; Android 14; Pixel 7; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/131.0.0.0 Mobile Safari/537.36 VoiceFinanceApp/0.1.0" });
+  test("asked by voice, the phone dials *124# itself and reads MTN's answer aloud", async ({ page }) => {
+    await page.addInitScript(fakeAndroidApp(), { phrases: ["Check my airtime"], mtnSays: "Your airtime balance is GHS 3.20" });
+    await signInLive(page);
+    await page.getByRole("button", { name: "Voice", exact: true }).click();
+    await expect(page.getByTestId("ussd-native")).toContainText("Your airtime balance is GHS 3.20");
+    const phone = await page.evaluate(() => (window as unknown as { __phone: { said: string[]; asked: string[] } }).__phone);
+    expect(phone.asked).toEqual(["*124#"]);
+    // The reply doesn't ask for a tap: the phone did it.
+    await expect(page.getByText("Checking your airtime with MTN…")).toBeVisible();
+    await expect(page.getByText(/Tap “Open/)).toHaveCount(0);
+    await expect.poll(() => page.evaluate(() => (window as unknown as { __phone: { said: string[] } }).__phone.said.at(-1))).toBe("MTN says: Your airtime balance is GHS 3.20");
+    // No dialer-only notes inside the app.
+    await expect(page.getByTestId("ussd-computer")).toHaveCount(0);
+    await expect(page.getByText(/some iPhones/)).toHaveCount(0);
+    await expect(page.getByTestId("get-android-app")).toHaveCount(0);
+  });
+});
+
 test.describe("on an Android phone", () => {
   test.use({ userAgent: "Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36" });
   test("MTN's menu opens by itself right after typing", async ({ page }) => {
@@ -287,5 +343,10 @@ test.describe("on an Android phone", () => {
     await page.keyboard.press("Enter");
     await expect(page.getByText(/Opening \*124# on your phone…/)).toBeVisible();
     await expect(page.getByTestId("ussd-computer")).toHaveCount(0);
+    // The Android app is offered, and the site serves it.
+    await expect(page.getByTestId("get-android-app")).toBeVisible();
+    const apk = await page.request.get("/download/voice-finance.apk");
+    expect(apk.status()).toBe(200);
+    expect(apk.headers()["content-type"]).toBe("application/vnd.android.package-archive");
   });
 });

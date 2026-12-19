@@ -1,0 +1,119 @@
+package gh.voicefinance.app;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * Decides the reply to each screen of a USSD menu (MTN MoMo *170#), from what the screen says.
+ * Plain Java, so it is tested without a phone.
+ *
+ * Rules:
+ * - A screen asking for the PIN stops it: the person types the PIN on MTN's screen. The app never
+ *   types, reads or keeps a PIN.
+ * - Menu options are chosen by their words ("Transfer Money", "MoMo User"), never by guessed
+ *   numbers, so a reordered menu still works and an unknown one stops instead of guessing.
+ * - Fields are filled by what the screen asks for: reference, amount, number.
+ * - Anything it doesn't recognise, a screen shown twice, or too many steps: it stops and the person
+ *   carries on themselves.
+ */
+public final class UssdDriver {
+
+    /** What to do with a screen. */
+    public enum Kind { REPLY, PIN, LOST }
+
+    public static final class Action {
+        public final Kind kind;
+        public final String reply;
+
+        private Action(Kind kind, String reply) {
+            this.kind = kind;
+            this.reply = reply;
+        }
+
+        static Action reply(String value) { return new Action(Kind.REPLY, value); }
+        static final Action PIN = new Action(Kind.PIN, null);
+        static final Action LOST = new Action(Kind.LOST, null);
+
+        @Override public String toString() { return kind == Kind.REPLY ? "REPLY " + reply : kind.name(); }
+    }
+
+    /** What the app asked for. Fields are null when not needed. */
+    public static final class Plan {
+        public final List<String> menu = new ArrayList<>();
+        public String number;
+        public String amount;
+        public String reference;
+        public int maxReplies = 12;
+    }
+
+    static final class Option {
+        final String number;
+        final String label;
+
+        Option(String number, String label) {
+            this.number = number;
+            this.label = label;
+        }
+    }
+
+    private static final Pattern OPTION = Pattern.compile("^\\s*(\\d{1,2})\\s*[).:\\-]\\s*(.+?)\\s*$");
+    private static final Pattern PIN_WORD = Pattern.compile("\\bpin\\b", Pattern.CASE_INSENSITIVE);
+
+    private final Plan plan;
+    private int replies = 0;
+    private String lastScreen = null;
+
+    public UssdDriver(Plan plan) {
+        this.plan = plan;
+    }
+
+    public int replies() { return replies; }
+
+    public Action next(String screen) {
+        String text = screen == null ? "" : screen.trim();
+        List<Option> options = new ArrayList<>();
+        StringBuilder prompt = new StringBuilder();
+        for (String line : text.split("\\r?\\n")) {
+            Matcher m = OPTION.matcher(line);
+            if (m.matches()) options.add(new Option(m.group(1), m.group(2)));
+            else prompt.append(line).append('\n');
+        }
+        String asked = prompt.toString().toLowerCase(Locale.ROOT);
+
+        // The PIN, in the question itself (not a menu option like "Change PIN"): stop here.
+        if (PIN_WORD.matcher(asked).find()) return Action.PIN;
+        if (text.isEmpty() || text.equals(lastScreen) || replies >= plan.maxReplies) return Action.LOST;
+        lastScreen = text;
+
+        for (String wanted : plan.menu) {
+            for (Option o : options) {
+                if (sameLabel(o.label, wanted)) return answer(o.number);
+            }
+        }
+        if (plan.reference != null && asked.contains("reference")) return answer(plan.reference);
+        if (plan.amount != null && asked.contains("amount")) return answer(plan.amount);
+        if (plan.number != null && (asked.contains("number") || asked.contains("recipient") || asked.contains("mobile"))) {
+            return answer(plan.number);
+        }
+        return Action.LOST;
+    }
+
+    private Action answer(String value) {
+        replies++;
+        return Action.reply(value);
+    }
+
+    static String normal(String s) {
+        return s.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", " ").trim();
+    }
+
+    /** "MoMo User" matches "MoMo User" and "MoMo User (Free)", never "Non MoMo User". */
+    static boolean sameLabel(String option, String wanted) {
+        String o = normal(option);
+        String w = normal(wanted);
+        return !w.isEmpty() && (o.equals(w) || o.startsWith(w + " "));
+    }
+}

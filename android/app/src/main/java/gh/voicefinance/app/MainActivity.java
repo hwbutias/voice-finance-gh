@@ -1,0 +1,434 @@
+package gh.voicefinance.app;
+
+import android.Manifest;
+import android.annotation.SuppressLint;
+import android.app.Activity;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.graphics.Color;
+import android.net.Uri;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.provider.Settings;
+import android.speech.RecognitionListener;
+import android.speech.RecognizerIntent;
+import android.speech.SpeechRecognizer;
+import android.speech.tts.TextToSpeech;
+import android.speech.tts.UtteranceProgressListener;
+import android.speech.tts.Voice;
+import android.telephony.TelephonyManager;
+import android.webkit.CookieManager;
+import android.webkit.JavascriptInterface;
+import android.webkit.PermissionRequest;
+import android.webkit.WebChromeClient;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+import java.util.ArrayList;
+import java.util.Locale;
+
+/**
+ * The Voice Finance app on Android: the same web app, plus what a website can't do. The page talks
+ * to it through window.VFNative (only pages from the app's own site get it):
+ * - dial USSD codes by itself and give back MTN's answer (*124#);
+ * - go through MTN's *170# menu up to the PIN (with the accessibility service turned on);
+ * - the phone's own speech recognition and voices (Android's WebView has neither).
+ */
+public class MainActivity extends Activity implements UssdSession.Listener {
+
+    private static final int ASK_CALL = 1;
+    private static final int ASK_MIC = 2;
+
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private WebView web;
+    private Uri home;
+    private Runnable afterCall, callRefused, afterMic, micRefused;
+
+    private SpeechRecognizer recognizer;
+    private String listenId;
+    private TextToSpeech tts;
+    private volatile boolean ttsReady = false;
+
+    @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
+    @Override
+    protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        home = Uri.parse(BuildConfig.APP_URL);
+        getWindow().setStatusBarColor(Color.parseColor("#080d25"));
+        getWindow().setNavigationBarColor(Color.parseColor("#02040b"));
+
+        web = new WebView(this);
+        web.setBackgroundColor(Color.parseColor("#080d25"));
+        setContentView(web);
+        WebSettings s = web.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);
+        s.setMediaPlaybackRequiresUserGesture(false);
+        s.setAllowFileAccess(false);
+        s.setAllowContentAccess(false);
+        s.setUserAgentString(s.getUserAgentString() + " VoiceFinanceApp/" + BuildConfig.VERSION_NAME);
+        CookieManager.getInstance().setAcceptCookie(true);
+
+        web.addJavascriptInterface(new Bridge(), "VFNative");
+        web.setWebViewClient(new WebViewClient() {
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                Uri u = request.getUrl();
+                if (ours(u)) return false;
+                // Everything else (tel:, other sites) opens outside the app, never inside it with the bridge.
+                try {
+                    startActivity(new Intent(Intent.ACTION_VIEW, u));
+                } catch (Exception ignored) {
+                }
+                return true;
+            }
+        });
+        web.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public void onPermissionRequest(PermissionRequest request) {
+                // The site's own microphone use (Twi listening through the server).
+                if (!ours(request.getOrigin())) {
+                    request.deny();
+                    return;
+                }
+                withMic(() -> request.grant(new String[] {PermissionRequest.RESOURCE_AUDIO_CAPTURE}), request::deny);
+            }
+        });
+
+        tts = new TextToSpeech(this, status -> {
+            ttsReady = status == TextToSpeech.SUCCESS;
+            if (ttsReady) emit(event("voices"));
+        });
+        tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
+            @Override public void onStart(String id) {}
+            @Override public void onDone(String id) { emit(event("tts").putSafe("id", id).putSafe("event", "end")); }
+            @Override public void onError(String id) { emit(event("tts").putSafe("id", id).putSafe("event", "end")); }
+        });
+        UssdSession.setListener(this);
+
+        if (state == null) web.loadUrl(home.toString());
+        else web.restoreState(state);
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle out) {
+        super.onSaveInstanceState(out);
+        web.saveState(out);
+    }
+
+    @Override
+    protected void onDestroy() {
+        UssdSession.setListener(null);
+        if (recognizer != null) recognizer.destroy();
+        if (tts != null) tts.shutdown();
+        web.destroy();
+        super.onDestroy();
+    }
+
+    @SuppressWarnings("deprecation")
+    @Override
+    public void onBackPressed() {
+        if (web.canGoBack()) web.goBack();
+        else super.onBackPressed();
+    }
+
+    private boolean ours(Uri u) {
+        return u != null && "https".equals(u.getScheme()) && home.getHost() != null && home.getHost().equals(u.getHost());
+    }
+
+    private boolean onOurPage() {
+        String url = web.getUrl();
+        return url != null && ours(Uri.parse(url));
+    }
+
+    // ---- events to the page ------------------------------------------------------------------
+
+    /** A JSON object whose put never throws (keys are fixed strings). */
+    static final class Event extends JSONObject {
+        Event putSafe(String key, Object value) {
+            try {
+                put(key, value == null ? JSONObject.NULL : value);
+            } catch (JSONException ignored) {
+            }
+            return this;
+        }
+    }
+
+    private static Event event(String type) { return new Event().putSafe("type", type); }
+
+    private void emit(JSONObject e) {
+        String js = "window.__vfNative&&window.__vfNative.emit(" + JSONObject.quote(e.toString()) + ")";
+        main.post(() -> web.evaluateJavascript(js, null));
+    }
+
+    @Override
+    public void onUssdUpdate(String id, String status, String text) {
+        emit(event("ussd").putSafe("id", id).putSafe("status", status).putSafe("text", text));
+    }
+
+    // ---- permissions ---------------------------------------------------------------------------
+
+    private boolean granted(String p) { return checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED; }
+
+    private void withCall(Runnable then, Runnable refused) {
+        if (granted(Manifest.permission.CALL_PHONE)) { then.run(); return; }
+        afterCall = then;
+        callRefused = refused;
+        requestPermissions(new String[] {Manifest.permission.CALL_PHONE}, ASK_CALL);
+    }
+
+    private void withMic(Runnable then, Runnable refused) {
+        if (granted(Manifest.permission.RECORD_AUDIO)) { then.run(); return; }
+        afterMic = then;
+        micRefused = refused;
+        requestPermissions(new String[] {Manifest.permission.RECORD_AUDIO}, ASK_MIC);
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
+        boolean ok = results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED;
+        Runnable next = code == ASK_CALL ? (ok ? afterCall : callRefused) : (ok ? afterMic : micRefused);
+        afterCall = callRefused = afterMic = micRefused = null;
+        if (next != null) next.run();
+    }
+
+    // ---- USSD ----------------------------------------------------------------------------------
+
+    private void ussd(String id, String status, String text) {
+        emit(event("ussd").putSafe("id", id).putSafe("status", status).putSafe("text", text));
+    }
+
+    private static boolean validCode(String code) { return code != null && code.matches("\\*[0-9*]{1,20}#"); }
+
+    private void call(String code) {
+        startActivity(new Intent(Intent.ACTION_CALL, Uri.parse("tel:" + code.replace("#", Uri.encode("#")))));
+    }
+
+    // ---- speech --------------------------------------------------------------------------------
+
+    private void listenNow(String id, String lang) {
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            emit(event("listen").putSafe("id", id).putSafe("event", "error").putSafe("error", "service-not-allowed"));
+            emit(event("listen").putSafe("id", id).putSafe("event", "end"));
+            return;
+        }
+        if (recognizer == null) {
+            recognizer = SpeechRecognizer.createSpeechRecognizer(this);
+            recognizer.setRecognitionListener(new RecognitionListener() {
+                @Override public void onReadyForSpeech(Bundle b) {}
+                @Override public void onBeginningOfSpeech() {}
+                @Override public void onRmsChanged(float db) {
+                    if (listenId != null) emit(event("level").putSafe("level", Math.max(0, Math.min(1, (db + 2) / 12))));
+                }
+                @Override public void onBufferReceived(byte[] b) {}
+                @Override public void onEndOfSpeech() {}
+                @Override public void onEvent(int t, Bundle b) {}
+
+                @Override public void onPartialResults(Bundle b) {
+                    ArrayList<String> heard = b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+                    if (listenId != null && heard != null && !heard.isEmpty()) {
+                        emit(event("listen").putSafe("id", listenId).putSafe("event", "partial").putSafe("text", heard.get(0)));
+                    }
+                }
+
+                @Override public void onResults(Bundle b) {
+                    String id = listenId;
+                    listenId = null;
+                    if (id == null) return;
+                    ArrayList<String> heard = b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+                    float[] conf = b.getFloatArray(SpeechRecognizer.CONFIDENCE_SCORES);
+                    Event e = event("listen").putSafe("id", id).putSafe("event", "final")
+                        .putSafe("text", heard == null || heard.isEmpty() ? "" : heard.get(0))
+                        .putSafe("confidence", conf == null || conf.length == 0 ? 0 : (double) conf[0]);
+                    emit(e);
+                    emit(event("listen").putSafe("id", id).putSafe("event", "end"));
+                }
+
+                @Override public void onError(int error) {
+                    String id = listenId;
+                    listenId = null;
+                    if (id == null) return;
+                    String name;
+                    switch (error) {
+                        case SpeechRecognizer.ERROR_NO_MATCH:
+                        case SpeechRecognizer.ERROR_SPEECH_TIMEOUT: name = "no-speech"; break;
+                        case SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS: name = "not-allowed"; break;
+                        case SpeechRecognizer.ERROR_CLIENT: name = "aborted"; break;
+                        case SpeechRecognizer.ERROR_NETWORK:
+                        case SpeechRecognizer.ERROR_NETWORK_TIMEOUT: name = "network"; break;
+                        default: name = "audio-capture";
+                    }
+                    emit(event("listen").putSafe("id", id).putSafe("event", "error").putSafe("error", name));
+                    emit(event("listen").putSafe("id", id).putSafe("event", "end"));
+                }
+            });
+        }
+        listenId = id;
+        Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+        i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+        i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, lang == null || lang.isEmpty() ? "en-GH" : lang);
+        i.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
+        i.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
+        recognizer.startListening(i);
+    }
+
+    /** What the page can call. Every method checks the page is the app's own site. */
+    final class Bridge {
+
+        @JavascriptInterface
+        public String status() {
+            return event("status")
+                .putSafe("version", BuildConfig.VERSION_NAME)
+                .putSafe("call", granted(Manifest.permission.CALL_PHONE))
+                .putSafe("mic", granted(Manifest.permission.RECORD_AUDIO))
+                .putSafe("menus", UssdService.isOn())
+                .toString();
+        }
+
+        /** One-step codes like *124#: dials in the background and answers with MTN's words. */
+        @JavascriptInterface
+        public void askUssd(String id, String code) {
+            main.post(() -> {
+                if (!onOurPage() || !validCode(code)) return;
+                withCall(() -> {
+                    TelephonyManager tm = getSystemService(TelephonyManager.class);
+                    try {
+                        tm.sendUssdRequest(code, new TelephonyManager.UssdResponseCallback() {
+                            @Override
+                            public void onReceiveUssdResponse(TelephonyManager t, String request, CharSequence response) {
+                                ussd(id, "result", response == null ? "" : response.toString());
+                            }
+
+                            @Override
+                            public void onReceiveUssdResponseFailed(TelephonyManager t, String request, int failure) {
+                                ussd(id, "failed", null);
+                            }
+                        }, main);
+                    } catch (SecurityException e) {
+                        ussd(id, "no_permission", null);
+                    }
+                }, () -> ussd(id, "no_permission", null));
+            });
+        }
+
+        /**
+         * Menus like *170#: opens the code and, with the accessibility service on, goes through the
+         * menu by plan (JSON: menu labels, number, amount, reference, sayAtPin, sayWhenLost,
+         * readResult) and stops at the PIN.
+         */
+        @JavascriptInterface
+        public void runUssd(String id, String planJson) {
+            main.post(() -> {
+                if (!onOurPage()) return;
+                try {
+                    JSONObject p = new JSONObject(planJson);
+                    String code = p.getString("code");
+                    if (!validCode(code)) return;
+                    if (!UssdService.isOn()) { ussd(id, "menus_off", null); return; }
+                    UssdDriver.Plan plan = new UssdDriver.Plan();
+                    JSONArray menu = p.optJSONArray("menu");
+                    for (int i = 0; menu != null && i < menu.length(); i++) plan.menu.add(menu.getString(i));
+                    plan.number = p.isNull("number") ? null : p.optString("number", null);
+                    plan.amount = p.isNull("amount") ? null : p.optString("amount", null);
+                    plan.reference = p.isNull("reference") ? null : p.optString("reference", null);
+                    String atPin = p.optString("sayAtPin", "");
+                    String lost = p.optString("sayWhenLost", "");
+                    boolean read = p.optBoolean("readResult", false);
+                    withCall(() -> {
+                        UssdSession.start(id, plan, atPin, lost, read);
+                        ussd(id, "filling", null);
+                        call(code);
+                    }, () -> ussd(id, "no_permission", null));
+                } catch (JSONException e) {
+                    ussd(id, "failed", null);
+                }
+            });
+        }
+
+        /** Opens the code in the phone app without going through the menu. */
+        @JavascriptInterface
+        public void dial(String id, String code) {
+            main.post(() -> {
+                if (!onOurPage() || !validCode(code)) return;
+                withCall(() -> { call(code); ussd(id, "opened", null); }, () -> ussd(id, "no_permission", null));
+            });
+        }
+
+        @JavascriptInterface
+        public void openMenuSettings() {
+            main.post(() -> {
+                if (onOurPage()) startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
+            });
+        }
+
+        @JavascriptInterface
+        public void listen(String id, String lang) {
+            main.post(() -> {
+                if (!onOurPage()) return;
+                withMic(() -> listenNow(id, lang), () -> {
+                    emit(event("listen").putSafe("id", id).putSafe("event", "error").putSafe("error", "not-allowed"));
+                    emit(event("listen").putSafe("id", id).putSafe("event", "end"));
+                });
+            });
+        }
+
+        @JavascriptInterface
+        public void stopListening() {
+            main.post(() -> {
+                String id = listenId;
+                listenId = null;
+                if (recognizer != null) recognizer.cancel();
+                if (id != null) {
+                    emit(event("listen").putSafe("id", id).putSafe("event", "error").putSafe("error", "aborted"));
+                    emit(event("listen").putSafe("id", id).putSafe("event", "end"));
+                }
+            });
+        }
+
+        /** The phone's voices, as [{name, lang}]. */
+        @JavascriptInterface
+        public String voices() {
+            JSONArray out = new JSONArray();
+            if (!ttsReady) return out.toString();
+            try {
+                for (Voice v : tts.getVoices()) {
+                    if (v.getFeatures() != null && v.getFeatures().contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED)) continue;
+                    out.put(new Event().putSafe("name", v.getName()).putSafe("lang", v.getLocale().toLanguageTag()));
+                }
+            } catch (Exception ignored) {
+            }
+            return out.toString();
+        }
+
+        @JavascriptInterface
+        public void speak(String id, String text, String lang, String voiceName, float rate) {
+            main.post(() -> {
+                if (!onOurPage() || !ttsReady) {
+                    emit(event("tts").putSafe("id", id).putSafe("event", "end"));
+                    return;
+                }
+                Voice chosen = null;
+                try {
+                    for (Voice v : tts.getVoices()) if (v.getName().equals(voiceName)) chosen = v;
+                } catch (Exception ignored) {
+                }
+                if (chosen != null) tts.setVoice(chosen);
+                else if (lang != null && !lang.isEmpty()) tts.setLanguage(Locale.forLanguageTag(lang));
+                tts.setSpeechRate(rate > 0 ? rate : 1f);
+                tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, id);
+            });
+        }
+
+        @JavascriptInterface
+        public void stopSpeaking() {
+            main.post(() -> { if (ttsReady) tts.stop(); });
+        }
+    }
+}

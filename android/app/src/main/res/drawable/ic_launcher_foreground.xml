@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- The glowing orb from the app's start screen. -->
+    <path android:pathData="M54,54m-22,0a22,22 0,1 1,44 0a22,22 0,1 1,-44 0">
+        <aapt:attr xmlns:aapt="http://schemas.android.com/aapt" name="android:fillColor">
+            <gradient android:type="radial" android:centerX="46" android:centerY="44"
+                android:gradientRadius="30">
+                <item android:offset="0" android:color="#FFFFFFFF" />
+                <item android:offset="0.12" android:color="#FF9BE8FF" />
+                <item android:offset="0.4" android:color="#FF2F8CFF" />
+                <item android:offset="0.75" android:color="#FF1A2FB8" />
+                <item android:offset="1" android:color="#FF0B0F3A" />
+            </gradient>
+        </aapt:attr>
+    </path>
+</vector>

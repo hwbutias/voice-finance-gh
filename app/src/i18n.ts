@@ -9,6 +9,7 @@ import { formatCedis, type Pesewas } from "../../src/money.js";
 import type { AssistantMessage, RequestSummary } from "./voice/session";
 import { TW_REVIEW } from "./review/tw-review";
 import { applyReview } from "./review/twi";
+import { inNativeApp } from "./native/bridge";
 
 export type Language = "en" | "tw";
 
@@ -1473,6 +1474,21 @@ const en = {
       opening: (code: string) => `Opening ${code} on your phone…`,
       copiedNumber: "The number is copied: paste it when MTN asks for it.",
       computer: "This opens your phone's dialer, so it only works on a phone. On a computer, open this site on your Android phone, or dial the code on your phone.",
+      native: {
+        asking: (code: string) => `Asking MTN (${code})…`,
+        filling: "Filling in MTN's menu for you…",
+        pin: "MTN is asking for your PIN. Type it on MTN's screen to approve. I never see your PIN.",
+        result: "MTN says:",
+        lost: "I couldn't follow MTN's menu from here. Please carry on yourself on MTN's screen.",
+        menusOff: (code: string) => `I opened ${code} for you to do yourself. To have me fill in MTN's menu next time, turn on “Voice Finance: fill in MTN menus” in Accessibility.`,
+        turnOn: "Turn on menu filling",
+        noPermission: "Allow Voice Finance to make phone calls, so it can dial MTN for you.",
+        failed: "MTN didn't answer. Try again, or open it yourself.",
+        sayAtPin: "Type your MoMo PIN on MTN's screen to approve. I never see your PIN.",
+        sayWhenLost: "I couldn't follow MTN's menu. Please carry on yourself.",
+        spokenResult: (text: string) => `MTN says: ${text}`,
+        getApp: "Get the Voice Finance Android app: it dials and fills in MTN's menu by itself, up to your PIN.",
+      },
     },
     changeAmount: "Change amount",
     changedNotice: "Details changed. Please review and confirm again.",
@@ -2955,6 +2971,21 @@ const tw: Strings = {
       opening: (code: string) => `Mebue ${code} wɔ wo fon so…`,
       copiedNumber: "Mayɛ nɔma no copy: fa hyɛ mu bere a MTN bisa.",
       computer: "Yei bue wo fon dialer, enti ɛyɛ adwuma wɔ fon so nko ara. Sɛ wowɔ kɔmputa so a, bue site yi wɔ wo Android fon so, anaa frɛ code no wɔ wo fon so.",
+      native: {
+        asking: (code: string) => `Merebisa MTN (${code})…`,
+        filling: "Meretumi MTN menu no ma wo…",
+        pin: "MTN rebisa wo PIN. Kyerɛw wɔ MTN screen no so na ama kwan. Minhu wo PIN da.",
+        result: "MTN se:",
+        lost: "Mantumi anni MTN menu no akyi. Yɛ sɛ wo ara kɔ so wɔ MTN screen no so.",
+        menusOff: (code: string) => `Mabue ${code} ama wo ara ayɛ. Sɛ wopɛ sɛ metumi MTN menu no ma wo daakye a, bue “Voice Finance: fill in MTN menus” wɔ Accessibility mu.`,
+        turnOn: "Bue menu tumi",
+        noPermission: "Ma Voice Finance kwan ma ɛnfrɛ, na atumi afrɛ MTN ama wo.",
+        failed: "MTN annye so. San hwehwɛ bio, anaa bue no wo ara.",
+        sayAtPin: "Type your MoMo PIN on MTN's screen to approve. I never see your PIN.",
+        sayWhenLost: "I couldn't follow MTN's menu. Please carry on yourself.",
+        spokenResult: (text: string) => `MTN se: ${text}`,
+        getApp: "Gye Voice Finance Android app no: ɛfrɛ na ɛtumi MTN menu no ankasa, kosi wo PIN so.",
+      },
     },
     plain: {
       title: "Mesrɛ wo, si so dua",
@@ -3208,6 +3239,28 @@ export function assistantText(message: AssistantMessage, language: Language): st
     case "ussd": {
       const h = message.handoff;
       const pin = en ? " You type your PIN on MTN's screen; I never see it." : " Wobɛkyerɛw wo PIN wɔ MTN screen no so; menhu da.";
+      // Inside the Android app the phone dials and fills in the menu itself: no "tap".
+      if (inNativeApp()) {
+        if (h.purpose === "send" && h.send) {
+          const number = `${h.send.national.slice(0, 3)} ${h.send.national.slice(3, 6)} ${h.send.national.slice(6)}`;
+          const ref = h.send.reference;
+          return en
+            ? `Sending ${formatCedis(h.send.amount)} to ${number}${ref ? `, reference “${ref}”` : ""}. I'm opening your MTN MoMo menu and filling it in.${pin}`
+            : `Merede ${formatCedis(h.send.amount)} akɔma ${number}${ref ? `, nkyerɛkyerɛmu “${ref}”` : ""}. Merebue wo MTN MoMo menu na meretumi mu ama wo.${pin}`;
+        }
+        switch (h.purpose) {
+          case "balance":
+            return en ? `I'm opening your MTN MoMo menu to check your balance.${pin}` : `Merebue wo MTN MoMo menu na mahwɛ wo sika.${pin}`;
+          case "airtime_balance":
+            return en ? "Checking your airtime with MTN…" : "Merehwɛ wo credit dodoɔ wɔ MTN hɔ…";
+          case "data":
+            return en ? "Opening *138# for MTN's data bundles." : "Merebue *138# ma MTN data bundles.";
+          case "mashup":
+            return en ? "Opening *567# for MTN Mashup." : "Merebue *567# ma MTN Mashup.";
+          default:
+            return en ? `I can't do that inside the app yet, but your MTN MoMo menu can. Opening *170#.${pin}` : `Mintumi nyɛ saa wɔ app yi mu nnya, nanso wo MTN MoMo menu betumi. Merebue *170#.${pin}`;
+        }
+      }
       if (h.purpose === "send" && h.send) {
         const number = `${h.send.national.slice(0, 3)} ${h.send.national.slice(3, 6)} ${h.send.national.slice(6)}`;
         const ref = h.send.reference;

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Voice Finance</string>
+    <string name="menus_label">Voice Finance: fill in MTN menus</string>
+    <string name="menus_description">When you ask Voice Finance to send money or check your balance, it opens MTN MoMo (*170#) and fills in the menu for you: the option, the number, the amount and the reference. It stops at the PIN: you type your PIN yourself, and Voice Finance never sees it. It only acts on the phone\'s USSD screens, only right after you ask, and for at most two minutes.</string>
+</resources>

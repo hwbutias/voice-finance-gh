@@ -849,6 +849,18 @@ PRD LANG-02 (Ghanaian English), BILL-07 (read the confirmation aloud), and the a
 - **Voice quality:** natural Ghanaian voices need Abena AI's key (built 18 Dec, off until `ABENA_API_KEY` is set). Without it the phone's own voice is used.
 - **Checks:** 1,335 unit tests, 30 browser tests. New browser tests use a stand-in microphone and voice: the app listens again after a reply, stops at MTN's menu and on "stop", reads codes without symbols, shows the computer note, and opens `*124#` by itself on an Android phone. Checked by hand on an emulated Android phone: the number is copied and the dialer request `tel:*170%23` is sent.
 
+## 19 Dec 2026 (evening): the Android app dials and fills in MTN's menu by itself (built, needs a real-phone check)
+
+- **Voice Finance for Android** (`android/`, owner's choice): the same app, plus what a website can't do. Details, install steps and safety rules: `android/README.md`.
+  - "Check my airtime": the phone sends `*124#` in the background. MTN's answer shows in the app and is read aloud. No dialer, no tap.
+  - Sending and MoMo balance: the phone opens `*170#` and an accessibility service goes through the menu by its words (Transfer Money → MoMo User → number → amount → reference; My Wallet → Check Balance). It **stops at the PIN**: the person types it, and the app never reads, types or keeps it. Anything unknown makes it stop and hand over.
+  - The phone's own speech recognition and voices (the WebView has neither), behind the same Web Speech code the site uses.
+  - Inside the app, replies don't say "tap"; the MTN card shows what the phone is doing and what MTN says (for example the recipient's registered name at the PIN screen).
+- **Download:** `/download/voice-finance.apk` on the site (32 KB). On Android browsers, the MTN card offers it. It's sideloaded for the pilot: Google restricts accessibility services on the Play Store.
+- **Not verified on a real phone yet:** there is no phone here. MTN's exact menu words are from the menu as known today; the app stops rather than guess if they differ. First real test: a small send on an MTN line.
+- Arkesel SMS rechecked against Arkesel's current spec (no change needed). A free sandbox test send was added: `npm run sms:check -- --test-send 024XXXXXXX`.
+- **Checks:** 1,348 unit tests, 5 Android tests (menu logic), 31 browser tests. The new browser test uses a stand-in phone: asked by voice, it dials `*124#` itself and reads MTN's answer aloud.
+
 ## Open decisions (not settled in code)
 Still open:
 - 4, the native Twi reviewer;

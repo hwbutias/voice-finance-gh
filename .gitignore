@@ -10,3 +10,7 @@ data/
 test-results/
 playwright-report/
 app/dist-live/
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties

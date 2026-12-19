@@ -37,6 +37,7 @@ const TYPES: Record<string, string> = {
   ".png": "image/png",
   ".json": "application/json",
   ".webmanifest": "application/manifest+json",
+  ".apk": "application/vnd.android.package-archive",
 };
 
 /** Sent with every page and file (the pages also carry their own Content-Security-Policy). */

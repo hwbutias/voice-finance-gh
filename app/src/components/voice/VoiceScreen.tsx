@@ -18,6 +18,7 @@ import { Orb } from "./Orb";
 import { ResultCard } from "./ResultCard";
 import { UssdCard } from "./UssdCard";
 import { onAndroid, telLink, type UssdHandoff } from "../../voice/ussd";
+import { runNativeUssd, type UssdUpdate } from "../../native/bridge";
 import { endsConversation } from "../../voice/conversation";
 
 type Props = {
@@ -123,10 +124,29 @@ export function VoiceScreen({ session, t, language, onClose, startTyping = false
    */
   const opened = useRef<UssdHandoff | null>(null);
   const [autoOpened, setAutoOpened] = useState<UssdHandoff | null>(null);
+  // Inside the Android app: the phone dials and fills in MTN's menu itself, no tap needed.
+  const [nativeRun, setNativeRun] = useState<{ handoff: UssdHandoff; update: UssdUpdate } | null>(null);
   useEffect(() => {
     const h = state.ussd;
     if (!h || opened.current === h) return;
     opened.current = h;
+    const speakOut = canSpeak && !muted;
+    const native = runNativeUssd(
+      h,
+      {
+        sayAtPin: speakOut && language === "en" ? t.voice.ussd.native.sayAtPin : null,
+        sayWhenLost: speakOut && language === "en" ? t.voice.ussd.native.sayWhenLost : null,
+        readResult: speakOut && language === "en" && !hideBalances,
+      },
+      (update) => {
+        setNativeRun((run) => (run && run.handoff !== h ? run : { handoff: h, update }));
+        // *124#: MTN's answer comes back while the app is open: read it out.
+        if (update.status === "result" && update.text && h.purpose === "airtime_balance" && speakOut && language === "en" && !hideBalances) {
+          voiceOut?.speak(t.voice.ussd.native.spokenResult(update.text));
+        }
+      },
+    );
+    if (native) return;
     if (!onAndroid()) return;
     const activation = (navigator as Navigator & { userActivation?: { isActive: boolean } }).userActivation;
     if (activation && !activation.isActive) return;
@@ -463,7 +483,7 @@ export function VoiceScreen({ session, t, language, onClose, startTyping = false
           </button>
         )}
 
-        {phase === "ready" && state.ussd && <UssdCard handoff={state.ussd} t={t} autoOpened={autoOpened === state.ussd} />}
+        {phase === "ready" && state.ussd && <UssdCard handoff={state.ussd} t={t} autoOpened={autoOpened === state.ussd} native={nativeRun?.handoff === state.ussd ? nativeRun.update : null} />}
 
         {phase === "ready" && state.cashHandoff && onOpenCash && (
           <button

@@ -1,0 +1,38 @@
+plugins {
+    id "com.android.application"
+}
+
+// The site the app opens. Override for a local check: ./gradlew assembleDebug -PappUrl=https://...
+def appUrl = project.findProperty("appUrl") ?: "https://voice-finance-test.onrender.com/"
+
+android {
+    namespace "gh.voicefinance.app"
+    compileSdk 35
+
+    defaultConfig {
+        applicationId "gh.voicefinance.app"
+        // 26 (Android 8): the first with TelephonyManager.sendUssdRequest.
+        minSdk 26
+        targetSdk 35
+        versionCode 1
+        versionName "0.1.0"
+        buildConfigField "String", "APP_URL", "\"${appUrl}\""
+    }
+
+    buildFeatures {
+        buildConfig true
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    testOptions {
+        unitTests.returnDefaultValues = true
+    }
+}
+
+dependencies {
+    testImplementation "junit:junit:4.13.2"
+}

@@ -1,0 +1,68 @@
+package gh.voicefinance.app;
+
+import static org.junit.Assert.assertEquals;
+
+import org.junit.Test;
+
+public class UssdDriverTest {
+
+    private static UssdDriver.Plan send() {
+        UssdDriver.Plan p = new UssdDriver.Plan();
+        p.menu.add("Transfer Money");
+        p.menu.add("MoMo User");
+        p.number = "0551234567";
+        p.amount = "5";
+        p.reference = "Transport";
+        return p;
+    }
+
+    @Test
+    public void walksTheSendMenuByWordsAndStopsAtThePin() {
+        UssdDriver d = new UssdDriver(send());
+        assertEquals("REPLY 1", d.next("Welcome\n1) Transfer Money\n2) MoMoPay & Pay Bill\n3) Airtime & Bundles").toString());
+        assertEquals("REPLY 1", d.next("Transfer Money\n1. MoMo User\n2. Non MoMo User\n3. Other Networks").toString());
+        assertEquals("REPLY 0551234567", d.next("Enter mobile number").toString());
+        assertEquals("REPLY 0551234567", d.next("Confirm number").toString());
+        assertEquals("REPLY 5", d.next("Enter amount").toString());
+        assertEquals("REPLY Transport", d.next("Enter Reference").toString());
+        assertEquals("PIN", d.next("Transfer GHS 5.00 to KOFI MENSAH. Enter MM PIN to confirm").toString());
+    }
+
+    @Test
+    public void choosesByLabelWhateverTheNumber() {
+        UssdDriver d = new UssdDriver(send());
+        assertEquals("REPLY 4", d.next("1) Airtime\n2) Bills\n4) Transfer Money").toString());
+        assertEquals("REPLY 2", d.next("1) Non MoMo User\n2) MoMo User").toString());
+    }
+
+    @Test
+    public void aMenuOptionNamedPinIsNotThePinQuestion() {
+        UssdDriver.Plan p = new UssdDriver.Plan();
+        p.menu.add("My Wallet");
+        p.menu.add("Check Balance");
+        UssdDriver d = new UssdDriver(p);
+        assertEquals("REPLY 6", d.next("1) Transfer Money\n6) My Wallet").toString());
+        assertEquals("REPLY 1", d.next("My Wallet\n1) Check Balance\n2) Change PIN").toString());
+        assertEquals("PIN", d.next("Enter PIN").toString());
+    }
+
+    @Test
+    public void stopsOnAnUnknownMenuARepeatOrTooManySteps() {
+        assertEquals("LOST", new UssdDriver(send()).next("1) Something new\n2) Other").toString());
+        UssdDriver d = new UssdDriver(send());
+        assertEquals("REPLY 0551234567", d.next("Invalid number. Enter mobile number").toString());
+        assertEquals("LOST", d.next("Invalid number. Enter mobile number").toString());
+        UssdDriver.Plan p = send();
+        p.maxReplies = 1;
+        UssdDriver short1 = new UssdDriver(p);
+        short1.next("Enter amount");
+        assertEquals("LOST", short1.next("Enter mobile number").toString());
+    }
+
+    @Test
+    public void nothingToFillMeansStop() {
+        UssdDriver.Plan p = new UssdDriver.Plan();
+        assertEquals("LOST", new UssdDriver(p).next("Enter amount").toString());
+        assertEquals("LOST", new UssdDriver(p).next("").toString());
+    }
+}
