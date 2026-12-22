@@ -1244,6 +1244,7 @@ activityMenu.ask,activityMenu,Change freely,,Did it go through? I'll keep it in 
 activityMenu.yes,activityMenu,Change freely,,It went through,Ɛkɔeɛ,,,,
 activityMenu.no,activityMenu,Change freely,,It didn't,Ɛankɔ,,,,
 activityMenu.saved,activityMenu,Change freely,,Saved in Activity.,Yɛakora wɔ Activity mu.,,,,
+activityMenu.search,activityMenu,Change freely,,"Search: a name, number, network or amount","Hwehwɛ: din, nɔma, network anaa sika dodoɔ",,,,
 activityMenu.kind.send,activityMenu,Change freely,,Sent money,Somaa sika,,,,
 activityMenu.kind.bill,activityMenu,Change freely,,Paid a bill,Tuaa ka,,,,
 activityMenu.kind.bank_send,activityMenu,Change freely,,Bank transfer,Bank transfer,,,,

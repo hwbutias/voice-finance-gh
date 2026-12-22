@@ -414,6 +414,17 @@ test("Activity: a send through the MoMo menu is kept, with how it went", async (
   await expect(list).toContainText("Sent money · 0207654321");
   await expect(list).toContainText("GH₵7.00");
   await expect(list).toContainText("Went through · you said");
+  // Searchable: by number, and nothing for a name that isn't there.
+  await page.locator("#activity-search").fill("0207654321");
+  await expect(list).toContainText("0207654321");
+  await page.locator("#activity-search").fill("nobody-like-this");
+  await expect(page.getByTestId("menu-activity")).toHaveCount(0);
+  await page.locator("#activity-search").fill("");
+  // Real spending insights count it.
+  await page.getByRole("navigation").getByRole("button", { name: "Chat" }).click();
+  await page.locator("#assistant-text").fill("How much did I spend this week?");
+  await page.locator("#assistant-text").press("Enter");
+  await expect(page.locator("li").last()).toContainText("GH₵7.00");
 });
 
 test("talking hands-free: it listens again after each spoken reply, until 'stop'", async ({ page }) => {
