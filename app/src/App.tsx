@@ -457,20 +457,30 @@ export function App() {
       // Real mode: nothing to fetch until someone has signed in (sign-in reloads).
       if (ok && (!LIVE || sessionToken())) reloadApi();
       if (ok && sessionToken() && deviceAlertsOn()) void refreshPush(new ApiClient(), language, hidden);
-      if (ok)
+      // Twi listening and the Twi voice: asked until the server answers. The free test server is
+      // often still waking up when the app opens, and one failed check left Twi silent all session.
+      let tries = 0;
+      const speechStatus = () => {
         void new ApiClient()
           .call<{ twi: boolean; twiVoice?: boolean; englishVoice?: boolean }>("GET", "/speech/status")
           .then((answer) => {
             if (!live) return;
-            setTwiSpeechOn(answer.ok && answer.body.twi === true);
-            voiceOut.twiOn = answer.ok && answer.body.twiVoice === true;
-            voiceOut.englishOn = answer.ok && answer.body.englishVoice === true;
+            if (!answer.ok) throw new Error("not yet");
+            setTwiSpeechOn(answer.body.twi === true);
+            voiceOut.twiOn = answer.body.twiVoice === true;
+            voiceOut.englishOn = answer.body.englishVoice === true;
             setTwiVoiceOn(voiceOut.twiOn);
           })
-          .catch(() => {});
+          .catch(() => {
+            if (live && ++tries < 40) speechTimer = setTimeout(speechStatus, 3_000);
+          });
+      };
+      speechStatus();
     });
+    let speechTimer: ReturnType<typeof setTimeout> | undefined;
     return () => {
       live = false;
+      clearTimeout(speechTimer);
     };
   }, [data, apiGateway, apiAutomation, apiAgent, apiAccounts, apiActivity]);
   /** Everything from the server again (after signing in or out, the user may be someone else). */

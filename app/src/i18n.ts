@@ -3449,6 +3449,12 @@ export function assistantText(message: AssistantMessage, language: Language, n =
       return en
         ? `I couldn't find ${message.name} in your phone's contacts. Say their number, like “Send 20 cedis to 024 123 4567”.`
         : `Mannhu ${message.name} wɔ wo fon contacts mu. Ka ne nɔma, sɛ “Fa sidi 20 kɔma 024 123 4567”.`;
+    case "who_is": {
+      const r = message.relation.replace(/^(?:my|me|wo)\s+/i, "");
+      return en
+        ? vary([`Who's your ${r}? Type their name as it's saved in your phone, or their number.`, `What's your ${r}'s name or number?`, `Sure. Which contact is your ${r}? A name or a number is fine.`])
+        : `Hwan ne wo ${r}? Kyerɛw ne din sɛdeɛ ɛwɔ wo fon mu, anaa ne nɔma.`;
+    }
     case "contacts_denied":
       return en
         ? `I can't look up ${message.name} because contact access was declined on your phone. Say their number instead, or allow Contacts for Voice Finance in your phone's settings.`

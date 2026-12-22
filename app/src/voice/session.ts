@@ -108,6 +108,8 @@ export type AssistantMessage =
   | { kind: "ussd_need_number" }
   /** The phone's contacts were searched for a name and nobody matched. */
   | { kind: "contact_not_found"; name: string }
+  /** "Send my sister 50": a relation, not a name. Asks who they are; the next answer completes the send. */
+  | { kind: "who_is"; relation: string }
   /** The person said no to contact access on the phone. */
   | { kind: "contacts_denied"; name: string }
   | { kind: "ussd_confirm"; handoff: UssdHandoff }
@@ -199,7 +201,8 @@ export type RuleControl = {
 };
 
 /** n: how many earlier replies of the same kind this conversation has had, so a repeat can be worded differently. */
-export type Message = { from: "user"; text: string } | { from: "assistant"; message: AssistantMessage; n?: number };
+/** lang: "tw" when the person wrote or spoke Twi, so this reply is shown and said in Twi whatever the app's language. */
+export type Message = { from: "user"; text: string } | { from: "assistant"; message: AssistantMessage; n?: number; lang?: "tw" };
 
 /**
  * An account the user can pay from, offered when they didn't name one, with what
@@ -901,6 +904,12 @@ export class VoiceSession {
       const words = r.name.trim().toLowerCase();
       const saved = this.recipients.byNickname(r.name) ?? this.recipients.saved().find((s) => s.registeredName.toLowerCase() === words) ?? null;
       national = saved?.national ?? null;
+      // "my sister", "my landlord": nobody is saved under that word in a phone book, so ask who,
+      // and let the next short answer ("Ama", "024 123 4567") complete this same send.
+      if (national === null && isRelation(words)) {
+        this.followUp = { words: withoutRelation(this.lastWords, words), missing: intent.amountMinor === null ? ["amount", "recipient"] : ["recipient"] };
+        return this.speak(run, { kind: "who_is", relation: words }, "ready");
+      }
       // Not saved here: the phone's own contacts (Android app), searched on the phone.
       if (national === null && this.phoneContacts && intent.amountMinor !== null) {
         const found = await this.phoneContacts(r.name);
@@ -1576,7 +1585,7 @@ export class VoiceSession {
     const n = this.state.messages.filter((m) => m.from === "assistant" && m.message.kind === message.kind).length;
     await this.enter(run, "speaking", {
       ...patch,
-      messages: [...this.state.messages, n > 0 ? { from: "assistant", message, n } : { from: "assistant", message }],
+      messages: [...this.state.messages, { from: "assistant", message, ...(n > 0 ? { n } : {}), ...(this.state.language === "tw" ? { lang: "tw" as const } : {}) }],
     });
     await this.wait(run, 1200);
     await this.enter(run, then);
@@ -1687,6 +1696,27 @@ export function joinFollowUp(followUp: { words: string; missing: ReadonlyArray<"
   if (followUp.missing.length === 2) return `send ${said}`;
   if (followUp.missing[0] === "recipient") return `${followUp.words} to ${said.replace(/^to\s+/i, "")}`;
   return `${followUp.words} ${said}`;
+}
+
+const RELATIONS = new Set([
+  "sister", "sis", "sista", "brother", "bro", "mum", "mom", "mummy", "mommy", "mother", "mama", "maame", "dad", "daddy", "father", "papa", "dada",
+  "wife", "husband", "son", "daughter", "auntie", "aunty", "aunt", "uncle", "cousin", "nephew", "niece", "grandma", "grandmother", "grandpa", "grandfather", "nana",
+  "landlord", "landlady", "friend", "boss", "pastor", "girlfriend", "boyfriend", "babe", "baby", "fiancee", "fiance", "nuabaa", "nuabarima", "wofa", "sewaa",
+]);
+
+/** A word for who someone is to you ("sister", "landlord"), not their name. */
+export function isRelation(words: string): boolean {
+  return RELATIONS.has(words.trim().toLowerCase().replace(/^(?:my|me|wo)\s+/, "").replace(/'s$/, ""));
+}
+
+/** The request without "(to) my sister", so the answer to "who's your sister?" can take its place. */
+export function withoutRelation(text: string, relation: string): string {
+  const r = relation.trim().toLowerCase().replace(/^(?:my|me|wo)\s+/, "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return text
+    .replace(new RegExp(`\\b(?:to\\s+|for\\s+)?(?:my|me|wo)\\s+${r}\\b`, "i"), " ")
+    .replace(new RegExp(`\\b${r}\\b`, "i"), " ")
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
 /** Ghana mobile numbers only, one entry per name and number, at most 10. */

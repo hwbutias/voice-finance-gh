@@ -166,3 +166,41 @@ describe("not the same words every time", () => {
     expect(assistantText({ kind: "small_talk", topic: "greeting" }, "tw", 1)).toBe(assistantText({ kind: "small_talk", topic: "greeting" }, "tw", 0));
   });
 });
+
+describe("'send my sister 50': a relation, not a name", () => {
+  it("asks who, then the answer completes the same send", async () => {
+    const { LocalGateway } = await import("./gateway");
+    const noAccounts = Object.assign(new LocalGateway(), { balances: async () => [] });
+    const assistant = new ByWords({
+      "abeg send my sister 50 cedis": { ok: true, draft: draft({ source_account_id: null, amount_minor: 5000, recipient: { type: "contact_name", name: "my sister" } }) },
+      "abeg send 50 cedis to 024 412 3456": { ok: true, draft: draft({ source_account_id: null, amount_minor: 5000, recipient: { type: "phone_number", e164: "+233244123456", national: "0244123456" } }) },
+    });
+    const voice = new VoiceSession({ delay: async () => {}, assistant, gateway: noAccounts, ussd: true, unavailable: ["bills", "cash", "rules", "bank"] });
+    await voice.ask("abeg send my sister 50 cedis");
+    expect(last(voice)).toEqual({ kind: "who_is", relation: "my sister" });
+    expect(assistantText({ kind: "who_is", relation: "my sister" }, "en")).toBe("Who's your sister? Type their name as it's saved in your phone, or their number.");
+    await voice.ask("024 412 3456");
+    expect(assistant.asked.at(-1)).toBe("abeg send 50 cedis to 024 412 3456");
+    expect(last(voice)).toMatchObject({ kind: "ussd_confirm", handoff: { send: { amount: 5000, national: "0244123456" } } });
+  });
+
+  it("knows relation words, and takes them out of the sentence", async () => {
+    const { isRelation, withoutRelation } = await import("./session");
+    expect(isRelation("my sister")).toBe(true);
+    expect(isRelation("landlord")).toBe(true);
+    expect(isRelation("Ama")).toBe(false);
+    expect(withoutRelation("abeg send my sister 50 cedis", "my sister")).toBe("abeg send 50 cedis");
+    expect(withoutRelation("send 20 to my mum for food", "mum")).toBe("send 20 for food");
+  });
+});
+
+describe("Twi in, Twi out", () => {
+  it("a reply to Twi words is marked to be shown and said in Twi", async () => {
+    const voice = new VoiceSession({ delay: async () => {}, assistant: new ByWords({}) });
+    await voice.ask("maakye");
+    const reply = voice.getState().messages.at(-1);
+    expect(reply).toMatchObject({ from: "assistant", lang: "tw" });
+    await voice.ask("hello");
+    expect(voice.getState().messages.at(-1)).not.toHaveProperty("lang");
+  });
+});

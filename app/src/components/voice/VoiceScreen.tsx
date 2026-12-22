@@ -125,15 +125,17 @@ export function VoiceScreen({ session, t, language, onClose, startTyping = false
   useEffect(() => {
     if (!canSpeak || muted || latest?.from !== "assistant" || spoken.current === latest) return;
     spoken.current = latest;
-    const text = spokenReply(latest.message, { language, hideBalances, twi: canSpeak, n: latest.n });
+    // Said in Twi when the person used Twi and there's a Twi voice; otherwise in the app's language.
+    const say = latest.lang === "tw" && voiceOut?.canSpeak?.("tw") ? "tw" : language;
+    const text = spokenReply(latest.message, { language: say, hideBalances, twi: say === "tw" ? true : canSpeak, n: latest.n });
     if (!text) return;
-    setSaying({ text: assistantText(latest.message, language, latest.n), start: Date.now(), ms: Math.max(1500, text.length * 65) });
+    setSaying({ text: assistantText(latest.message, say, latest.n), start: Date.now(), ms: Math.max(1500, text.length * 65) });
     const after = () => {
       setSaying(null);
       relistenRef.current();
     };
-    if (language === "en") voiceOut?.speak(text, after);
-    else voiceOut?.speakIn?.(text, language, after);
+    if (say === "en") voiceOut?.speak(text, after);
+    else voiceOut?.speakIn?.(text, say, after);
   }, [latest, canSpeak, muted, language, hideBalances, voiceOut]);
   // A reply that can't be spoken (muted, no voice) ends the conversation: it needs the voice.
   useEffect(() => {
@@ -450,7 +452,7 @@ export function VoiceScreen({ session, t, language, onClose, startTyping = false
                 ref={i === state.messages.length - 1 ? lastMessage : undefined}
                 className="max-w-[85%] rounded-2xl rounded-bl-md border border-line bg-surface px-4 py-2.5 leading-[1.45]"
               >
-                {assistantText(m.message, language, m.n)}
+                {assistantText(m.message, m.lang ?? language, m.n)}
               </li>
             ),
           )}
