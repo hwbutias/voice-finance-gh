@@ -616,8 +616,11 @@ test.describe("inside the Android app: scanning a bill", () => {
       const w = window as unknown as Record<string, any>;
       // The words the phone read from the photo (the photo itself never reaches the page).
       const read = "ELECTRICITY COMPANY OF GHANA\nMeter No: 0123 4567 890\nPrevious balance GHS 20.00\nAmount Due: GHS 120.50";
-      const install = () => {
-        if (!w.VFNative) return setTimeout(install, 5);
+      const install = (): void => {
+        if (!w.VFNative) {
+          setTimeout(install, 5);
+          return;
+        }
         w.VFNative.scanBill = (id: string) => setTimeout(() => w.__vfNative?.emit(JSON.stringify({ type: "scan", id, text: read, error: null })), 30);
       };
       install();

@@ -86,7 +86,7 @@ function BillConfirm({ bill, t, onSend, onCancel }: { bill: NonNullable<UssdHand
         <button
           type="button"
           onClick={onSend}
-          className="min-h-12 rounded-2xl bg-brand font-medium text-white focus-visible:outline-2 focus-visible:outline-accent dark:bg-[linear-gradient(90deg,#1463f3,#853bff)]"
+          className="min-h-12 rounded-2xl bg-brand font-medium text-white focus-visible:outline-2 focus-visible:outline-accent dark:bg-accent dark:text-brand"
         >
           {u.confirm.pay}
           {bill.amount !== null ? ` ${formatCedis(bill.amount)}` : ""}
