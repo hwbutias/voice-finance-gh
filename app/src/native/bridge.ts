@@ -21,6 +21,8 @@ export type NativeApi = {
   stopSpeaking(): void;
   /** Newer apps only: search the phone's contacts for one name (answers with a "contacts" event). */
   findContacts?(id: string, name: string): void;
+  /** Newer apps only: the phone's own click sound and a light buzz for a tap. */
+  tap?(): void;
 };
 
 export type UssdStatus =

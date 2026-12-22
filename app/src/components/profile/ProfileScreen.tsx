@@ -8,6 +8,7 @@ import type { AccountsBackend } from "../../accounts/store";
 import type { Language, Strings } from "../../i18n";
 import type { Profile } from "../../onboarding/flow";
 import { ICON } from "../icon";
+import { setTapSounds, tapSoundsOn } from "../../feedback/tap";
 
 export type ProfileSettings = {
   language: Language;
@@ -95,6 +96,7 @@ export function ProfileScreen(props: Props) {
   const accountsState = useSyncExternalStore(props.accounts.subscribe, props.accounts.getState);
   const defaultAccount = accountsState.accounts.find((a) => a.isDefault && a.status === "connected");
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [tapSounds, setTapSoundsState] = useState(tapSoundsOn);
   const [closing, setClosing] = useState<"no" | "asking" | "busy" | "payments_in_progress" | "failed">("no");
   const [understood, setUnderstood] = useState(false);
   const closeAccount = async () => {
@@ -199,6 +201,16 @@ export function ProfileScreen(props: Props) {
         <Section title={p.sections.voice}>
           <Toggle label={p.voiceConsent} help={settings.voiceConsent ? p.voiceConsentOn : p.voiceConsentOff} on={settings.voiceConsent} onChange={props.onVoiceConsent} t={t} />
           <Toggle label={p.spokenReplies} help={p.spokenRepliesHelp} on={settings.spokenReplies} onChange={props.onSpokenReplies} t={t} />
+          <Toggle
+            label={p.tapSounds}
+            help={p.tapSoundsHelp}
+            on={tapSounds}
+            onChange={(on) => {
+              setTapSounds(on);
+              setTapSoundsState(on);
+            }}
+            t={t}
+          />
         </Section>
 
         <Section title={p.sections.privacy}>

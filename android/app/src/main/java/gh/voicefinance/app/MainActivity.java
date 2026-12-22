@@ -77,7 +77,20 @@ public class MainActivity extends Activity implements UssdSession.Listener {
 
         web = new WebView(this);
         web.setBackgroundColor(Color.parseColor("#080d25"));
-        setContentView(web);
+        // Android 15 draws every app edge to edge: the page would sit under the status bar and the
+        // phone's back/home buttons (the onboarding Continue button was hidden there). The page sits
+        // in a frame padded by the bars, the camera cut-out and the keyboard.
+        android.widget.FrameLayout root = new android.widget.FrameLayout(this);
+        root.setBackgroundColor(Color.parseColor("#080d25"));
+        root.addView(web, new android.widget.FrameLayout.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT));
+        if (android.os.Build.VERSION.SDK_INT >= 35) {
+            root.setOnApplyWindowInsetsListener((v, insets) -> {
+                android.graphics.Insets bars = insets.getInsets(android.view.WindowInsets.Type.systemBars() | android.view.WindowInsets.Type.displayCutout() | android.view.WindowInsets.Type.ime());
+                v.setPadding(bars.left, bars.top, bars.right, bars.bottom);
+                return insets;
+            });
+        }
+        setContentView(root);
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
@@ -405,6 +418,15 @@ public class MainActivity extends Activity implements UssdSession.Listener {
 
     /** What the page can call. Every method checks the page is the app's own site. */
     final class Bridge {
+
+        /** A tap on a button: the phone's own click sound and a light buzz (both follow the phone's touch settings). */
+        @JavascriptInterface
+        public void tap() {
+            main.post(() -> {
+                web.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY);
+                web.playSoundEffect(android.view.SoundEffectConstants.CLICK);
+            });
+        }
 
         @JavascriptInterface
         public String status() {
