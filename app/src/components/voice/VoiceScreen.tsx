@@ -13,7 +13,7 @@ import { ApprovalSheet } from "./ApprovalSheet";
 import { ConfirmCard } from "./ConfirmCard";
 import { ConsentSheet } from "./ConsentSheet";
 import { giveVoiceConsent, hasVoiceConsent, withdrawVoiceConsent } from "../../voice/speech";
-import { repliesMuted, setRepliesMuted, spokenReply, type SpeechOutput } from "../../voice/voice-out";
+import { repliesMuted, sayMoney, setRepliesMuted, speakable, spokenReply, type SpeechOutput } from "../../voice/voice-out";
 import { Orb } from "./Orb";
 import { ResultCard } from "./ResultCard";
 import { UssdCard } from "./UssdCard";
@@ -125,9 +125,9 @@ export function VoiceScreen({ session, t, language, onClose, startTyping = false
   useEffect(() => {
     if (!canSpeak || muted || latest?.from !== "assistant" || spoken.current === latest) return;
     spoken.current = latest;
-    const text = spokenReply(latest.message, { language, hideBalances, twi: canSpeak });
+    const text = spokenReply(latest.message, { language, hideBalances, twi: canSpeak, n: latest.n });
     if (!text) return;
-    setSaying({ text: assistantText(latest.message, language), start: Date.now(), ms: Math.max(1500, text.length * 65) });
+    setSaying({ text: assistantText(latest.message, language, latest.n), start: Date.now(), ms: Math.max(1500, text.length * 65) });
     const after = () => {
       setSaying(null);
       relistenRef.current();
@@ -165,7 +165,8 @@ export function VoiceScreen({ session, t, language, onClose, startTyping = false
         setNativeRun((run) => (run && run.handoff !== h ? run : { handoff: h, update }));
         // *124#: MTN's answer comes back while the app is open: read it out.
         if (update.status === "result" && update.text && h.purpose === "airtime_balance" && speakOut && language === "en" && !hideBalances) {
-          voiceOut?.speak(t.voice.ussd.native.spokenResult(update.text));
+          // MTN writes "GHS5.00": said as "5 Ghana cedis", the number first.
+          voiceOut?.speak(speakable(sayMoney(t.voice.ussd.native.spokenResult(update.text))));
         }
       },
     );
@@ -449,7 +450,7 @@ export function VoiceScreen({ session, t, language, onClose, startTyping = false
                 ref={i === state.messages.length - 1 ? lastMessage : undefined}
                 className="max-w-[85%] rounded-2xl rounded-bl-md border border-line bg-surface px-4 py-2.5 leading-[1.45]"
               >
-                {assistantText(m.message, language)}
+                {assistantText(m.message, language, m.n)}
               </li>
             ),
           )}

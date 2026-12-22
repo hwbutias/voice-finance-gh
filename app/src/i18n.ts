@@ -3168,18 +3168,22 @@ export function formatTime(iso: string): string {
 
 /** Turn an assistant message into text in the chosen language (Twi: unreviewed draft). */
 /** Replies to everyday chat. Plain and short; every one says what to try next. */
-function smallTalkText(topic: SmallTalkTopic, en: boolean): string {
+function smallTalkText(topic: SmallTalkTopic, en: boolean, vary: (options: readonly string[]) => string): string {
   switch (topic) {
     case "greeting":
       return en
-        ? "Hello! I'm here to help with your money. You can say things like “Send Ama 20 cedis”, “Check my airtime” or “Show my balance”. What would you like to do?"
+        ? vary([
+            "Hello! I'm here to help with your money. You can say things like “Send Ama 20 cedis”, “Check my airtime” or “Show my balance”. What would you like to do?",
+            "Hi again! What can I do for you?",
+            "Hello! Ready when you are. Send money, check airtime, buy data: just say it.",
+          ])
         : "Agoo, akwaaba! Mewɔ ha sɛ mɛboa wo wɔ wo sika ho. Wobɛtumi aka sɛ “Fa sidi 20 kɔma Ama”, “Hwɛ me credit” anaa “Kyerɛ me sika dodoɔ”. Dɛn na wopɛ sɛ yɛyɛ?";
     case "how_are_you":
       return en
-        ? "I'm doing well, thank you for asking! How can I help with your money today?"
+        ? vary(["I'm doing well, thank you for asking! How can I help with your money today?", "Still doing great, thanks! What do you need?", "All good here. And you? Tell me what you'd like to do."])
         : "Me ho yɛ, meda wo ase sɛ wobisaeɛ! Ɛnnɛ, dɛn na menyɛ mmoa wo wɔ wo sika ho?";
     case "thanks":
-      return en ? "You're welcome! Anything else I can do for you?" : "Ɛnna ase! Biribi foforɔ wɔ hɔ a menyɛ mma wo?";
+      return en ? vary(["You're welcome! Anything else I can do for you?", "Anytime!", "My pleasure. I'm here if you need anything else."]) : "Ɛnna ase! Biribi foforɔ wɔ hɔ a menyɛ mma wo?";
     case "identity":
       return en
         ? "I'm Voice Finance, your money assistant. I'm a computer program, not a person. I get payments and MoMo menus ready from what you type or say, in English or Twi. You always approve on your own phone, and I never see your PIN."
@@ -3191,14 +3195,20 @@ function smallTalkText(topic: SmallTalkTopic, en: boolean): string {
         ? "Sorry about that. I understand short, direct requests best. Try one of these: “Send Ama 20 cedis”, “Send 50 to 024 123 4567”, “Check my airtime”, “Buy data”, or tap a suggestion below."
         : "Kafra. Mete nkyerɛkyerɛ tiawa a ɛda adi no ase yie. Sɔ yeinom mu baako hwɛ: “Fa sidi 20 kɔma Ama”, “Fa 50 kɔma 024 123 4567”, “Hwɛ me credit”, “Tɔ data”, anaa mia nea ɛwɔ aseɛ ha no baako.";
     case "okay":
-      return en ? "Okay. Tell me when you're ready, for example “Send Ama 20 cedis”." : "Yoo. Ka kyerɛ me berɛ a woasiesie wo ho, sɛ nhwɛsoɔ “Fa sidi 20 kɔma Ama”.";
+      return en ? vary(["Okay. Tell me when you're ready, for example “Send Ama 20 cedis”.", "Alright. I'm listening.", "Sure. What next?"]) : "Yoo. Ka kyerɛ me berɛ a woasiesie wo ho, sɛ nhwɛsoɔ “Fa sidi 20 kɔma Ama”.";
     case "capabilities":
       return en ? "Ask me to send money, check your airtime or buy data." : "Ka sɛ mensoma sika, menhwɛ wo credit anaa mentɔ data.";
   }
 }
 
-export function assistantText(message: AssistantMessage, language: Language): string {
+/**
+ * The words for one reply. n (0 the first time) lets a repeat of the same kind of reply be
+ * worded differently, so the assistant doesn't sound the same every time. English only for
+ * now: the Twi wording stays the one being reviewed.
+ */
+export function assistantText(message: AssistantMessage, language: Language, n = 0): string {
   const en = language === "en";
+  const vary = (options: readonly string[]) => options[n % options.length]!;
   switch (message.kind) {
     case "clarify_recipient":
       return en
@@ -3285,9 +3295,12 @@ export function assistantText(message: AssistantMessage, language: Language): st
       }
       const amount = message.missing.includes("amount");
       const recipient = message.missing.includes("recipient");
-      if (amount && recipient) return en ? "Sure. How much, and to whom? For example: “Ama 20” or “50 cedis to 024 123 4567”." : "Yoo. Sɛn, na hwan na wopɛ sɛ wode kɔma? Sɛ nhwɛsoɔ: “Ama 20” anaa “sidi 50 kɔma 024 123 4567”.";
-      if (amount) return en ? "How much should I send? Just type the amount, like “20”." : "Sɛn na memfa nkɔ? Kyerɛw sika dodoɔ no ara kwa, te sɛ “20”.";
-      return en ? "Who should I send it to? Just type their name or number." : "Hwan na memfa nkɔma no? Kyerɛw ne din anaa ne nɔma ara kwa.";
+      if (amount && recipient)
+        return en
+          ? vary(["Sure. How much, and to whom? For example: “Ama 20” or “50 cedis to 024 123 4567”.", "Okay. Who should get it, and how much?", "Happy to help. Tell me the name or number, and the amount."])
+          : "Yoo. Sɛn, na hwan na wopɛ sɛ wode kɔma? Sɛ nhwɛsoɔ: “Ama 20” anaa “sidi 50 kɔma 024 123 4567”.";
+      if (amount) return en ? vary(["How much should I send? Just type the amount, like “20”.", "And how much?", "What amount should I send?"]) : "Sɛn na memfa nkɔ? Kyerɛw sika dodoɔ no ara kwa, te sɛ “20”.";
+      return en ? vary(["Who should I send it to? Just type their name or number.", "And who is it for? A name or a number is fine.", "Who should get it?"]) : "Hwan na memfa nkɔma no? Kyerɛw ne din anaa ne nɔma ara kwa.";
     }
     case "only_transfers":
       if (message.limited)
@@ -3298,7 +3311,7 @@ export function assistantText(message: AssistantMessage, language: Language): st
         ? "By typing, I can send money, buy airtime and data, pay bills, withdraw or deposit cash at an agent, draft an automatic rule, and check balances for now. Other tasks are on the Home screen."
         : "Seesei de, sɛ wokyerɛw a, metumi asoma sika, atɔ airtime ne data, atua ka, ayi anaa de sika agu mu wɔ agent hɔ, yɛ mmara a ɛyɛ ne ho adwuma ho draft, na mahwɛ wo sika dodoɔ. Nneɛma foforɔ wɔ Home so.";
     case "small_talk":
-      return smallTalkText(message.topic, en);
+      return smallTalkText(message.topic, en, vary);
     case "plan":
       return en
         ? `I'll do these one at a time, and you'll approve each one on its own: ${message.items.map((item, i) => `${i + 1}. ${requestText(item, true)}`).join(" ")}`
@@ -3418,13 +3431,20 @@ export function assistantText(message: AssistantMessage, language: Language): st
       if (!send) return "";
       const number = `${send.national.slice(0, 3)} ${send.national.slice(3, 6)} ${send.national.slice(6)}`;
       return en
-        ? `Please confirm: send ${formatCedis(send.amount)} to ${number}${send.reference ? `, reference “${send.reference}”` : ""}, with your MTN MoMo. Say yes or no. I'll stop at the PIN for you.`
+        ? (() => {
+            const what = `${formatCedis(send.amount)} to ${number}${send.reference ? `, reference “${send.reference}”` : ""}`;
+            return vary([
+              `Please confirm: send ${what}, with your MTN MoMo. Say yes or no. I'll stop at the PIN for you.`,
+              `Just to be sure: ${what}, from your MTN MoMo. Shall I go ahead? Say yes or no. I'll stop at the PIN.`,
+              `Got it: ${what} with MTN MoMo. Is that right? Say yes or no, and I'll stop at the PIN for you.`,
+            ]);
+          })()
         : `Mesrɛ wo si so dua: de ${formatCedis(send.amount)} kɔma ${number}${send.reference ? `, nkyerɛkyerɛmu “${send.reference}”` : ""}, fa wo MTN MoMo so. Ka aane anaa daabi. Mɛgyina PIN no so ama wo.`;
     }
     case "ussd_confirm_again":
       return en ? "Say yes to send, or no to cancel." : "Ka aane na yɛasoma, anaa daabi na yɛagyae.";
     case "ussd_cancelled":
-      return en ? "Cancelled. Nothing was sent." : "Yɛagyae. Biribiara nkɔɔ.";
+      return en ? vary(["Cancelled. Nothing was sent.", "Okay, I've stopped. No money moved.", "No problem, it's cancelled. Nothing left your wallet."]) : "Yɛagyae. Biribiara nkɔɔ.";
     case "contact_not_found":
       return en
         ? `I couldn't find ${message.name} in your phone's contacts. Say their number, like “Send 20 cedis to 024 123 4567”.`
