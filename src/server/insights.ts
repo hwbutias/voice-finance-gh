@@ -39,8 +39,8 @@ const UNDER_WAY: readonly TransactionStatus[] = ["submitted", "processing", "pen
  */
 export function menuMovements(db: Database, userId: string): Movement[] {
   const rows = db
-    .prepare("SELECT id, kind, provider, amount_minor, counterparty, status, created_at FROM menu_activity WHERE user_id = ? AND amount_minor IS NOT NULL ORDER BY created_at")
-    .all(userId) as Array<{ id: string; kind: string; provider: string; amount_minor: number; counterparty: string | null; status: string; created_at: string }>;
+    .prepare("SELECT id, kind, provider, amount_minor, counterparty, reference, status, created_at FROM menu_activity WHERE user_id = ? AND amount_minor IS NOT NULL ORDER BY created_at")
+    .all(userId) as Array<{ id: string; kind: string; provider: string; amount_minor: number; counterparty: string | null; reference: string | null; status: string; created_at: string }>;
   const KIND: Record<string, Movement["kind"] | undefined> = { send: "send", bill: "bill", bank_send: "bank_transfer", data: "airtime_data", airtime: "airtime_data", cash_out: "cash_out", cash_in: "cash_in" };
   return rows.flatMap((r): Movement[] => {
     const kind = KIND[r.kind];
@@ -59,11 +59,27 @@ export function menuMovements(db: Database, userId: string): Movement[] {
         kind,
         billCategory: bill,
         status: r.status === "successful" ? "done" : r.status === "failed" ? "failed" : "pending",
-        suggested: null,
+        // A send's own reference says what it was for ("Food", "Rent", "School fees").
+        suggested: r.kind === "send" ? referenceCategory(r.reference) : null,
         demo: false,
       },
     ];
   });
+}
+
+/** What a payment's reference says it was for, or null (left to the usual rules). */
+export function referenceCategory(reference: string | null): Movement["suggested"] {
+  const r = (reference ?? "").toLowerCase();
+  if (!r) return null;
+  if (/\b(?:food|chop|lunch|supper|dinner|breakfast|groceries|grocery|market|provisions?|aduane|nnuane)\b/.test(r)) return "food";
+  if (/\b(?:transport|trotro|taxi|uber|bolt|yango|fuel|petrol|bus|fare|car)\b/.test(r)) return "transport";
+  if (/\b(?:rent|landlord|housing|room)\b/.test(r)) return "housing";
+  if (/\b(?:school|fees?|tuition|books?|exam|sukuu)\b/.test(r)) return "education";
+  if (/\b(?:hospital|clinic|medicine|drugs?|pharmacy|health|nhis)\b/.test(r)) return "health";
+  if (/\b(?:church|tithe|offering|donation|gift|funeral|wedding|ayie)\b/.test(r)) return "giving";
+  if (/\b(?:savings?|susu|save)\b/.test(r)) return "savings";
+  if (/\b(?:stock|goods|supplier|business|shop)\b/.test(r)) return "business";
+  return null;
 }
 
 /** Payments made in the app, as movements (ID prefixed "tx-"). Drafts the user never sent are left out. */

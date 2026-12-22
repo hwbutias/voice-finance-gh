@@ -441,6 +441,28 @@ test("Activity: a send through the MoMo menu is kept, with how it went", async (
   await page.locator("#assistant-text").fill("How much did I spend this week?");
   await page.locator("#assistant-text").press("Enter");
   await expect(page.locator("li").last()).toContainText("GH₵7.00");
+  // And the Money tab sums up the month from the same records.
+  await page.getByRole("button", { name: "Money", exact: true }).click();
+  const month = page.getByTestId("spend-card");
+  await expect(month).toContainText("This month");
+  await expect(month).toContainText("Sent to people");
+});
+
+test("duplicate protection: the same send again within minutes is flagged on the confirm card", async ({ page }) => {
+  await signInLive(page, NO_WALLET_PHONE);
+  const box = page.locator("#assistant-text");
+  await box.fill("Send 3 cedis to 020 765 4321");
+  await box.press("Enter");
+  const card = page.getByTestId("ussd-confirm");
+  await expect(card).toContainText("MTN MoMo");
+  await expect(card).toContainText("shows it before your PIN");
+  await expect(page.getByTestId("repeat-warning")).toHaveCount(0);
+  await card.getByRole("button", { name: /Send/ }).click();
+  await expect(page.getByRole("link", { name: "Open *170#" })).toBeVisible();
+  await box.fill("Send 3 cedis to 020 765 4321");
+  await box.press("Enter");
+  await expect(page.getByTestId("repeat-warning")).toContainText("You started this same payment");
+  await expect(page.locator("li").last()).toContainText("Careful: you started this same payment");
 });
 
 test("calling by voice: the dialer link is ready with the number; nothing is dialled by itself on a computer", async ({ page }) => {

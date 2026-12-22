@@ -38,24 +38,33 @@ Live site: voice-finance-test.onrender.com (real mode, before launch). Android a
 - **Safety**: scam warnings, PIN and code refusal (never sent anywhere), fraud report, pause sending.
 - **Audit**: payments have a status history; admin audit tables exist; menu activity is stored per person.
 
-## 3. Missing or incomplete against the PRD
+## 3. Against the PRD (updated 22 Dec 2026, evening)
 
-| PRD item | State | What's needed |
-|---|---|---|
-| §4 WhatsApp-first channel | **Missing** | WhatsApp Cloud API webhook. The conversation engine has to move server-side, because today it runs in the web page. Meta credentials are needed. |
-| §5B voice notes | Partly | The web/app microphone works. WhatsApp voice notes need server speech to text: Groq Whisper for English (on the same free key, to be verified) and Khaya for Twi. |
-| §5C/D/E live airtime, data, transfers via API | **Blocked** | A payment partner (Hubtel or Kowri) with merchant keys. Today these run through the person's own USSD menu, which is real but manual. |
-| §5F bill reference validation | Partly | Bills open the network's Pay Bill menu. Validating a meter or account number needs a biller API through the partner. |
-| Photo/screenshot of a bill | Partly | Reading pasted bill text exists (`src/bill-text.ts`). Reading a photo needs OCR: on-device or Tesseract (free), then the same extraction. |
-| §5G spending insights on real data | **Missing for real mode** | Insights read provider transactions, which are empty without a partner. They should also read `menu_activity`. |
-| §5H searchable history | Partly | Activity has filters but no search, and no single list across sources. |
-| §5I one-off reminders ("tomorrow", "on Friday") | Partly | Only recurring reminders exist. |
-| Balance protection rules | Partly | Real balances need a partner. Spend caps per day or week can be real now, from Activity. |
-| §5J dashboard with real data | Partly | No fabricated balances (a fabricated balance would break the PRD's rules). A spending summary from Activity is missing. |
-| Rails: Kowri, GhIPSS (GIP) adapters | **Missing** | Adapters behind the existing `src/rails` interface. Both need credentials and onboarding. |
-| Agent/ops dashboard with exceptions | Off in live | The staff portal exists but is off until staff sign-in has a channel. That could be SMS through the owner's phone. |
-| Brand (Deep Indigo #171C46, Mint #34D6A0, Off-white #F7F8FA, Inter) | **Different** | The app uses the approved "glowing night" look. Restyling it is a design change. |
-| §5C sandbox "clearly labelled" | **Conflict** | The owner's standing rule is "nothing demo"; the PRD allows a labelled sandbox. A decision is needed. |
+Done since the first audit (all real, all tested end to end):
+
+| PRD item | Now |
+|---|---|
+| Photo of a bill or receipt (brief §1, §5A) | Website and Android: a utility bill → Pay Bill with biller, meter/account and amount; a receipt, invoice or payment request → a send to its MoMo number (invoice number as reference) or a MoMo Pay merchant payment. Read on the phone (tesseract.js served from this site, or the Android reader); the photo never leaves the phone. Always a Please-confirm card first. |
+| §5D airtime by conversation | "Buy 5 cedis airtime (for 024…)" → confirm → the Android app goes through the MoMo menu, typing amount and number, stopping at the PIN. Data: the bundle named ("1GB", "weekly") is picked on the network's own list. |
+| §5G insights on real data | From Activity (menu payments) plus app payments; categories from the payment's reference (food, transport, rent, school fees, health, giving…). |
+| §5H searchable history | Activity search; each record has date/time, amount, kind, recipient, reference, network and status (the network's own message on Android). |
+| §5I one-off reminders | "tomorrow", "on Friday", "end of the month", any task. |
+| §5J dashboard | Money tab: "This month" spending card from recorded activity, savings goals; no balance is ever made up. |
+| Balance protection (brief §3) | Spending limits per day/week/month, checked before every confirm. |
+| Confirmation card (brief §2) | Recipient, network, amount, where the fee is shown (the network prints it before the PIN), limit check, PIN stop. |
+| §7.5 duplicate protection | The same send/airtime to the same number and amount within 15 minutes is flagged on the card and in the spoken confirm. |
+| Savings goals (Lebe-style habits) | "Save 500 for school fees by March", "I saved 50…", progress and a weekly amount; the money stays where the person keeps it. |
+| Calling by voice (Abena AI) | "Call Mum / 024…" opens the dialer with the number; never dials by itself. |
+| Brand | Deep Indigo, Mint, Off-white, Inter, in the glowing night style the owner chose. |
+
+Still blocked (needs an account the owner doesn't have; nothing is faked in their place):
+
+| PRD item | Why |
+|---|---|
+| §4 WhatsApp channel | Needs a Meta Business account and WhatsApp Cloud API access. Owner decision: no Meta account, so its features live in the app. |
+| §5C/D/E paying by API (no USSD step) | Needs a payment partner's merchant keys (Hubtel, Kowri); owner decision: free only, so the person's own menu is used. |
+| §5F biller validation of a meter/account number | Needs a biller API through a partner. The number is shown to check on the card instead. |
+| Rails: Kowri, GhIPSS | Credentials and onboarding. |
 
 ## 4. Recommended architecture (next)
 

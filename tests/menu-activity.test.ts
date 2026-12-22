@@ -61,3 +61,16 @@ describe("menu payments count in spending insights", () => {
     expect(m.every((x) => !x.demo)).toBe(true);
   });
 });
+
+import { referenceCategory } from "../src/server/insights.js";
+describe("what a menu payment was for, from its reference", () => {
+  it("food, transport, rent, school fees…; nothing guessed otherwise", () => {
+    expect(referenceCategory("Food")).toBe("food");
+    expect(referenceCategory("trotro fare")).toBe("transport");
+    expect(referenceCategory("Rent")).toBe("housing");
+    expect(referenceCategory("School fees")).toBe("education");
+    expect(referenceCategory("Gift")).toBe("giving");
+    expect(referenceCategory("INV-1043")).toBeNull();
+    expect(referenceCategory(null)).toBeNull();
+  });
+});

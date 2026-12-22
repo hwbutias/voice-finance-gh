@@ -1346,6 +1346,7 @@ const en = {
     status: { started: "Started: did it go through?", successful: "Went through", failed: "Didn't go through", unknown: "Not sure: check your approvals before trying again" },
     by: { network: "the network's message", person: "you said" },
   },
+  spendCard: { title: "This month", count: (n: number) => `${n} payment${n === 1 ? "" : "s"} out through your menus and the app` },
   goals: {
     title: "Savings goals",
     empty: "No goals yet. Tell me what you're saving for, like “Save 500 cedis for school fees by March”.",
@@ -1602,7 +1603,7 @@ const en = {
       opening: (code: string) => `Opening ${code} on your phone…`,
       copiedNumber: "The number is copied: paste it when MTN asks for it.",
       computer: "This opens your phone's dialer, so it only works on a phone. On a computer, open this site on your Android phone, or dial the code on your phone.",
-      confirm: { title: "Please confirm", pinNote: "I'll stop at the PIN for you. You type your PIN on MTN's screen.", send: "Send", pay: "Pay", buy: "Buy", cancel: "Cancel", checkBill: "Check what I read from the bill before you pay." },
+      confirm: { title: "Please confirm", pinNote: "I'll stop at the PIN for you. You type your PIN on MTN's screen.", send: "Send", pay: "Pay", buy: "Buy", cancel: "Cancel", network: "Network", fee: "Fee", feeShown: (net: string) => `${net} shows it before your PIN`, repeat: (min: number) => `You started this same payment ${min} minute${min === 1 ? "" : "s"} ago. Check it didn't already go through before you send it again.`, checkBill: "Check what I read from the bill before you pay." },
       native: {
         asking: (code: string) => `Asking MTN (${code})…`,
         filling: "Filling in MTN's menu for you…",
@@ -3005,6 +3006,7 @@ const tw: Strings = {
     status: { started: "Wɔafiti aseɛ: ɛkɔeɛ anaa?", successful: "Ɛkɔeɛ", failed: "Ɛankɔ", unknown: "Yɛnnim: hwɛ wo approvals ansa na woasan ayɛ bio" },
     by: { network: "network no nkra", person: "wo na wokaeɛ" },
   },
+  spendCard: { title: "Ɔsram yi", count: (n: number) => `tua ${n} a afiri wo menu ne app no mu` },
   goals: {
     title: "Botaeɛ a wokora sika ma",
     empty: "Wonni botaeɛ biara nnya. Ka kyerɛ me deɛ worekora ama, sɛ “Mekora sidi 500 ama sukuu ka ansa na March aduru”.",
@@ -3243,7 +3245,7 @@ const tw: Strings = {
       opening: (code: string) => `Mebue ${code} wɔ wo fon so…`,
       copiedNumber: "Mayɛ nɔma no copy: fa hyɛ mu bere a MTN bisa.",
       computer: "Yei bue wo fon dialer, enti ɛyɛ adwuma wɔ fon so nko ara. Sɛ wowɔ kɔmputa so a, bue site yi wɔ wo Android fon so, anaa frɛ code no wɔ wo fon so.",
-      confirm: { title: "Mesrɛ wo, si so dua", pinNote: "Mɛgyina PIN no so ama wo. Wo ara na wobɛkyerɛw wo PIN wɔ MTN screen no so.", send: "Soma", pay: "Tua", buy: "Tɔ", cancel: "Gyae", checkBill: "Hwɛ deɛ mekenkanee firi bill no so ansa na woatua." },
+      confirm: { title: "Mesrɛ wo, si so dua", pinNote: "Mɛgyina PIN no so ama wo. Wo ara na wobɛkyerɛw wo PIN wɔ MTN screen no so.", send: "Soma", pay: "Tua", buy: "Tɔ", cancel: "Gyae", network: "Network", fee: "Ka a wotua", feeShown: (net: string) => `${net} bɛkyerɛ ansa na woakyerɛw wo PIN`, repeat: (min: number) => `Wofii saa tua koro yi ase simma ${min} a atwam. Hwɛ sɛ ɛnkɔɔ dada ansa na woasan asoma.`, checkBill: "Hwɛ deɛ mekenkanee firi bill no so ansa na woatua." },
       native: {
         asking: (code: string) => `Merebisa MTN (${code})…`,
         filling: "Meretumi MTN menu no ma wo…",
@@ -3411,6 +3413,39 @@ function dateWords(isoDate: string, en: boolean): string {
   return en ? `${d.getUTCDate()} ${month} ${d.getUTCFullYear()}` : `${month} ${d.getUTCDate()}, ${d.getUTCFullYear()}`;
 }
 const pesewasAbs = (n: number) => Math.abs(n) as Pesewas;
+
+/** The Please-confirm words for a menu payment (send, bill or airtime). */
+function ussdConfirmText(message: Extract<AssistantMessage, { kind: "ussd_confirm" }>, en: boolean, n: number): string {
+  const vary = (options: readonly string[]) => options[n % options.length]!;
+  const send = message.handoff.send;
+  const bill = message.handoff.bill;
+  const airtime = message.handoff.airtime;
+  if (airtime) {
+    const who = airtime.national ? `${airtime.national.slice(0, 3)} ${airtime.national.slice(3, 6)} ${airtime.national.slice(6)}` : null;
+    return en
+      ? `Please confirm: buy ${formatCedis(airtime.amount)} airtime for ${who ?? "your own number"}, with your MTN MoMo. Say yes or no. I'll stop at the PIN for you.`
+      : `Mesrɛ wo si so dua: tɔ credit ${formatCedis(airtime.amount)} ma ${who ?? "wo ankasa wo nɔma"}, fa wo MTN MoMo so. Ka aane anaa daabi. Mɛgyina PIN no so ama wo.`;
+  }
+  if (!send && bill) {
+    const biller = bill.biller ?? (en ? "the" : "");
+    const parts = [bill.account ? (en ? `number ${bill.account}` : `nɔma ${bill.account}`) : null, bill.amount !== null ? formatCedis(bill.amount) : null].filter(Boolean).join(", ");
+    return en
+      ? `Please check: pay ${biller} bill${parts ? `, ${parts}` : ""}. Is that right? Say yes or no. I'll stop at the PIN for you.`
+      : `Mesrɛ wo hwɛ: tua ${biller} bill${parts ? `, ${parts}` : ""}. Ɛteɛ anaa? Ka aane anaa daabi. Mɛgyina PIN no so ama wo.`;
+  }
+  if (!send) return "";
+  const number = `${send.national.slice(0, 3)} ${send.national.slice(3, 6)} ${send.national.slice(6)}`;
+  return en
+    ? (() => {
+        const what = `${formatCedis(send.amount)} to ${number}${send.reference ? `, reference “${send.reference}”` : ""}`;
+        return vary([
+          `Please confirm: send ${what}, with your MTN MoMo. Say yes or no. I'll stop at the PIN for you.`,
+          `Just to be sure: ${what}, from your MTN MoMo. Shall I go ahead? Say yes or no. I'll stop at the PIN.`,
+          `Got it: ${what} with MTN MoMo. Is that right? Say yes or no, and I'll stop at the PIN for you.`,
+        ]);
+      })()
+    : `Mesrɛ wo si so dua: de ${formatCedis(send.amount)} kɔma ${number}${send.reference ? `, nkyerɛkyerɛmu “${send.reference}”` : ""}, fa wo MTN MoMo so. Ka aane anaa daabi. Mɛgyina PIN no so ama wo.`;
+}
 
 export function assistantText(message: AssistantMessage, language: Language, n = 0): string {
   // Written for MTN; a hand-off on Telecel or AT reads with that network's name and code.
@@ -3691,34 +3726,9 @@ function replyText(message: AssistantMessage, language: Language, n: number): st
       }
     }
     case "ussd_confirm": {
-      const send = message.handoff.send;
-      const bill = message.handoff.bill;
-      const airtime = message.handoff.airtime;
-      if (airtime) {
-        const who = airtime.national ? `${airtime.national.slice(0, 3)} ${airtime.national.slice(3, 6)} ${airtime.national.slice(6)}` : null;
-        return en
-          ? `Please confirm: buy ${formatCedis(airtime.amount)} airtime for ${who ?? "your own number"}, with your MTN MoMo. Say yes or no. I'll stop at the PIN for you.`
-          : `Mesrɛ wo si so dua: tɔ credit ${formatCedis(airtime.amount)} ma ${who ?? "wo ankasa wo nɔma"}, fa wo MTN MoMo so. Ka aane anaa daabi. Mɛgyina PIN no so ama wo.`;
-      }
-      if (!send && bill) {
-        const biller = bill.biller ?? (en ? "the" : "");
-        const parts = [bill.account ? (en ? `number ${bill.account}` : `nɔma ${bill.account}`) : null, bill.amount !== null ? formatCedis(bill.amount) : null].filter(Boolean).join(", ");
-        return en
-          ? `Please check: pay ${biller} bill${parts ? `, ${parts}` : ""}. Is that right? Say yes or no. I'll stop at the PIN for you.`
-          : `Mesrɛ wo hwɛ: tua ${biller} bill${parts ? `, ${parts}` : ""}. Ɛteɛ anaa? Ka aane anaa daabi. Mɛgyina PIN no so ama wo.`;
-      }
-      if (!send) return "";
-      const number = `${send.national.slice(0, 3)} ${send.national.slice(3, 6)} ${send.national.slice(6)}`;
-      return en
-        ? (() => {
-            const what = `${formatCedis(send.amount)} to ${number}${send.reference ? `, reference “${send.reference}”` : ""}`;
-            return vary([
-              `Please confirm: send ${what}, with your MTN MoMo. Say yes or no. I'll stop at the PIN for you.`,
-              `Just to be sure: ${what}, from your MTN MoMo. Shall I go ahead? Say yes or no. I'll stop at the PIN.`,
-              `Got it: ${what} with MTN MoMo. Is that right? Say yes or no, and I'll stop at the PIN for you.`,
-            ]);
-          })()
-        : `Mesrɛ wo si so dua: de ${formatCedis(send.amount)} kɔma ${number}${send.reference ? `, nkyerɛkyerɛmu “${send.reference}”` : ""}, fa wo MTN MoMo so. Ka aane anaa daabi. Mɛgyina PIN no so ama wo.`;
+      const again = message.handoff.repeatOf;
+      const warn = again === undefined ? "" : en ? `Careful: you started this same payment ${again} minute${again === 1 ? "" : "s"} ago. Check it didn't already go through before you say yes. ` : `Hwɛ yie: wofii saa tua koro yi ase simma ${again} a atwam. Hwɛ sɛ ɛnkɔɔ dada ansa na woaka aane. `;
+      return warn + ussdConfirmText(message, en, n);
     }
     case "ussd_confirm_again":
       return en ? "Say yes to send, or no to cancel." : "Ka aane na yɛasoma, anaa daabi na yɛagyae.";

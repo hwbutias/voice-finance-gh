@@ -48,6 +48,7 @@ import { ApiMenuActivity } from "./activity/menu";
 import { ApiSpendLimits } from "./voice/limits";
 import { ApiSavingsGoals } from "./voice/savings";
 import { GoalsCard } from "./components/savings/GoalsCard";
+import { SpendCard } from "./components/insights/SpendCard";
 
 const apiReminders = new ApiReminders();
 const apiMenuActivity = new ApiMenuActivity();
@@ -990,7 +991,7 @@ export function App() {
                 {...(LIVE ? {} : { onScan: () => setShowScan(true) })}
                 simple={simpleMode}
                 onSpeak={barMic}
-                {...(LIVE ? { goals: <GoalsCard t={t} backend={apiSavingsGoals} hidden={hidden} onAsk={chatTyping} refreshKey={tab} /> } : {})}
+                {...(LIVE ? { goals: (<><SpendCard t={t} hidden={hidden} onOpen={() => setShowInsights(true)} refreshKey={tab} /><GoalsCard t={t} backend={apiSavingsGoals} hidden={hidden} onAsk={chatTyping} refreshKey={tab} /></>) } : {})}
               />
             </main>
             <BottomNav active={chatHome ? "money" : "home"} t={t} onVoice={barMic} onTab={changeTab} simple={simpleMode} noRules={LIVE} chatHome={chatHome} />

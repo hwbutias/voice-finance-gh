@@ -45,6 +45,8 @@ export type UssdHandoff = {
   network?: MomoNetwork;
   /** Only for "airtime": how much, and the number to top up (null: the person's own). */
   airtime?: { amount: Pesewas; national: string | null };
+  /** The same payment was started this many minutes ago (duplicate protection): said on the confirm card. */
+  repeatOf?: number;
   /** Only for "data": the bundle the person named ("1GB", "weekly"), chosen on the network's own list. */
   choice?: string[];
 };

@@ -1126,17 +1126,35 @@ export class VoiceSession {
     const national = r?.type === "phone_number" ? r.national : null;
     if (await this.overLimit(run, intent.amountMinor)) return;
     const airtime = { amount: intent.amountMinor, national };
+    const repeatOf = await this.sameRecently("airtime", national, intent.amountMinor);
+    this.check(run);
     return this.withNetwork(run, (r2, network) => {
-      const handoff: UssdHandoff = { code: ussdCode("airtime", network), purpose: "airtime", send: null, airtime, ...(network !== "mtn" ? { network } : {}) };
+      const handoff: UssdHandoff = { code: ussdCode("airtime", network), purpose: "airtime", send: null, airtime, ...(network !== "mtn" ? { network } : {}), ...(repeatOf !== null ? { repeatOf } : {}) };
       return this.speak(r2, { kind: "ussd_confirm", handoff }, "ready", { ussdConfirm: handoff });
     });
+  }
+
+  /**
+   * Duplicate protection (PRD §7.5): the same kind of payment, to the same number, for the same
+   * amount, started in the last 15 minutes and not known to have failed. Minutes ago, or null.
+   */
+  private async sameRecently(kind: "send" | "airtime", to: string | null, amount: number): Promise<number | null> {
+    if (!this.menuActivity) return null;
+    const list = await this.menuActivity.list().catch(() => null);
+    const now = Date.now();
+    const same = (list ?? []).find(
+      (m) => m.kind === kind && m.amount_minor === amount && (m.counterparty ?? null) === to && m.status !== "failed" && now - Date.parse(m.created_at) < 15 * 60_000,
+    );
+    return same ? Math.max(1, Math.round((now - Date.parse(same.created_at)) / 60_000)) : null;
   }
 
   /** A send through the person's own network's menu: confirmed first, before anything is dialled. */
   private async confirmUssdSend(run: number, send: NonNullable<UssdHandoff["send"]>): Promise<void> {
     if (await this.overLimit(run, send.amount)) return;
+    const repeatOf = await this.sameRecently("send", send.national, send.amount);
+    this.check(run);
     return this.withNetwork(run, (r, network) => {
-      const handoff: UssdHandoff = { code: ussdCode("send", network), purpose: "send", send, ...(network !== "mtn" ? { network } : {}) };
+      const handoff: UssdHandoff = { code: ussdCode("send", network), purpose: "send", send, ...(network !== "mtn" ? { network } : {}), ...(repeatOf !== null ? { repeatOf } : {}) };
       return this.speak(r, { kind: "ussd_confirm", handoff }, "ready", { ussdConfirm: handoff });
     });
   }
