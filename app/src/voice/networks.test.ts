@@ -158,3 +158,38 @@ describe("cash with an agent", () => {
     expect(assistantText(last(voice)!, "en")).toMatch(/AT Money agent.*don't need your PIN/);
   });
 });
+
+describe("money reminders in the chat", () => {
+  function withReminders() {
+    const saved: Array<{ id: string; request: string; schedule: { kind: "daily" | "weekly" | "monthly"; day: number | null; hour: number; minute: number } }> = [];
+    const backend = {
+      async create(request: string, schedule: (typeof saved)[number]["schedule"]) {
+        const reminder = { id: `r${saved.length + 1}`, request, schedule };
+        saved.push(reminder);
+        return { ok: true as const, reminder, alertsOn: false };
+      },
+      async list() {
+        return [...saved];
+      },
+      async remove(id: string) {
+        const i = saved.findIndex((r) => r.id === id);
+        if (i >= 0) saved.splice(i, 1);
+        return i >= 0;
+      },
+    };
+    const voice = new VoiceSession({ delay: async () => {}, assistant: new Always({ ok: true, draft: draft() }), gateway: noAccounts, ussd: true, unavailable: ["bills", "cash", "rules", "bank"], reminders: backend });
+    return { voice, saved };
+  }
+  it("sets one up, lists it, and stops it; nothing is sent", async () => {
+    const { voice, saved } = withReminders();
+    await voice.ask("Remind me to send Ama 50 cedis every Friday at 6pm");
+    expect(last(voice)).toEqual({ kind: "reminder_set", request: "Send Ama 50 cedis", schedule: { kind: "weekly", day: 5, hour: 18, minute: 0 }, alertsOn: false });
+    expect(assistantText(last(voice)!, "en")).toMatch(/Every Friday at 18:00, I'll remind you to: “Send Ama 50 cedis”.*Turn on alerts in Profile/);
+    expect(voice.getState().ussd).toBeNull();
+    await voice.ask("my reminders");
+    expect(assistantText(last(voice)!, "en")).toMatch(/1\. “Send Ama 50 cedis”, every Friday at 18:00/);
+    await voice.ask("stop reminder 1");
+    expect(last(voice)).toEqual({ kind: "reminder_stopped", count: 1 });
+    expect(saved).toHaveLength(0);
+  });
+});

@@ -42,6 +42,7 @@ const ICONS: Record<NotificationKind, { icon: typeof CircleCheck; tone: string }
   bill_due: { icon: CalendarClock, tone: "text-warning" },
   security_sign_in: { icon: Smartphone, tone: "text-warning" },
   security_paused: { icon: ShieldAlert, tone: "text-error" },
+  money_reminder: { icon: BellRing, tone: "text-brand" },
 };
 
 const when = (iso: string) => new Date(iso).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });

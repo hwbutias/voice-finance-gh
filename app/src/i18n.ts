@@ -9,6 +9,7 @@ import { formatCedis, type Pesewas } from "../../src/money.js";
 import type { AssistantMessage, RequestSummary } from "./voice/session";
 import type { SmallTalkTopic } from "./voice/smalltalk";
 import { forNetwork, networkName, ussdCode } from "./voice/ussd";
+import { describeSchedule } from "../../src/money-reminders.js";
 import { TW_REVIEW } from "./review/tw-review";
 import { applyReview } from "./review/twi";
 import { inNativeApp } from "./native/bridge";
@@ -3329,14 +3330,14 @@ function replyText(message: AssistantMessage, language: Language, n: number): st
             ? "Cash deposits and withdrawals with agents aren't available yet: they need the agent network."
             : message.feature === "bank"
               ? "Sending to bank accounts isn't available yet: the payment connection pays mobile money numbers only."
-              : "Smart rules aren't available yet: your network doesn't share your balance with this app, and each transfer would need your approval."
+              : "Automatic rules that move money by themselves need a payment partner (your network doesn't share your balance with this app). What works now: reminders. Try “Remind me to send 500 cedis to my landlord on the 1st of every month”."
         : message.feature === "bills"
           ? "Bills, airtime ne data tua nnya mmaeɛ: ɛhia ɔfekuo a ɔboa wɔ bills tua mu."
           : message.feature === "cash"
             ? "Sika a wode bɛto mu anaa wobɛyi afiri agents nkyɛn nnya mmaeɛ: ɛhia agents nkitahodie no."
             : message.feature === "bank"
               ? "Sika a wode bɛkɔ bank akawnt mu nnya mmaeɛ: seesei yɛtumi de sika kɔ mobile money nɔma so nko ara."
-              : "Smart rules nnya mmaeɛ: wo network mma app yi nhunu sika a ɛwɔ wo akawnt mu, na transfer biara bɛhia wo mmoa.";
+              : "Mmara a ɛde sika kɔ ne ho hia sika soma ɔfekuo (wo network mma app yi nhunu wo sika). Deɛ ɛyɛ adwuma seesei: nkaeɛ. Sɔ “Kae me sɛ memfa sidi 500 mma me landlord bosome biara da 1”.";
       return `${why} ${can}`;
     }
     case "delayed":
@@ -3559,6 +3560,23 @@ function replyText(message: AssistantMessage, language: Language, n: number): st
       return en
         ? `I couldn't find ${message.name} in your phone's contacts. Say their number, like “Send 20 cedis to 024 123 4567”.`
         : `Mannhu ${message.name} wɔ wo fon contacts mu. Ka ne nɔma, sɛ “Fa sidi 20 kɔma 024 123 4567”.`;
+    case "reminder_set":
+      return en
+        ? `Done. ${describeSchedule(message.schedule, true)[0]!.toUpperCase()}${describeSchedule(message.schedule, true).slice(1)}, I'll remind you to: “${message.request}”. Tap the reminder and I'll get it ready; you approve it yourself, nothing is sent by itself.${message.alertsOn ? "" : " Turn on alerts in Profile so the reminder reaches this phone."} Say “my reminders” to see or stop them.`
+        : `Ɛyɛ. ${describeSchedule(message.schedule, false)}, mɛkae wo sɛ: “${message.request}”. Mia nkaeɛ no na mɛsiesie; wo ara na wopene so, biribiara nkɔ ne ho.${message.alertsOn ? "" : " Bue alerts wɔ Profile mu na nkaeɛ no aduru fon yi so."} Ka “me nkaeɛ” na woahu anaa woagyae.`;
+    case "reminder_list":
+      if (message.items.length === 0) return en ? "You have no reminders. Try “Remind me to send Ama 50 cedis every Friday at 6pm”." : "Wonni nkaeɛ biara. Sɔ “Kae me sɛ memfa sidi 50 mma Ama Efiada biara 6pm”.";
+      return en
+        ? `Your reminders: ${message.items.map((r, i) => `${i + 1}. “${r.request}”, ${describeSchedule(r.schedule, true)}.`).join(" ")} To stop one, say “stop reminder 1”.`
+        : `Wo nkaeɛ: ${message.items.map((r, i) => `${i + 1}. “${r.request}”, ${describeSchedule(r.schedule, false)}.`).join(" ")} Sɛ wopɛ sɛ wogyae baako a, ka “gyae reminder 1”.`;
+    case "reminder_stopped":
+      return message.count === 0
+        ? en ? "I couldn't find that reminder. Say “my reminders” to see the list." : "Manhu saa nkaeɛ no. Ka “me nkaeɛ” na woahu list no."
+        : en ? `Stopped ${message.count === 1 ? "that reminder" : `${message.count} reminders`}.` : `Mague ${message.count === 1 ? "nkaeɛ no" : `nkaeɛ ${message.count}`}.`;
+    case "reminder_failed":
+      return message.error === "too_many_reminders"
+        ? en ? "You already have 10 reminders. Stop one first: say “my reminders”." : "Wowɔ nkaeɛ 10 dada. Gyae baako kane: ka “me nkaeɛ”."
+        : en ? "I couldn't save that reminder just now. Please try again in a moment." : "Mantumi ankora nkaeɛ no seesei. Yɛ sɛ san bɔ mmɔden bio.";
     case "which_bank":
       return en ? "Which bank are you sending from? Tap it, or type its name. I'll use its USSD menu and remember it on this phone." : "Bank bɛn na wode sika firi mu? Mia so anaa kyerɛw ne din. Mede ne USSD menu bɛdi dwuma na mɛkae wɔ fon yi so.";
     case "which_network":

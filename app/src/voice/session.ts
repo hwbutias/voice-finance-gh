@@ -24,6 +24,8 @@ import { cheaperRoute, type Route, type RouteStatus } from "../../../src/routing
 import { scamPatternIn, type RiskSignal } from "../../../src/risk.js";
 import { matchContacts } from "./contacts";
 import { bankById, bankIn, type UssdBank } from "./banks";
+import { reminderIn, type ReminderSchedule } from "../../../src/money-reminders.js";
+import { asksForReminders, stopsReminder, type RemindersBackend, type SavedReminder } from "./reminders";
 import { networkIn, ussdAvailable, ussdCode, ussdShortcut, type MomoNetwork, type UssdHandoff, type UssdPurpose } from "./ussd";
 import { smallTalk, soundsTwi, type SmallTalkTopic } from "./smalltalk";
 import { matchSavedByName, namesAgree, RecipientBook, recencyOf, type SaveError } from "../recipients/book";
@@ -109,6 +111,11 @@ export type AssistantMessage =
   | { kind: "ussd_need_number" }
   /** The phone's contacts were searched for a name and nobody matched. */
   | { kind: "contact_not_found"; name: string }
+  /** A money reminder was saved; alertsOn false: this phone isn't set up for alerts yet. */
+  | { kind: "reminder_set"; request: string; schedule: ReminderSchedule; alertsOn: boolean }
+  | { kind: "reminder_list"; items: Array<{ request: string; schedule: ReminderSchedule }> }
+  | { kind: "reminder_stopped"; count: number }
+  | { kind: "reminder_failed"; error: string }
   /** Asked once: which bank the person sends from with its USSD menu. */
   | { kind: "which_bank" }
   /** Asked once: which network the person's mobile money is on (MTN, Telecel or AT). */
@@ -340,6 +347,8 @@ export type SessionOptions = {
   momoNetwork?: { get(): MomoNetwork | null; set(network: MomoNetwork): void };
   /** The bank the person sends from with its USSD menu, remembered on this phone. Absent: bank transfers aren't offered. */
   myBank?: { get(): string | null; set(id: string): void };
+  /** Money reminders (real mode): the server notifies at the time; absent, "remind me…" isn't offered. */
+  reminders?: RemindersBackend;
   /** ACC-04: pay from this account when the user doesn't name one (they chose it in Accounts). Absent: ask each time. */
   defaultAccountId?: string | null;
   /** The user's own number, for "buy me airtime". */
@@ -465,6 +474,7 @@ export class VoiceSession {
   /** What to do once the person says which network they're on. */
   private afterNetwork: ((run: number, network: MomoNetwork) => Promise<void>) | null = null;
   private readonly myBank: { get(): string | null; set(id: string): void } | null;
+  private readonly reminders: RemindersBackend | null;
   /** What to do once the person says which bank they send from. */
   private afterBank: ((run: number, bank: UssdBank) => Promise<void>) | null = null;
   /** A send through MTN's menu waiting for the person to pick which contact they meant. */
@@ -501,6 +511,7 @@ export class VoiceSession {
     this.phoneContacts = options.phoneContacts ?? null;
     this.momoNetwork = options.momoNetwork ?? null;
     this.myBank = options.myBank ?? null;
+    this.reminders = options.reminders ?? null;
     this.defaultAccountId = options.defaultAccountId ?? null;
     this.ownPhone = options.ownPhone ?? null;
     this.recipients = options.recipients ?? new RecipientBook();
@@ -718,6 +729,11 @@ export class VoiceSession {
     if (named && this.momoNetwork && /\b(?:my\s+(?:network|momo|sim|line)\s+is|i(?:'m| am)\s+(?:on|using)|i\s+use|switch(?:ed)?\s+(?:me\s+)?to|change\s+(?:my\s+)?network\s+to)\b/i.test(words)) {
       this.momoNetwork.set(named);
       return this.speak(run, { kind: "network_set", network: named }, "ready");
+    }
+    // Money reminders: "remind me to send Ama 50 every Friday", "my reminders", "stop reminder 2".
+    if (this.reminders) {
+      const handled = await this.reminderWords(run, words);
+      if (handled) return;
     }
     const followUp = this.followUp;
     this.followUp = null;
@@ -1028,6 +1044,41 @@ export class VoiceSession {
   private onlyTransfers(): AssistantMessage {
     const network = this.momoNetwork?.get() ?? null;
     return { kind: "only_transfers", limited: this.unavailable.has("bills"), ...(network && network !== "mtn" ? { network } : {}) };
+  }
+
+  /** Set up, list or stop money reminders. False: these words aren't about reminders. */
+  private async reminderWords(run: number, words: string): Promise<boolean> {
+    const backend = this.reminders!;
+    const language = soundsTwi(words) ? "tw" : "en";
+    const wanted = reminderIn(words);
+    if (wanted) {
+      if (mentionsSecret(wanted.request)) {
+        await this.speak(run, { kind: "secret_warning" }, "ready");
+        return true;
+      }
+      await this.enter(run, "processing");
+      const made = await backend.create(wanted.request, wanted.schedule, language);
+      this.check(run);
+      await this.speak(run, made.ok ? { kind: "reminder_set", request: made.reminder.request, schedule: made.reminder.schedule, alertsOn: made.alertsOn } : { kind: "reminder_failed", error: made.error }, "ready");
+      return true;
+    }
+    if (asksForReminders(words)) {
+      const list = await backend.list();
+      this.check(run);
+      await this.speak(run, list ? { kind: "reminder_list", items: list.map((r) => ({ request: r.request, schedule: r.schedule })) } : { kind: "reminder_failed", error: "unreachable" }, "ready");
+      return true;
+    }
+    const stop = stopsReminder(words);
+    if (stop !== null) {
+      const list = (await backend.list()) ?? [];
+      this.check(run);
+      const gone: SavedReminder[] = stop === "all" ? list : list[stop - 1] ? [list[stop - 1]!] : [];
+      for (const r of gone) await backend.remove(r.id);
+      this.check(run);
+      await this.speak(run, { kind: "reminder_stopped", count: gone.length }, "ready");
+      return true;
+    }
+    return false;
   }
 
   /** The person tapped or typed their network: remembered, and the waiting request carries on. */

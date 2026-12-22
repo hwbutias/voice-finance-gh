@@ -61,7 +61,11 @@ export function vapidKeys(db: Database, env: NodeJS.ProcessEnv, now: Date): Vapi
 /** What a push carries: the notice's kind and facts, minus amounts when they are hidden. */
 export function pushPayload(notice: StoredNotification, s: Pick<PushSubscriptionRecord, "language" | "hideAmounts">): string {
   const data: Record<string, unknown> = { ...notice.data };
-  if (s.hideAmounts) delete data.amount_minor;
+  if (s.hideAmounts) {
+    delete data.amount_minor;
+    // A reminder's words hold the amount: with amounts hidden, the lock screen says only "a reminder".
+    delete data.request;
+  }
   return JSON.stringify({ id: notice.id, kind: notice.kind, data, language: s.language, hide_amounts: s.hideAmounts });
 }
 

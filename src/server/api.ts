@@ -19,6 +19,7 @@ import { createPaymentsApi, type PaymentsDeps } from "./payments.js";
 import { createSafetyApi } from "./safety.js";
 import { createSweepRunner } from "./sweeps.js";
 import { createPushApi, type PushSender } from "./push.js";
+import { createRemindersApi } from "./money-reminders.js";
 import { createSpeechApi } from "./speech.js";
 import type { Synthesizer, Transcriber } from "../speech/khaya.js";
 import { onNewNotification } from "../db/index.js";
@@ -60,6 +61,7 @@ export function createApi(deps: ApiDeps) {
   // Decision 7: every new notice also goes to the user's phones that asked for push alerts.
   const push = createPushApi({ db: deps.db, authenticate: deps.authenticate, ...(deps.now ? { now: deps.now } : {}), ...(deps.pushSender ? { sender: deps.pushSender } : {}), ...(deps.env ? { env: deps.env } : {}) });
   onNewNotification(deps.db, (userId, notice) => void push.notify(userId, notice));
+  const reminders = createRemindersApi({ db: deps.db, authenticate: deps.authenticate, notify: push.notify, ...(deps.now ? { now: deps.now } : {}) });
   const auth = createAuthApi(
     { db: deps.db, ...(deps.now ? { now: deps.now } : {}), ...(deps.newCode ? { newCode: deps.newCode } : {}), revealCode: deps.revealCode ?? false,
       ...(deps.sendCode ? { sendCode: deps.sendCode } : {}),
@@ -98,6 +100,8 @@ export function createApi(deps: ApiDeps) {
         ? speech(request)
       : request.path.startsWith("/push/")
         ? push.handler(request)
+      : request.path === "/reminders" || request.path.startsWith("/reminders/")
+        ? reminders.handler(request)
       : request.path === "/usage"
         ? usage(request)
       : request.path === "/notifications" || request.path.startsWith("/notifications/")
@@ -119,6 +123,8 @@ export function createApi(deps: ApiDeps) {
     receiveIncoming: automation.receiveIncoming,
     /** Send the automatic transfers rules have planned (after money arrives, and to resume after an outage). */
     runSweeps: sweeps.run,
+    /** Send the money reminders that are due (every minute, and once at start-up). */
+    sendReminders: reminders.tick,
     /** Push alerts still being sent (tests wait on this). */
     pushSettled: push.settled,
     /** Server side: finish payments whose provider approval is pending (see payments.ts). */

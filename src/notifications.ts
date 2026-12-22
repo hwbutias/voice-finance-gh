@@ -36,6 +36,8 @@ export const NOTIFICATION_KINDS = [
   "security_sign_in",
   /** FRAUD-001: sending was paused automatically (declined approvals). */
   "security_paused",
+  /** The user's own money reminder is due (pushed only; tapping opens the chat with the request). */
+  "money_reminder",
 ] as const;
 
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
@@ -77,6 +79,9 @@ export type NotificationData = {
   /** Security notices: the device that signed in; when an automatic pause ends. */
   device?: string;
   ends_at?: string | null;
+  /** Money reminders: which one, and the request it opens in the chat. */
+  reminder_id?: string;
+  request?: string;
 };
 
 export type StoredNotification = {

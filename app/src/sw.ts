@@ -23,7 +23,9 @@ const sw = self as unknown as Scope & { clients: Scope["clients"] & { claim(): P
 type Payload = { id: string; kind: Notice["kind"]; data: Notice["data"]; language: "en" | "tw"; hide_amounts: boolean };
 
 /** Where tapping the alert goes: the payment it's about, else the notifications list. */
-export function openUrl(p: Pick<Payload, "data">): string {
+export function openUrl(p: Pick<Payload, "data"> & { kind?: Payload["kind"] }): string {
+  // A money reminder opens the chat with its request typed in (the person still confirms and approves).
+  if (p.kind === "money_reminder") return p.data.request ? `/?data=api&ask=${encodeURIComponent(p.data.request)}` : "/?data=api";
   return p.data.transaction_id ? `/?data=api&payment=${encodeURIComponent(p.data.transaction_id)}` : "/?data=api&screen=notifications";
 }
 

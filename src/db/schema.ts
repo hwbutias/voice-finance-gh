@@ -1010,4 +1010,23 @@ export const MIGRATIONS: readonly string[] = [
     app_version   TEXT
   ) STRICT;
   `,
+  // 35: money reminders ("remind me to send Ama 50 every Friday"). The reminder only notifies; the
+  // person confirms and approves the payment themselves. Ghana time is UTC, so times are UTC.
+  `
+  CREATE TABLE money_reminders (
+    id          TEXT PRIMARY KEY,
+    user_id     TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    request     TEXT NOT NULL CHECK (length(request) BETWEEN 1 AND 160),
+    kind        TEXT NOT NULL CHECK (kind IN ('daily', 'weekly', 'monthly')),
+    day         INTEGER,
+    hour        INTEGER NOT NULL CHECK (hour BETWEEN 0 AND 23),
+    minute      INTEGER NOT NULL CHECK (minute BETWEEN 0 AND 59),
+    language    TEXT NOT NULL DEFAULT 'en' CHECK (language IN ('en', 'tw')),
+    next_at     TEXT NOT NULL,
+    last_sent_at TEXT,
+    created_at  TEXT NOT NULL
+  ) STRICT;
+  CREATE INDEX money_reminders_due ON money_reminders(next_at);
+  CREATE INDEX money_reminders_user ON money_reminders(user_id);
+  `,
 ];

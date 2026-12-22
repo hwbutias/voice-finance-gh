@@ -181,7 +181,7 @@ test("real mode: invite-only SMS sign-in, connect a real account, pay with appro
   // A smart rule says plainly it isn't available yet.
   await page.locator("#assistant-text").fill("Keep 100 cedis in MoMo and move the rest to savings");
   await page.keyboard.press("Enter");
-  await expect(page.getByText(/Smart rules aren't available yet/).last()).toBeVisible();
+  await expect(page.getByText(/What works now: reminders/).last()).toBeVisible();
   // Bank accounts: the Hubtel connection pays mobile money numbers only; said up front.
   await page.locator("#assistant-text").fill("Send 20 cedis to GCB account 1234567890");
   await page.keyboard.press("Enter");
@@ -348,6 +348,20 @@ test("other networks: asked once, then Telecel's own menu and steps", async ({ p
   await box.fill("pay ECG 20 cedis");
   await box.press("Enter");
   await expect(page.getByTestId("ussd-card").getByTestId("ussd-steps")).toContainText("Make Payments");
+});
+
+test("money reminders: set one by typing, see it, stop it (nothing is sent)", async ({ page }) => {
+  await signInLive(page, NO_WALLET_PHONE);
+  const box = page.locator("#assistant-text");
+  await box.fill("Remind me to send Ama 50 cedis every Friday at 6pm");
+  await box.press("Enter");
+  await expect(page.locator("li").last()).toContainText("Every Friday at 18:00, I'll remind you to: “Send Ama 50 cedis”");
+  await box.fill("my reminders");
+  await box.press("Enter");
+  await expect(page.locator("li").last()).toContainText("1. “Send Ama 50 cedis”, every Friday at 18:00");
+  await box.fill("stop all my reminders");
+  await box.press("Enter");
+  await expect(page.locator("li").last()).toContainText(/Stopped/);
 });
 
 test("talking hands-free: it listens again after each spoken reply, until 'stop'", async ({ page }) => {

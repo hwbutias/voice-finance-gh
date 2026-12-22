@@ -283,6 +283,15 @@ async function main() {
         .catch((error: unknown) => console.error("Checking payments waiting for approval failed:", error instanceof Error ? error.message : String(error)))
         .finally(() => (reconciling = false));
     }, 60_000).unref();
+    // Money reminders: checked every minute and once now (catching up after a restart, never more
+    // than a day late). The owner's SMS phone keeps the free server awake, so minutes are kept.
+    const reminders = () =>
+      void liveApi
+        .sendReminders()
+        .then((n) => n && console.log(`Sent ${n} money reminder(s).`))
+        .catch((error: unknown) => console.error("Sending money reminders failed:", error instanceof Error ? error.message : String(error)));
+    reminders();
+    setInterval(reminders, 60_000).unref();
     if (process.env.VF_RETENTION !== "off") scheduleRetention(db);
     status = [
       ...(isPrelaunch(process.env) ? ["Before launch (VF_PRELAUNCH=1): behind SITE_PASSWORD; codes on screen without SMS; no payment partner until Hubtel (sending opens the person's MoMo menu)."] : []),

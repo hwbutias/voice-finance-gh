@@ -144,3 +144,18 @@ Hubtel and the lawyer confirm the money flow.
 - No network publishes its cash-out menu steps, so none are given. Telecel's ATM cash-out (*110# →
   Withdraw Cash → From ATM, voucher for 10 minutes, Ecobank and Absa ATMs) is shown on Telecel.
 - No agent list or map: no network shares one with the app, and none is made up.
+
+### Money reminders (real mode's automatic rules)
+
+- "Remind me to send Ama 50 cedis every Friday at 6pm", "Every month on the 1st send 500 cedis to my
+  landlord", "send my mum 20 cedis every morning". Daily, weekly (a weekday) or monthly (days 1 to 28),
+  at a time (9:00 if none is said). Ghana time is UTC. Up to 10 per person. "My reminders", "stop
+  reminder 2", "stop all my reminders".
+- At the time the server pushes an alert to the person's phones (alerts on in Profile); tapping it opens
+  the chat with the request typed in (?ask=…). The person confirms and approves as usual. A reminder
+  never sends money and never holds a PIN or code (refused).
+- The server checks every minute and once at start-up (src/server/money-reminders.ts, table
+  money_reminders, migration 35). A reminder missed by more than a day (server down) isn't sent late;
+  it moves to its next time. With amounts hidden, the lock screen shows only "Your money reminder".
+- Automatic rules that move money by themselves ("keep 1000 in MTN, move the rest") still need a
+  payment partner; the assistant says so and suggests a reminder.

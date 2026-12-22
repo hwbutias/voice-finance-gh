@@ -70,6 +70,11 @@ export function noticeText(n: Notice, en: boolean, hideAmounts = false): NoticeT
       return en
         ? { title: "New sign-in", body: `Your account was signed in on ${d.device ?? "another phone"}. If that wasn't you, sign that phone out in Profile and pause sending in Safety.` }
         : { title: "Obi awura wo akawnt mu foforɔ", body: `Wɔde ${d.device ?? "fon foforɔ"} awura wo akawnt mu. Sɛ ɛnyɛ wo a, yi saa fon no fi mu wɔ Profile na sisi sika soma wɔ Safety.` };
+    case "money_reminder":
+      // With amounts hidden the server leaves out the words (they hold the amount).
+      return en
+        ? { title: "Your money reminder", body: d.request && !hideAmounts ? `${d.request}. Tap to get it ready; you approve it yourself.` : "Tap to see it. You approve any payment yourself." }
+        : { title: "Wo sika nkaeɛ", body: d.request && !hideAmounts ? `${d.request}. Mia na mɛsiesie; wo ara na wopene so.` : "Mia na wohu. Wo ara na wopene tua biara so." };
     case "security_paused": {
       const until = d.ends_at ? new Date(d.ends_at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "Africa/Accra" }) : "";
       return en

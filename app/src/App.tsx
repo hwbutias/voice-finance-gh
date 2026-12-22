@@ -42,6 +42,9 @@ import { shortcutRequest } from "./voice/guided";
 import { canFindPhoneContacts, findPhoneContacts } from "./native/bridge";
 import { savedNetwork } from "./voice/ussd";
 import { savedBank } from "./voice/banks";
+import { ApiReminders } from "./voice/reminders";
+
+const apiReminders = new ApiReminders();
 import { NotLiveYet } from "./components/NotLiveYet";
 import { VoiceScreen } from "./components/voice/VoiceScreen";
 import type { MockOutcome } from "../../src/provider/mock.js";
@@ -205,7 +208,7 @@ export function App() {
     const defaultAccountId = accountsStore.getState().accounts.find((a) => a.isDefault && a.status === "connected")?.id ?? null;
     return new VoiceSession(
       data === "api"
-        ? { gateway: withConnectivity(apiGateway, isOnline), assistant: apiAssistant, speech: language === "tw" && twiSpeechOn ? twiSpeech : speech, contactsAllowed, defaultAccountId, ownPhone, recipients: recipientBook, insights: answerInsight, askReference: LIVE, ussd: LIVE, ...(canFindPhoneContacts() ? { phoneContacts: findPhoneContacts } : {}), ...(LIVE ? { momoNetwork: savedNetwork, myBank: savedBank } : {}), ...(LIVE ? { unavailable: ["bills", "cash", "rules", "bank"] as const } : {}) }
+        ? { gateway: withConnectivity(apiGateway, isOnline), assistant: apiAssistant, speech: language === "tw" && twiSpeechOn ? twiSpeech : speech, contactsAllowed, defaultAccountId, ownPhone, recipients: recipientBook, insights: answerInsight, askReference: LIVE, ussd: LIVE, ...(canFindPhoneContacts() ? { phoneContacts: findPhoneContacts } : {}), ...(LIVE ? { momoNetwork: savedNetwork, myBank: savedBank, reminders: apiReminders } : {}), ...(LIVE ? { unavailable: ["bills", "cash", "rules", "bank"] as const } : {}) }
         : { gateway: withConnectivity(localGateway, isOnline), contactsAllowed, defaultAccountId, ownPhone, recipients: recipientBook },
     );
   };
@@ -387,7 +390,13 @@ export function App() {
    * becomes an ordinary typed request, so the assistant checks it and asks to confirm as usual.
    * A link never sends anything, and it is removed from the address bar so a reload can't repeat it.
    */
-  const [shortcut, setShortcut] = useState<string | null>(() => shortcutRequest(new URLSearchParams(window.location.search).get("intent")));
+  const [shortcut, setShortcut] = useState<string | null>(() => {
+    const query = new URLSearchParams(window.location.search);
+    // A money reminder's notification (?ask=…): its request, typed in as words the assistant checks.
+    const ask = query.get("ask")?.trim() ?? "";
+    const reminder = ask.length >= 4 && ask.length <= 160 && !/\b(pin|password|otp|code)\b/i.test(ask) ? ask : null;
+    return shortcutRequest(query.get("intent")) ?? reminder;
+  });
   useEffect(() => {
     if (!shortcut || onboarding || mode !== "personal") return;
     // The chat home keeps a conversation open: wait for it and ask there. Elsewhere, open the assistant.
@@ -396,6 +405,7 @@ export function App() {
     setShortcut(null);
     const url = new URL(window.location.href);
     url.searchParams.delete("intent");
+    url.searchParams.delete("ask");
     window.history.replaceState(null, "", url);
     if (!isOnline()) return setShowDrafts("blocked");
     setTyping(false);

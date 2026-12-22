@@ -171,7 +171,7 @@ describe("VoiceSession.ask()", () => {
     await voice.ask("Keep 100 cedis in MoMo and move the rest to savings");
     expect(last(voice)).toEqual({ kind: "not_available_yet", feature: "rules" });
     expect(voice.getState().ruleHandoff).toBeNull();
-    expect(assistantText(last(voice)!, "en")).toMatch(/Smart rules aren't available yet/);
+    expect(assistantText(last(voice)!, "en")).toMatch(/Automatic rules that move money by themselves need a payment partner.*What works now: reminders/);
     expect(assistantText(last(voice)!, "en")).toMatch(/send money to a person's mobile money number/);
   });
 

@@ -190,6 +190,8 @@ export function createLiveApi(db: Database, authenticate: Authenticate, services
      * ones are left to the daily review) are checked, and finished if Hubtel collected.
      */
     reconcileApprovals: () => api.reconcileApprovals({ olderThanMs: 5 * 60_000, notOlderThanMs: 24 * 3600_000 }),
+    /** Money reminders that are due: pushed to the person's phones. */
+    sendReminders: api.sendReminders,
     /** Checks started by callbacks that are still running (tests wait on this). */
     callbacksSettled: () => Promise.all([...pending]).then(() => undefined),
   };
