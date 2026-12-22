@@ -2,6 +2,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- A short buzz on each tap (no prompt; normal permission). -->
+    <uses-permission android:name="android.permission.VIBRATE" />
     <!-- Dial MTN's USSD codes (*124#, *170#) when the person asks. -->
     <uses-permission android:name="android.permission.CALL_PHONE" />
     <!-- Dual-SIM phones: list the SIMs so the person's MTN SIM dials *170# (optional: without it the default SIM dials). -->

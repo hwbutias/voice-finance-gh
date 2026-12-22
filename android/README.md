@@ -209,3 +209,21 @@ needed before wider sharing.
   `KhayaSpeechClient`, which uses our server, see `docs/ANDROID-VOICE-PROXY.md`), `VoiceLanguage`.
 - `src/debug/`: `DebugFlowReceiver`, the adb trigger above.
 - Web side: `app/src/native/bridge.ts` (Web Speech on top of the phone, USSD plans).
+
+## Guided menu steps (0.3.7)
+
+When the menu shows a screen the app's plan doesn't cover (airtime, data, loans, any option, on
+any network the page opens with `runUssd`), the app no longer stops. It reads the options aloud
+(or the question), listens once, and types the option the person names: by number ("two",
+"baako") or by its words ("airtime", "pay loan"). A question with no menu (number, amount) takes
+the digits they say. Unclear answers are asked again, up to three tries; after that the card
+says to tap the choice on the screen, and tapping it yourself always works too. Never on a PIN
+screen: the PIN stop comes first and the microphone stays off until the PIN is done. Declared
+money flows (MtnFlowRegistry) keep stopping for the person instead. Plan field `guided` (default
+true); words `choose`, `again`, `tapIt`, `answer`. Status `choose` tells the page a step is
+waiting. Not yet tried on a real phone.
+
+Tap feedback: `VFNative.tap()` now uses the vibrator and the system click directly, so it works
+when the phone's "touch sounds" / "touch vibration" settings are off. The click follows silent
+mode. `VFNative.speak` answers `error: "no_voice"` when the phone has no voice for the language
+(Twi, usually) and `status()` includes `tts` (whether the phone's voice engine is ready).

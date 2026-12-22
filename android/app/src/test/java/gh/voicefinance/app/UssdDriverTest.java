@@ -102,4 +102,45 @@ public class UssdDriverTest {
     public void aFeeAloneIsNotThePinStop() {
         assertEquals("REPLY 5", new UssdDriver(send()).next("Fee is GHS 0.50. Enter amount").toString());
     }
+
+    // ---- guided steps ----
+
+    private static final String MENU = "Airtime & Bundles\n1) Buy Airtime\n2) Buy Data Bundle\n3) Pay Loan\n4) Self\n0) Back";
+
+    @Test
+    public void aSpokenNumberPicksThatOption() {
+        assertEquals("2", UssdDriver.choiceFor("two", MENU));
+        assertEquals("2", UssdDriver.choiceFor("Number 2", MENU));
+        assertEquals("3", UssdDriver.choiceFor("option three please", MENU));
+        assertEquals("1", UssdDriver.choiceFor("baako", MENU));
+        assertEquals("0", UssdDriver.choiceFor("back", MENU));
+    }
+
+    @Test
+    public void spokenWordsPickTheMatchingOption() {
+        assertEquals("1", UssdDriver.choiceFor("airtime", MENU));
+        assertEquals("2", UssdDriver.choiceFor("I want data", MENU));
+        assertEquals("3", UssdDriver.choiceFor("pay my loan", MENU));
+    }
+
+    @Test
+    public void unclearOrMissingIsAskedAgain() {
+        assertEquals(null, UssdDriver.choiceFor("buy", MENU)); // Buy Airtime or Buy Data: a tie
+        assertEquals(null, UssdDriver.choiceFor("nine", MENU)); // not on the screen
+        assertEquals(null, UssdDriver.choiceFor("", MENU));
+        assertEquals(null, UssdDriver.choiceFor("hello there", MENU));
+    }
+
+    @Test
+    public void aQuestionTakesTheSpokenDigits() {
+        assertEquals("0551234567", UssdDriver.choiceFor("055 123 4567", "Enter mobile number"));
+        assertEquals("50", UssdDriver.choiceFor("50 cedis", "Enter amount"));
+        assertEquals("12.5", UssdDriver.choiceFor("12.5", "Enter amount"));
+        assertEquals(null, UssdDriver.choiceFor("fifty", "Enter amount")); // no digits heard: ask again
+    }
+
+    @Test
+    public void optionsAreReadInOrder() {
+        assertEquals("1, Buy Airtime. 2, Buy Data Bundle. 3, Pay Loan. 4, Self. 0, Back.", UssdDriver.spokenOptions(MENU));
+    }
 }

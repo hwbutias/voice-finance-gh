@@ -43,9 +43,14 @@ public final class UssdSession {
         public String pendingCheck = "";
         public String handoff = "";
         public String close = "Close";
+        /** Guided step: before reading the options, and when the answer was unclear. */
+        public String choose = "Which one? Say the number or the words.";
+        public String again = "Sorry, I didn't catch that. Say the number of the option.";
+        public String tapIt = "Please tap your choice on the screen.";
+        public String answer = "Say the answer.";
     }
 
-    public enum Stage { DRIVING, AWAIT_RESULT }
+    public enum Stage { DRIVING, AWAIT_RESULT, AWAIT_CHOICE }
 
     private static final long LIMIT_MS = 120_000;
     private static UssdSession current;
@@ -65,7 +70,15 @@ public final class UssdSession {
     public final MtnFlowRunner runner;
     public Stage stage = Stage.DRIVING;
     public String pinScreen = null;
-    private final long until;
+    /**
+     * Guided: a screen the plan doesn't cover is read out and the person says the choice, instead
+     * of stopping. Off for declared money flows (they stop for the person instead).
+     */
+    public boolean guided = true;
+    /** The screen waiting for the person's spoken choice, and how many tries so far. */
+    public String choiceScreen = null;
+    public int choiceTries = 0;
+    private volatile long until;
 
     private UssdSession(String id, UssdDriver driver, Words words, boolean speak, boolean speakResult, boolean readOnly, MtnFlowRunner runner, long now) {
         this.id = id;
@@ -108,6 +121,9 @@ public final class UssdSession {
     }
 
     public static synchronized void end() { current = null; }
+
+    /** A guided step is waiting for the person: give them another minute. */
+    public synchronized void extend() { until = Math.max(until, System.currentTimeMillis() + 60_000); }
 
     /** Whether MTN is waiting for the person's PIN right now: the microphone stays off until it's over. */
     public static synchronized boolean pausedAtPin() {
