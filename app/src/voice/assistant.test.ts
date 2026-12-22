@@ -700,6 +700,8 @@ describe("no payment partner: the person's own MTN menu (USSD)", () => {
     expect(balance.getState().ussd).toMatchObject({ code: "*170#", purpose: "balance" });
     const bill = make({ ok: true, draft: draft({ intent: "bill_payment", recipient: { type: "biller", biller_name: "ECG" } }) }).voice;
     await bill.ask("pay my ECG bill");
+    expect(bill.getState().ussdConfirm).toMatchObject({ purpose: "bill" });
+    await bill.ask("yes");
     expect(bill.getState().ussd).toMatchObject({ code: "*170#", purpose: "bill" });
     const data = make({ ok: true, draft: draft({ intent: "data_purchase", recipient: { type: "self" } }) }).voice;
     await data.ask("buy data");

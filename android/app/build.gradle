@@ -15,8 +15,8 @@ android {
         // 26 (Android 8): the first with TelephonyManager.sendUssdRequest.
         minSdk 26
         targetSdk 35
-        versionCode 12
-        versionName "0.3.9"
+        versionCode 13
+        versionName "0.4.0"
         buildConfigField "String", "APP_URL", "\"${appUrl}\""
         // The official signing certificate (SHA-256): the app refuses to run if it was re-signed by someone else.
         buildConfigField "String", "OFFICIAL_SIGNER", "\"${System.getenv("VF_SIGNING_PASSWORD") ? rootProject.file("pilot-cert.sha256").text.trim() : ""}\""
@@ -71,5 +71,7 @@ android {
 dependencies {
     // Google's SMS consent screen for our own sign-in code (no SMS permission needed).
     implementation "com.google.android.gms:play-services-auth-api-phone:18.1.0"
+    // Reading a bill from a photo, on the phone (Google's free on-device text recognition via Play services).
+    implementation "com.google.android.gms:play-services-mlkit-text-recognition:19.0.1"
     testImplementation "junit:junit:4.13.2"
 }

@@ -626,6 +626,14 @@ export class VoiceSession {
     });
   }
 
+  /** Say something to the person that isn't an answer to their words (e.g. "I couldn't read that bill"). */
+  say(text: string): Promise<void> {
+    if (!["ready", "success", "failure"].includes(this.state.phase)) return Promise.resolve();
+    return this.guarded(async (run) => {
+      await this.speak(run, { kind: "chat", text }, "ready");
+    });
+  }
+
   /**
    * Phase 5: send a payment prepared offline. The draft goes through exactly the
    * steps a spoken or typed request does (registered name, fee, scam check, the
@@ -884,8 +892,9 @@ export class VoiceSession {
           // ECG, water, TV…: the network's own Pay Bill menu, with what to type shown on the card.
           const r = intent.recipient;
           if (intent.amountMinor !== null && (await this.overLimit(run, intent.amountMinor))) return;
-          const biller = r?.type === "biller" ? r.biller_name.trim().replace(/^\w/, (c) => c.toUpperCase()) : null;
-          return this.offerUssd(run, "bill", null, { biller, account: r?.type === "biller" ? (r.customer_reference ?? null) : null, amount: intent.amountMinor });
+          const biller = r?.type === "biller" ? billerLabel(r.biller_name) : null;
+          // Checked first, like a send: the menu is filled in only after a yes (a misread or misheard number is caught here).
+          return this.confirmUssdBill(run, { biller, account: r?.type === "biller" ? (r.customer_reference ?? null) : null, amount: intent.amountMinor });
         }
         return this.offerUssd(run, intent.intent === "data_purchase" ? "data" : "momo", null);
       }
@@ -1060,6 +1069,15 @@ export class VoiceSession {
     const then = this.afterBank;
     this.afterBank = null;
     return then ? then(run, bank) : Promise.resolve();
+  }
+
+  /** A bill through the network's Pay Bill menu: confirmed first, like a send. */
+  private confirmUssdBill(run: number, bill: NonNullable<UssdHandoff["bill"]>): Promise<void> {
+    return this.withNetwork(run, (r, network) => {
+      if (!ussdAvailable("bill", network)) return this.speak(r, { kind: "ussd_not_on_network", purpose: "bill", network }, "ready");
+      const handoff: UssdHandoff = { code: ussdCode("bill", network), purpose: "bill", send: null, bill, ...(network !== "mtn" ? { network } : {}) };
+      return this.speak(r, { kind: "ussd_confirm", handoff }, "ready", { ussdConfirm: handoff });
+    });
   }
 
   /** A send through the person's own network's menu: confirmed first, before anything is dialled. */
@@ -2063,4 +2081,11 @@ export function uniqueContacts(matches: readonly PhoneContactMatch[]): PhoneCont
     if (out.length === 10) break;
   }
   return out;
+}
+
+/** Billers as printed on their bills ("ecg" → "ECG"); anything else just starts with a capital. */
+const BILLER_NAMES: Record<string, string> = { ecg: "ECG", nedco: "NEDCo", water: "Ghana Water", gwcl: "Ghana Water", "ghana water": "Ghana Water", dstv: "DStv", gotv: "GOtv", startimes: "StarTimes", surfline: "Surfline", nhis: "NHIS" };
+export function billerLabel(name: string): string {
+  const key = name.trim().toLowerCase();
+  return BILLER_NAMES[key] ?? key.replace(/^\w/, (c) => c.toUpperCase());
 }

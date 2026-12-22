@@ -20,6 +20,10 @@
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
 
     <queries>
+        <!-- "Scan a bill": the camera app. -->
+        <intent>
+            <action android:name="android.media.action.IMAGE_CAPTURE" />
+        </intent>
         <intent>
             <action android:name="android.speech.RecognitionService" />
         </intent>
@@ -72,6 +76,12 @@
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
+
+        <provider
+            android:name=".PhotoProvider"
+            android:authorities="gh.voicefinance.app.photos"
+            android:exported="false"
+            android:grantUriPermissions="true" />
 
         <service
             android:name=".TalkTileService"

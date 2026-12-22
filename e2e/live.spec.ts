@@ -348,6 +348,10 @@ test("other networks: asked once, then Telecel's own menu and steps", async ({ p
   // Bills: Telecel's own Pay Bill menu.
   await box.fill("pay ECG 20 cedis");
   await box.press("Enter");
+  // A bill is checked first, like a send.
+  await expect(page.getByTestId("ussd-confirm")).toContainText("GH₵20.00");
+  await box.fill("yes");
+  await box.press("Enter");
   await expect(page.getByTestId("ussd-card").getByTestId("ussd-steps")).toContainText("Make Payments");
 });
 
@@ -601,5 +605,34 @@ test.describe("on an Android phone", () => {
     const apk = await page.request.get("/download/voice-finance.apk");
     expect(apk.status()).toBe(200);
     expect(apk.headers()["content-type"]).toBe("application/vnd.android.package-archive");
+  });
+});
+
+test.describe("inside the Android app: scanning a bill", () => {
+  test.use({ userAgent: "Mozilla/5.0 (Linux; Android 14; Pixel 7; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/131.0.0.0 Mobile Safari/537.36 VoiceFinanceApp/0.3.9" });
+  test("a photo of an ECG bill becomes a bill payment to check, with the meter number and amount from the bill", async ({ page }) => {
+    await page.addInitScript(fakeAndroidApp(), { phrases: [], mtnSays: "" });
+    await page.addInitScript(() => {
+      const w = window as unknown as Record<string, any>;
+      // The words the phone read from the photo (the photo itself never reaches the page).
+      const read = "ELECTRICITY COMPANY OF GHANA\nMeter No: 0123 4567 890\nPrevious balance GHS 20.00\nAmount Due: GHS 120.50";
+      const install = () => {
+        if (!w.VFNative) return setTimeout(install, 5);
+        w.VFNative.scanBill = (id: string) => setTimeout(() => w.__vfNative?.emit(JSON.stringify({ type: "scan", id, text: read, error: null })), 30);
+      };
+      install();
+    });
+    await signInLive(page);
+    await page.getByRole("button", { name: "Scan a bill" }).first().click();
+    await expect(page.locator("li", { hasText: "Pay ECG bill 120.50 cedis for meter 01234567890" })).toBeVisible();
+    // Checked before anything is dialled: what was read from the bill, with Pay and Cancel.
+    const check = page.getByTestId("ussd-confirm");
+    await expect(check).toContainText("ECG");
+    await expect(check).toContainText("01234567890");
+    await expect(check).toContainText("GH₵120.50");
+    expect(await page.evaluate(() => (window as unknown as { __phone: { asked: string[] } }).__phone.asked)).toEqual([]);
+    if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
+    await check.getByRole("button", { name: /Pay GH₵120.50/ }).click();
+    await expect.poll(() => page.evaluate(() => (window as unknown as { __phone: { asked: string[] } }).__phone.asked)).toEqual(["*170#"]);
   });
 });

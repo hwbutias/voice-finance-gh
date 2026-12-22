@@ -1462,6 +1462,8 @@ const en = {
       airtime: "Check my airtime",
       send: "Send money",
       sendPrefill: "Send ",
+      scanBill: "Scan a bill",
+      scanUnreadable: "I couldn't read that bill. Try a sharper photo in good light, or tell me the biller, account number and amount.",
       newChat: "New chat",
       title: "Assistant",
     },
@@ -1582,7 +1584,7 @@ const en = {
       opening: (code: string) => `Opening ${code} on your phone…`,
       copiedNumber: "The number is copied: paste it when MTN asks for it.",
       computer: "This opens your phone's dialer, so it only works on a phone. On a computer, open this site on your Android phone, or dial the code on your phone.",
-      confirm: { title: "Please confirm", pinNote: "I'll stop at the PIN for you. You type your PIN on MTN's screen.", send: "Send", cancel: "Cancel" },
+      confirm: { title: "Please confirm", pinNote: "I'll stop at the PIN for you. You type your PIN on MTN's screen.", send: "Send", pay: "Pay", cancel: "Cancel", checkBill: "Check what I read from the bill before you pay." },
       native: {
         asking: (code: string) => `Asking MTN (${code})…`,
         filling: "Filling in MTN's menu for you…",
@@ -3101,6 +3103,8 @@ const tw: Strings = {
       airtime: "Hwɛ me credit dodoɔ",
       send: "Soma sika",
       sendPrefill: "Fa sidi ",
+      scanBill: "Twa bill no mfonin",
+      scanUnreadable: "Mantumi ankenkan bill no. San twa mfonin a ɛda hɔ pefee wɔ hann mu, anaa ka biller no, akawnt nɔma ne sika dodoɔ kyerɛ me.",
       newChat: "Nkɔmmɔ foforɔ",
       title: "Ɔboafoɔ",
     },
@@ -3203,7 +3207,7 @@ const tw: Strings = {
       opening: (code: string) => `Mebue ${code} wɔ wo fon so…`,
       copiedNumber: "Mayɛ nɔma no copy: fa hyɛ mu bere a MTN bisa.",
       computer: "Yei bue wo fon dialer, enti ɛyɛ adwuma wɔ fon so nko ara. Sɛ wowɔ kɔmputa so a, bue site yi wɔ wo Android fon so, anaa frɛ code no wɔ wo fon so.",
-      confirm: { title: "Mesrɛ wo, si so dua", pinNote: "Mɛgyina PIN no so ama wo. Wo ara na wobɛkyerɛw wo PIN wɔ MTN screen no so.", send: "Soma", cancel: "Gyae" },
+      confirm: { title: "Mesrɛ wo, si so dua", pinNote: "Mɛgyina PIN no so ama wo. Wo ara na wobɛkyerɛw wo PIN wɔ MTN screen no so.", send: "Soma", pay: "Tua", cancel: "Gyae", checkBill: "Hwɛ deɛ mekenkanee firi bill no so ansa na woatua." },
       native: {
         asking: (code: string) => `Merebisa MTN (${code})…`,
         filling: "Meretumi MTN menu no ma wo…",
@@ -3644,6 +3648,14 @@ function replyText(message: AssistantMessage, language: Language, n: number): st
     }
     case "ussd_confirm": {
       const send = message.handoff.send;
+      const bill = message.handoff.bill;
+      if (!send && bill) {
+        const biller = bill.biller ?? (en ? "the" : "");
+        const parts = [bill.account ? (en ? `number ${bill.account}` : `nɔma ${bill.account}`) : null, bill.amount !== null ? formatCedis(bill.amount) : null].filter(Boolean).join(", ");
+        return en
+          ? `Please check: pay ${biller} bill${parts ? `, ${parts}` : ""}. Is that right? Say yes or no. I'll stop at the PIN for you.`
+          : `Mesrɛ wo hwɛ: tua ${biller} bill${parts ? `, ${parts}` : ""}. Ɛteɛ anaa? Ka aane anaa daabi. Mɛgyina PIN no so ama wo.`;
+      }
       if (!send) return "";
       const number = `${send.national.slice(0, 3)} ${send.national.slice(3, 6)} ${send.national.slice(6)}`;
       return en

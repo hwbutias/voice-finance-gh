@@ -127,14 +127,20 @@ describe("asked once, then remembered", () => {
 });
 
 describe("bills through the network's own menu", () => {
-  it("'pay ECG 50' opens the Pay Bill menu with the bill and amount on the card", async () => {
+  it("'pay ECG 50' is checked, then opens the Pay Bill menu with the bill and amount on the card", async () => {
     const answer: TextAnswer = { ok: true, draft: draft({ intent: "bill_payment", amount_minor: 5000, recipient: { type: "biller", biller_name: "ECG", customer_reference: "0123456789" } }) };
     const { voice } = make("mtn", answer);
     await voice.ask("pay ECG 50 cedis for meter 0123456789");
+    // Checked first, like a send: nothing opens until yes.
+    expect(last(voice)).toMatchObject({ kind: "ussd_confirm", handoff: { purpose: "bill", bill: { biller: "ECG", account: "0123456789", amount: 5000 } } });
+    expect(voice.getState().ussd).toBeNull();
+    expect(assistantText(last(voice)!, "en")).toMatch(/pay ECG bill, number 0123456789, GH₵50\.00/);
+    await voice.ask("yes");
     expect(last(voice)).toMatchObject({ kind: "ussd", handoff: { code: "*170#", purpose: "bill", bill: { biller: "ECG", account: "0123456789", amount: 5000 } } });
     expect(assistantText(last(voice)!, "en")).toMatch(/MoMo Pay & Pay Bill.*Pay Bill.*ECG/);
     const telecel = make("telecel", answer);
     await telecel.voice.ask("pay ECG 50 cedis");
+    await telecel.voice.confirmUssd();
     expect(last(telecel.voice)).toMatchObject({ kind: "ussd", handoff: { code: "*110#", purpose: "bill", network: "telecel" } });
     expect(assistantText(last(telecel.voice)!, "en")).toMatch(/Make Payments.*Pay Bill/);
   });
