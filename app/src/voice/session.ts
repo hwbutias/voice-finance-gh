@@ -28,7 +28,7 @@ import { reminderIn, type ReminderSchedule } from "../../../src/money-reminders.
 import { asksForReminders, stopsReminder, type RemindersBackend, type SavedReminder } from "./reminders";
 import type { MenuActivityBackend, MenuStatus } from "../activity/menu";
 import { limitIn, type LimitPeriod, type SpendLimitsBackend } from "./limits";
-import { networkIn, ussdAvailable, ussdCode, ussdShortcut, type MomoNetwork, type UssdHandoff, type UssdPurpose } from "./ussd";
+import { bundleChoice, networkIn, ussdAvailable, ussdCode, ussdShortcut, type MomoNetwork, type UssdHandoff, type UssdPurpose } from "./ussd";
 import { smallTalk, soundsTwi, type SmallTalkTopic } from "./smalltalk";
 import { matchSavedByName, namesAgree, RecipientBook, recencyOf, type SaveError } from "../recipients/book";
 import { draftToRaw, type AssistantErrorCode, type TextAnswer, type TextAssistant } from "./assistant";
@@ -666,10 +666,16 @@ export class VoiceSession {
    * then treat them exactly like a typed request. The app asks for consent
    * before the first call. Audio is never received or kept here, only text.
    */
-  listen(): Promise<void> {
+  /**
+   * `echo`: what the app is saying aloud right now (talking over it). Words that are only the app's
+   * own voice heard back by the microphone are ignored, never treated as a request.
+   */
+  async listen(echo: string | null = null): Promise<void> {
     const speech = this.speech;
-    if (!this.canListen || !speech) return Promise.resolve();
-    if (this.state.phase === "prepared") return this.listenForCorrection(speech);
+    if (!this.canListen || !speech) return;
+    // Interrupting: a tap or a voice during a reply cuts the pause short and listens at once.
+    if (this.state.phase === "speaking") await this.hurry();
+    if (this.state.phase === "prepared") return this.listenForCorrection(speech, echo);
     if (!["ready", "success", "failure"].includes(this.state.phase)) return Promise.resolve();
     return this.guarded(async (run) => {
       this.draft = null;
@@ -678,9 +684,10 @@ export class VoiceSession {
       this.set({ ...initialState(this.state.nextOutcome), ussdConfirm, messages: this.state.messages });
       await this.enter(run, "listening", { transcript: "" });
       const heard = await speech.listen((partial) => {
-        if (run === this.run) this.set({ transcript: partial });
+        if (run === this.run && !(echo && isEcho(partial, echo))) this.set({ transcript: partial });
       });
       this.check(run);
+      if (heard.ok && echo && isEcho(heard.text, echo)) return this.enter(run, "ready", { transcript: "" });
       if (!heard.ok) {
         if (heard.error === "aborted") return this.enter(run, "ready", { transcript: "" });
         return this.speak(run, { kind: "mic_problem", problem: heard.error }, "ready", { transcript: "" });
@@ -694,16 +701,17 @@ export class VoiceSession {
   }
 
   /** Listening while the card is showing: the card stays; Cancel only stops listening. */
-  private listenForCorrection(speech: SpeechInput): Promise<void> {
+  private listenForCorrection(speech: SpeechInput, echo: string | null = null): Promise<void> {
     return this.answerAfter(this.guarded(async (run) => {
       this.correcting = true;
       try {
         await this.enter(run, "listening", { transcript: "" });
         const heard = await speech.listen((partial) => {
-          if (run === this.run) this.set({ transcript: partial });
+          if (run === this.run && !(echo && isEcho(partial, echo))) this.set({ transcript: partial });
         });
         this.check(run);
         this.set({ transcript: "" });
+        if (heard.ok && echo && isEcho(heard.text, echo)) return this.enter(run, "prepared");
         if (!heard.ok) {
           if (heard.error === "aborted") return this.enter(run, "prepared");
           return this.speak(run, { kind: "mic_problem", problem: heard.error }, "prepared");
@@ -896,7 +904,7 @@ export class VoiceSession {
           // Checked first, like a send: the menu is filled in only after a yes (a misread or misheard number is caught here).
           return this.confirmUssdBill(run, { biller, account: r?.type === "biller" ? (r.customer_reference ?? null) : null, amount: intent.amountMinor });
         }
-        return this.offerUssd(run, intent.intent === "data_purchase" ? "data" : "momo", null);
+        return this.offerUssd(run, intent.intent === "data_purchase" ? "data" : "momo", null, undefined, undefined, intent.intent === "data_purchase" ? bundleChoice(this.lastWords) : []);
       }
       if (this.unavailable.has("bills")) return this.speak(run, { kind: "not_available_yet", feature: "bills" }, "ready");
       return this.speak(run, { kind: "bill_handoff", item: summarise(intent) }, "ready", { handoff: this.handoffFor(intent) });
@@ -1028,10 +1036,10 @@ export class VoiceSession {
   }
 
   /** Open the person's MTN menu: the card shows the code, the details to type and MTN's steps. */
-  private offerUssd(run: number, purpose: UssdPurpose, send: UssdHandoff["send"], bill?: UssdHandoff["bill"], cash?: UssdHandoff["cash"]): Promise<void> {
+  private offerUssd(run: number, purpose: UssdPurpose, send: UssdHandoff["send"], bill?: UssdHandoff["bill"], cash?: UssdHandoff["cash"], choice: string[] = []): Promise<void> {
     return this.withNetwork(run, (r, network) => {
       if (!ussdAvailable(purpose, network)) return this.speak(r, { kind: "ussd_not_on_network", purpose, network }, "ready");
-      const handoff: UssdHandoff = { code: ussdCode(purpose, network), purpose, send, ...(bill ? { bill } : {}), ...(cash ? { cash } : {}), ...(network !== "mtn" ? { network } : {}) };
+      const handoff: UssdHandoff = { code: ussdCode(purpose, network), purpose, send, ...(bill ? { bill } : {}), ...(cash ? { cash } : {}), ...(network !== "mtn" ? { network } : {}), ...(choice.length ? { choice } : {}) };
       return this.speak(r, { kind: "ussd", handoff }, "ready", { ussd: handoff });
     });
   }
@@ -1928,8 +1936,21 @@ export class VoiceSession {
       ...patch,
       messages: [...this.state.messages, { from: "assistant", message, ...(n > 0 ? { n } : {}), ...(this.repliesInTwi() ? { lang: "tw" as const } : {}) }],
     });
-    await this.wait(run, 1200);
+    await this.pause(run, 1200);
     await this.enter(run, then);
+  }
+
+  /** The short pause after a reply; `hurry()` (the person interrupts) ends it at once. */
+  private hurried: (() => void) | null = null;
+  private async pause(run: number, ms: number): Promise<void> {
+    await Promise.race([this.delay(ms), new Promise<void>((done) => (this.hurried = done))]);
+    this.hurried = null;
+    this.check(run);
+  }
+  private async hurry(): Promise<void> {
+    this.hurried?.();
+    // The reply's next phase is set right after the pause ends.
+    for (let i = 0; i < 20 && this.state.phase === "speaking"; i++) await new Promise((r) => setTimeout(r, 5));
   }
 
   // ---- helpers --------------------------------------------------------------------
@@ -2089,3 +2110,17 @@ export function billerLabel(name: string): string {
   const key = name.trim().toLowerCase();
   return BILLER_NAMES[key] ?? key.replace(/^\w/, (c) => c.toUpperCase());
 }
+
+/**
+ * Is what the microphone heard just the app's own voice (said while the reply was playing)? True
+ * when nearly all its words are in the reply. A real interruption ("stop", "no, 50") is not.
+ */
+export function isEcho(heard: string, saying: string): boolean {
+  const words = (t: string) => t.toLowerCase().normalize("NFKD").replace(/[^\p{L}\p{N}\s]/gu, " ").split(/\s+/).filter(Boolean);
+  const said = new Set(words(saying));
+  const got = words(heard);
+  if (got.length === 0) return true;
+  if (got.length === 1) return said.has(got[0]!) && !STOP_WORDS.has(got[0]!);
+  return got.filter((w) => said.has(w)).length / got.length >= 0.75;
+}
+const STOP_WORDS = new Set(["stop", "no", "yes", "cancel", "wait", "dabi", "aane", "gyae"]);

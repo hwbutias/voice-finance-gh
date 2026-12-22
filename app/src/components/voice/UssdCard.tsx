@@ -142,6 +142,19 @@ export function UssdCard({
           )}
         </dl>
       )}
+      {handoff.purpose === "data" && (
+        <p className="mt-3 text-sm" data-testid="ussd-bundle">
+          {handoff.choice?.length ? (
+            <>
+              <span className="text-muted">{u.bundle}: </span>
+              <span className="font-medium">{handoff.choice[0]}{handoff.choice.length > 2 ? ` · ${handoff.choice[2]}` : ""}</span>
+              <span className="mt-1 block text-xs text-muted">{u.bundlePicked}</span>
+            </>
+          ) : (
+            <span className="text-xs text-muted">{u.bundleTip}</span>
+          )}
+        </p>
+      )}
       {handoff.purpose === "bill" && handoff.bill && (
         <dl className="mt-3 space-y-2 text-sm" data-testid="ussd-bill">
           {handoff.bill.biller && (

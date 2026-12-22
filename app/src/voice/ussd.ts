@@ -43,7 +43,25 @@ export type UssdHandoff = {
   bank?: { id: string; name: string; source: "official" | "press" | "third_party"; transfer: { toBank: string; account: string; amount: Pesewas } | null };
   /** Whose menu; missing means MTN (hand-offs made before other networks existed). */
   network?: MomoNetwork;
+  /** Only for "data": the bundle the person named ("1GB", "weekly"), chosen on the network's own list. */
+  choice?: string[];
 };
+
+/**
+ * The bundle named in a request ("buy 1GB data", "1.5 gig weekly bundle"), in the forms the
+ * network's menu writes it. Only what the person said: no bundle list or price is assumed.
+ */
+export function bundleChoice(words: string): string[] {
+  const out: string[] = [];
+  const size = /(\d+(?:\.\d+)?)\s*(gb|gig|gigs|gigabytes?|mb|megabytes?)\b/i.exec(words);
+  if (size) {
+    const unit = /^m/i.test(size[2]!) ? "MB" : "GB";
+    out.push(`${size[1]}${unit}`, `${size[1]} ${unit}`);
+  }
+  const period = /\b(daily|weekly|monthly|night|midnight|kokrokoo|social media|video)\b/i.exec(words);
+  if (period) out.push(period[1]!.replace(/^\w/, (c) => c.toUpperCase()));
+  return out;
+}
 
 /** Each network's confirmed codes; a purpose missing here isn't offered on that network. */
 const CODES: Record<MomoNetwork, Partial<Record<UssdPurpose, string>>> = {

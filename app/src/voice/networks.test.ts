@@ -255,3 +255,20 @@ describe("menu payments are kept in Activity", () => {
     expect(recordFor({ code: "*170#", purpose: "send", send: { amount: pesewas(2000), national: "0201234567", reference: null } })).toMatchObject({ kind: "send", provider: "MTN MoMo", amount_minor: 2000, counterparty: "0201234567" });
   });
 });
+
+import { bundleChoice } from "./ussd";
+import { guidedPlan } from "../native/bridge";
+describe("naming a data bundle", () => {
+  it("takes the size and kind the person said, in the forms the menu writes them", () => {
+    expect(bundleChoice("buy 1GB data")).toEqual(["1GB", "1 GB"]);
+    expect(bundleChoice("buy me 500 mb bundle")).toEqual(["500MB", "500 MB"]);
+    expect(bundleChoice("1.5 gig weekly bundle")).toEqual(["1.5GB", "1.5 GB", "Weekly"]);
+    expect(bundleChoice("buy data")).toEqual([]);
+  });
+  it("hands the named bundle to the phone to choose on the network's list", () => {
+    const plan = guidedPlan({ code: "*138#", purpose: "data", send: null, choice: ["1GB", "1 GB"] });
+    expect(plan?.menu).toEqual(["1GB", "1 GB"]);
+    expect(plan?.say).toEqual(["1GB", "1 GB"]);
+    expect(guidedPlan({ code: "*138#", purpose: "data", send: null })?.menu).toEqual([]);
+  });
+});

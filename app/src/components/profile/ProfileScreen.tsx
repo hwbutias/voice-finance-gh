@@ -9,6 +9,7 @@ import type { Language, Strings } from "../../i18n";
 import type { Profile } from "../../onboarding/flow";
 import { ICON } from "../icon";
 import { setTapSounds, tapSoundsOn } from "../../feedback/tap";
+import { setTalkOver, talkOverOn } from "../../voice/barge-in";
 import { cleanName } from "../../onboarding/flow";
 import { canBeAssistant, openAssistantSettings } from "../../native/bridge";
 
@@ -103,6 +104,7 @@ export function ProfileScreen(props: Props) {
   const defaultAccount = accountsState.accounts.find((a) => a.isDefault && a.status === "connected");
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [tapSounds, setTapSoundsState] = useState(tapSoundsOn);
+  const [talkOver, setTalkOverState] = useState(talkOverOn);
   const [nameDraft, setNameDraft] = useState(() => profile?.name ?? "");
   const [nameSaved, setNameSaved] = useState(false);
   const [closing, setClosing] = useState<"no" | "asking" | "busy" | "payments_in_progress" | "failed">("no");
@@ -276,6 +278,16 @@ export function ProfileScreen(props: Props) {
             onChange={(on) => {
               setTapSounds(on);
               setTapSoundsState(on);
+            }}
+            t={t}
+          />
+          <Toggle
+            label={p.talkOver}
+            help={p.talkOverHelp}
+            on={talkOver}
+            onChange={(on) => {
+              setTalkOver(on);
+              setTalkOverState(on);
             }}
             t={t}
           />

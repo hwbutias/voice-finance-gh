@@ -285,7 +285,9 @@ export function interpretWithRules(input: InterpretInput): unknown {
     return { ...base, intent: "cash_in", amount_cedis: amount(text), source_account_id: wallet.length === 1 ? wallet[0]!.id : source, recipient: { type: "self" } };
   }
   if (AIRTIME.test(text) || DATA.test(text)) {
-    return { ...base, intent: AIRTIME.test(text) ? "airtime_purchase" : "data_purchase", amount_cedis: amount(text), source_account_id: source, recipient: recipient(text) };
+    // "1GB", "500 MB": a bundle size, never cedis (the bundle is chosen on the network's own list).
+    const cedisOnly = text.replace(/\d+(?:\.\d+)?\s*(?:gb|gig|gigs|gigabytes?|mb|megabytes?)\b/gi, " ");
+    return { ...base, intent: AIRTIME.test(text) ? "airtime_purchase" : "data_purchase", amount_cedis: amount(cedisOnly), source_account_id: source, recipient: recipient(text) };
   }
   if (PAY_WORD.test(text) && BILL.test(text)) {
     // A number named as a meter, account or smartcard number is that, even when it looks like a phone number.

@@ -23,6 +23,7 @@ import { MOMO_NETWORKS, networkName, onAndroid, stringsForNetwork, telLink, type
 import { COMMON_BANKS, bankById } from "../../voice/banks";
 import { canScanBill, noPhoneVoice, onNoPhoneVoice, runNativeUssd, scanBillPhoto, type UssdUpdate } from "../../native/bridge";
 import { billRequest, readBill } from "../../bills/photo/read-bill";
+import { talkOverOn } from "../../voice/barge-in";
 import { outcomeOf } from "../../activity/menu";
 import { endsConversation } from "../../voice/conversation";
 
@@ -97,6 +98,10 @@ export function VoiceScreen({ session, t, language, onClose, startTyping = false
   const latest = state.messages.at(-1);
   // Read each new reply aloud once (not when muted, and never while listening).
   const spoken = useRef<unknown>(null);
+  /** The reply being read aloud right now (what the microphone may hear back). */
+  const sayingAloud = useRef<string | null>(null);
+  /** Listening while the reply is still being read (talking over it). */
+  const overTalk = useRef(false);
   /**
    * Hands-free conversation: started with the mic, it listens again after each spoken reply, like
    * talking to a person. It ends when the person types, taps Stop, says "stop" or "bye", isn't
@@ -112,15 +117,19 @@ export function VoiceScreen({ session, t, language, onClose, startTyping = false
     if (!talkingRef.current) return;
     // The session may still be finishing its reply: listen as soon as it's done.
     if (s.phase === "speaking") return void (waitingToListen.current = true);
+    if (conversationOver(s)) return setTalking(false);
+    void session.listen();
+  };
+  /** The conversation stops here: a tap is needed, the mic failed, or the person said stop or bye. */
+  const conversationOver = (s: typeof state) => {
     const lastAssistant = s.messages.filter((m) => m.from === "assistant").at(-1);
     const lastUser = s.messages.filter((m) => m.from === "user").at(-1);
-    const stop =
+    return (
       !["ready", "prepared", "success", "failure"].includes(s.phase) ||
-      s.ussd ||
+      Boolean(s.ussd) ||
       (lastAssistant?.from === "assistant" && lastAssistant.message.kind === "mic_problem") ||
-      (lastUser?.from === "user" && endsConversation(lastUser.text));
-    if (stop) return setTalking(false);
-    void session.listen();
+      (lastUser?.from === "user" && endsConversation(lastUser.text))
+    );
   };
   const relistenRef = useRef(relisten);
   relistenRef.current = relisten;
@@ -138,7 +147,9 @@ export function VoiceScreen({ session, t, language, onClose, startTyping = false
     const text = spokenReply(latest.message, { language: say, hideBalances, twi: say === "tw" ? true : canSpeak, n: latest.n });
     if (!text) return;
     setSaying({ text: assistantText(latest.message, say, latest.n), start: Date.now(), ms: Math.max(1500, text.length * 65) });
+    sayingAloud.current = text;
     const after = () => {
+      sayingAloud.current = null;
       setSaying(null);
       relistenRef.current();
     };
@@ -194,9 +205,25 @@ export function VoiceScreen({ session, t, language, onClose, startTyping = false
     setAutoOpened(h);
     window.location.href = telLink(h.code);
   }, [state.ussd]);
+  // Listening stops the voice, except while talking over it: then the voice stops when words come.
   useEffect(() => {
-    if (phase === "listening") voiceOut?.stop();
+    if (phase === "listening" && !overTalk.current) voiceOut?.stop();
   }, [phase, voiceOut]);
+  useEffect(() => {
+    if (!overTalk.current || !state.transcript) return;
+    overTalk.current = false;
+    sayingAloud.current = null;
+    voiceOut?.stop();
+    setSaying(null);
+  }, [state.transcript, voiceOut]);
+  // In a spoken conversation, the microphone opens while the reply is still being read.
+  useEffect(() => {
+    if (phase !== "listening") overTalk.current = false;
+    const echo = sayingAloud.current;
+    if (!talking || !echo || !talkOverOn() || conversationOver(state)) return;
+    overTalk.current = true;
+    void session.listen(echo);
+  }, [phase, saying, talking]);
   useEffect(() => () => voiceOut?.stop(), [voiceOut]);
   const toggleMute = () => {
     setRepliesMuted(!muted);
@@ -205,6 +232,8 @@ export function VoiceScreen({ session, t, language, onClose, startTyping = false
   };
   const tapMic = () => {
     voiceOut?.stop();
+    sayingAloud.current = null;
+    overTalk.current = false;
     if (home && realMic && canSpeak && !muted) setTalking(true);
     if (phase === "prepared" && !realMic) return input.current?.focus();
     if (!realMic) return void session.start(SAMPLES[0]?.id ?? "");
@@ -797,7 +826,12 @@ export function VoiceScreen({ session, t, language, onClose, startTyping = false
                 id="assistant-text"
                 ref={input}
                 value={typed}
-                onChange={(e) => setTyped(e.target.value)}
+                onChange={(e) => {
+                  // Typing interrupts: the voice stops (and a spoken conversation ends).
+                  if (sayingAloud.current || talking) stopTalkingNow();
+                  sayingAloud.current = null;
+                  setTyped(e.target.value);
+                }}
                 maxLength={500}
                 disabled={!boxEnabled}
                 autoComplete="off"

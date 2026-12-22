@@ -295,3 +295,12 @@ describe("Twi and mixed Twi-English", () => {
     expect(understand("Tɔ credit sidi 5 ma me")).toMatchObject({ intent: "airtime_purchase", amountMinor: 500, recipient: { type: "self" } });
   });
 });
+
+describe("data bundles named by size", () => {
+  it("never takes the bundle size for cedis", () => {
+    const r = interpretWithRules({ text: "buy 1GB data", accounts: [] }) as { intent: string; amount_cedis: string | null };
+    expect(r.intent).toBe("data_purchase");
+    expect(r.amount_cedis).toBeNull();
+    expect((interpretWithRules({ text: "buy 500MB data for 5 cedis", accounts: [] }) as { amount_cedis: string | null }).amount_cedis).toBe("5");
+  });
+});

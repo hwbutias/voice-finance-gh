@@ -237,8 +237,11 @@ export const canGuide = () => atLeast(nativeStatus()?.version, [0, 3, 7]);
  * banks, and MTN's other menus. Only option words the network publishes are given; for every
  * other screen the person says their choice. Null: not guided (MTN send, balance, *124#, or cash).
  */
-export function guidedPlan(handoff: UssdHandoff): { menu: string[]; number: string | null; amount: string | null; reference: string | null } | null {
+export function guidedPlan(handoff: UssdHandoff): { menu: string[]; number: string | null; amount: string | null; reference: string | null; say?: string[] } | null {
   if (handoff.purpose === "cash_out" || handoff.purpose === "cash_in") return null;
+  // A bundle the person named: the phone picks the option that starts with it on the network's own
+  // list ("1GB …"), with no reading out. `say` is their words, for phones that match more loosely.
+  if (handoff.purpose === "data" && handoff.choice?.length) return { menu: handoff.choice, number: null, amount: null, reference: null, say: handoff.choice };
   const net = handoff.network ?? "mtn";
   const send = handoff.purpose === "send" ? handoff.send : null;
   if (handoff.bank) return { menu: [], number: null, amount: null, reference: null };

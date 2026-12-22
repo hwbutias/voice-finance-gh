@@ -592,6 +592,31 @@ test.describe("inside the Android app: sending", () => {
   });
 });
 
+test.describe("inside the Android app: data bundles", () => {
+  test.use({ userAgent: "Mozilla/5.0 (Linux; Android 14; Pixel 7; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/131.0.0.0 Mobile Safari/537.36 VoiceFinanceApp/0.3.9" });
+  test("a bundle named in the request is chosen on the network's own list, with no reading out", async ({ page }) => {
+    await page.addInitScript(fakeAndroidApp(), { phrases: [], mtnSays: "" });
+    await page.addInitScript(() => {
+      const w = window as unknown as Record<string, any>;
+      const install = (): void => {
+        if (!w.VFNative) {
+          setTimeout(install, 5);
+          return;
+        }
+        w.VFNative.status = () => JSON.stringify({ version: "0.3.9", call: true, mic: true, menus: true });
+      };
+      install();
+    });
+    await signInLive(page);
+    await page.locator("#assistant-text").fill("buy 1GB data");
+    await page.keyboard.press("Enter");
+    await expect(page.getByTestId("ussd-bundle")).toContainText("1GB");
+    const plans = () => page.evaluate(() => (window as unknown as { __phone: { plans: Record<string, unknown>[] } }).__phone.plans);
+    await expect.poll(async () => (await plans()).length).toBe(1);
+    expect((await plans())[0]).toMatchObject({ code: "*138#", menu: ["1GB", "1 GB"], say: ["1GB", "1 GB"], guided: true, amount: null });
+  });
+});
+
 test.describe("on an Android phone", () => {
   test.use({ userAgent: "Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36" });
   test("MTN's menu opens by itself right after typing", async ({ page }) => {
