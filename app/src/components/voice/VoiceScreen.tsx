@@ -1,8 +1,8 @@
 import { LIVE } from "../../live";
 import { DemoBadge } from "../DemoBadge";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { AudioLines, MessageCirclePlus, SendHorizontal, Volume2, VolumeX, X } from "lucide-react";
-import { formatCedis } from "../../../../src/money.js";
+import { AudioLines, MessageCirclePlus, Phone, SendHorizontal, Volume2, VolumeX, X } from "lucide-react";
+import { formatCedis, pesewas } from "../../../../src/money.js";
 import { SAMPLES } from "../../voice/samples";
 import type { AssistantKind } from "../../voice/assistant";
 import type { BillHandoff, VoiceSession, VoiceState } from "../../voice/session";
@@ -21,9 +21,10 @@ import { VoiceMode, type VoiceModeStatus } from "./VoiceMode";
 import { UssdConfirm } from "./UssdConfirm";
 import { MOMO_NETWORKS, networkName, onAndroid, stringsForNetwork, telLink, type UssdHandoff } from "../../voice/ussd";
 import { COMMON_BANKS, bankById } from "../../voice/banks";
-import { canScanBill, noPhoneVoice, onNoPhoneVoice, runNativeUssd, scanBillPhoto, type UssdUpdate } from "../../native/bridge";
-import { billRequest, readBill } from "../../bills/photo/read-bill";
+import { canScanBill, inNativeApp, noPhoneVoice, onNoPhoneVoice, runNativeUssd, scanBillPhoto, type UssdUpdate } from "../../native/bridge";
+import { billRequest, readBill, readPayment } from "../../bills/photo/read-bill";
 import { talkOverOn } from "../../voice/barge-in";
+import { callLink } from "../../voice/calls";
 import { outcomeOf } from "../../activity/menu";
 import { endsConversation } from "../../voice/conversation";
 
@@ -206,6 +207,17 @@ export function VoiceScreen({ session, t, language, onClose, startTyping = false
     window.location.href = telLink(h.code);
   }, [state.ussd]);
   // Listening stops the voice, except while talking over it: then the voice stops when words come.
+  // A call asked for on an Android phone: the dialer opens with the number (the person presses call).
+  const calledFor = useRef<unknown>(null);
+  useEffect(() => {
+    const c = state.call;
+    if (!c || calledFor.current === c) return;
+    calledFor.current = c;
+    if (!onAndroid()) return;
+    const activation = (navigator as Navigator & { userActivation?: { isActive: boolean } }).userActivation;
+    if (!inNativeApp() && activation && !activation.isActive) return;
+    window.location.href = callLink(c.national);
+  }, [state.call]);
   useEffect(() => {
     if (phase === "listening" && !overTalk.current) voiceOut?.stop();
   }, [phase, voiceOut]);
@@ -330,7 +342,21 @@ export function VoiceScreen({ session, t, language, onClose, startTyping = false
       if (scan.error === "unreadable") void session.say(c.scanUnreadable);
       return;
     }
-    const request = billRequest(readBill(scan.text));
+    actOnPhoto(scan.text);
+  };
+  /**
+   * What a photo says to pay: a utility bill (biller named on it) goes through Pay Bill; a receipt,
+   * invoice or payment request with a MoMo number or merchant ID becomes a send or MoMo Pay. Either
+   * way the person checks it on the Please-confirm card first.
+   */
+  const actOnPhoto = (text: string) => {
+    const bill = readBill(text);
+    const payment = bill.biller ? null : readPayment(text);
+    if (payment) {
+      const amount = payment.amountMinor !== null ? ` ${formatCedis(pesewas(payment.amountMinor))}` : "";
+      return void session.payFromPhoto(payment, payment.to === "number" ? c.photoPay(payment.national, amount) : c.photoMerchant(payment.merchant, amount));
+    }
+    const request = billRequest(bill);
     if (request) void session.ask(request);
     else void session.say(c.scanUnreadable);
   };
@@ -343,9 +369,7 @@ export function VoiceScreen({ session, t, language, onClose, startTyping = false
     setReadingPhoto(true);
     try {
       const { readPhotoText } = await import("../../bills/photo/ocr");
-      const request = billRequest(readBill(await readPhotoText(photo)));
-      if (request) void session.ask(request);
-      else void session.say(c.scanUnreadable);
+      actOnPhoto(await readPhotoText(photo));
     } catch (error) {
       console.error("Reading the bill photo failed:", error);
       void session.say(c.scanUnreadable);
@@ -716,6 +740,21 @@ export function VoiceScreen({ session, t, language, onClose, startTyping = false
               void session.cancelUssd();
             }}
           />
+        )}
+        {phase === "ready" && state.call && (
+          <section data-testid="call-card" className="glass rounded-2xl p-4">
+            <p className="text-sm text-muted">{t.voice.call.title}</p>
+            <p className="mt-1 text-lg font-semibold">{state.call.name ?? state.call.national}</p>
+            {state.call.name && <p className="text-sm text-muted tabular-nums">{state.call.national}</p>}
+            <a
+              href={callLink(state.call.national)}
+              className="glow-button mt-3 flex min-h-12 items-center justify-center gap-2 rounded-2xl font-medium"
+            >
+              <Phone {...ICON} size={20} />
+              {t.voice.call.button}
+            </a>
+            <p className="mt-2 text-xs text-muted">{t.voice.call.note}</p>
+          </section>
         )}
         {phase === "ready" && state.ussd && <UssdCard handoff={state.ussd} t={t} autoOpened={autoOpened === state.ussd} native={nativeRun?.handoff === state.ussd ? nativeRun.update : null} />}
         {/* Kept in Activity: when the phone can't read the network's answer, the person says how it went. */}

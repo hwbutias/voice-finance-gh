@@ -1,0 +1,18 @@
+import { describe, expect, it } from "vitest";
+import { callIn } from "./calls";
+
+describe("calling by voice", () => {
+  it("hears who to call", () => {
+    expect(callIn("Call 024 123 4567")).toEqual({ national: "0241234567" });
+    expect(callIn("please call +233241234567 now")).toEqual({ national: "0241234567" });
+    expect(callIn("Call my mum")).toEqual({ name: "my mum" });
+    expect(callIn("Frɛ Ama")).toEqual({ name: "Ama" });
+    expect(callIn("ring Kofi Mensah for me")).toEqual({ name: "Kofi Mensah" });
+  });
+  it("is not a payment or a menu", () => {
+    expect(callIn("dial *170#")).toBeNull();
+    expect(callIn("phone 20 cedis to Ama")).toBeNull();
+    expect(callIn("Send Ama 20 cedis")).toBeNull();
+    expect(callIn("call me back")).toBeNull();
+  });
+});

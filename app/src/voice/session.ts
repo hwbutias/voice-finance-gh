@@ -28,6 +28,8 @@ import { reminderIn, type ReminderSchedule } from "../../../src/money-reminders.
 import { asksForReminders, stopsReminder, type RemindersBackend, type SavedReminder } from "./reminders";
 import type { MenuActivityBackend, MenuStatus } from "../activity/menu";
 import { limitIn, type LimitPeriod, type SpendLimitsBackend } from "./limits";
+import { callIn } from "./calls";
+import { findGoal, goalIn, perWeek, type GoalError, type SavingsGoalsBackend } from "./savings";
 import { bundleChoice, networkIn, ussdAvailable, ussdCode, ussdShortcut, type MomoNetwork, type UssdHandoff, type UssdPurpose } from "./ussd";
 import { smallTalk, soundsTwi, type SmallTalkTopic } from "./smalltalk";
 import { matchSavedByName, namesAgree, RecipientBook, recencyOf, type SaveError } from "../recipients/book";
@@ -117,6 +119,15 @@ export type AssistantMessage =
   | { kind: "contact_not_found"; name: string }
   /** Spending limits (PRD balance protection). */
   | { kind: "limit_set"; period: LimitPeriod; max: Pesewas }
+  | { kind: "call"; name: string | null; national: string }
+  | { kind: "call_need_number"; name: string }
+  | { kind: "call_choose"; name: string; people: string[] }
+  | { kind: "goal_set"; name: string; target: Pesewas; dueOn: string | null; perWeek: Pesewas | null; updated: boolean }
+  | { kind: "goal_progress"; name: string; change: Pesewas; saved: Pesewas; target: Pesewas; perWeek: Pesewas | null }
+  | { kind: "goal_list"; items: Array<{ name: string; saved: Pesewas; target: Pesewas; dueOn: string | null }> }
+  | { kind: "goal_removed"; name: string }
+  | { kind: "goal_unknown"; name: string }
+  | { kind: "goal_error"; error: GoalError }
   | { kind: "limit_removed"; count: number }
   | { kind: "limit_list"; items: Array<{ period: LimitPeriod; max: Pesewas; spent: Pesewas }> }
   /** A payment stopped because it would go over a limit the person set. */
@@ -326,6 +337,8 @@ export type VoiceState = {
   ussd?: UssdHandoff | null;
   /** A send through MTN's menu waiting for the person's yes (nothing is dialled before it). */
   ussdConfirm?: UssdHandoff | null;
+  /** A call to make: the dialer opens with this number (the person presses call). */
+  call?: { national: string; name: string | null } | null;
   /** Waiting for "which network is your MoMo on?" (the chat shows MTN, Telecel and AT to tap). */
   networkQuestion?: boolean;
   /** Waiting for "which bank do you send from?" (the chat shows common banks to tap). */
@@ -365,6 +378,8 @@ export type SessionOptions = {
   menuActivity?: MenuActivityBackend;
   /** Spending limits the person set: every payment is checked before it is confirmed. */
   spendLimits?: SpendLimitsBackend;
+  /** Savings goals the person keeps (counts only; the money stays where they keep it). */
+  savingsGoals?: SavingsGoalsBackend;
   /** ACC-04: pay from this account when the user doesn't name one (they chose it in Accounts). Absent: ask each time. */
   defaultAccountId?: string | null;
   /** The user's own number, for "buy me airtime". */
@@ -469,6 +484,7 @@ const initialState = (nextOutcome: MockOutcome = "successful"): VoiceState => ({
   saveOffer: null,
   ussd: null,
   ussdConfirm: null,
+  call: null,
   networkQuestion: false,
   bankQuestion: false,
 });
@@ -494,6 +510,7 @@ export class VoiceSession {
   private readonly nameOf: () => string | null;
   private readonly menuActivity: MenuActivityBackend | null;
   private readonly spendLimits: SpendLimitsBackend | null;
+  private readonly savingsGoals: SavingsGoalsBackend | null;
   /** The Activity record for each menu hand-off, once the server has made it. */
   private readonly records = new WeakMap<UssdHandoff, Promise<string | null>>();
   /** What to do once the person says which bank they send from. */
@@ -536,6 +553,7 @@ export class VoiceSession {
     this.nameOf = options.userName ?? (() => null);
     this.menuActivity = options.menuActivity ?? null;
     this.spendLimits = options.spendLimits ?? null;
+    this.savingsGoals = options.savingsGoals ?? null;
     this.defaultAccountId = options.defaultAccountId ?? null;
     this.ownPhone = options.ownPhone ?? null;
     this.recipients = options.recipients ?? new RecipientBook();
@@ -769,6 +787,14 @@ export class VoiceSession {
     if (named && this.momoNetwork && /\b(?:my\s+(?:network|momo|sim|line)\s+is|i(?:'m| am)\s+(?:on|using)|i\s+use|switch(?:ed)?\s+(?:me\s+)?to|change\s+(?:my\s+)?network\s+to)\b/i.test(words)) {
       this.momoNetwork.set(named);
       return this.speak(run, { kind: "network_set", network: named }, "ready");
+    }
+    // Calling: "call Mum", "call 024 123 4567". The dialer opens with the number; nothing is dialled by itself.
+    const call = callIn(words);
+    if (call) return this.callWords(run, call);
+    // Savings goals: "save 500 for school fees by March", "I saved 50 for school fees", "my goals".
+    if (this.savingsGoals) {
+      const asked = goalIn(words);
+      if (asked && (await this.goalWords(run, asked))) return;
     }
     // Spending limits: "don't let me spend more than 500 a day", "my limits", "remove my daily limit".
     if (this.spendLimits) {
@@ -1189,6 +1215,67 @@ export class VoiceSession {
     return true;
   }
 
+  /** Someone to call: a number said, a saved recipient, or one of the phone's contacts (Android app). */
+  private async callWords(run: number, call: NonNullable<ReturnType<typeof callIn>>): Promise<void> {
+    if ("national" in call) return this.speak(run, { kind: "call", name: null, national: call.national }, "ready", { call: { national: call.national, name: null } });
+    const words = call.name.toLowerCase();
+    const bare = words.replace(/^(?:my|me|wo)\s+/, "");
+    const saved = this.recipients.byNickname(call.name) ?? this.recipients.byNickname(bare) ?? this.recipients.saved().find((s) => s.registeredName.toLowerCase() === bare) ?? null;
+    if (saved) return this.speak(run, { kind: "call", name: saved.nickname ?? saved.registeredName, national: saved.national }, "ready", { call: { national: saved.national, name: saved.nickname ?? saved.registeredName } });
+    if (this.phoneContacts && !isRelation(words)) {
+      const found = await this.phoneContacts(bare);
+      this.check(run);
+      if (found.status === "no_permission") return this.speak(run, { kind: "contacts_denied", name: call.name }, "ready");
+      if (found.status === "ok") {
+        const people = uniqueContacts(found.matches);
+        if (people.length === 1) return this.speak(run, { kind: "call", name: people[0]!.name, national: people[0]!.national }, "ready", { call: { national: people[0]!.national, name: people[0]!.name } });
+        if (people.length > 1) return this.speak(run, { kind: "call_choose", name: call.name, people: people.slice(0, 4).map((p) => p.name) }, "ready");
+      }
+    }
+    return this.speak(run, { kind: "call_need_number", name: call.name }, "ready");
+  }
+
+  /** Savings goals. False: an "add 50 to X" whose X is no goal (handled as an ordinary request). */
+  private async goalWords(run: number, asked: NonNullable<ReturnType<typeof goalIn>>): Promise<boolean> {
+    const backend = this.savingsGoals!;
+    const now = new Date();
+    if ("create" in asked) {
+      const r = await backend.create(asked.create.name, asked.create.targetMinor, asked.create.dueOn);
+      this.check(run);
+      if ("error" in r) return this.speak(run, { kind: "goal_error", error: r.error }, "ready").then(() => true);
+      const week = perWeek(r.goal, now);
+      await this.speak(run, { kind: "goal_set", name: r.goal.name, target: pesewas(r.goal.target_minor), dueOn: r.goal.due_on, perWeek: week === null ? null : pesewas(week), updated: r.updated }, "ready");
+      return true;
+    }
+    const goals = await backend.list();
+    this.check(run);
+    if (goals === null) return this.speak(run, { kind: "goal_error", error: "unreachable" }, "ready").then(() => true);
+    if ("list" in asked) {
+      await this.speak(run, { kind: "goal_list", items: goals.map((g) => ({ name: g.name, saved: pesewas(g.saved_minor), target: pesewas(g.target_minor), dueOn: g.due_on })) }, "ready");
+      return true;
+    }
+    const name = "remove" in asked ? asked.remove : asked.add.name;
+    const goal = findGoal(goals, name);
+    if (!goal) {
+      // "add 50 to Ama": not about a goal at all, unless the words said goal or savings.
+      if ("add" in asked && !/goal|savings?|saved|aside/i.test(this.lastWords)) return false;
+      await this.speak(run, { kind: "goal_unknown", name }, "ready");
+      return true;
+    }
+    if ("remove" in asked) {
+      const ok = await backend.remove(goal.id);
+      this.check(run);
+      await this.speak(run, ok ? { kind: "goal_removed", name: goal.name } : { kind: "goal_error", error: "unreachable" }, "ready");
+      return true;
+    }
+    const r = await backend.add(goal.id, asked.add.amountMinor);
+    this.check(run);
+    if ("error" in r) return this.speak(run, { kind: "goal_error", error: r.error }, "ready").then(() => true);
+    const week = perWeek(r.goal, now);
+    await this.speak(run, { kind: "goal_progress", name: r.goal.name, change: pesewas(asked.add.amountMinor), saved: pesewas(r.goal.saved_minor), target: pesewas(r.goal.target_minor), perWeek: week === null ? null : pesewas(week) }, "ready");
+    return true;
+  }
+
   private async limitWords(run: number, asked: NonNullable<ReturnType<typeof limitIn>>): Promise<void> {
     const backend = this.spendLimits!;
     if ("set" in asked) {
@@ -1314,6 +1401,25 @@ export class VoiceSession {
   private startUssdSend(run: number, handoff: UssdHandoff): Promise<void> {
     this.set({ ussdConfirm: null });
     return this.speak(run, { kind: "ussd", handoff }, "ready", { ussd: handoff });
+  }
+
+  /**
+   * A payment read from a photo of a receipt, invoice or payment request: shown as what the person
+   * asked, then the usual Please-confirm card (nothing is dialled before they say yes).
+   */
+  payFromPhoto(p: { to: "number"; national: string; amountMinor: number | null; reference: string | null } | { to: "merchant"; merchant: string; amountMinor: number | null; reference: string | null }, said: string): Promise<void> {
+    return this.guarded(async (run) => {
+      this.set({ ...initialState(this.state.nextOutcome), messages: [...this.state.messages, { from: "user", text: said }] });
+      if (p.to === "number") {
+        if (p.amountMinor === null) {
+          this.followUp = { words: `Send to ${p.national}`, missing: ["amount"] };
+          return this.speak(run, { kind: "need_details", missing: ["amount"] }, "ready");
+        }
+        return this.confirmUssdSend(run, { amount: pesewas(p.amountMinor), national: p.national, reference: p.reference });
+      }
+      if (p.amountMinor !== null && (await this.overLimit(run, pesewas(p.amountMinor)))) return;
+      return this.confirmUssdBill(run, { biller: "MoMo Pay", account: p.merchant, amount: p.amountMinor === null ? null : pesewas(p.amountMinor) });
+    });
   }
 
   /** The Send button on the confirm card. */

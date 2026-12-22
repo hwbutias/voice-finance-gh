@@ -253,6 +253,8 @@ export function guidedPlan(handoff: UssdHandoff): { menu: string[]; number: stri
   if (handoff.bank) return { menu: [], number: null, amount: null, reference: null };
   if (net === "mtn") {
     if (handoff.purpose === "send" || handoff.purpose === "balance" || handoff.purpose === "airtime_balance") return null;
+    // MoMo Pay (a merchant ID read from a receipt): the same menu, then the MoMo Pay option by its words.
+    if (handoff.purpose === "bill" && handoff.bill?.biller === "MoMo Pay") return { menu: ["MoMo Pay & Pay Bill"], number: null, amount: handoff.bill.amount === null ? null : cedisForMenu(handoff.bill.amount), reference: null, say: ["momo pay", "momopay"] };
     if (handoff.purpose === "bill") return { menu: ["MoMo Pay & Pay Bill", "Pay Bill"], number: null, amount: null, reference: null };
     if (handoff.purpose === "loan") return { menu: ["Financial Services", "Loans"], number: null, amount: null, reference: null };
     return { menu: [], number: null, amount: null, reference: null };

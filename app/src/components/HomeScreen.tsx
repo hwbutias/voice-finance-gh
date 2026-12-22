@@ -13,6 +13,8 @@ import { RecentActivity } from "./RecentActivity";
 import { RulesPreview } from "./RulesPreview";
 
 type Props = {
+  /** Savings goals card (real mode), shown under the assistant. */
+  goals?: React.ReactNode;
   t: Strings;
   language: Language;
   onLanguageChange: (language: Language) => void;
@@ -86,7 +88,7 @@ function BigAction({ Icon, label, hint, onClick }: { Icon: typeof Mic; label: st
   );
 }
 
-export function HomeScreen({ t, language, onLanguageChange, now, onOpenActivity, rules = DEMO_RULES, onOpenRules, onType, hidden: hiddenProp, onToggleHidden, loadAccounts = loadDemoAccounts, accountsVersion, onManageAccounts, activity = DEMO_ACTIVITY, openableActivity = [DEMO_DELAYED_ACTIVITY_ID], onSeeAllActivity, onPayBills, onWithdraw, onScan, unread = 0, onOpenNotifications, onOpenInsights, name = "Akua", simple = false, onSpeak, waitingDrafts = 0, onOpenDrafts, online = true, lowData = false, onRefreshBalances, balancesKey = 0, showRules = true }: Props) {
+export function HomeScreen({ goals, t, language, onLanguageChange, now, onOpenActivity, rules = DEMO_RULES, onOpenRules, onType, hidden: hiddenProp, onToggleHidden, loadAccounts = loadDemoAccounts, accountsVersion, onManageAccounts, activity = DEMO_ACTIVITY, openableActivity = [DEMO_DELAYED_ACTIVITY_ID], onSeeAllActivity, onPayBills, onWithdraw, onScan, unread = 0, onOpenNotifications, onOpenInsights, name = "Akua", simple = false, onSpeak, waitingDrafts = 0, onOpenDrafts, online = true, lowData = false, onRefreshBalances, balancesKey = 0, showRules = true }: Props) {
   const [accounts, setAccounts] = useState<DemoAccount[] | null>(null);
   const [hiddenLocal, setHiddenLocal] = useState(false);
   const hidden = hiddenProp ?? hiddenLocal;
@@ -146,6 +148,7 @@ export function HomeScreen({ t, language, onLanguageChange, now, onOpenActivity,
           <p className="mt-1 text-sm text-muted">{t.voice.homeAskHint}</p>
         </div>
       )}
+      {goals}
       {accounts && summary ? (
         <>
           <div className="mt-2">

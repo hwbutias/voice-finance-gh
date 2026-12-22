@@ -1346,6 +1346,13 @@ const en = {
     status: { started: "Started: did it go through?", successful: "Went through", failed: "Didn't go through", unknown: "Not sure: check your approvals before trying again" },
     by: { network: "the network's message", person: "you said" },
   },
+  goals: {
+    title: "Savings goals",
+    empty: "No goals yet. Tell me what you're saving for, like “Save 500 cedis for school fees by March”.",
+    start: "Set a goal in the chat",
+    by: (date: string) => `By ${date}`,
+    note: "The money stays where you save it (your wallet, a bank or a susu). The app only keeps count of what you tell it.",
+  },
   networks: {
     title: "Networks",
     intro: "Choose MTN, Telecel or AT to see what its mobile money menu does. Your network is the one the assistant uses; change it any time here or by saying “My network is Telecel”.",
@@ -1464,7 +1471,9 @@ const en = {
       airtime: "Check my airtime",
       send: "Send money",
       sendPrefill: "Send ",
-      scanBill: "Scan a bill",
+      scanBill: "Scan a bill or receipt",
+      photoPay: (number: string, amount: string) => `📷 From the photo: pay${amount} to ${number}`,
+      photoMerchant: (id: string, amount: string) => `📷 From the photo: pay${amount} to MoMo Pay merchant ${id}`,
       scanReading: "Reading the bill on your phone… (the photo stays on your phone)",
       scanUnreadable: "I couldn't read that bill. Try a sharper photo in good light, or tell me the biller, account number and amount.",
       newChat: "New chat",
@@ -1525,6 +1534,7 @@ const en = {
       skip: "Skip",
       noteBox: "Type the reference",
     },
+    call: { title: "Call", button: "Call", note: "Your phone's dialer opens with the number. You press call; the app never calls by itself." },
     ussd: {
       titles: { send: "Send with your MTN MoMo menu", balance: "Check your MoMo balance", momo: "Use your MTN MoMo menu", airtime_balance: "Check your airtime", data: "Buy data", mashup: "MTN Mashup", bill: "Pay a bill with your MTN MoMo menu", bank_send: "Send with your bank's menu", bank_balance: "Check your bank balance", loan: "MoMo loans", cash_out: "Cash out at an MTN MoMo agent", cash_in: "Deposit cash at an MTN MoMo agent", airtime: "Buy airtime with your MTN MoMo menu" },
       // The safe way with an agent. The networks don't publish their cash-out menu steps, so none are given.
@@ -2995,6 +3005,13 @@ const tw: Strings = {
     status: { started: "Wɔafiti aseɛ: ɛkɔeɛ anaa?", successful: "Ɛkɔeɛ", failed: "Ɛankɔ", unknown: "Yɛnnim: hwɛ wo approvals ansa na woasan ayɛ bio" },
     by: { network: "network no nkra", person: "wo na wokaeɛ" },
   },
+  goals: {
+    title: "Botaeɛ a wokora sika ma",
+    empty: "Wonni botaeɛ biara nnya. Ka kyerɛ me deɛ worekora ama, sɛ “Mekora sidi 500 ama sukuu ka ansa na March aduru”.",
+    start: "Hyɛ botaeɛ wɔ chat no mu",
+    by: (date: string) => `Ansa na ${date} aduru`,
+    note: "Sika no da baabi a wokora (wo wallet, bank anaa susu). App no kan deɛ woka kyerɛ no nko ara.",
+  },
   networks: {
     title: "Networks",
     intro: "Paw MTN, Telecel anaa AT na hwɛ deɛ ne mobile money menu yɛ. Wo network ne deɛ boafoɔ no de di dwuma; sesa no berɛ biara wɔ ha anaa ka “Me network ne Telecel”.",
@@ -3113,7 +3130,9 @@ const tw: Strings = {
       airtime: "Hwɛ me credit dodoɔ",
       send: "Soma sika",
       sendPrefill: "Fa sidi ",
-      scanBill: "Twa bill no mfonin",
+      scanBill: "Twa bill anaa receipt mfonin",
+      photoPay: (number: string, amount: string) => `📷 Firi mfonin no mu: tua${amount} ma ${number}`,
+      photoMerchant: (id: string, amount: string) => `📷 Firi mfonin no mu: tua${amount} ma MoMo Pay merchant ${id}`,
       scanReading: "Merekenkan bill no wɔ wo fon so… (mfonin no tena wo fon so)",
       scanUnreadable: "Mantumi ankenkan bill no. San twa mfonin a ɛda hɔ pefee wɔ hann mu, anaa ka biller no, akawnt nɔma ne sika dodoɔ kyerɛ me.",
       newChat: "Nkɔmmɔ foforɔ",
@@ -3159,6 +3178,7 @@ const tw: Strings = {
     fee: "Ka a wobɛtua",
     total: "Ne nyinaa",
     confirmAndAuthorise: "Si so dua na pene so",
+    call: { title: "Frɛ", button: "Frɛ", note: "Wo fon dialer bɛbue a nɔma no wɔ so. Wo ara na wobɛmia call; app no mfrɛ ne ho." },
     ussd: {
       titles: { send: "Fa wo MTN MoMo menu soma", balance: "Hwɛ wo MoMo sika", momo: "Fa wo MTN MoMo menu yɛ", airtime_balance: "Hwɛ wo credit", data: "Tɔ data", mashup: "MTN Mashup", bill: "Fa wo MTN MoMo menu tua ka", bank_send: "Fa wo bank menu soma", bank_balance: "Hwɛ wo bank sika", loan: "MoMo loan", cash_out: "Yi sika wɔ MTN MoMo agent hɔ", cash_in: "De sika gu mu wɔ MTN MoMo agent hɔ", airtime: "Fa wo MTN MoMo menu tɔ credit" },
       cashOutSteps: [
@@ -3384,6 +3404,14 @@ function smallTalkText(topic: SmallTalkTopic, en: boolean, vary: (options: reado
  * worded differently, so the assistant doesn't sound the same every time. English only for
  * now: the Twi wording stays the one being reviewed.
  */
+/** "2027-03-31" → "31 March 2027" (English) or "March 31, 2027" written plainly for Twi replies. */
+function dateWords(isoDate: string, en: boolean): string {
+  const d = new Date(`${isoDate}T12:00:00Z`);
+  const month = d.toLocaleString("en-GB", { month: "long", timeZone: "UTC" });
+  return en ? `${d.getUTCDate()} ${month} ${d.getUTCFullYear()}` : `${month} ${d.getUTCDate()}, ${d.getUTCFullYear()}`;
+}
+const pesewasAbs = (n: number) => Math.abs(n) as Pesewas;
+
 export function assistantText(message: AssistantMessage, language: Language, n = 0): string {
   // Written for MTN; a hand-off on Telecel or AT reads with that network's name and code.
   const network = message.kind === "ussd" || message.kind === "ussd_confirm" ? message.handoff.network : message.kind === "only_transfers" ? message.network : undefined;
@@ -3704,6 +3732,53 @@ function replyText(message: AssistantMessage, language: Language, n: number): st
       return en
         ? `Done: no more than ${formatCedis(message.max)} ${PERIOD_EN[message.period]}. I'll stop any payment that would go over it. Say “my limits” to see them.`
         : `Ɛyɛ: ɛnnboro ${formatCedis(message.max)} ${PERIOD_TW[message.period]}. Mɛsi tua biara a ɛbɛboro so kwan. Ka “me limits” na woahu.`;
+    case "call": {
+      const n = message.national;
+      const number = `${n.slice(0, 3)} ${n.slice(3, 6)} ${n.slice(6)}`;
+      const who = message.name ? `${message.name} (${number})` : number;
+      return en ? `Calling ${who}: your phone's dialer is open with the number. Press call when you're ready.` : `Merefrɛ ${who}: wo fon dialer abue a nɔma no wɔ so. Mia call berɛ a woasiesie wo ho.`;
+    }
+    case "call_need_number":
+      return en
+        ? `I don't have a number for ${message.name}. Say it, like “Call 024 123 4567”, or save them as a recipient first.`
+        : `Minni ${message.name} nɔma. Ka no, sɛ “Frɛ 024 123 4567”.`;
+    case "call_choose":
+      return en ? `I found ${message.people.join(", ")}. Which one? Say the full name, like “Call ${message.people[0]}”.` : `Mahu ${message.people.join(", ")}. Hwan? Ka ne din nyinaa, sɛ “Frɛ ${message.people[0]}”.`;
+    case "goal_set": {
+      const when = message.dueOn ? dateWords(message.dueOn, en) : null;
+      const week = message.perWeek !== null ? (en ? ` That's about ${formatCedis(message.perWeek)} a week.` : ` Ɛbɛyɛ bɛyɛ ${formatCedis(message.perWeek)} dapɛn biara.`) : "";
+      return en
+        ? `${message.updated ? "Updated" : "Done"}: your “${message.name}” goal is ${formatCedis(message.target)}${when ? ` by ${when}` : ""}.${week} Keep the money where you save it; when you put some aside, tell me, like “I saved 50 for ${message.name.toLowerCase()}”. For a nudge, say “remind me every Friday to save for ${message.name.toLowerCase()}”.`
+        : `Ɛyɛ: wo “${message.name}” botaeɛ yɛ ${formatCedis(message.target)}${when ? ` ansa na ${when} aduru` : ""}.${week} Fa sika no si baabi a wokora; sɛ wode bi si hɔ a, ka kyerɛ me, sɛ “Makora 50 ama ${message.name.toLowerCase()}”.`;
+    }
+    case "goal_progress": {
+      const left = message.target - message.saved;
+      const took = message.change < 0;
+      const amount = formatCedis(pesewasAbs(message.change));
+      if (left <= 0)
+        return en
+          ? `Well done! You've reached your “${message.name}” goal: ${formatCedis(message.saved)} of ${formatCedis(message.target)}.`
+          : `Ayekoo! Woadu wo “${message.name}” botaeɛ ho: ${formatCedis(message.saved)} wɔ ${formatCedis(message.target)} mu.`;
+      return en
+        ? `${took ? `Noted: ${amount} taken out of` : `Nice: ${amount} added to`} “${message.name}”. You have ${formatCedis(message.saved)} of ${formatCedis(message.target)}, ${formatCedis(pesewasAbs(left))} to go.${message.perWeek !== null ? ` About ${formatCedis(message.perWeek)} a week keeps you on track.` : ""}`
+        : `${took ? `Mahyɛ no nsow: woayi ${amount} afiri` : `Ɛyɛ: mede ${amount} aka`} “${message.name}” ho. Wowɔ ${formatCedis(message.saved)} wɔ ${formatCedis(message.target)} mu, aka ${formatCedis(pesewasAbs(left))}.`;
+    }
+    case "goal_list":
+      if (message.items.length === 0)
+        return en ? "You have no savings goals yet. Try “Save 500 cedis for school fees by March”." : "Wonni sika korabea botaeɛ biara nnya. Sɔ “Mekora sidi 500 ama sukuu ka ansa na March aduru”.";
+      return en
+        ? `Your goals: ${message.items.map((g) => `${g.name}, ${formatCedis(g.saved)} of ${formatCedis(g.target)}${g.dueOn ? ` by ${dateWords(g.dueOn, true)}` : ""}`).join("; ")}.`
+        : `Wo botaeɛ: ${message.items.map((g) => `${g.name}, ${formatCedis(g.saved)} wɔ ${formatCedis(g.target)} mu`).join("; ")}.`;
+    case "goal_removed":
+      return en ? `Removed your “${message.name}” goal. Your money wasn't touched: it's wherever you kept it.` : `Mayi wo “${message.name}” botaeɛ no. Mamfa wo sika anka: ɛda baabi a wode sii.`;
+    case "goal_unknown":
+      return en ? `You don't have a goal called “${message.name}”. Say “my goals” to see them, or “Save 500 for ${message.name.toLowerCase()}” to start one.` : `Wonni botaeɛ a wɔfrɛ no “${message.name}”. Ka “me botaeɛ” na woahu.`;
+    case "goal_error":
+      return message.error === "more_than_saved"
+        ? en ? "That's more than you've put aside for this goal, so I didn't change it." : "Ɛboro deɛ wode asi hɔ ama botaeɛ yi, enti mansesa no."
+        : message.error === "too_many_goals"
+          ? en ? "You have 20 goals already. Remove one first, like “delete my rent goal”." : "Wowɔ botaeɛ 20 dada. Yi baako kane."
+          : en ? "I couldn't reach the server to save that. Please try again in a moment." : "Mantumi anyɛ saa seesei. Yɛ sɛ san sɔ bio.";
     case "limit_removed":
       return message.count === 0
         ? en ? "You had no limit like that." : "Wonni limit a ɛte saa."

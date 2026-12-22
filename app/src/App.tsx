@@ -46,10 +46,13 @@ import { NetworksScreen } from "./components/networks/NetworksScreen";
 import { ApiReminders } from "./voice/reminders";
 import { ApiMenuActivity } from "./activity/menu";
 import { ApiSpendLimits } from "./voice/limits";
+import { ApiSavingsGoals } from "./voice/savings";
+import { GoalsCard } from "./components/savings/GoalsCard";
 
 const apiReminders = new ApiReminders();
 const apiMenuActivity = new ApiMenuActivity();
 const apiSpendLimits = new ApiSpendLimits();
+const apiSavingsGoals = new ApiSavingsGoals();
 import { NotLiveYet } from "./components/NotLiveYet";
 import { VoiceScreen } from "./components/voice/VoiceScreen";
 import type { MockOutcome } from "../../src/provider/mock.js";
@@ -214,7 +217,7 @@ export function App() {
     const defaultAccountId = accountsStore.getState().accounts.find((a) => a.isDefault && a.status === "connected")?.id ?? null;
     return new VoiceSession(
       data === "api"
-        ? { gateway: withConnectivity(apiGateway, isOnline), assistant: apiAssistant, speech: language === "tw" && twiSpeechOn ? twiSpeech : speech, contactsAllowed, defaultAccountId, ownPhone, recipients: recipientBook, insights: answerInsight, askReference: LIVE, ussd: LIVE, ...(canFindPhoneContacts() ? { phoneContacts: findPhoneContacts } : {}), ...(LIVE ? { momoNetwork: savedNetwork, myBank: savedBank, reminders: apiReminders, menuActivity: apiMenuActivity, spendLimits: apiSpendLimits } : {}), userName: () => cleanName(loadProfile()?.name ?? ""), ...(LIVE ? { unavailable: ["bills", "cash", "rules", "bank"] as const } : {}) }
+        ? { gateway: withConnectivity(apiGateway, isOnline), assistant: apiAssistant, speech: language === "tw" && twiSpeechOn ? twiSpeech : speech, contactsAllowed, defaultAccountId, ownPhone, recipients: recipientBook, insights: answerInsight, askReference: LIVE, ussd: LIVE, ...(canFindPhoneContacts() ? { phoneContacts: findPhoneContacts } : {}), ...(LIVE ? { momoNetwork: savedNetwork, myBank: savedBank, reminders: apiReminders, menuActivity: apiMenuActivity, spendLimits: apiSpendLimits, savingsGoals: apiSavingsGoals } : {}), userName: () => cleanName(loadProfile()?.name ?? ""), ...(LIVE ? { unavailable: ["bills", "cash", "rules", "bank"] as const } : {}) }
         : { gateway: withConnectivity(localGateway, isOnline), contactsAllowed, defaultAccountId, ownPhone, recipients: recipientBook },
     );
   };
@@ -987,6 +990,7 @@ export function App() {
                 {...(LIVE ? {} : { onScan: () => setShowScan(true) })}
                 simple={simpleMode}
                 onSpeak={barMic}
+                {...(LIVE ? { goals: <GoalsCard t={t} backend={apiSavingsGoals} hidden={hidden} onAsk={chatTyping} refreshKey={tab} /> } : {})}
               />
             </main>
             <BottomNav active={chatHome ? "money" : "home"} t={t} onVoice={barMic} onTab={changeTab} simple={simpleMode} noRules={LIVE} chatHome={chatHome} />

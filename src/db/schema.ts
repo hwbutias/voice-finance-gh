@@ -1108,4 +1108,27 @@ export const MIGRATIONS: readonly string[] = [
   ALTER TABLE menu_activity_v39 RENAME TO menu_activity;
   CREATE INDEX menu_activity_user ON menu_activity(user_id, created_at);
   `,
+  // 40: savings goals the person keeps ("save 500 for school fees by March") and what they said
+  // they put aside or took out. The money stays where they keep it; the app never holds funds.
+  `
+  CREATE TABLE savings_goals (
+    id           TEXT PRIMARY KEY,
+    user_id      TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    name         TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 40),
+    target_minor INTEGER NOT NULL CHECK (target_minor > 0 AND target_minor <= 100000000),
+    saved_minor  INTEGER NOT NULL DEFAULT 0 CHECK (saved_minor >= 0),
+    due_on       TEXT CHECK (due_on IS NULL OR due_on GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
+    created_at   TEXT NOT NULL,
+    updated_at   TEXT NOT NULL
+  ) STRICT;
+  CREATE INDEX savings_goals_user ON savings_goals(user_id);
+  CREATE TABLE savings_entries (
+    id           TEXT PRIMARY KEY,
+    goal_id      TEXT NOT NULL REFERENCES savings_goals(id) ON DELETE CASCADE,
+    user_id      TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    amount_minor INTEGER NOT NULL CHECK (amount_minor <> 0),
+    created_at   TEXT NOT NULL
+  ) STRICT;
+  CREATE INDEX savings_entries_goal ON savings_entries(goal_id);
+  `,
 ];

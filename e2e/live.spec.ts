@@ -18,6 +18,8 @@ test.beforeEach(async ({ page }) => {
 const PHONE = "0244001250";
 /** Invited too, but never links a wallet: sending goes through the person's own MTN menu. */
 const NO_WALLET_PHONE = "0208000111";
+/** A third invited number, so no number goes over the 10 sign-in codes a day (src/server/auth.ts). */
+const THIRD_PHONE = "0244001260";
 
 async function smsCode(phone = PHONE): Promise<string> {
   const r = (await (await fetch(`${LIVE_SITE}/__test/sms?to=${encodeURIComponent("+233" + phone.slice(1))}`)).json()) as { text: string | null };
@@ -441,6 +443,40 @@ test("Activity: a send through the MoMo menu is kept, with how it went", async (
   await expect(page.locator("li").last()).toContainText("GH₵7.00");
 });
 
+test("calling by voice: the dialer link is ready with the number; nothing is dialled by itself on a computer", async ({ page }) => {
+  await signInLive(page, THIRD_PHONE);
+  const box = page.locator("#assistant-text");
+  await box.fill("Call 024 123 4567");
+  await box.press("Enter");
+  const card = page.getByTestId("call-card");
+  await expect(card.getByRole("link", { name: "Call" })).toHaveAttribute("href", "tel:0241234567");
+  await expect(page.locator("li").last()).toContainText("Press call when you're ready");
+  // Someone with no number here: asked for it, never guessed.
+  await box.fill("Call my mum");
+  await box.press("Enter");
+  await expect(page.locator("li").last()).toContainText("I don't have a number for my mum");
+  await expect(card).toHaveCount(0);
+});
+
+test("savings goals: set and added to in the chat, with progress on the Money tab", async ({ page }) => {
+  await signInLive(page, THIRD_PHONE);
+  const box = page.locator("#assistant-text");
+  await box.fill("Save 500 cedis for school fees by March");
+  await box.press("Enter");
+  await expect(page.locator("li").last()).toContainText(/your “School fees” goal is GH₵500\.00 by 31 March 20\d\d/);
+  await box.fill("I saved 50 for school fees");
+  await box.press("Enter");
+  await expect(page.locator("li").last()).toContainText("GH₵50.00 added to “School fees”. You have GH₵50.00 of GH₵500.00");
+  await box.fill("I took 100 from my school fees savings");
+  await box.press("Enter");
+  await expect(page.locator("li").last()).toContainText("more than you've put aside");
+  await page.getByRole("button", { name: "Money", exact: true }).click();
+  const goal = page.getByTestId("goal");
+  await expect(goal).toContainText("School fees");
+  await expect(goal).toContainText("GH₵50.00 / GH₵500.00");
+  await expect(goal.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "10");
+});
+
 test("spending limit: set by voice, and a payment over it is stopped before confirming", async ({ page }) => {
   await signInLive(page, NO_WALLET_PHONE);
   const box = page.locator("#assistant-text");
@@ -613,7 +649,7 @@ test.describe("inside the Android app: data bundles", () => {
       };
       install();
     });
-    await signInLive(page);
+    await signInLive(page, THIRD_PHONE);
     await page.locator("#assistant-text").fill("buy 1GB data");
     await page.keyboard.press("Enter");
     await expect(page.getByTestId("ussd-bundle")).toContainText("1GB");
@@ -625,7 +661,7 @@ test.describe("inside the Android app: data bundles", () => {
 
 test("on the website, a photo of an ECG bill is read in the browser and becomes a bill payment to check", async ({ page }) => {
   test.setTimeout(120_000);
-  await signInLive(page);
+  await signInLive(page, THIRD_PHONE);
   // The website reads the photo itself (no Android app): the same checks as the phone's reader.
   await page.getByTestId("bill-photo-input").setInputFiles(join(dirname(fileURLToPath(import.meta.url)), "fixtures/ecg-bill.png"));
   const check = page.getByTestId("ussd-confirm");
@@ -650,7 +686,7 @@ test.describe("inside the Android app: buying airtime", () => {
       };
       install();
     });
-    await signInLive(page);
+    await signInLive(page, THIRD_PHONE);
     await page.locator("#assistant-text").fill("buy 5 cedis airtime for 0241234567");
     await page.keyboard.press("Enter");
     const check = page.getByTestId("ussd-confirm");
@@ -663,6 +699,18 @@ test.describe("inside the Android app: buying airtime", () => {
     await expect.poll(async () => (await plans()).length).toBe(1);
     expect((await plans())[0]).toMatchObject({ code: "*170#", number: "0241234567", amount: "5", say: ["airtime", "airtime", "other"], guided: true });
   });
+});
+
+test("on the website, a photo of a shop receipt with a MoMo number becomes a send to check", async ({ page }) => {
+  test.setTimeout(120_000);
+  await signInLive(page, THIRD_PHONE);
+  await page.getByTestId("bill-photo-input").setInputFiles(join(dirname(fileURLToPath(import.meta.url)), "fixtures/shop-receipt.png"));
+  const check = page.getByTestId("ussd-confirm");
+  await expect(check).toBeVisible({ timeout: 90_000 });
+  await expect(check).toContainText("024 123 4567");
+  await expect(check).toContainText("GH₵85.50");
+  await expect(check).toContainText("INV-1043");
+  await expect(page.getByText("From the photo: pay GH₵85.50 to 0241234567")).toBeVisible();
 });
 
 test.describe("on an Android phone", () => {

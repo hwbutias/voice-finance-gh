@@ -25,3 +25,18 @@ describe("reading a bill from its words", () => {
     expect(billRequest(readBill("Hello world"))).toBeNull();
   });
 });
+
+import { readPayment } from "./read-bill";
+describe("a receipt or payment request read from a photo", () => {
+  it("takes a labelled MoMo number, the total and the invoice number", () => {
+    expect(readPayment("KOFI'S SHOP\nInvoice No: INV-1043\nRice 5kg GHS 60.00\nOil GHS 25.50\nTotal: GHS 85.50\nPay with MoMo: 024 123 4567")).toEqual({ to: "number", national: "0241234567", amountMinor: 8550, reference: "INV-1043" });
+  });
+  it("takes a MoMo Pay merchant ID", () => {
+    expect(readPayment("Pay with MoMoPay\nMerchant ID: 123456\nAmount: 40.00")).toEqual({ to: "merchant", merchant: "123456", amountMinor: 4000, reference: null });
+  });
+  it("uses the only mobile number when none is labelled, and guesses nothing when there are several", () => {
+    expect(readPayment("Ama's Hair Salon\nCall or pay 0201234567\nGHS 120")).toMatchObject({ to: "number", national: "0201234567", amountMinor: 12000 });
+    expect(readPayment("Tel 0201234567 / 0541234567\nGHS 120")).toBeNull();
+    expect(readPayment("Thank you for shopping")).toBeNull();
+  });
+});
