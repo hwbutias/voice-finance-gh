@@ -990,4 +990,24 @@ export const MIGRATIONS: readonly string[] = [
   `
   ALTER TABLE transactions ADD COLUMN note TEXT CHECK (note IS NULL OR length(note) BETWEEN 1 AND 40);
   `,
+  // 34: texts waiting for the owner's own SMS phone (vf-sms-gateway). The phone collects them and
+  // reports sent or failed. The text (a sign-in code) is wiped as soon as it is done or expired.
+  `
+  CREATE TABLE sms_gateway_outbox (
+    id          TEXT PRIMARY KEY,
+    to_e164     TEXT NOT NULL,
+    text        TEXT,
+    status      TEXT NOT NULL CHECK (status IN ('pending', 'claimed', 'sent', 'failed', 'expired')),
+    error       TEXT,
+    created_at  TEXT NOT NULL,
+    claimed_at  TEXT,
+    done_at     TEXT
+  ) STRICT;
+  CREATE INDEX sms_gateway_outbox_status ON sms_gateway_outbox(status, created_at);
+  CREATE TABLE sms_gateway_phone (
+    id            INTEGER PRIMARY KEY CHECK (id = 1),
+    last_seen_at  TEXT NOT NULL,
+    app_version   TEXT
+  ) STRICT;
+  `,
 ];

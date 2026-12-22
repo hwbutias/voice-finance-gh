@@ -938,3 +938,14 @@ Phase 4, admin portal, Phase 5. One step at a time.
 - Android app (0.3.4): Google's SMS consent screen. Android asks "Allow Voice Finance to read this message?"; on Allow the code fills in. Only an SMS ending with our site's line counts. No SMS permission. Phones without Google Play services type the code.
 - **Checks:** 1,467 unit tests; 34 browser tests (one chat test, unrelated to this change, timed out once under the full run and passed on its own three times).
 - 0.3.4 grows the download to about 2 MB (Google's library). Checks: 52 Android tests (4 new), the page shim tested in Chromium. Works only once real SMS sending is on (today the code shows on screen, because no SMS service is set on the server).
+
+## 22 Dec 2026: own SMS phone (repository vf-sms-gateway)
+
+- New repository `hwbutias/vf-sms-gateway`: an Android app that turns a spare phone with a SIM into the server's SMS sender. Sign-in codes go out from that SIM; no SMS service or sender ID needed.
+- Server: `src/server/sms-gateway.ts`. Sign-in queues the text (`sms_gateway_outbox`, migration 34) and waits up to 30 seconds for the phone to say "sent". The phone collects texts every 4 seconds (`GET /api/gateway/sms/next`) and reports each result (`POST /api/gateway/sms/result`), with its pairing key `VF_SMS_GATEWAY_TOKEN` (at least 32 characters). A text is never handed out twice; the code is wiped once done. These routes skip the site password (own key). Hubtel or Arkesel SMS still take priority when set.
+- The phone refuses anything but Voice Finance texts to Ghana mobiles, at most 20 a minute and 200 a day; it never reads SMS, and its log masks numbers.
+- Side effect: checking in every few seconds keeps the free test server awake, so it stops losing sign-ins to sleep.
+- The download is at `/download/vf-sms-gateway.apk` (behind the site password), signed with the pilot key.
+- **Checks:** 9 new server tests (including a real-mode sign-in texted through the phone), 1,478 unit tests in all; 6 phone-app tests.
+- **Off until the owner says so:** turning it on sends real SMS from the owner's SIM (their credit). It needs `VF_SMS_GATEWAY_TOKEN` set on Render and the same key typed into the phone.
+
