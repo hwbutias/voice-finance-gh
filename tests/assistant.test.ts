@@ -119,8 +119,22 @@ describe("POST /assistant/interpret", () => {
 
   it("reports whether an assistant is on, and which kind", async () => {
     const status = (i?: Interpreter) => api(i)({ ...request(undefined), method: "GET", path: "/assistant/status" });
-    expect((await status()).body).toEqual({ available: false, kind: null });
-    expect((await status(new FakeInterpreter({ ok: true, proposal: proposal() }))).body).toEqual({ available: true, kind: "ai" });
+    expect((await status()).body).toEqual({ available: false, kind: null, chat: false });
+    expect((await status(new FakeInterpreter({ ok: true, proposal: proposal() }))).body).toEqual({ available: true, kind: "ai", chat: false });
+  });
+
+  it("chat: answers in the AI's words, with the person's first name and app language", async () => {
+    const seen: unknown[] = [];
+    const chat = { answer: async (input: unknown) => (seen.push(input), { reply: "Accra.", language: "en" as const }) };
+    const a = createAssistantApi({ db, authenticate: auth, chat });
+    const res = await a({ ...request({ text: "Capital of Ghana?" }), path: "/assistant/chat" });
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ reply: "Accra.", language: "en" });
+    expect(seen[0]).toMatchObject({ text: "Capital of Ghana?" });
+    const off = createAssistantApi({ db, authenticate: auth });
+    expect((await off({ ...request({ text: "hi" }), path: "/assistant/chat" })).status).toBe(503);
+    const busy = createAssistantApi({ db, authenticate: auth, chat: { answer: async () => null } });
+    expect((await busy({ ...request({ text: "hi" }), path: "/assistant/chat" })).status).toBe(503);
   });
 
   it("limits requests per user per minute", async () => {

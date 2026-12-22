@@ -10,6 +10,7 @@
  * cash-out need the networks to confirm them. Staff sign-in needs an email
  * service, which isn't chosen, so the admin portal is off too.
  */
+import type { Chat } from "./groq-chat.js";
 import { GATEWAY_TOKEN_MIN, createSmsGatewayApi, gatewaySms } from "./sms-gateway.js";
 import type { Database } from "../db/index.js";
 import { pesewas, type Pesewas } from "../money.js";
@@ -117,6 +118,7 @@ export type LiveOptions = {
   now?: () => Date;
   newCode?: () => string;
   interpreter?: Interpreter | undefined;
+  chat?: Chat | undefined;
   transcriber?: Transcriber | null;
   synthesizer?: Synthesizer | null;
   pushSender?: PushSender;
@@ -139,6 +141,7 @@ export function createLiveApi(db: Database, authenticate: Authenticate, services
     ...(options.pushSender ? { pushSender: options.pushSender } : {}),
     env: options.env,
     interpreter: options.interpreter,
+    chat: options.chat,
     transcriber: options.transcriber ?? null,
     synthesizer: options.synthesizer ?? null,
     // Before launch without SMS, the code is shown on screen (the site is behind SITE_PASSWORD).

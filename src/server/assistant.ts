@@ -3,6 +3,8 @@
  *
  *   GET  /assistant/status      is an assistant on, and is it real AI or the demo rules
  *   POST /assistant/interpret   { text }  →  a draft for each thing the user asked for
+ *   POST /assistant/chat        { text, language?, history? }  →  { reply, language }: a spoken-style
+ *                               answer to anything that isn't a money action (Groq; never moves money)
  *
  * One message can hold up to MAX_REQUESTS requests ("Send Ama 100 cedis, buy
  * me 20 cedis airtime and pay my internet bill", PRD §10.4). Each becomes its
@@ -26,6 +28,7 @@ import { INTENTS, RULE_ACTIONS, validateIntent, type IntentName, type ValidatedI
 import { parseCedis } from "../money.js";
 import { AccountRepository, type Database } from "../db/index.js";
 import { badRequest, json, problem, Router, signedIn, type Authenticate, type Handler } from "./http.js";
+import type { Chat } from "./groq-chat.js";
 
 /** What the AI service is told about the user's own accounts (no balances, no numbers). */
 export type AccountHint = { id: string; name: string; kind: string };
@@ -159,12 +162,21 @@ function cedisField(name: string, value: string | null, zeroOk: boolean): { ok: 
 }
 
 const Body = z.strictObject({ text: z.string().trim().min(1).max(MAX_TEXT_LENGTH) });
+const ChatBody = z.strictObject({
+  text: z.string().trim().min(1).max(MAX_TEXT_LENGTH),
+  language: z.enum(["en", "tw", "mixed"]).optional(),
+  /** The name the person asked to be called (set on the phone at sign-up). */
+  name: z.string().trim().max(40).optional(),
+  history: z.array(z.strictObject({ from: z.enum(["user", "assistant"]), text: z.string().max(1000) })).max(10).optional(),
+});
 
 export type AssistantDeps = {
   db: Database;
   authenticate: Authenticate;
   /** Absent when no AI service is configured. */
   interpreter?: Interpreter | undefined;
+  /** The assistant's conversation (Groq); absent means /assistant/chat answers 503. */
+  chat?: Chat | undefined;
   /** Requests per user per minute (protects cost and the service). Default 20. */
   perMinute?: number;
   now?: () => Date;
@@ -301,7 +313,30 @@ export function createAssistantApi(deps: AssistantDeps): Handler {
     .add(
       "GET",
       "/assistant/status",
-      signed(async () => json(200, { available: deps.interpreter !== undefined, kind: deps.interpreter?.kind ?? null })),
+      signed(async () => json(200, { available: deps.interpreter !== undefined, kind: deps.interpreter?.kind ?? null, chat: deps.chat !== undefined })),
+    )
+    .add(
+      "POST",
+      "/assistant/chat",
+      signed(async (request, _params, userId) => {
+        const body = ChatBody.safeParse(request.body);
+        if (!body.success) return badRequest(body.error.issues);
+        if (!deps.chat) return problem(503, "assistant_unavailable", "The assistant is not available right now.");
+        if (!allow(userId)) return problem(429, "too_many_requests", "Please wait a moment before asking again.");
+        const user = deps.db.prepare("SELECT display_name, preferred_language FROM users WHERE id = ?").get(userId) as { display_name: string; preferred_language: string } | undefined;
+        // A real first name only: sign-up stores the phone number as a stand-in until a name is set.
+        const stored = user?.display_name && !/\d/.test(user.display_name) ? user.display_name.split(/\s+/)[0] : null;
+        const name = body.data.name && !/\d/.test(body.data.name) ? body.data.name : stored;
+        let answer: Awaited<ReturnType<Chat["answer"]>> = null;
+        try {
+          answer = await deps.chat.answer({ text: body.data.text, language: body.data.language ?? (user?.preferred_language === "tw" ? "tw" : undefined), name, history: body.data.history });
+        } catch {
+          answer = null;
+        }
+        if (!answer) return problem(503, "assistant_busy", "The assistant is busy. Please try again in a moment.");
+        record(userId, "understood", [{ intent: "chat", language: answer.language }]);
+        return json(200, answer);
+      }),
     )
     .add(
       "POST",

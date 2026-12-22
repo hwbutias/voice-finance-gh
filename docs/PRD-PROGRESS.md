@@ -960,3 +960,10 @@ Phase 4, admin portal, Phase 5. One step at a time.
 - Settings: `VF_OFFSITE_GITHUB_REPO`, `VF_OFFSITE_GITHUB_TOKEN` (fine-grained, that one repository, Contents read and write), `VF_BACKUP_KEY`.
 - Pilot measure only: launch still needs managed servers in Ghana (decision 8).
 - **Checks:** 7 new tests (upload only on change, encrypted, keep 3, restore, refuse on wrong token, missing repository, public repository or wrong key); 1,488 unit tests in all.
+
+## Twi voice fixed, and a real conversational assistant (December 2026)
+
+- **Twi replies were silent.** Khaya's voice worked, but the clip came back labelled `audio/mp3` and was played from a `data:` link, which the page's security policy doesn't allow for media. Browsers and Android's WebView refused it ("no supported source"). Now the server names it `audio/mpeg` and the app plays it from a `blob:` link. Checked in a browser with the real Khaya key: the clips play to the end.
+- **The AI now talks.** New `POST /assistant/chat` (`src/server/groq-chat.ts`, on Groq's free plan) answers anything that isn't a money action in the AI's own words: general questions, money tips, how are you. It answers in the language the person used (English, Twi or a mix), knows their first name once it's set, and gets the last few turns so follow-ups make sense. It can't move money, never asks for a PIN, numbers are hidden before the words leave the server, and it may only describe features the app really has. If Groq can't answer, the old list of what the app can do is shown.
+- **Twi mixed with English now gets Twi replies** ("Mepɛ sɛ me send 20 cedis kɔma Ama").
+- Groq's Twi is understandable but not perfect (it once put Accra in the north); a native speaker should review it before launch.

@@ -6,6 +6,7 @@
  * NOT FOR PRODUCTION.
  */
 
+import type { Chat } from "./groq-chat.js";
 import type { Synthesizer, Transcriber } from "../speech/khaya.js";
 import type { PushSender } from "./push.js";
 import { z } from "zod";
@@ -92,6 +93,7 @@ export function createDevServer(
   options: {
     now?: () => Date;
     interpreter?: Interpreter | undefined;
+    chat?: Chat | undefined;
     newCode?: () => string;
     /** Real provider connections (such as the MTN MoMo sandbox), offered next to the simulated ones. */
     live?: Record<string, FinancialProviderAdapter>;
@@ -119,6 +121,7 @@ export function createDevServer(
     authenticate,
     ...(options.now ? { now: options.now } : {}),
     interpreter: options.interpreter,
+    chat: options.chat,
     revealCode: true, // no SMS provider in development: the app shows the code, labelled DEMO
     ...(options.newCode ? { newCode: options.newCode } : {}),
     ...(options.pushSender ? { pushSender: options.pushSender } : {}),

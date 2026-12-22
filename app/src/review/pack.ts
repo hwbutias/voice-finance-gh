@@ -58,6 +58,7 @@ export const ASSISTANT_SAMPLES: { [K in AssistantMessage["kind"]]: Array<Extract
   network_set: [{ kind: "network_set", network: "telecel" }],
   ussd_not_on_network: [{ kind: "ussd_not_on_network", purpose: "airtime_balance", network: "telecel" }],
   who_is: [{ kind: "who_is", relation: "sister" }],
+  chat: [{ kind: "chat", text: "Accra is the capital of Ghana." }],
   small_talk: (["greeting", "how_are_you", "thanks", "identity", "goodbye", "capabilities", "frustrated", "okay"] as const).map((topic) => ({ kind: "small_talk" as const, topic })),
   insight_answer: [{ kind: "insight_answer", text: "" }],
   no_accounts: [{ kind: "no_accounts" }],
