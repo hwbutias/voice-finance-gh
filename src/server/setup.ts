@@ -6,6 +6,7 @@
 import type { Database } from "../db/index.js";
 import { claudeInterpreterFromEnv } from "./claude-interpreter.js";
 import { createDemoInterpreter } from "./demo-interpreter.js";
+import { groqInterpreterFromEnv } from "./groq-interpreter.js";
 import { createDevServer } from "./dev.js";
 import type { Authenticate } from "./http.js";
 import { momoConfigForDev } from "../provider/momo-sandbox.js";
@@ -19,7 +20,10 @@ import { scheduleRetention } from "../db/retention.js";
 export function assistantAndSpeech(env: NodeJS.ProcessEnv) {
   // Claude only when a key is set (this uses API credits). Otherwise the free keyword rules
   // (decision 5: the pilot's choice), unless VF_ASSISTANT=off. The rules never call any service.
-  const interpreter = claudeInterpreterFromEnv(env) ?? (env.VF_ASSISTANT === "off" ? undefined : createDemoInterpreter());
+  // Groq's free plan when GROQ_API_KEY is set: an AI that understands free-form sentences, with the
+  // keyword rules answering whenever Groq can't (busy, offline, the day's free requests used up).
+  const groq = env.VF_ASSISTANT === "off" ? undefined : groqInterpreterFromEnv(env);
+  const interpreter = claudeInterpreterFromEnv(env) ?? groq ?? (env.VF_ASSISTANT === "off" ? undefined : createDemoInterpreter());
   // Twi speech (decision 3): Khaya AI, only when its key is set. Each request uses Khaya credits.
   const transcriber = khayaFromEnv(env);
   // Abena first (Ghanaian English and Twi), then Khaya for Twi if Abena can't answer.
@@ -27,9 +31,11 @@ export function assistantAndSpeech(env: NodeJS.ProcessEnv) {
   const status = [
     !interpreter
       ? "Text assistant: off (VF_ASSISTANT=off)."
-      : interpreter.kind === "ai"
-        ? "Text assistant: Claude (uses API credits; refusal fallbacks on)."
-        : "Text assistant: keyword rules (no AI, no cost). Set ANTHROPIC_API_KEY to use Claude.",
+      : interpreter === groq
+        ? "Text assistant: Groq free plan (AI; keyword rules when Groq can't answer)."
+        : interpreter.kind === "ai"
+          ? "Text assistant: Claude (uses API credits; refusal fallbacks on)."
+          : "Text assistant: keyword rules (no AI, no cost). Set GROQ_API_KEY for Groq's free AI.",
     transcriber ? "Twi speech and voice: Khaya AI (uses Khaya credits)." : "Twi speech: off (set KHAYA_API_KEY to use Khaya AI).",
     env.ABENA_API_KEY?.trim()
       ? "Spoken replies: Abena AI's Ghanaian English (Akua) and Twi (Abena) voices (uses Abena credits)."

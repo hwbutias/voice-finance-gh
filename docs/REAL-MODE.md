@@ -47,8 +47,19 @@ Without a paid AI, the chat still holds a conversation:
 - **More ways of asking:** give, dash and momo someone; "can you send…", "I want to transfer…".
 - After a help answer, a "didn't understand" or chat, the starter suggestions show again to tap.
 
-It is still keyword rules, not an AI: long or unusual sentences can miss. A paid AI (decision 5) would
-understand free-form speech.
+On its own it is keyword rules, not an AI: long or unusual sentences can miss.
+
+### Free AI: Groq (GROQ_API_KEY)
+
+Set `GROQ_API_KEY` (a free key from console.groq.com, no card) and the assistant uses Groq's free
+plan (`openai/gpt-oss-120b`; `GROQ_MODEL` changes it) to understand free-form sentences in English,
+Twi or a mix (`src/server/groq-interpreter.ts`).
+
+- Groq only drafts. The server and the app check the draft, and the person confirms and approves as before.
+- Phone, account and reference numbers are hidden before the words leave the server; PIN-like text never leaves the phone.
+- When Groq is busy, offline, or the day's free requests are used up (about 1,000 a day, shared by everyone), or answers something that fails the checks, the keyword rules answer instead.
+- Groq's terms: inputs and outputs are not kept by default (temporary abuse or error logs up to 30 days) and not used for training. Turn on Zero Data Retention in Groq's Data Controls to stop even those logs.
+- Claude (`ANTHROPIC_API_KEY`, paid) still takes priority if it is ever set.
 
 ## Before launch (VF_PRELAUNCH=1)
 
