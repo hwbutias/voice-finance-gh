@@ -935,5 +935,6 @@ Phase 4, admin portal, Phase 5. One step at a time.
 
 - The sign-in SMS now ends with the standard line `@<site> #123456` (from `PUBLIC_URL`). Chrome on Android offers to fill the code with one tap; iPhones suggest it above the keyboard, and only on this site. Still one SMS (under 160 characters), so no extra cost.
 - This is only our own sign-in code. Bank and MoMo one-time codes are never read, filled or stored.
-- Not yet: the Android app's built-in browser can't do this; filling it there needs Google's SMS consent screen (a later step).
+- Android app (0.3.4): Google's SMS consent screen. Android asks "Allow Voice Finance to read this message?"; on Allow the code fills in. Only an SMS ending with our site's line counts. No SMS permission. Phones without Google Play services type the code.
 - **Checks:** 1,467 unit tests; 34 browser tests (one chat test, unrelated to this change, timed out once under the full run and passed on its own three times).
+- 0.3.4 grows the download to about 2 MB (Google's library). Checks: 52 Android tests (4 new), the page shim tested in Chromium. Works only once real SMS sending is on (today the code shows on screen, because no SMS service is set on the server).

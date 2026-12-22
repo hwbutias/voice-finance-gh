@@ -60,6 +60,7 @@ public class MainActivity extends Activity implements UssdSession.Listener {
     private Uri home;
     private Runnable afterCall, callRefused, afterMic, micRefused, afterContacts, contactsRefused;
 
+    private gh.voicefinance.app.sms.SmsConsent smsConsent;
     private SpeechRecognizer recognizer;
     private String listenId;
     private TextToSpeech tts;
@@ -86,6 +87,11 @@ public class MainActivity extends Activity implements UssdSession.Listener {
         s.setUserAgentString(s.getUserAgentString() + " VoiceFinanceApp/" + BuildConfig.VERSION_NAME);
         CookieManager.getInstance().setAcceptCookie(true);
 
+        smsConsent = new gh.voicefinance.app.sms.SmsConsent(this, home.getHost(), (id, code) -> {
+            String js = "window.__vfSmsDone&&window.__vfSmsDone(" + JSONObject.quote(id) + "," + (code == null ? "null" : JSONObject.quote(code)) + ")";
+            main.post(() -> web.evaluateJavascript(js, null));
+            return kotlin.Unit.INSTANCE;
+        });
         web.addJavascriptInterface(new Bridge(), "VFNative");
         web.setWebViewClient(new WebViewClient() {
             @Override
@@ -98,6 +104,11 @@ public class MainActivity extends Activity implements UssdSession.Listener {
                 } catch (Exception ignored) {
                 }
                 return true;
+            }
+
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                if (ours(Uri.parse(url))) view.evaluateJavascript(SMS_CODE_JS, null);
             }
         });
         web.setWebChromeClient(new WebChromeClient() {
@@ -136,11 +147,37 @@ public class MainActivity extends Activity implements UssdSession.Listener {
     @Override
     protected void onDestroy() {
         UssdSession.setListener(null);
+        smsConsent.release();
         if (recognizer != null) recognizer.destroy();
         if (tts != null) tts.shutdown();
         web.destroy();
         super.onDestroy();
     }
+
+    @SuppressWarnings("deprecation")
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        if (!smsConsent.onResult(requestCode, resultCode, data)) super.onActivityResult(requestCode, resultCode, data);
+    }
+
+    /**
+     * The sign-in page asks the browser for the SMS code the standard way (WebOTP:
+     * navigator.credentials.get({otp})). The WebView can't do that, so on our site this hands the
+     * request to Google's SMS consent screen (SmsConsent) and gives the code back to the page.
+     */
+    private static final String SMS_CODE_JS = "(function(){"
+        + "if(window.OTPCredential||!window.VFNative||!VFNative.smsCode)return;"
+        + "window.OTPCredential=function(){};var n=0,w={};"
+        + "window.__vfSmsDone=function(id,code){var p=w[id];if(!p)return;delete w[id];"
+        + "if(code)p.ok({type:'otp',id:'',code:code});else p.no(new DOMException('No code','AbortError'));};"
+        + "var c=navigator.credentials,old=c&&c.get?c.get.bind(c):null;"
+        + "var get=function(o){if(!o||!o.otp)return old?old(o):Promise.reject(new DOMException('Not supported','NotSupportedError'));"
+        + "return new Promise(function(ok,no){var id='sms'+(++n);w[id]={ok:ok,no:no};"
+        + "if(o.signal){if(o.signal.aborted){delete w[id];return no(new DOMException('Aborted','AbortError'));}"
+        + "o.signal.addEventListener('abort',function(){if(w[id]){delete w[id];VFNative.smsStop();no(new DOMException('Aborted','AbortError'));}});}"
+        + "VFNative.smsCode(id);});};"
+        + "if(c){try{c.get=get;}catch(e){}}if(!c||c.get!==get){Object.defineProperty(navigator,'credentials',{value:{get:get},configurable:true});}"
+        + "})();";
 
     @SuppressWarnings("deprecation")
     @Override
@@ -478,6 +515,19 @@ public class MainActivity extends Activity implements UssdSession.Listener {
                     ussd(id, "failed", null);
                 }
             });
+        }
+
+        /** Our sign-in page waits for its SMS code: Google's consent screen, see SMS_CODE_JS. */
+        @JavascriptInterface
+        public void smsCode(String id) {
+            main.post(() -> {
+                if (onOurPage() && id != null && id.matches("sms\\d{1,6}")) smsConsent.start(id);
+            });
+        }
+
+        @JavascriptInterface
+        public void smsStop() {
+            main.post(() -> smsConsent.stop());
         }
 
         /** Opens the code in the phone app without going through the menu. */

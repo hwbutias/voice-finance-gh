@@ -109,6 +109,17 @@ adb shell am broadcast -a gh.voicefinance.app.RUN_FLOW -n gh.voicefinance.app/.D
 adb logcat -s VF-USSD
 ```
 
+### Sign-in code from the SMS (Google's consent screen)
+
+On the sign-in code step the page asks for the code the standard way (WebOTP,
+`navigator.credentials.get({otp})`). The WebView can't, so on our site `MainActivity` adds a small
+shim that hands the request to `sms/SmsConsent.kt` (Google Play services' SMS User Consent API).
+When the SMS arrives, Android asks "Allow Voice Finance to read this message?". Only on Allow is that
+one message handed over, and `sms/SmsCode.kt` takes the code only if the last line is
+`@<our site> #123456` (the server writes it). A bank or MoMo code never matches. No SMS permission;
+nothing read in the background; the message and code are never logged or kept. Phones without
+Google Play services (some Huawei) just type the code.
+
 ### Test log (no computer needed)
 
 Debug builds keep the same `VF-USSD` lines on the phone (`TestLog`, at most 1,000 lines). Long-press
