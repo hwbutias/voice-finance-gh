@@ -50,7 +50,8 @@ describe("demo keyword rules", () => {
     expect(understand("Send back the 200 cedis Kofi sent to me by mistake to 055 880 0487").intent).toBe("money_transfer");
   });
   it("notices Twi and mixed language", () => {
-    expect(understand("Mɛpɛ sɛ me sendi Ama 50 cedis").language).toBe("mixed");
+    expect(understand("Mɛpɛ sɛ me sendi Ama 50 cedis").language).toBe("tw");
+    expect(understand("Me pɛ sɛ me send Ama 50 cedis").language).toBe("mixed");
     expect(understand("Me sika sɛn?")).toMatchObject({ intent: "balance_enquiry", language: "tw" });
   });
   it("anything else is a help request", () => {
@@ -276,5 +277,21 @@ describe("more ways of asking to send", () => {
   });
   it("balance and airtime still win over 'give'", () => {
     expect(understand("give me my balance").intent).toBe("balance_enquiry");
+  });
+});
+
+describe("Twi and mixed Twi-English", () => {
+  it("'fa … ma', 'mede … rekɔ ama': a send", () => {
+    expect(understand("Fa 20 cedis ma Ama")).toMatchObject({ intent: "money_transfer", amountMinor: 2000, recipient: { name: "Ama" }, language: "tw" });
+    expect(understand("Mede sidi 30 rekɔ ama Kofi")).toMatchObject({ intent: "money_transfer", amountMinor: 3000, recipient: { name: "Kofi" } });
+    expect(understand("Me pɛ sɛ me send 20 cedis kɔma Ama")).toMatchObject({ intent: "money_transfer", amountMinor: 2000, language: "mixed" });
+  });
+  it("balance and cash in Twi", () => {
+    expect(understand("Me sika aka sɛn?").intent).toBe("balance_enquiry");
+    expect(understand("Me momo balance yɛ sɛn").intent).toBe("balance_enquiry");
+    expect(understand("Mepɛ sɛ meyi sika sidi 200")).toMatchObject({ intent: "cash_out", amountMinor: 20000 });
+  });
+  it("'Tɔ credit ma me' stays airtime for me", () => {
+    expect(understand("Tɔ credit sidi 5 ma me")).toMatchObject({ intent: "airtime_purchase", amountMinor: 500, recipient: { type: "self" } });
   });
 });

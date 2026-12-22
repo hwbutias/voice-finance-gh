@@ -32,16 +32,19 @@ import { bankNamed } from "../banks.js";
 import type { AccountHint, InterpretInput, InterpretOutcome, Interpreter } from "./assistant.js";
 
 const PHONE = /(?:\+?233|0)[\s-]?\d{2}[\s-]?\d{3}[\s-]?\d{4}/;
-const TWI = /[ɛɔ]|\b(mɛpɛ|mepɛ|sɛ|kɔma|koma|sika|me|wo|ɛhe|soma|sendi)\b/i;
-const ENGLISH = /\b(send|transfer|pay|balance|cedis?|how|much|my|to|from|what)\b/i;
-const BALANCE = /\b(balance|balances)\b|how much (?:money )?(?:do i have|is in|is left|have i got)|\bsika\s+(?:sɛn|ahe)\b/i;
+const TWI = /[ɛɔ]|\b(mɛpɛ|mepɛ|sɛ|kɔma|koma|sika|me|wo|ɛhe|soma|sendi|fa|mede|wode|meyi|aka|sidi|medaase|ɛte)\b/i;
+// "cedis" is said in Twi too, so it isn't a sign of English.
+const ENGLISH = /\b(send|transfer|pay|balance|how|much|my|to|from|what)\b/i;
+const BALANCE = /\b(balance|balances)\b|how much (?:money )?(?:do i have|is in|is left|have i got)|\bsika\s+(?:sɛn|ahe)\b|\bsika\s+(?:aka|a\s+ɛ?aka|a\s+ɛwɔ\s+(?:me|wo)\s+\w+\s+mu)\b.*\b(?:sɛn|ahe)\b|\baka\s+(?:sɛn|ahe)\b|\bsika\s+dodoɔ\b/i;
 /** A question about past money (INS-001), not a request to move any. */
 const MONEY_QUESTION =
   /^(?:please\s+)?(?:how much (?:did|have|money) i?\s*(?:i\s+)?(?:send|sent|spend|spent|pay|paid|give|gave|receive|received|get|got|earn|earned|transfer|transferred)|how much (?:money )?(?:came|come) in|how much (?:did|have) i (?:pay|paid) in fees|how am i doing|anything unusual|is there anything unusual|what are my (?:regular|recurring|monthly) payments|where did my money go|(?:give me|show me|read me) (?:a |my )?(?:summary|insights|spending)|download my statement)|sika s(?:ɛ|e)n na me(?:de|fa)\s+maa/i;
 const TRANSFER = /\b(send|sendi|transfer|pay|give|dash|momo|soma|kɔma|koma)\b/i;
+// Twi "fa … ma Ama" (take … give Ama), "mede … rekɔ ama Ama" (I'm taking … to Ama): a send when an amount is said.
+const TWI_GIVE = /^(?:(?:me\s?)?pɛ\s+sɛ\s+)?(?:fa|mede|wode|me\s+de|de)\b.*\b(?:ma|ama|rekɔ\s+ama|kɔ\s*ma)\s+(?!me\b)[A-Za-zɛɔƐƆ][\w'ɛɔƐƆ-]*/i;
 const AIRTIME = /\b(airtime|credit|top[\s-]?up|recharge)\b/i;
 const DATA = /\b(data|bundles?)\b/i;
-const CASH_OUT = /\b(withdraw|cash[\s-]?out|yi\s+sika)\b/i;
+const CASH_OUT = /\b(withdraw|cash[\s-]?out|(?:me|wo)?yi\s+sika)\b/i;
 const CASH_IN = /\b(deposit|cash[\s-]?in)\b/i;
 const PAY_WORD = /\b(pay|tua)\b/i;
 const BILL = /\b(bill|bills|ecg|light|electricity|prepaid|postpaid|water|dstv|tv|internet|wifi|surfline)\b/i;
@@ -137,6 +140,8 @@ function recipient(text: string): Record<string, string | null> | null {
   const candidates = [
     /\bto\s+([A-Za-z][A-Za-z'-]+)/i.exec(text)?.[1],
     /\b(?:send|sendi|pay|give|dash|momo|soma|kɔma|koma)\s+([A-Za-z][A-Za-z'-]+)/i.exec(text)?.[1],
+    // Twi: "… ma Ama", "… rekɔ ama Ama", "… kɔ ma Kofi".
+    /\b(?:rekɔ\s+ama|kɔ\s*ma|ama|ma)\s+([A-Za-z][A-Za-z'-]+)/i.exec(text)?.[1],
   ];
   const name = candidates.find((n) => n !== undefined && !NOT_NAMES.has(n.toLowerCase()));
   return name ? { type: "contact_name", name } : null;
@@ -292,7 +297,7 @@ export function interpretWithRules(input: InterpretInput): unknown {
       recipient: { type: "biller", biller_name: billerName(text), customer_reference: reference },
     };
   }
-  if (TRANSFER.test(text)) {
+  if (TRANSFER.test(text) || (TWI_GIVE.test(text) && amount(text) !== null)) {
     const bank = bankAccount(text);
     if (bank) {
       const number = bank.account_number;
