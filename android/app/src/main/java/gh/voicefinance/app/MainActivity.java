@@ -62,6 +62,7 @@ public class MainActivity extends Activity implements UssdSession.Listener {
     private Runnable afterCall, callRefused, afterMic, micRefused, afterContacts, contactsRefused;
 
     private gh.voicefinance.app.sms.SmsConsent smsConsent;
+    private BillScan billScan;
     private SpeechRecognizer recognizer;
     private String listenId;
     private TextToSpeech tts;
@@ -130,6 +131,7 @@ public class MainActivity extends Activity implements UssdSession.Listener {
             main.post(() -> web.evaluateJavascript(js, null));
             return kotlin.Unit.INSTANCE;
         });
+        billScan = new BillScan(this, (id, text, error) -> emit(event("scan").putSafe("id", id).putSafe("text", text).putSafe("error", error)));
         web.addJavascriptInterface(new Bridge(), "VFNative");
         web.setWebViewClient(new WebViewClient() {
             @Override
@@ -219,7 +221,8 @@ public class MainActivity extends Activity implements UssdSession.Listener {
     @SuppressWarnings("deprecation")
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
-        if (!smsConsent.onResult(requestCode, resultCode, data)) super.onActivityResult(requestCode, resultCode, data);
+        if (billScan != null && billScan.onResult(requestCode, resultCode, data)) return;
+        if (smsConsent == null || !smsConsent.onResult(requestCode, resultCode, data)) super.onActivityResult(requestCode, resultCode, data);
     }
 
     /**
@@ -577,6 +580,14 @@ public class MainActivity extends Activity implements UssdSession.Listener {
                     } catch (Exception ignored) {
                     }
                 }
+            });
+        }
+
+        /** "Scan a bill": a photo is read on the phone; only its words come back (a "scan" event). */
+        @JavascriptInterface
+        public void scanBill(String id) {
+            main.post(() -> {
+                if (onOurPage() && !isAssist() && id != null && id.matches("b\\d{1,6}")) billScan.start(id);
             });
         }
 

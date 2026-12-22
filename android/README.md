@@ -246,3 +246,10 @@ The pop-up is `AssistActivity`: the same screen as the app, see-through, showing
   If it finds either, it says so plainly and offers three buttons: Stop, Open Settings, or Continue anyway. The names of those apps stay on the phone.
 - The network's own PIN box belongs to the phone, so no app can lock it. Voice Finance never reads it.
 - People can check that they have the real app on the website's `/real-app.html` page.
+
+## Scan a bill (0.4.0)
+
+- **"Scan a bill"** in the assistant opens the camera, or lets you pick a photo already on the phone. Google's free on-device text recognition reads the bill on the phone (Play services; no paid service, no upload).
+- **Only the words go back to the page.** The photo is deleted from the app's cache straight away. `PhotoProvider` isn't exported and serves only that one file.
+- **What's read from the bill:** `app/src/bills/photo/read-bill.ts` takes only what's clearly labelled on it: the biller, the meter or account number, and the amount due. When there's no "amount due" label and the bill shows several amounts, it doesn't guess.
+- **Every bill is now checked first,** typed, spoken or scanned: a "Please confirm" card with Cancel or Pay comes before the network's Pay Bill menu opens. The PIN is still typed by the person on the network's own screen.

@@ -52,6 +52,8 @@ const BILL = /\b(bill|bills|ecg|light|electricity|prepaid|postpaid|water|dstv|tv
 const ACTION = /^(?:please\s+)?(?:also\s+)?(send|sendi|transfer|pay|give|dash|momo|buy|get|top[\s-]?up|recharge|check|what|how|soma|tɔ|tua|withdraw|deposit|cash)\b/i;
 /** Long digit runs that are not phone numbers: meter, customer or smartcard numbers. */
 const REFERENCE = /\b\d(?:[\s-]?\d){5,15}\b/;
+/** "meter 0123 4567 890", "account number 0412334455", "smartcard 4123456789": the bill's own number. */
+const LABELLED_REFERENCE = /\b(?:meter|account|acct|smart\s?card|customer|iuc|contract)(?:\s+(?:no\.?|number|#))?\s*[:#]?\s*(\d(?:[\s-]?\d){5,15})\b/i;
 const NOT_NAMES = new Set(["money", "cedi", "cedis", "ghs", "me", "my", "the", "some", "it", "him", "her", "them", "sika", "from", "to",
   // Verbs and fillers after "to" ("I want to transfer money") or after "send" ("send someone"), never a person.
   "send", "sendi", "transfer", "pay", "give", "dash", "momo", "buy", "get", "help", "make", "do", "check", "you", "your", "us", "someone", "somebody", "anyone", "a", "an"]);
@@ -286,9 +288,11 @@ export function interpretWithRules(input: InterpretInput): unknown {
     return { ...base, intent: AIRTIME.test(text) ? "airtime_purchase" : "data_purchase", amount_cedis: amount(text), source_account_id: source, recipient: recipient(text) };
   }
   if (PAY_WORD.test(text) && BILL.test(text)) {
-    const withoutPhone = text.replace(PHONE, " ");
-    const reference = REFERENCE.exec(withoutPhone)?.[0]?.replace(/[\s-]/g, "") ?? null;
-    const rest = reference ? withoutPhone.replace(REFERENCE, " ") : withoutPhone;
+    // A number named as a meter, account or smartcard number is that, even when it looks like a phone number.
+    const labelled = LABELLED_REFERENCE.exec(text);
+    const withoutPhone = labelled ? text.replace(labelled[0], " ") : text.replace(PHONE, " ");
+    const reference = labelled ? labelled[1]!.replace(/[\s-]/g, "") : (REFERENCE.exec(withoutPhone)?.[0]?.replace(/[\s-]/g, "") ?? null);
+    const rest = labelled ? withoutPhone : reference ? withoutPhone.replace(REFERENCE, " ") : withoutPhone;
     return {
       ...base,
       intent: "bill_payment",

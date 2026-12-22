@@ -23,6 +23,8 @@ export type NativeApi = {
   findContacts?(id: string, name: string): void;
   /** Newer apps only: the phone's own click sound and a light buzz for a tap. */
   tap?(): void;
+  /** 0.4.0 and later: photograph or pick a bill; its words come back in a "scan" event. */
+  scanBill?(id: string): void;
   /** 0.3.8 and later: open Android's "Digital assistant app" setting. */
   openAssistantSettings?(): void;
 };
@@ -58,7 +60,8 @@ type NativeEvent =
   | { type: "voices" }
   | { type: "level"; level: number }
   | { type: "ussd"; id: string; status: UssdStatus; text: string | null; detail?: UssdDetail }
-  | { type: "contacts"; id: string; status: "ok" | "no_permission"; matches?: { name: string; national: string }[] };
+  | { type: "contacts"; id: string; status: "ok" | "no_permission"; matches?: { name: string; national: string }[] }
+  | { type: "scan"; id: string; text: string | null; error: string | null };
 
 type NativeWindow = { VFNative?: NativeApi; __vfNative?: { emit(json: string): void } };
 
@@ -410,3 +413,28 @@ export function onNoPhoneVoice(fn: () => void): () => void {
 /** 0.3.8 and later: Voice Finance can be the phone's assistant (hold the power button). */
 export const canBeAssistant = () => typeof nativeApi()?.openAssistantSettings === "function";
 export const openAssistantSettings = () => nativeApi()?.openAssistantSettings?.();
+
+/** 0.4.0 and later: the phone can read a bill from a photo (on the phone; only the words come back). */
+export const canScanBill = () => typeof nativeApi()?.scanBill === "function";
+
+let scans = 0;
+/** Photograph or pick a bill and get its words. Never the photo itself. */
+export function scanBillPhoto(): Promise<{ ok: true; text: string } | { ok: false; error: "cancelled" | "unreadable" | "unavailable" }> {
+  const api = nativeApi();
+  if (!api?.scanBill) return Promise.resolve({ ok: false, error: "unavailable" });
+  const id = `b${++scans}`;
+  return new Promise((resolve) => {
+    const off = onNative((e) => {
+      if (e.type !== "scan" || e.id !== id) return;
+      off();
+      if (typeof e.text === "string" && e.text.trim()) resolve({ ok: true, text: e.text });
+      else resolve({ ok: false, error: e.error === "cancelled" ? "cancelled" : e.error === "unavailable" ? "unavailable" : "unreadable" });
+    });
+    try {
+      api.scanBill!(id);
+    } catch {
+      off();
+      resolve({ ok: false, error: "unavailable" });
+    }
+  });
+}

@@ -21,7 +21,8 @@ import { VoiceMode, type VoiceModeStatus } from "./VoiceMode";
 import { UssdConfirm } from "./UssdConfirm";
 import { MOMO_NETWORKS, networkName, onAndroid, stringsForNetwork, telLink, type UssdHandoff } from "../../voice/ussd";
 import { COMMON_BANKS, bankById } from "../../voice/banks";
-import { noPhoneVoice, onNoPhoneVoice, runNativeUssd, type UssdUpdate } from "../../native/bridge";
+import { canScanBill, noPhoneVoice, onNoPhoneVoice, runNativeUssd, scanBillPhoto, type UssdUpdate } from "../../native/bridge";
+import { billRequest, readBill } from "../../bills/photo/read-bill";
 import { outcomeOf } from "../../activity/menu";
 import { endsConversation } from "../../voice/conversation";
 
@@ -290,6 +291,20 @@ export function VoiceScreen({ session, t, language, onClose, startTyping = false
       box.setSelectionRange(box.value.length, box.value.length);
     });
   };
+  // "Scan a bill" (Android 0.4.0+): the photo is read on the phone; only its words are used, and the
+  // payment is checked and confirmed like any other before the network's menu opens.
+  const scanBill = async () => {
+    if (!canType) return;
+    voiceOut?.stop();
+    const scan = await scanBillPhoto();
+    if (!scan.ok) {
+      if (scan.error === "unreadable") void session.say(c.scanUnreadable);
+      return;
+    }
+    const request = billRequest(readBill(scan.text));
+    if (request) void session.ask(request);
+    else void session.say(c.scanUnreadable);
+  };
   const chips = canType
     ? [
         { label: c.send, onClick: prefillSend },
@@ -298,6 +313,7 @@ export function VoiceScreen({ session, t, language, onClose, startTyping = false
         LIVE ? { label: c.airtime, onClick: () => suggest(c.airtime) } : { label: c.spent, onClick: () => suggest(c.spent) },
         { label: c.help, onClick: () => suggest(c.help) },
         ...(onOpenNetworks ? [{ label: t.networks.open, onClick: onOpenNetworks }] : []),
+        ...(canScanBill() ? [{ label: c.scanBill, onClick: () => void scanBill() }] : []),
       ]
     : [];
   const dossier = dossierOpen ? (state.dispute ? { ok: true as const, dossier: state.dispute.dossier } : session.buildDossier()) : null;

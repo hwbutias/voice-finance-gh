@@ -980,3 +980,11 @@ Voice Finance can be the phone's assistant. Hold the power button and it pops up
 - **Public page `/real-app.html`:** official download, the PIN rule, and the signing fingerprint.
 
 Still to do before real users: publish on Google Play (Play Protect and app-integrity checks), register the name, and use a fresh signing key.
+
+## Scan a bill (Android 0.4.0)
+
+- **Photo of a bill, read on the phone (free).** It becomes "Pay ECG bill 120.50 cedis for meter …".
+- **Then it's checked:** a "Please confirm" card shows the biller, the number and the amount, with Cancel or Pay, before the network's Pay Bill menu opens. Typed and spoken bills get the same check now.
+- **Fix:** a meter or account number next to the words "meter" or "account" is no longer mistaken for a phone number.
+- **Proper names on the card:** ECG, DStv, GOtv, Ghana Water.
+- **Tests:** unit tests for the bill reader; a browser test with a stand-in phone shows scan, check, Pay, then *170#.
