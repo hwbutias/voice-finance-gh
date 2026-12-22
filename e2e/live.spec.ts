@@ -364,6 +364,10 @@ test("money reminders: set one by typing, see it, stop it (nothing is sent)", as
   await box.fill("my reminders");
   await box.press("Enter");
   await expect(page.locator("li").last()).toContainText("1. “Send Ama 50 cedis”, every Friday at 18:00");
+  // One-off (PRD §5I): tomorrow, at 09:00 unless a time is said.
+  await box.fill("Remind me to pay ECG tomorrow");
+  await box.press("Enter");
+  await expect(page.locator("li").last()).toContainText("at 09:00, I'll remind you to: “Pay ECG”");
   await box.fill("stop all my reminders");
   await box.press("Enter");
   await expect(page.locator("li").last()).toContainText(/Stopped/);
@@ -418,6 +422,17 @@ test("Activity: a send through the MoMo menu is kept, with how it went", async (
   await expect(list).toContainText("Sent money · 0207654321");
   await expect(list).toContainText("GH₵7.00");
   await expect(list).toContainText("Went through · you said");
+  // Searchable: by number, and nothing for a name that isn't there.
+  await page.locator("#activity-search").fill("0207654321");
+  await expect(list).toContainText("0207654321");
+  await page.locator("#activity-search").fill("nobody-like-this");
+  await expect(page.getByTestId("menu-activity")).toHaveCount(0);
+  await page.locator("#activity-search").fill("");
+  // Real spending insights count it.
+  await page.getByRole("navigation").getByRole("button", { name: "Chat" }).click();
+  await page.locator("#assistant-text").fill("How much did I spend this week?");
+  await page.locator("#assistant-text").press("Enter");
+  await expect(page.locator("li").last()).toContainText("GH₵7.00");
 });
 
 test("talking hands-free: it listens again after each spoken reply, until 'stop'", async ({ page }) => {

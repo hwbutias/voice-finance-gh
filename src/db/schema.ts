@@ -1050,4 +1050,28 @@ export const MIGRATIONS: readonly string[] = [
   ) STRICT;
   CREATE INDEX menu_activity_user ON menu_activity(user_id, created_at);
   `,
+  // 37: one-off money reminders ("remind me to pay ECG tomorrow"): kind 'once' on a date; sent
+  // once, then removed. The table is rebuilt to widen its kind check.
+  `
+  CREATE TABLE money_reminders_v37 (
+    id           TEXT PRIMARY KEY,
+    user_id      TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    request      TEXT NOT NULL CHECK (length(request) BETWEEN 1 AND 160),
+    kind         TEXT NOT NULL CHECK (kind IN ('daily', 'weekly', 'monthly', 'once')),
+    day          INTEGER,
+    on_date      TEXT CHECK (on_date IS NULL OR on_date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
+    hour         INTEGER NOT NULL CHECK (hour BETWEEN 0 AND 23),
+    minute       INTEGER NOT NULL CHECK (minute BETWEEN 0 AND 59),
+    language     TEXT NOT NULL DEFAULT 'en' CHECK (language IN ('en', 'tw')),
+    next_at      TEXT NOT NULL,
+    last_sent_at TEXT,
+    created_at   TEXT NOT NULL
+  ) STRICT;
+  INSERT INTO money_reminders_v37 (id, user_id, request, kind, day, on_date, hour, minute, language, next_at, last_sent_at, created_at)
+    SELECT id, user_id, request, kind, day, NULL, hour, minute, language, next_at, last_sent_at, created_at FROM money_reminders;
+  DROP TABLE money_reminders;
+  ALTER TABLE money_reminders_v37 RENAME TO money_reminders;
+  CREATE INDEX money_reminders_due ON money_reminders(next_at);
+  CREATE INDEX money_reminders_user ON money_reminders(user_id);
+  `,
 ];

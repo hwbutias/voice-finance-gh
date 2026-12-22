@@ -39,3 +39,25 @@ describe("menu activity", () => {
     expect((await call("POST", "/menu-activity", send, "")).status).toBe(401);
   });
 });
+
+describe("menu payments count in spending insights", () => {
+  it("each kind maps to a movement; loans and payments with no amount don't count as spending", async () => {
+    const { menuMovements } = await import("../src/server/insights.js");
+    const db = openDatabase();
+    db.prepare("INSERT INTO users (id, display_name, created_at) VALUES ('u1', 'A', '2026-12-01T00:00:00Z')").run();
+    const add = (id: string, kind: string, amount: number | null, counterparty: string | null, status: string) =>
+      db.prepare("INSERT INTO menu_activity (id, user_id, kind, provider, code, amount_minor, counterparty, status, created_at, updated_at) VALUES (?, 'u1', ?, 'MTN MoMo', '*170#', ?, ?, ?, '2026-12-22T10:00:00Z', '2026-12-22T10:00:00Z')").run(id, kind, amount, counterparty, status);
+    add("a", "send", 2000, "0244123456", "successful");
+    add("b", "bill", 5000, "ECG 0123456789", "started");
+    add("c", "loan", 10000, null, "successful");
+    add("d", "data", null, null, "successful");
+    add("e", "cash_in", 3000, null, "failed");
+    const m = menuMovements(db, "u1");
+    expect(m.map((x) => [x.kind, x.amount, x.status, x.direction, x.billCategory])).toEqual([
+      ["send", 2000, "done", "out", null],
+      ["bill", 5000, "pending", "out", "electricity"],
+      ["cash_in", 3000, "failed", "in", null],
+    ]);
+    expect(m.every((x) => !x.demo)).toBe(true);
+  });
+});

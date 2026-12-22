@@ -32,6 +32,40 @@ const DONE: readonly TransactionStatus[] = ["successful"];
 const ENDED: readonly TransactionStatus[] = ["failed", "reversed", "cancelled"];
 const UNDER_WAY: readonly TransactionStatus[] = ["submitted", "processing", "pending", "unknown", "disputed"];
 
+/**
+ * Payments made in the person's own network or bank menu (menu_activity, ID prefixed "menu-"), as
+ * movements, so "How much did I spend this week?" counts them. Only ones with an amount; started
+ * ones count as pending until the network or the person says how they ended.
+ */
+export function menuMovements(db: Database, userId: string): Movement[] {
+  const rows = db
+    .prepare("SELECT id, kind, provider, amount_minor, counterparty, status, created_at FROM menu_activity WHERE user_id = ? AND amount_minor IS NOT NULL ORDER BY created_at")
+    .all(userId) as Array<{ id: string; kind: string; provider: string; amount_minor: number; counterparty: string | null; status: string; created_at: string }>;
+  const KIND: Record<string, Movement["kind"] | undefined> = { send: "send", bill: "bill", bank_send: "bank_transfer", data: "airtime_data", cash_out: "cash_out", cash_in: "cash_in" };
+  return rows.flatMap((r): Movement[] => {
+    const kind = KIND[r.kind];
+    if (!kind) return []; // loans: money borrowed isn't spending
+    const bill = r.kind === "bill" ? (/\becg\b|light|electric/i.test(r.counterparty ?? "") ? "electricity" : /water|gwcl/i.test(r.counterparty ?? "") ? "water" : /dstv|gotv|startimes|\btv\b/i.test(r.counterparty ?? "") ? "tv" : /internet|wifi|broadband/i.test(r.counterparty ?? "") ? "internet" : null) : r.kind === "data" ? "data" : null;
+    return [
+      {
+        id: `menu-${r.id}`,
+        at: r.created_at,
+        direction: r.kind === "cash_in" ? "in" : "out",
+        amount: pesewas(r.amount_minor),
+        fee: pesewas(0),
+        accountId: `menu-${r.provider.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`,
+        accountName: r.provider,
+        counterparty: r.counterparty,
+        kind,
+        billCategory: bill,
+        status: r.status === "successful" ? "done" : r.status === "failed" ? "failed" : "pending",
+        suggested: null,
+        demo: false,
+      },
+    ];
+  });
+}
+
 /** Payments made in the app, as movements (ID prefixed "tx-"). Drafts the user never sent are left out. */
 export function paymentMovements(db: Database, userId: string, now: Date): Movement[] {
   const accounts = new AccountRepository(db).allAccountsOf(userId, now);
@@ -110,7 +144,7 @@ export function createInsightsApi(deps: InsightsDeps): Handler {
   const now = deps.now ?? (() => new Date());
   const repo = new InsightsRepository(deps.db);
   const signed = signedIn(deps.authenticate);
-  const movementsOf = (userId: string) => [...repo.statementLines(userId), ...paymentMovements(deps.db, userId, now())].sort((a, b) => a.at.localeCompare(b.at) || a.id.localeCompare(b.id));
+  const movementsOf = (userId: string) => [...repo.statementLines(userId), ...paymentMovements(deps.db, userId, now()), ...menuMovements(deps.db, userId)].sort((a, b) => a.at.localeCompare(b.at) || a.id.localeCompare(b.id));
   const periodOf = (query: Record<string, string | undefined>) => INSIGHT_PERIODS.find((p) => p === (query.period ?? "month")) ?? null;
 
   const router = new Router();

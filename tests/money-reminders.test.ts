@@ -84,3 +84,34 @@ describe("the server", () => {
     expect((await call("GET", "/reminders")).body.reminders[0].next_at).toBe("2027-01-08T18:00:00.000Z");
   });
 });
+
+describe("one-off reminders (PRD §5I)", () => {
+  const tuesday = new Date("2026-12-22T15:00:00Z");
+  it("tomorrow, on Friday, at the end of the month, tonight", () => {
+    expect(reminderIn("Remind me to pay ECG tomorrow", tuesday)).toEqual({ request: "Pay ECG", schedule: { kind: "once", day: null, on: "2026-12-23", hour: 9, minute: 0 } });
+    expect(reminderIn("Remind me to buy airtime on Friday", tuesday)?.schedule).toMatchObject({ kind: "once", on: "2026-12-25" });
+    expect(reminderIn("Remind me to check my spending at the end of the month", tuesday)).toMatchObject({ request: "Check my spending", schedule: { kind: "once", on: "2026-12-31" } });
+    expect(reminderIn("Remind me to call mum tonight", tuesday)?.schedule).toMatchObject({ on: "2026-12-22", hour: 20 });
+    expect(describeSchedule({ kind: "once", day: null, on: "2026-12-23", hour: 9, minute: 0 }, true)).toBe("on Wednesday 23 Dec at 09:00");
+  });
+  it("a send for tomorrow becomes a reminder, never a payment now", () => {
+    expect(reminderIn("send Ama 20 cedis tomorrow", tuesday)).toMatchObject({ request: "Send Ama 20 cedis", schedule: { kind: "once", on: "2026-12-23" } });
+  });
+  it("'every Friday' still repeats", () => {
+    expect(reminderIn("Remind me to send Ama 50 cedis every Friday", tuesday)?.schedule.kind).toBe("weekly");
+  });
+  it("the server sends a one-off reminder once, then removes it; a time already past is refused", async () => {
+    const db = openDatabase();
+    db.prepare("INSERT INTO users (id, display_name, created_at) VALUES ('u1', 'Test', '2026-12-01T00:00:00Z')").run();
+    let clock = tuesday;
+    const sent: StoredNotification[] = [];
+    const api = createRemindersApi({ db, authenticate: () => "u1", now: () => clock, notify: async (_u, n) => (sent.push(n), 1) });
+    const call = async (method: string, path: string, body?: unknown) => (await api.handler({ method, path, query: {}, headers: {}, body } as ApiRequest)) as { status: number; body: any };
+    expect((await call("POST", "/reminders", { request: "Pay ECG", schedule: { kind: "once", day: null, on: "2026-12-21", hour: 9, minute: 0 } })).status).toBe(400);
+    expect((await call("POST", "/reminders", { request: "Pay ECG", schedule: { kind: "once", day: null, on: "2026-12-23", hour: 9, minute: 0 } })).status).toBe(201);
+    clock = new Date("2026-12-23T09:00:30Z");
+    expect(await api.tick()).toBe(1);
+    expect(sent[0]?.data.request).toBe("Pay ECG");
+    expect((await call("GET", "/reminders")).body.reminders).toEqual([]);
+  });
+});

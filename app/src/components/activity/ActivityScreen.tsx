@@ -42,13 +42,19 @@ export function ActivityScreen({ store, t, hidden, onOpen, openable, load, onRef
       live = false;
     };
   }, [menu]);
-  const shownRecords = (records ?? []).filter((r) => filter === "all" || (filter === "pending" ? r.status === "started" || r.status === "unknown" : r.status === "failed"));
+  const [query, setQuery] = useState("");
+  // Search by who, network or bank, kind, reference or amount ("ama", "ECG", "telecel", "20").
+  const q = query.trim().toLowerCase();
+  const matches = (...parts: Array<string | null | undefined>) => q === "" || parts.some((p) => (p ?? "").toLowerCase().includes(q));
+  const shownRecords = (records ?? [])
+    .filter((r) => filter === "all" || (filter === "pending" ? r.status === "started" || r.status === "unknown" : r.status === "failed"))
+    .filter((r) => matches(r.counterparty, r.provider, r.reference, r.code, t.activityMenu.kind[r.kind], r.amount_minor === null ? null : (r.amount_minor / 100).toFixed(2)));
   const answer = async (r: MenuRecord, status: "successful" | "failed") => {
     setRecords((list) => (list ?? []).map((x) => (x.id === r.id ? { ...x, status, status_by: "person" } : x)));
     await menu?.finish(r.id, status, "person");
   };
 
-  const items = state.items.filter((i) => filter === "all" || i.status === filter);
+  const items = state.items.filter((i) => (filter === "all" || i.status === filter) && matches(i.title, i.subtitle, (Math.abs(i.amount) / 100).toFixed(2)));
 
   return (
     <div className="flex h-full flex-col bg-canvas">
@@ -87,7 +93,18 @@ export function ActivityScreen({ store, t, hidden, onOpen, openable, load, onRef
           </p>
         )}
 
-        <div className="mt-4 flex gap-2" role="group" aria-label={a.title}>
+        <label htmlFor="activity-search" className="sr-only">
+          {t.activityMenu.search}
+        </label>
+        <input
+          id="activity-search"
+          type="search"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder={t.activityMenu.search}
+          className="mt-4 min-h-11 w-full rounded-xl border border-line bg-surface px-3 text-base focus-visible:outline-2 focus-visible:outline-accent"
+        />
+        <div className="mt-3 flex gap-2" role="group" aria-label={a.title}>
           {(["all", "pending", "failed"] as const).map((f) => (
             <button
               key={f}
