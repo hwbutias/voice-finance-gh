@@ -866,7 +866,7 @@ PRD LANG-02 (Ghanaian English), BILL-07 (read the confirmation aloud), and the a
 - Builds are now signed with one pilot key, so updates install over the old app. Before this, each build machine used its own debug key, which forced an uninstall every time.
 - The key is never in git. A build reads it from `VF_SIGNING_KEYSTORE_B64` and `VF_SIGNING_PASSWORD`. Only the public fingerprint is committed (`android/pilot-cert.sha256`). `npm run android:build` refuses to publish an APK signed with any other key.
 - Version 0.3.1 is the first build with this key. Phones need to uninstall the old app one last time.
-- Waiting for: the owner to save the two values in the cloud environment's settings, and keep a backup.
+- Done 22 Dec: the owner saved both values in the cloud environment's settings. The hand-off files were deleted.
 
 ## 20 Dec 2026: MTN flow registry (Batch 1) and the bilingual voice layer (built; waiting for a real phone)
 
@@ -923,3 +923,10 @@ Each one, with options and what it unlocks: `docs/DECISIONS-NEEDED.md`.
 ## Order we follow from here
 Finish Phase 1A first, then Phase 1B, then the remaining 2A and 3A items, then
 Phase 4, admin portal, Phase 5. One step at a time.
+
+## 22 Dec 2026: Test log on the phone (version 0.3.3)
+
+- A tester with no computer can now share what the USSD engine did. Long-press the app icon, then **Test log**, then **Share** (or Copy).
+- It keeps the same lines as `adb logcat -s VF-USSD`, plus why a run did not start (menus off, blocked flow, bad value, same payment held, Phone permission refused). Numbers of 6+ digits are cut to their last 3. Never a PIN or the PIN screen's text. Debug builds only (the pilot download is one).
+- **Checks:** 48 Android tests (4 new), signed with the pilot key. Not yet tried on a real phone.
+- Waiting for: the owner's shared logs from the four Batch 1 flows; then Batch 2 (bills, loans, the other MTN menus).

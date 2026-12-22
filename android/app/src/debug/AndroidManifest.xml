@@ -1,8 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Debug builds only: run a declared MTN flow from a computer over adb, to check it on a real
      phone with Logcat. Protected by DUMP, which only adb's shell (not other apps) holds. -->
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
     <application>
+        <!-- Test log: the same steps as Logcat, kept on the phone to share with no computer.
+             Opened from the app icon's long-press menu. -->
+        <activity
+            android:name=".TestLogActivity"
+            android:exported="false"
+            android:label="@string/test_log" />
+        <activity android:name=".MainActivity" tools:node="merge">
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
+        </activity>
         <receiver
             android:name=".DebugFlowReceiver"
             android:exported="true"

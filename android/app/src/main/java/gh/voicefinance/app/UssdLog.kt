@@ -12,11 +12,15 @@ object UssdLog {
 
     @JvmStatic
     fun i(area: String, message: String) {
-        if (BuildConfig.DEBUG) Log.i(TAG, "$area: $message")
+        if (!BuildConfig.DEBUG) return
+        Log.i(TAG, "$area: $message")
+        TestLog.add("$area: $message")
     }
 
     @JvmStatic
     fun w(area: String, message: String, error: Throwable?) {
-        if (BuildConfig.DEBUG) Log.w(TAG, "$area: $message", error)
+        if (!BuildConfig.DEBUG) return
+        Log.w(TAG, "$area: $message", error)
+        TestLog.add("$area: WARN $message" + (error?.let { " (${it.javaClass.simpleName}: ${it.message})" } ?: ""))
     }
 }

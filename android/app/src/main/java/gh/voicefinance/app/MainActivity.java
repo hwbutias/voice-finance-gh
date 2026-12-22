@@ -69,6 +69,7 @@ public class MainActivity extends Activity implements UssdSession.Listener {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        TestLog.init(this);
         home = Uri.parse(BuildConfig.APP_URL);
         getWindow().setStatusBarColor(Color.parseColor("#080d25"));
         getWindow().setNavigationBarColor(Color.parseColor("#02040b"));
@@ -417,7 +418,7 @@ public class MainActivity extends Activity implements UssdSession.Listener {
                     JSONObject p = new JSONObject(planJson);
                     String code = p.getString("code");
                     if (!validCode(code)) return;
-                    if (!UssdService.isOn()) { ussd(id, "menus_off", null); return; }
+                    if (!UssdService.isOn()) { UssdLog.i("App", "run " + code + ": Fill in MTN menus is off"); ussd(id, "menus_off", null); return; }
                     UssdDriver.Plan plan = new UssdDriver.Plan();
                     JSONArray menu = p.optJSONArray("menu");
                     for (int i = 0; menu != null && i < menu.length(); i++) plan.menu.add(menu.getString(i));
@@ -449,17 +450,21 @@ public class MainActivity extends Activity implements UssdSession.Listener {
                     try {
                         runner = flowRunner(MainActivity.this, p.optJSONObject("flow"));
                     } catch (UnsupportedSensitiveFlowException e) {
+                        UssdLog.i("App", "run " + code + ": blocked " + e.getMessage());
                         ussd(id, "blocked", e.getMessage());
                         return;
                     } catch (IllegalArgumentException e) {
+                        UssdLog.i("App", "run " + code + ": bad flow value (" + e.getMessage() + ")");
                         ussd(id, "failed", null);
                         return;
                     }
                     if (runner != null && FlowLocks.get(MainActivity.this).heldFor(runner.getIntent()) > 0) {
                         // The same payment broke a moment ago: My Approvals first, never a silent redial.
+                        UssdLog.i("App", "run " + code + ": same payment held for My Approvals check");
                         ussd(id, "pending_check_approvals", null);
                         return;
                     }
+                    UssdLog.i("App", "run " + code + " flow=" + (runner != null ? runner.getIntent().getClass().getSimpleName() : "menu") + " readOnly=" + readOnly);
                     withCall(() -> {
                         UssdSession.start(id, plan, words, speak, speakResult, readOnly, runner);
                         Map<String, String> detail = new HashMap<>();
@@ -468,7 +473,7 @@ public class MainActivity extends Activity implements UssdSession.Listener {
                             UssdSession.end();
                             ussd(id, "failed", null);
                         });
-                    }, () -> ussd(id, "no_permission", null));
+                    }, () -> { UssdLog.i("App", "run " + code + ": Phone permission refused"); ussd(id, "no_permission", null); });
                 } catch (JSONException e) {
                     ussd(id, "failed", null);
                 }

@@ -109,6 +109,17 @@ adb shell am broadcast -a gh.voicefinance.app.RUN_FLOW -n gh.voicefinance.app/.D
 adb logcat -s VF-USSD
 ```
 
+### Test log (no computer needed)
+
+Debug builds keep the same `VF-USSD` lines on the phone (`TestLog`, at most 1,000 lines). Long-press
+the app icon, then **Test log**: it shows the lines with **Share**, **Copy** and **Clear**. Share sends
+a short header (app version, phone make and model, Android version, whether "Fill in MTN menus" is on)
+and the lines as plain text. Digit runs of 6 or more (phone, account and merchant numbers) are cut
+to their last 3 digits before they are stored. Like Logcat, it never holds a PIN, anything typed into
+a PIN box, or the PIN screen's text, and release builds keep nothing.
+
+To test a flow: send 1 cedi from the app, press Cancel when MTN asks for the PIN, open Test log, Share.
+
 Every flow stops at the PIN. Nothing is sent unless you type the PIN. Press Cancel on MTN's
 screen to end the test without sending.
 
