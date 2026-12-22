@@ -96,6 +96,21 @@ export function Onboarding({ t, language, onLanguageChange, onDone, signIn: give
     if (readAloud) say(step);
   }, [step, readAloud, language]);
   useEffect(() => () => voice?.stop(), [voice]);
+  // Chrome on Android: the SMS ends with "@<this site> #123456", so the browser offers to fill the
+  // code in with one tap (the person still taps Continue). iPhones suggest it above the keyboard.
+  useEffect(() => {
+    if (step !== "code" || !("OTPCredential" in window)) return;
+    const stop = new AbortController();
+    const otp = { otp: { transport: ["sms"] }, signal: stop.signal } as CredentialRequestOptions;
+    navigator.credentials
+      .get(otp)
+      .then((c) => {
+        const code = (c as (Credential & { code?: string }) | null)?.code ?? "";
+        if (/^\d{6}$/.test(code)) setCodeInput(code);
+      })
+      .catch(() => {}); // closed, refused or timed out: the person types the code
+    return () => stop.abort();
+  }, [step]);
   const Icon = STEP_ICON[step];
   const listen = voice && (
     <ListenRow canSpeak={canSpeak} t={t} onListen={() => say()} onStop={() => voice.stop()} />

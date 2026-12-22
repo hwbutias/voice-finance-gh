@@ -930,3 +930,10 @@ Phase 4, admin portal, Phase 5. One step at a time.
 - It keeps the same lines as `adb logcat -s VF-USSD`, plus why a run did not start (menus off, blocked flow, bad value, same payment held, Phone permission refused). Numbers of 6+ digits are cut to their last 3. Never a PIN or the PIN screen's text. Debug builds only (the pilot download is one).
 - **Checks:** 48 Android tests (4 new), signed with the pilot key. Not yet tried on a real phone.
 - Waiting for: the owner's shared logs from the four Batch 1 flows; then Batch 2 (bills, loans, the other MTN menus).
+
+## 22 Dec 2026: sign-in code fills itself in (web)
+
+- The sign-in SMS now ends with the standard line `@<site> #123456` (from `PUBLIC_URL`). Chrome on Android offers to fill the code with one tap; iPhones suggest it above the keyboard, and only on this site. Still one SMS (under 160 characters), so no extra cost.
+- This is only our own sign-in code. Bank and MoMo one-time codes are never read, filled or stored.
+- Not yet: the Android app's built-in browser can't do this; filling it there needs Google's SMS consent screen (a later step).
+- **Checks:** 1,467 unit tests; 34 browser tests (one chat test, unrelated to this change, timed out once under the full run and passed on its own three times).

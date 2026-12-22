@@ -85,7 +85,8 @@ describe("signing in for real", () => {
     expect(r.body.demo_code).toBeUndefined();
     expect(sms.sent).toHaveLength(1);
     expect(sms.sent[0]!.to).toBe("+233558800487");
-    expect(sms.sent[0]!.text).toBe(signInText(codeIn(sms.sent[0]!.text)));
+    expect(sms.sent[0]!.text).toBe(signInText(codeIn(sms.sent[0]!.text), READY_ENV.PUBLIC_URL));
+    expect(sms.sent[0]!.text.endsWith(`@pay.example.com #${codeIn(sms.sent[0]!.text)}`)).toBe(true);
     const v = await call("POST", "/auth/verify", { phone: INVITED, code: codeIn(sms.sent[0]!.text), device: "Phone" });
     expect(v.status).toBe(200);
     expect(v.body.user.new_user).toBe(true);
@@ -112,6 +113,13 @@ describe("signing in for real", () => {
 
   it("the SMS never asks for a PIN or anything back", () => {
     expect(signInText("123456")).not.toMatch(/PIN|password|reply/i);
+  });
+
+  it("fits in one SMS and ends with the one-tap fill line for the site only", () => {
+    const text = signInText("123456", "https://voice-finance-test.onrender.com");
+    expect(text.length).toBeLessThanOrEqual(160);
+    expect(text.split("\n").at(-1)).toBe("@voice-finance-test.onrender.com #123456");
+    expect(signInText("123456", "http://insecure.example")).not.toContain("@");
   });
 });
 
