@@ -15,8 +15,8 @@ android {
         // 26 (Android 8): the first with TelephonyManager.sendUssdRequest.
         minSdk 26
         targetSdk 35
-        versionCode 5
-        versionName "0.3.2"
+        versionCode 7
+        versionName "0.3.4"
         buildConfigField "String", "APP_URL", "\"${appUrl}\""
     }
 
@@ -67,5 +67,7 @@ android {
 }
 
 dependencies {
+    // Google's SMS consent screen for our own sign-in code (no SMS permission needed).
+    implementation "com.google.android.gms:play-services-auth-api-phone:18.1.0"
     testImplementation "junit:junit:4.13.2"
 }

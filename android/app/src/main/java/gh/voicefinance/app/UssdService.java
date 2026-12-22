@@ -69,6 +69,8 @@ public class UssdService extends AccessibilityService implements UssdSession.Sta
     @Override
     protected void onServiceConnected() {
         running = true;
+        TestLog.init(this);
+        UssdLog.i("UssdService", "connected (Fill in MTN menus is on)");
         tts = new TextToSpeech(this, status -> ttsReady = status == TextToSpeech.SUCCESS);
         windows = getSystemService(WindowManager.class);
         UssdSession.setStarter(this);

@@ -109,6 +109,28 @@ adb shell am broadcast -a gh.voicefinance.app.RUN_FLOW -n gh.voicefinance.app/.D
 adb logcat -s VF-USSD
 ```
 
+### Sign-in code from the SMS (Google's consent screen)
+
+On the sign-in code step the page asks for the code the standard way (WebOTP,
+`navigator.credentials.get({otp})`). The WebView can't, so on our site `MainActivity` adds a small
+shim that hands the request to `sms/SmsConsent.kt` (Google Play services' SMS User Consent API).
+When the SMS arrives, Android asks "Allow Voice Finance to read this message?". Only on Allow is that
+one message handed over, and `sms/SmsCode.kt` takes the code only if the last line is
+`@<our site> #123456` (the server writes it). A bank or MoMo code never matches. No SMS permission;
+nothing read in the background; the message and code are never logged or kept. Phones without
+Google Play services (some Huawei) just type the code.
+
+### Test log (no computer needed)
+
+Debug builds keep the same `VF-USSD` lines on the phone (`TestLog`, at most 1,000 lines). Long-press
+the app icon, then **Test log**: it shows the lines with **Share**, **Copy** and **Clear**. Share sends
+a short header (app version, phone make and model, Android version, whether "Fill in MTN menus" is on)
+and the lines as plain text. Digit runs of 6 or more (phone, account and merchant numbers) are cut
+to their last 3 digits before they are stored. Like Logcat, it never holds a PIN, anything typed into
+a PIN box, or the PIN screen's text, and release builds keep nothing.
+
+To test a flow: send 1 cedi from the app, press Cancel when MTN asks for the PIN, open Test log, Share.
+
 Every flow stops at the PIN. Nothing is sent unless you type the PIN. Press Cancel on MTN's
 screen to end the test without sending.
 

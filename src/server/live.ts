@@ -39,8 +39,16 @@ export type LiveServices = {
 };
 
 /** The words of the sign-in SMS. It never asks for anything back. */
-export const signInText = (code: string) =>
-  `Your Voice Finance code is ${code}. It expires in 5 minutes. Don't share it with anyone; we will never call to ask for it.`;
+/**
+ * One SMS (at most 160 characters). With the site's address, the last line is the standard
+ * "@host #code" line: Chrome on Android offers to fill the code in with one tap, and iPhones only
+ * suggest it on that site, so another site can't trick someone into typing it.
+ */
+export function signInText(code: string, publicUrl?: string): string {
+  const text = `Your Voice Finance code is ${code}. It expires in 5 minutes. Never share it; we never call to ask for it.`;
+  const host = /^https:\/\/([^/:\s]+)/.exec(publicUrl ?? "")?.[1];
+  return host ? `${text}\n\n@${host} #${code}` : text;
+}
 
 /** VF_INVITED_PHONES: Ghana mobile numbers separated by commas. Unreadable entries are reported, never skipped silently. */
 export function invitedPhones(raw: string | undefined): { phones: ReadonlySet<string>; unreadable: string[] } {
@@ -134,7 +142,7 @@ export function createLiveApi(db: Database, authenticate: Authenticate, services
     synthesizer: options.synthesizer ?? null,
     // Before launch without SMS, the code is shown on screen (the site is behind SITE_PASSWORD).
     revealCode: !sms,
-    sendCode: (e164, code) => (sms ? sms.send(e164, signInText(code)) : Promise.resolve()),
+    sendCode: (e164, code) => (sms ? sms.send(e164, signInText(code, options.env.PUBLIC_URL)) : Promise.resolve()),
     // Before launch an empty invite list lets any Ghana number in (SITE_PASSWORD guards the site).
     allowPhone: (e164) => phones.has(e164) || (pre && phones.size === 0),
     transferFee: (providerId, amount) => {
