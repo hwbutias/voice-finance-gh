@@ -20,14 +20,16 @@ import { badRequest, json, problem, Router, signedIn, type Authenticate, type Ha
 const SECRET = /\b(pin|password|passcode|otp|one[- ]time|verification code|secret)\b/i;
 const LATE = 24 * 60 * 60 * 1000;
 
-type Row = { id: string; user_id: string; request: string; kind: ReminderSchedule["kind"]; day: number | null; hour: number; minute: number; language: "en" | "tw"; next_at: string; last_sent_at: string | null; created_at: string };
+type Row = { id: string; user_id: string; request: string; kind: ReminderSchedule["kind"]; day: number | null; on_date: string | null; hour: number; minute: number; language: "en" | "tw"; next_at: string; last_sent_at: string | null; created_at: string };
 
-const view = (r: Row) => ({ id: r.id, request: r.request, schedule: { kind: r.kind, day: r.day, hour: r.hour, minute: r.minute }, language: r.language, next_at: r.next_at, last_sent_at: r.last_sent_at });
-const scheduleOf = (r: Row): ReminderSchedule => ({ kind: r.kind, day: r.day, hour: r.hour, minute: r.minute });
+const view = (r: Row) => ({ id: r.id, request: r.request, schedule: scheduleOf(r), language: r.language, next_at: r.next_at, last_sent_at: r.last_sent_at });
+function scheduleOf(r: Row): ReminderSchedule {
+  return { kind: r.kind, day: r.day, hour: r.hour, minute: r.minute, ...(r.kind === "once" ? { on: r.on_date } : {}) };
+}
 
 const Body = z.strictObject({
   request: z.string().trim().min(4).max(MAX_REQUEST_LENGTH),
-  schedule: z.strictObject({ kind: z.enum(["daily", "weekly", "monthly"]), day: z.number().int().nullable(), hour: z.number().int(), minute: z.number().int() }),
+  schedule: z.strictObject({ kind: z.enum(["daily", "weekly", "monthly", "once"]), day: z.number().int().nullable(), hour: z.number().int(), minute: z.number().int(), on: z.string().max(10).nullable().optional() }),
   language: z.enum(["en", "tw"]).default("en"),
 });
 
@@ -66,9 +68,11 @@ export function createRemindersApi(deps: RemindersDeps): { handler: Handler; tic
       if (count >= MAX_REMINDERS) return problem(409, "too_many_reminders", `You can have up to ${MAX_REMINDERS} reminders. Stop one first.`);
       const id = `rem_${randomUUID()}`;
       const at = now();
+      // A one-off reminder for a time already gone is refused, not sent at once.
+      if (schedule.kind === "once" && nextAt(schedule, at).getTime() < at.getTime() - 60_000) return problem(400, "reminder_in_past", "That time has already passed. Choose a later one.");
       deps.db
-        .prepare("INSERT INTO money_reminders (id, user_id, request, kind, day, hour, minute, language, next_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
-        .run(id, userId, words, schedule.kind, schedule.day, schedule.hour, schedule.minute, language, nextAt(schedule, at).toISOString(), at.toISOString());
+        .prepare("INSERT INTO money_reminders (id, user_id, request, kind, day, on_date, hour, minute, language, next_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+        .run(id, userId, words, schedule.kind, schedule.day, schedule.kind === "once" ? (schedule.on ?? null) : null, schedule.hour, schedule.minute, language, nextAt(schedule, at).toISOString(), at.toISOString());
       const row = deps.db.prepare("SELECT * FROM money_reminders WHERE id = ?").get(id) as Row;
       const phones = (deps.db.prepare("SELECT COUNT(*) AS n FROM push_subscriptions WHERE user_id = ?").get(userId) as { n: number }).n;
       return json(201, { reminder: view(row), alerts_on: phones > 0 });
@@ -91,8 +95,9 @@ export function createRemindersApi(deps: RemindersDeps): { handler: Handler; tic
     let sent = 0;
     for (const r of due) {
       const late = at.getTime() - Date.parse(r.next_at) > LATE;
-      // Move on first, so a crash while sending never repeats it.
-      deps.db.prepare("UPDATE money_reminders SET next_at = ?, last_sent_at = CASE WHEN ? THEN last_sent_at ELSE ? END WHERE id = ?").run(nextAt(scheduleOf(r), at).toISOString(), late ? 1 : 0, at.toISOString(), r.id);
+      // Move on first, so a crash while sending never repeats it. A one-off reminder is removed.
+      if (r.kind === "once") deps.db.prepare("DELETE FROM money_reminders WHERE id = ?").run(r.id);
+      else deps.db.prepare("UPDATE money_reminders SET next_at = ?, last_sent_at = CASE WHEN ? THEN last_sent_at ELSE ? END WHERE id = ?").run(nextAt(scheduleOf(r), at).toISOString(), late ? 1 : 0, at.toISOString(), r.id);
       if (late) continue;
       const notice: StoredNotification = { id: `${r.id}:${r.next_at}`, kind: "money_reminder", data: { reminder_id: r.id, request: r.request }, createdAt: at.toISOString(), readAt: null };
       try {

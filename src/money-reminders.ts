@@ -10,11 +10,13 @@
  */
 
 export type ReminderSchedule = {
-  kind: "daily" | "weekly" | "monthly";
-  /** weekly: 0 Sunday … 6 Saturday; monthly: 1 … 28; daily: null. */
+  kind: "daily" | "weekly" | "monthly" | "once";
+  /** weekly: 0 Sunday … 6 Saturday; monthly: 1 … 28; daily and once: null. */
   day: number | null;
   hour: number;
   minute: number;
+  /** once: the date (YYYY-MM-DD, Ghana time = UTC). */
+  on?: string | null | undefined;
 };
 
 export const MAX_REMINDERS = 10;
@@ -25,6 +27,7 @@ const SEND = /\b(send|sendi|transfer|pay|give|dash|momo|buy|top\s?up|soma|kɔma|
 
 export function checkSchedule(s: ReminderSchedule): boolean {
   if (!Number.isInteger(s.hour) || s.hour < 0 || s.hour > 23 || !Number.isInteger(s.minute) || s.minute < 0 || s.minute > 59) return false;
+  if (s.kind === "once") return s.day === null && typeof s.on === "string" && /^\d{4}-\d{2}-\d{2}$/.test(s.on) && !Number.isNaN(Date.parse(`${s.on}T00:00:00Z`));
   if (s.kind === "daily") return s.day === null;
   if (s.kind === "weekly") return Number.isInteger(s.day) && s.day! >= 0 && s.day! <= 6;
   return Number.isInteger(s.day) && s.day! >= 1 && s.day! <= 28;
@@ -52,29 +55,57 @@ function timeIn(text: string): { hour: number; minute: number } | null {
 /** "every Friday", "every month on the 5th", "on the 1st of every month", "every day", "weekly": the repeat, or null. */
 function repeatIn(text: string): Omit<ReminderSchedule, "hour" | "minute"> | null {
   const t = text.toLowerCase();
-  const weekday = WEEKDAYS.findIndex((d) => new RegExp(`\\b(?:every|each|on)\\s+${d}s?\\b|\\b${d}s\\b`).test(t));
+  const weekday = WEEKDAYS.findIndex((d) => new RegExp(`\\b(?:every|each)\\s+${d}s?\\b|\\b(?:on\\s+)?${d}s\\b`).test(t));
   if (weekday >= 0) return { kind: "weekly", day: weekday };
   const dayOfMonth = /\b(\d{1,2})(?:st|nd|rd|th)?\s+(?:of\s+)?(?:every|each|the)\s+month\b|\b(?:every|each)\s+month\s+on\s+the\s+(\d{1,2})(?:st|nd|rd|th)?\b|\bon\s+the\s+(\d{1,2})(?:st|nd|rd|th)\b.*\b(?:every|each)\s+month\b/.exec(t);
   if (dayOfMonth) {
     const d = Number(dayOfMonth[1] ?? dayOfMonth[2] ?? dayOfMonth[3]);
     return d >= 1 && d <= 28 ? { kind: "monthly", day: d } : null;
   }
-  if (/\b(?:every|each)\s+month\b|\bmonthly\b|\bmonth\s+end\b|\bend\s+of\s+(?:every|each|the)\s+month\b/.test(t)) return { kind: "monthly", day: /\bend\b/.test(t) ? 28 : 1 };
+  if (/\b(?:every|each)\s+month\b|\bmonthly\b|\bend\s+of\s+(?:every|each)\s+month\b/.test(t)) return { kind: "monthly", day: /\bend\b/.test(t) ? 28 : 1 };
   if (/\b(?:every|each)\s+week\b|\bweekly\b/.test(t)) return { kind: "weekly", day: 1 };
   if (/\b(?:every|each)\s+(?:day|morning|evening|night)\b|\bdaily\b/.test(t)) return { kind: "daily", day: null };
   return null;
 }
 
+const iso = (d: Date) => d.toISOString().slice(0, 10);
+
+/** "tomorrow", "today", "tonight", "on Friday", "next Friday", "on the 25th", "at the end of the month": one date, or null. */
+function onceIn(text: string, now: Date): string | null {
+  const t = text.toLowerCase();
+  const day = (offset: number) => iso(new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + offset)));
+  if (/\btomorrow\b|\bɔkyena\b/.test(t)) return day(1);
+  if (/\b(?:today|tonight|this (?:morning|afternoon|evening))\b|\bɛnnɛ\b/.test(t)) return day(0);
+  const weekday = WEEKDAYS.findIndex((d) => new RegExp(`\\b(?:on|this|next|by)\\s+${d}\\b`).test(t));
+  if (weekday >= 0) {
+    const ahead = (weekday - now.getUTCDay() + 7) % 7 || 7;
+    return day(/\bnext\s/.test(t) && ahead < 7 ? ahead + 7 : ahead);
+  }
+  if (/\bend of (?:the |this )?month\b|\bmonth[\s-]end\b/.test(t)) return iso(new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 0)));
+  const date = /\bon\s+the\s+(\d{1,2})(?:st|nd|rd|th)\b/.exec(t);
+  if (date) {
+    const d = Number(date[1]);
+    if (d < 1 || d > 28) return null;
+    const thisMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), d));
+    return iso(thisMonth.getTime() >= Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()) ? thisMonth : new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, d)));
+  }
+  return null;
+}
+
 /**
- * A reminder in some words, or null. It must be a repeat ("every…") of a payment ("send…"), so
- * "send Ama 50" alone stays an ordinary request. The request is what the chat is asked at the time.
+ * A reminder in some words, or null: a repeat ("every Friday…") or one date ("tomorrow", "on
+ * Friday"). With "remind me to…" any task works ("check my spending"); without it, only a payment
+ * ("send Ama 50 every Friday"), so "send Ama 50" alone stays an ordinary request. The request is
+ * what the chat is asked at the time.
  */
-export function reminderIn(text: string): { request: string; schedule: ReminderSchedule } | null {
+export function reminderIn(text: string, now: Date = new Date()): { request: string; schedule: ReminderSchedule } | null {
   const words = text.trim();
-  if (words.length > 300 || !SEND.test(words)) return null;
-  const repeat = repeatIn(words);
+  const asked = /^(?:please\s+)?(?:(?:can|could)\s+you\s+)?(?:remind\s+me|set\s+(?:up\s+)?a\s+reminder)\b/i.test(words);
+  if (words.length > 300 || (!asked && !SEND.test(words))) return null;
+  const once = repeatIn(words) ? null : onceIn(words, now);
+  const repeat: Omit<ReminderSchedule, "hour" | "minute"> | null = repeatIn(words) ?? (once ? { kind: "once", day: null, on: once } : null);
   if (!repeat) return null;
-  const time = timeIn(words) ?? { hour: 9, minute: 0 };
+  const time = timeIn(words) ?? (/\btonight\b/i.test(words) ? { hour: 20, minute: 0 } : { hour: 9, minute: 0 });
   const request = words
     .replace(/^(?:please\s+)?(?:(?:can|could)\s+you\s+)?(?:set\s+(?:up\s+)?a\s+reminder\s+(?:for\s+me\s+)?to\s+|remind\s+me\s+to\s+|remind\s+me\s+)/i, "")
     .replace(/,?\s*\b(?:remind\s+me|and\s+remind\s+me)\b.*$/i, "")
@@ -82,16 +113,19 @@ export function reminderIn(text: string): { request: string; schedule: ReminderS
     .replace(/\b(?:on\s+)?(?:the\s+)?\d{1,2}(?:st|nd|rd|th)?\s+(?:of\s+)?(?:every|each|the)\s+month\b/gi, " ")
     .replace(/\b(?:every|each|on)\s+(?:sunday|monday|tuesday|wednesday|thursday|friday|saturday)s?\b|\b(?:sunday|monday|tuesday|wednesday|thursday|friday|saturday)s\b/gi, " ")
     .replace(/\b(?:daily|weekly|monthly)\b/gi, " ")
+    .replace(/\b(?:tomorrow|today|tonight|this (?:morning|afternoon|evening))\b|\b(?:on|this|next|by)\s+(?:sunday|monday|tuesday|wednesday|thursday|friday|saturday)\b|\b(?:at\s+)?(?:the\s+)?end of (?:the |this )?month\b|\bon\s+the\s+\d{1,2}(?:st|nd|rd|th)\b/gi, " ")
     .replace(/\bat\s+\d{1,2}(?::\d{2})?\s*(?:am|pm|a\.m\.|p\.m\.)?|\b\d{1,2}(?::\d{2})?\s*(?:am|pm)\b|\b(?:at\s+)?(?:noon|midday)\b|\bin\s+the\s+(?:morning|evening)\b/gi, " ")
     .replace(/\s+/g, " ")
     .replace(/^[\s,.-]+|[\s,.-]+$/g, "");
-  if (!SEND.test(request) || request.length < 4 || request.length > MAX_REQUEST_LENGTH) return null;
+  if ((!asked && !SEND.test(request)) || request.length < 4 || request.length > MAX_REQUEST_LENGTH) return null;
   return { request: request.charAt(0).toUpperCase() + request.slice(1), schedule: { ...repeat, ...time } };
 }
 
 /** The next time on or after `after` (exclusive of the exact same minute already passed). */
 export function nextAt(s: ReminderSchedule, after: Date): Date {
   const at = (y: number, m: number, d: number) => new Date(Date.UTC(y, m, d, s.hour, s.minute));
+  // Once: its own date and time, even if that has passed (the server sends it at once, or refuses it).
+  if (s.kind === "once") return new Date(`${s.on}T${String(s.hour).padStart(2, "0")}:${String(s.minute).padStart(2, "0")}:00Z`);
   const y = after.getUTCFullYear();
   const m = after.getUTCMonth();
   const d = after.getUTCDate();
@@ -116,6 +150,11 @@ const TW_DAYS = ["Kwasiada", "Dwoada", "Benada", "Wukuada", "Yawoada", "Efiada",
 /** "every Friday at 18:00", "on the 1st of every month at 09:00". */
 export function describeSchedule(s: ReminderSchedule, en: boolean): string {
   const time = `${pad(s.hour)}:${pad(s.minute)}`;
+  if (s.kind === "once") {
+    const d = new Date(`${s.on}T00:00:00Z`);
+    const label = `${(en ? EN_DAYS : TW_DAYS)[d.getUTCDay()]} ${d.getUTCDate()} ${d.toLocaleString("en-GB", { month: "short", timeZone: "UTC" })}`;
+    return en ? `on ${label} at ${time}` : `${label} ${time}`;
+  }
   if (s.kind === "daily") return en ? `every day at ${time}` : `da biara ${time}`;
   if (s.kind === "weekly") return en ? `every ${EN_DAYS[s.day!]} at ${time}` : `${TW_DAYS[s.day!]} biara ${time}`;
   return en ? `on the ${ordinal(s.day!)} of every month at ${time}` : `bosome biara da ${s.day} ${time}`;

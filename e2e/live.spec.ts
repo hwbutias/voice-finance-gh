@@ -360,6 +360,10 @@ test("money reminders: set one by typing, see it, stop it (nothing is sent)", as
   await box.fill("my reminders");
   await box.press("Enter");
   await expect(page.locator("li").last()).toContainText("1. “Send Ama 50 cedis”, every Friday at 18:00");
+  // One-off (PRD §5I): tomorrow, at 09:00 unless a time is said.
+  await box.fill("Remind me to pay ECG tomorrow");
+  await box.press("Enter");
+  await expect(page.locator("li").last()).toContainText("at 09:00, I'll remind you to: “Pay ECG”");
   await box.fill("stop all my reminders");
   await box.press("Enter");
   await expect(page.locator("li").last()).toContainText(/Stopped/);
