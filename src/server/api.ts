@@ -22,6 +22,7 @@ import { createSweepRunner } from "./sweeps.js";
 import { createPushApi, type PushSender } from "./push.js";
 import { createRemindersApi } from "./money-reminders.js";
 import { createMenuActivityApi } from "./menu-activity.js";
+import { createSpendLimitsApi } from "./spend-limits.js";
 import { createSpeechApi } from "./speech.js";
 import type { Synthesizer, Transcriber } from "../speech/khaya.js";
 import { onNewNotification } from "../db/index.js";
@@ -65,6 +66,7 @@ export function createApi(deps: ApiDeps) {
   // Decision 7: every new notice also goes to the user's phones that asked for push alerts.
   const push = createPushApi({ db: deps.db, authenticate: deps.authenticate, ...(deps.now ? { now: deps.now } : {}), ...(deps.pushSender ? { sender: deps.pushSender } : {}), ...(deps.env ? { env: deps.env } : {}) });
   onNewNotification(deps.db, (userId, notice) => void push.notify(userId, notice));
+  const spendLimits = createSpendLimitsApi({ db: deps.db, authenticate: deps.authenticate, ...(deps.now ? { now: deps.now } : {}) });
   const menuActivity = createMenuActivityApi({ db: deps.db, authenticate: deps.authenticate, ...(deps.now ? { now: deps.now } : {}) });
   const reminders = createRemindersApi({ db: deps.db, authenticate: deps.authenticate, notify: push.notify, ...(deps.now ? { now: deps.now } : {}) });
   const auth = createAuthApi(
@@ -109,6 +111,8 @@ export function createApi(deps: ApiDeps) {
         ? reminders.handler(request)
       : request.path === "/menu-activity" || request.path.startsWith("/menu-activity/")
         ? menuActivity(request)
+      : request.path === "/spend-limits" || request.path.startsWith("/spend-limits/")
+        ? spendLimits(request)
       : request.path === "/usage"
         ? usage(request)
       : request.path === "/notifications" || request.path.startsWith("/notifications/")

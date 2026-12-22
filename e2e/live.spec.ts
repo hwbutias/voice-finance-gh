@@ -435,6 +435,21 @@ test("Activity: a send through the MoMo menu is kept, with how it went", async (
   await expect(page.locator("li").last()).toContainText("GH₵7.00");
 });
 
+test("spending limit: set by voice, and a payment over it is stopped before confirming", async ({ page }) => {
+  await signInLive(page, NO_WALLET_PHONE);
+  const box = page.locator("#assistant-text");
+  await box.fill("Don't let me spend more than 5 cedis a day");
+  await box.press("Enter");
+  await expect(page.locator("li").last()).toContainText("no more than GH₵5.00 a day");
+  await box.fill("Send 50 cedis to 020 765 4321");
+  await box.press("Enter");
+  await expect(page.locator("li").last()).toContainText("I stopped this: GH₵50.00 would take you over your limit of GH₵5.00 a day");
+  await expect(page.getByTestId("ussd-card")).toHaveCount(0);
+  await box.fill("remove my daily limit");
+  await box.press("Enter");
+  await expect(page.locator("li").last()).toContainText("Removed that limit");
+});
+
 test("talking hands-free: it listens again after each spoken reply, until 'stop'", async ({ page }) => {
   await page.addInitScript(fakeVoice([]), { phrases: ["What can you do", "Check my airtime"] });
   await signInLive(page);
