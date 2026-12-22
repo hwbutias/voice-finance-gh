@@ -1603,7 +1603,7 @@ const en = {
         spokenResult: (text: string) => `MTN says: ${text}`,
         sayChoice: "Say your choice: the phone read MTN's options aloud and is listening.",
         // Guided menus (Android 0.3.7+): the phone says these between MTN's options.
-        guided: { choose: "Which one? Say the number or its words.", again: "I didn't catch that. Please say it again.", tapIt: "Please tap it yourself on MTN's screen.", answer: "What should I type? Say it, digit by digit." },
+        guided: { choose: "Which one? Say the number or its words.", again: "I didn't catch that. Please say it again.", tapIt: "Please tap it yourself on MTN's screen.", answer: "What should I type? Say it, digit by digit.", chooseShort: "Say your choice. Or say: read them." },
         getApp: "Get the Voice Finance Android app: it dials and fills in MTN's menu by itself, up to your PIN.",
         handoff: "This step is yours: do it on MTN's screen. I don't type one-time codes or press the final Confirm.",
         carrierError: "MTN said no, so nothing was sent. I won't try again by myself:",
@@ -3230,7 +3230,7 @@ const tw: Strings = {
         failed: "MTN annye so. San hwehwɛ bio, anaa bue no wo ara.",
         spokenResult: (text: string) => `MTN se: ${text}`,
         sayChoice: "Ka deɛ wopɛ: fon no akenkan MTN nneɛma no denam so na ɛretie.",
-        guided: { choose: "Ɛwhea? Ka nɔma no anaa ne nsɛm.", again: "Mante aseɛ. Yɛ sɛ ka bio.", tapIt: "Yɛ sɛ mia so wo ara wɔ MTN screen no so.", answer: "Ɛdeɛn na menkyerɛw? Ka no nɔma biara." },
+        guided: { choose: "Ɛwhea? Ka nɔma no anaa ne nsɛm.", again: "Mante aseɛ. Yɛ sɛ ka bio.", tapIt: "Yɛ sɛ mia so wo ara wɔ MTN screen no so.", answer: "Ɛdeɛn na menkyerɛw? Ka no nɔma biara.", chooseShort: "Ka deɛ wopɛ. Anaa ka sɛ: kenkan." },
         getApp: "Gye Voice Finance Android app no: ɛfrɛ na ɛtumi MTN menu no ankasa, kosi wo PIN so.",
         handoff: "Anammɔn yi yɛ wo dea: yɛ no wɔ MTN screen no so. Menkyerɛw one-time code, na mente Confirm a ɛtwa toɔ no.",
         carrierError: "MTN ampene, enti biribiara nkɔɔ. Merensan nhwehwɛ bio me ara:",
