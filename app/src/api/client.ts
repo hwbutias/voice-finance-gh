@@ -10,6 +10,21 @@ export type ApiAnswer<T> =
   /** error: the API's code (e.g. "limit_required"); message: its plain-language explanation. */
   | { ok: false; status: number; error: string; message: string; body: Record<string, unknown> };
 
+let restarting = false;
+
+/** Clears the stale sign-in and reloads: the app opens on sign-in. Once per page. */
+function signInAgain(): void {
+  if (restarting || typeof window === "undefined") return;
+  restarting = true;
+  try {
+    localStorage.removeItem("session");
+    localStorage.removeItem("onboarding");
+    window.location.reload();
+  } catch {
+    // No storage or reload (tests): nothing else to do.
+  }
+}
+
 export class ApiClient {
   constructor(
     readonly baseUrl = "/api",
@@ -26,6 +41,9 @@ export class ApiClient {
     const res = await this.fetchFn(this.baseUrl + path, { method, headers, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
     const json = (await res.json().catch(() => ({}))) as Record<string, unknown>;
     if (res.ok) return { ok: true, status: res.status, body: json as T };
+    // The server no longer knows this device's sign-in (it was signed out, or the test server lost
+    // its data on a restart). Forget it and start sign-in again, rather than look "connecting" forever.
+    if (res.status === 401 && json.error === "unauthenticated" && headers.Authorization === `Bearer ${session}` && session) signInAgain();
     return { ok: false, status: res.status, error: String(json.error ?? "failed"), message: String(json.message ?? "Something went wrong."), body: json };
   }
 

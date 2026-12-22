@@ -281,6 +281,16 @@ async function signInLive(page: Page, phone = PHONE) {
   await expect(page.locator("#assistant-text")).toBeVisible();
 }
 
+test("a sign-in the server no longer knows (free test server restarted) goes back to sign-in, not 'connecting' forever", async ({ page }) => {
+  await signInLive(page);
+  // The server lost this device's session, as the free test server does when it sleeps or updates.
+  await page.evaluate(() => localStorage.setItem("session", "forgotten-by-the-server"));
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Get started" })).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem("session"))).toBeNull();
+  await expect(page.getByText(/Connecting to the server/)).toHaveCount(0);
+});
+
 test("chatting: hello, 'send money', then just 'Ama 20', and starters to tap after 'you don't understand'", async ({ page }) => {
   await signInLive(page);
   const box = page.locator("#assistant-text");
