@@ -227,3 +227,22 @@ Tap feedback: `VFNative.tap()` now uses the vibrator and the system click direct
 when the phone's "touch sounds" / "touch vibration" settings are off. The click follows silent
 mode. `VFNative.speak` answers `error: "no_voice"` when the phone has no voice for the language
 (Twi, usually) and `status()` includes `tts` (whether the phone's voice engine is ready).
+
+## Talk without opening the app (0.3.8)
+
+- **Hold the power button** (or swipe up from a bottom corner, depending on the phone): Voice Finance pops up at the bottom of the screen over any app, already listening. To set this up once, go to Profile, then "Talk to me without opening the app", which opens Android's setting, and choose Voice Finance as the "Digital assistant app". On Samsung phones, also set Settings → Advanced features → Side button → Press and hold → Digital assistant.
+- **Quick settings tile:** pull down the quick settings, tap the pencil to edit, and add "Voice Finance".
+- **Shortcut:** long-press the app icon and choose "Talk", or drag "Talk" to the home screen.
+
+The pop-up is `AssistActivity`: the same screen as the app, see-through, showing the site's `/assist.html`. Questions are answered there by the AI. Money, balances, data and other menu requests open the full app with the words (`?ask=`), where they are checked and confirmed as usual. The pop-up never runs a USSD menu, never shows over the lock screen, and stops listening as soon as it closes.
+
+## PIN privacy and copies of the app (0.3.9)
+
+- **Changed copies refuse to run.** At start the app checks that it is signed with the official key (`pilot-cert.sha256`, built into `BuildConfig.OFFICIAL_SIGNER`). A copy someone took apart and re-signed, for example to record PINs, shows a red warning instead of opening.
+- **Our screens are private.** `FLAG_SECURE` means no screenshots, recordings or casting of our screens. On Android 12 and later, other apps' pop-ups are hidden over them.
+- **Before a menu that ends at a PIN** (`ScreenGuard.beforePin`), the app checks for apps that can read the screen and for screen recording or sharing:
+  - apps that can read the screen are accessibility services that aren't ours or built into the phone;
+  - screen recording or sharing is detected on Android 15 and later.
+  If it finds either, it says so plainly and offers three buttons: Stop, Open Settings, or Continue anyway. The names of those apps stay on the phone.
+- The network's own PIN box belongs to the phone, so no app can lock it. Voice Finance never reads it.
+- People can check that they have the real app on the website's `/real-app.html` page.

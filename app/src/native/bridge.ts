@@ -23,6 +23,8 @@ export type NativeApi = {
   findContacts?(id: string, name: string): void;
   /** Newer apps only: the phone's own click sound and a light buzz for a tap. */
   tap?(): void;
+  /** 0.3.8 and later: open Android's "Digital assistant app" setting. */
+  openAssistantSettings?(): void;
 };
 
 export type UssdStatus =
@@ -404,3 +406,7 @@ export function onNoPhoneVoice(fn: () => void): () => void {
   missingListeners.add(fn);
   return () => missingListeners.delete(fn);
 }
+
+/** 0.3.8 and later: Voice Finance can be the phone's assistant (hold the power button). */
+export const canBeAssistant = () => typeof nativeApi()?.openAssistantSettings === "function";
+export const openAssistantSettings = () => nativeApi()?.openAssistantSettings?.();

@@ -67,22 +67,46 @@ public class MainActivity extends Activity implements UssdSession.Listener {
     private TextToSpeech tts;
     private volatile boolean ttsReady = false;
 
+    /**
+     * The pop-up assistant (AssistActivity) is this same screen, see-through, showing the site's
+     * /assist.html card at the bottom. It listens and speaks with the same phone code, never runs
+     * a USSD menu itself, and hands anything about money to the full app.
+     */
+    protected boolean isAssist() {
+        return false;
+    }
+
     @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         TestLog.init(this);
+        // No screenshots, recordings or casting of our screens; other apps' pop-ups hidden over them.
+        ScreenGuard.protect(this);
+        if (!ScreenGuard.genuine(this)) {
+            // A changed copy (someone else's signature): it could have been made to steal PINs.
+            android.widget.TextView warn = new android.widget.TextView(this);
+            warn.setPadding(48, 160, 48, 48);
+            warn.setTextSize(19);
+            warn.setTextColor(Color.WHITE);
+            warn.setBackgroundColor(Color.parseColor("#7f1d1d"));
+            warn.setText("This is not the real Voice Finance app.\n\nSomeone changed this copy. It could steal your PIN or your money. Uninstall it now, and download Voice Finance only from the official website.\n\nVoice Finance never asks for your PIN.\n\nƐnyɛ Voice Finance ankasa. Yi fi wo fon so.");
+            setContentView(warn);
+            return;
+        }
         home = Uri.parse(BuildConfig.APP_URL);
-        getWindow().setStatusBarColor(Color.parseColor("#080d25"));
-        getWindow().setNavigationBarColor(Color.parseColor("#02040b"));
+        final boolean assist = isAssist();
+        final int backdrop = assist ? Color.TRANSPARENT : Color.parseColor("#080d25");
+        getWindow().setStatusBarColor(assist ? Color.TRANSPARENT : Color.parseColor("#080d25"));
+        getWindow().setNavigationBarColor(assist ? Color.TRANSPARENT : Color.parseColor("#02040b"));
 
         web = new WebView(this);
-        web.setBackgroundColor(Color.parseColor("#080d25"));
+        web.setBackgroundColor(backdrop);
         // Android 15 draws every app edge to edge: the page would sit under the status bar and the
         // phone's back/home buttons (the onboarding Continue button was hidden there). The page sits
         // in a frame padded by the bars, the camera cut-out and the keyboard.
         android.widget.FrameLayout root = new android.widget.FrameLayout(this);
-        root.setBackgroundColor(Color.parseColor("#080d25"));
+        root.setBackgroundColor(backdrop);
         root.addView(web, new android.widget.FrameLayout.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT));
         if (android.os.Build.VERSION.SDK_INT >= 35) {
             root.setOnApplyWindowInsetsListener((v, insets) -> {
@@ -149,21 +173,41 @@ public class MainActivity extends Activity implements UssdSession.Listener {
             }
             @Override public void onError(String id) { emit(event("tts").putSafe("id", id).putSafe("event", "end")); }
         });
-        UssdSession.setListener(this);
+        if (!assist) UssdSession.setListener(this);
 
-        if (state == null) web.loadUrl(home.toString());
+        if (assist) web.loadUrl(Uri.withAppendedPath(home, "assist.html").toString());
+        else if (state == null) web.loadUrl(startUrl(getIntent()));
         else web.restoreState(state);
+    }
+
+    /** The page to open: the app's home, or a request handed over by the pop-up (?ask=…, our site only). */
+    private String startUrl(Intent intent) {
+        Uri data = intent == null ? null : intent.getData();
+        return data != null && ours(data) ? data.toString() : home.toString();
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        Uri data = intent.getData();
+        if (web != null && !isAssist() && data != null && ours(data)) web.loadUrl(data.toString());
     }
 
     @Override
     protected void onSaveInstanceState(Bundle out) {
         super.onSaveInstanceState(out);
-        web.saveState(out);
+        if (web != null) web.saveState(out);
     }
 
     @Override
     protected void onDestroy() {
-        UssdSession.setListener(null);
+        ScreenGuard.release(this);
+        if (web == null) {
+            super.onDestroy();
+            return;
+        }
+        if (!isAssist()) UssdSession.setListener(null);
         smsConsent.release();
         if (recognizer != null) recognizer.destroy();
         if (guideRecognizer != null) guideRecognizer.destroy();
@@ -200,7 +244,7 @@ public class MainActivity extends Activity implements UssdSession.Listener {
     @SuppressWarnings("deprecation")
     @Override
     public void onBackPressed() {
-        if (web.canGoBack()) web.goBack();
+        if (web != null && web.canGoBack()) web.goBack();
         else super.onBackPressed();
     }
 
@@ -510,6 +554,40 @@ public class MainActivity extends Activity implements UssdSession.Listener {
     final class Bridge {
 
         /** A tap on a button: the phone's own click sound and a light buzz (both follow the phone's touch settings). */
+        /** The pop-up: open the full app with a request for it to check and confirm (?ask=…). */
+        @JavascriptInterface
+        public void openApp(String ask) {
+            main.post(() -> {
+                Uri.Builder b = home.buildUpon();
+                if (ask != null && !ask.trim().isEmpty()) b.appendQueryParameter("ask", ask.trim().length() > 160 ? ask.trim().substring(0, 160) : ask.trim());
+                Intent i = new Intent(MainActivity.this, MainActivity.class).setData(b.build()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(i);
+                if (isAssist()) finish();
+            });
+        }
+
+        /** Android's "Digital assistant app" setting, where the person picks Voice Finance. */
+        @JavascriptInterface
+        public void openAssistantSettings() {
+            main.post(() -> {
+                for (String action : new String[] {Settings.ACTION_VOICE_INPUT_SETTINGS, "android.settings.MANAGE_DEFAULT_APPS_SETTINGS", Settings.ACTION_SETTINGS}) {
+                    try {
+                        startActivity(new Intent(action));
+                        return;
+                    } catch (Exception ignored) {
+                    }
+                }
+            });
+        }
+
+        /** The pop-up: close it (tapped outside, or said goodbye). */
+        @JavascriptInterface
+        public void closeAssist() {
+            main.post(() -> {
+                if (isAssist()) finish();
+            });
+        }
+
         @JavascriptInterface
         public void tap() {
             main.post(MainActivity.this::tapFeedback);
@@ -619,6 +697,19 @@ public class MainActivity extends Activity implements UssdSession.Listener {
                         return;
                     }
                     UssdLog.i("App", "run " + code + " flow=" + (runner != null ? runner.getIntent().getClass().getSimpleName() : "menu") + " readOnly=" + readOnly);
+                    if (!readOnly) {
+                        // A menu that ends at a PIN: first make sure nothing else can see the screen.
+                        ScreenGuard.beforePin(MainActivity.this, () -> startRun(id, code, plan, words, speak, speakResult, readOnly, guided, runner), () -> ussd(id, "ended", null));
+                        return;
+                    }
+                    startRun(id, code, plan, words, speak, speakResult, readOnly, guided, runner);
+                } catch (JSONException e) {
+                    ussd(id, "failed", null);
+                }
+            });
+        }
+
+        private void startRun(String id, String code, UssdDriver.Plan plan, UssdSession.Words words, boolean speak, boolean speakResult, boolean readOnly, boolean guided, MtnFlowRunner runner) {
                     withCall(() -> {
                         UssdSession started = UssdSession.start(id, plan, words, speak, speakResult, readOnly, runner);
                         started.guided = runner == null && !readOnly && guided;
@@ -629,10 +720,6 @@ public class MainActivity extends Activity implements UssdSession.Listener {
                             ussd(id, "failed", null);
                         });
                     }, () -> { UssdLog.i("App", "run " + code + ": Phone permission refused"); ussd(id, "no_permission", null); });
-                } catch (JSONException e) {
-                    ussd(id, "failed", null);
-                }
-            });
         }
 
         /** Our sign-in page waits for its SMS code: Google's consent screen, see SMS_CODE_JS. */
@@ -653,7 +740,9 @@ public class MainActivity extends Activity implements UssdSession.Listener {
         public void dial(String id, String code) {
             main.post(() -> {
                 if (!onOurPage() || !validCode(code)) return;
-                withCall(() -> call(code, () -> ussd(id, "opened", null), () -> ussd(id, "failed", null)), () -> ussd(id, "no_permission", null));
+                ScreenGuard.beforePin(MainActivity.this,
+                    () -> withCall(() -> call(code, () -> ussd(id, "opened", null), () -> ussd(id, "failed", null)), () -> ussd(id, "no_permission", null)),
+                    () -> ussd(id, "ended", null));
             });
         }
 
