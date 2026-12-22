@@ -23,7 +23,7 @@ import type { Arrival, ProviderError } from "../../../src/provider/types.js";
 import { cheaperRoute, type Route, type RouteStatus } from "../../../src/routing.js";
 import { scamPatternIn, type RiskSignal } from "../../../src/risk.js";
 import { matchContacts } from "./contacts";
-import { ussdCode, ussdShortcut, type UssdHandoff, type UssdPurpose } from "./ussd";
+import { networkIn, ussdAvailable, ussdCode, ussdShortcut, type MomoNetwork, type UssdHandoff, type UssdPurpose } from "./ussd";
 import { smallTalk, soundsTwi, type SmallTalkTopic } from "./smalltalk";
 import { matchSavedByName, namesAgree, RecipientBook, recencyOf, type SaveError } from "../recipients/book";
 import { draftToRaw, type AssistantErrorCode, type TextAnswer, type TextAssistant } from "./assistant";
@@ -95,7 +95,7 @@ export type AssistantMessage =
   | { kind: "need_details"; missing: Array<"amount" | "recipient" | "bank" | "account_number"> }
   /** Typed request for something other than sending money (not handled here yet). */
   /** limited: real mode before partners, so only sending, balances and spending questions work. */
-  | { kind: "only_transfers"; limited?: boolean }
+  | { kind: "only_transfers"; limited?: boolean; network?: MomoNetwork }
   /** Everyday chat (hello, thanks, who are you), answered on the phone without the assistant service. */
   | { kind: "small_talk"; topic: SmallTalkTopic }
   /** An answer about the user's own spending, worked out from their records (already in their language). */
@@ -108,6 +108,11 @@ export type AssistantMessage =
   | { kind: "ussd_need_number" }
   /** The phone's contacts were searched for a name and nobody matched. */
   | { kind: "contact_not_found"; name: string }
+  /** Asked once: which network the person's mobile money is on (MTN, Telecel or AT). */
+  | { kind: "which_network" }
+  | { kind: "network_set"; network: MomoNetwork }
+  /** That menu isn't confirmed on their network (Telecel airtime balance, Mashup off MTN). */
+  | { kind: "ussd_not_on_network"; purpose: UssdPurpose; network: MomoNetwork }
   /** "Send my sister 50": a relation, not a name. Asks who they are; the next answer completes the send. */
   | { kind: "who_is"; relation: string }
   /** The person said no to contact access on the phone. */
@@ -301,6 +306,8 @@ export type VoiceState = {
   ussd?: UssdHandoff | null;
   /** A send through MTN's menu waiting for the person's yes (nothing is dialled before it). */
   ussdConfirm?: UssdHandoff | null;
+  /** Waiting for "which network is your MoMo on?" (the chat shows MTN, Telecel and AT to tap). */
+  networkQuestion?: boolean;
 };
 
 export type SessionOptions = {
@@ -321,6 +328,11 @@ export type SessionOptions = {
    * matches come back, never the whole list. Absent on the web, which can't read contacts.
    */
   phoneContacts?: PhoneContactLookup;
+  /**
+   * Which network the person's mobile money is on, remembered on this phone. get() null: ask
+   * once, the first time a network's menu is needed. Absent: MTN (as before other networks).
+   */
+  momoNetwork?: { get(): MomoNetwork | null; set(network: MomoNetwork): void };
   /** ACC-04: pay from this account when the user doesn't name one (they chose it in Accounts). Absent: ask each time. */
   defaultAccountId?: string | null;
   /** The user's own number, for "buy me airtime". */
@@ -425,6 +437,7 @@ const initialState = (nextOutcome: MockOutcome = "successful"): VoiceState => ({
   saveOffer: null,
   ussd: null,
   ussdConfirm: null,
+  networkQuestion: false,
 });
 
 const RULE_INTENTS: ReadonlySet<string> = new Set(["create_automation", "modify_automation", "pause_automation"]);
@@ -440,6 +453,9 @@ export class VoiceSession {
   readonly speech: SpeechInput | undefined;
   readonly contactsAllowed: boolean;
   private readonly phoneContacts: PhoneContactLookup | null;
+  private readonly momoNetwork: { get(): MomoNetwork | null; set(network: MomoNetwork): void } | null;
+  /** What to do once the person says which network they're on. */
+  private afterNetwork: ((run: number, network: MomoNetwork) => Promise<void>) | null = null;
   /** A send through MTN's menu waiting for the person to pick which contact they meant. */
   private ussdPick: { amount: Pesewas; reference: string | null } | null = null;
   readonly defaultAccountId: string | null;
@@ -472,6 +488,7 @@ export class VoiceSession {
     this.speech = options.speech;
     this.contactsAllowed = options.contactsAllowed ?? true;
     this.phoneContacts = options.phoneContacts ?? null;
+    this.momoNetwork = options.momoNetwork ?? null;
     this.defaultAccountId = options.defaultAccountId ?? null;
     this.ownPhone = options.ownPhone ?? null;
     this.recipients = options.recipients ?? new RecipientBook();
@@ -675,12 +692,22 @@ export class VoiceSession {
       if (words.trim().split(/\s+/).length <= 3) return this.speak(run, { kind: "ussd_confirm_again" }, "ready");
       this.set({ ussdConfirm: null });
     }
+    // "Which network?" → "Telecel": remembered, and the waiting request carries on.
+    const waiting = this.afterNetwork;
+    const named = networkIn(words);
+    if (waiting && named && words.trim().split(/\s+/).length <= 4) return this.useNetwork(run, named);
+    this.afterNetwork = null;
+    // "My network is Telecel", "I use AT now": remembered for every menu from now on.
+    if (named && this.momoNetwork && /\b(?:my\s+(?:network|momo|sim|line)\s+is|i(?:'m| am)\s+(?:on|using)|i\s+use|switch(?:ed)?\s+(?:me\s+)?to|change\s+(?:my\s+)?network\s+to)\b/i.test(words)) {
+      this.momoNetwork.set(named);
+      return this.speak(run, { kind: "network_set", network: named }, "ready");
+    }
     const followUp = this.followUp;
     this.followUp = null;
     const topic = smallTalk(words);
     if (topic) {
       this.set({ language: soundsTwi(words) ? "tw" : "en" });
-      if (topic === "capabilities") return this.speak(run, { kind: "only_transfers", limited: this.unavailable.has("bills") }, "ready");
+      if (topic === "capabilities") return this.speak(run, this.onlyTransfers(), "ready");
       return this.speak(run, { kind: "small_talk", topic }, "ready");
     }
     const shortcut = this.ussd ? ussdShortcut(words) : null;
@@ -780,11 +807,19 @@ export class VoiceSession {
       return this.speak(run, { kind: "cash_handoff", item: summarise(intent) }, "ready", { cashHandoff: { kind: intent.intent, amount: intent.amountMinor } });
     }
     if (intent.intent === "airtime_purchase" || intent.intent === "data_purchase" || intent.intent === "bill_payment") {
-      if (this.unavailable.has("bills") && this.ussd) return this.offerUssd(run, intent.intent === "data_purchase" ? "data" : "momo", null);
+      if (this.unavailable.has("bills") && this.ussd) {
+        if (intent.intent === "bill_payment") {
+          // ECG, water, TV…: the network's own Pay Bill menu, with what to type shown on the card.
+          const r = intent.recipient;
+          const biller = r?.type === "biller" ? r.biller_name.trim().replace(/^\w/, (c) => c.toUpperCase()) : null;
+          return this.offerUssd(run, "bill", null, { biller, account: r?.type === "biller" ? (r.customer_reference ?? null) : null, amount: intent.amountMinor });
+        }
+        return this.offerUssd(run, intent.intent === "data_purchase" ? "data" : "momo", null);
+      }
       if (this.unavailable.has("bills")) return this.speak(run, { kind: "not_available_yet", feature: "bills" }, "ready");
       return this.speak(run, { kind: "bill_handoff", item: summarise(intent) }, "ready", { handoff: this.handoffFor(intent) });
     }
-    if (intent.intent !== "money_transfer") return this.speak(run, { kind: "only_transfers", limited: this.unavailable.has("bills") }, "ready");
+    if (intent.intent !== "money_transfer") return this.speak(run, this.onlyTransfers(), "ready");
     const missing: Array<"amount" | "recipient" | "bank" | "account_number"> = [];
     if (intent.amountMinor === null) missing.push("amount");
     if (intent.recipient === null) missing.push("recipient");
@@ -887,9 +922,56 @@ export class VoiceSession {
   }
 
   /** Open the person's MTN menu: the card shows the code, the details to type and MTN's steps. */
-  private offerUssd(run: number, purpose: UssdPurpose, send: UssdHandoff["send"]): Promise<void> {
-    const handoff: UssdHandoff = { code: ussdCode(purpose), purpose, send };
-    return this.speak(run, { kind: "ussd", handoff }, "ready", { ussd: handoff });
+  private offerUssd(run: number, purpose: UssdPurpose, send: UssdHandoff["send"], bill?: UssdHandoff["bill"]): Promise<void> {
+    return this.withNetwork(run, (r, network) => {
+      if (!ussdAvailable(purpose, network)) return this.speak(r, { kind: "ussd_not_on_network", purpose, network }, "ready");
+      const handoff: UssdHandoff = { code: ussdCode(purpose, network), purpose, send, ...(bill ? { bill } : {}), ...(network !== "mtn" ? { network } : {}) };
+      return this.speak(r, { kind: "ussd", handoff }, "ready", { ussd: handoff });
+    });
+  }
+
+  /** A send through the person's own network's menu: confirmed first, before anything is dialled. */
+  private confirmUssdSend(run: number, send: NonNullable<UssdHandoff["send"]>): Promise<void> {
+    return this.withNetwork(run, (r, network) => {
+      const handoff: UssdHandoff = { code: ussdCode("send", network), purpose: "send", send, ...(network !== "mtn" ? { network } : {}) };
+      return this.speak(r, { kind: "ussd_confirm", handoff }, "ready", { ussdConfirm: handoff });
+    });
+  }
+
+  /**
+   * The network to use: one named in the request ("…with Telecel", remembered from then on), else
+   * the one remembered on this phone, else ask once. Never guessed from a phone number.
+   */
+  private withNetwork(run: number, then: (run: number, network: MomoNetwork) => Promise<void>): Promise<void> {
+    if (!this.momoNetwork) return then(run, "mtn");
+    const named = networkIn(this.lastWords);
+    if (named) this.momoNetwork.set(named);
+    const network = named ?? this.momoNetwork.get();
+    if (network) return then(run, network);
+    this.afterNetwork = then;
+    return this.speak(run, { kind: "which_network" }, "ready", { networkQuestion: true });
+  }
+
+  /** "What can you do?": in real mode before partners, with the menus of the person's own network. */
+  private onlyTransfers(): AssistantMessage {
+    const network = this.momoNetwork?.get() ?? null;
+    return { kind: "only_transfers", limited: this.unavailable.has("bills"), ...(network && network !== "mtn" ? { network } : {}) };
+  }
+
+  /** The person tapped or typed their network: remembered, and the waiting request carries on. */
+  chooseNetwork(network: MomoNetwork): Promise<void> {
+    if (!this.afterNetwork || !["ready", "success", "failure"].includes(this.state.phase)) return Promise.resolve();
+    return this.guarded(async (run) => {
+      this.set({ messages: [...this.state.messages, { from: "user", text: NETWORK_LABEL[network] }], networkQuestion: false });
+      await this.useNetwork(run, network);
+    });
+  }
+
+  private useNetwork(run: number, network: MomoNetwork): Promise<void> {
+    this.momoNetwork?.set(network);
+    const then = this.afterNetwork;
+    this.afterNetwork = null;
+    return then ? then(run, network) : this.speak(run, { kind: "network_set", network }, "ready");
   }
 
   /**
@@ -926,8 +1008,7 @@ export class VoiceSession {
     if (national === null || intent.amountMinor === null) return this.speak(run, { kind: "ussd_need_number" }, "ready");
     // Confirm first: on the phone app the menu is filled in by itself, so a misheard amount or
     // number must be caught here, before anything is dialled.
-    const handoff: UssdHandoff = { code: ussdCode("send"), purpose: "send", send: { amount: intent.amountMinor, national, reference: noteFrom(intent.reference) } };
-    return this.speak(run, { kind: "ussd_confirm", handoff }, "ready", { ussdConfirm: handoff });
+    return this.confirmUssdSend(run, { amount: intent.amountMinor, national, reference: noteFrom(intent.reference) });
   }
 
   /** Several contacts match: ask which one. The network is never guessed from the number. */
@@ -1099,8 +1180,7 @@ export class VoiceSession {
       this.ussdPick = null;
       if (pick) {
         // Sending through MTN's menu: confirm first, as for a typed number.
-        const handoff: UssdHandoff = { code: ussdCode("send"), purpose: "send", send: { amount: pick.amount, national: choice.phone.national, reference: pick.reference } };
-        await this.speak(run, { kind: "ussd_confirm", handoff }, "ready", { ussdConfirm: handoff });
+        await this.confirmUssdSend(run, { amount: pick.amount, national: choice.phone.national, reference: pick.reference });
         return;
       }
       await this.prepare(run, choice.phone, choice.expected);
@@ -1697,6 +1777,8 @@ export function joinFollowUp(followUp: { words: string; missing: ReadonlyArray<"
   if (followUp.missing[0] === "recipient") return `${followUp.words} to ${said.replace(/^to\s+/i, "")}`;
   return `${followUp.words} ${said}`;
 }
+
+const NETWORK_LABEL: Record<MomoNetwork, string> = { mtn: "MTN", telecel: "Telecel", at: "AT" };
 
 const RELATIONS = new Set([
   "sister", "sis", "sista", "brother", "bro", "mum", "mom", "mummy", "mommy", "mother", "mama", "maame", "dad", "daddy", "father", "papa", "dada",

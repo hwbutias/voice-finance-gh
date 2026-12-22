@@ -10,33 +10,83 @@
  * - *124# (airtime balance), *138# (data bundles) and *567# (Mashup) were given by the product
  *   owner, an MTN customer; they aren't listed on mtn.com.gh. They only open MTN's menu.
  *
- * Telecel Cash and AT Money: no official menu steps found yet, so they aren't offered.
+ * Telecel Cash and AT Money (src/rails/catalog/ghana_ussd_catalog.json, checked 19 Dec 2026):
+ * - Telecel Cash is *110#; its send steps (Send Money → Telecel Cash User → number → amount →
+ *   reference → PIN) are on telecel.com.gh/personal/telecel-cash/free-p2p/. Data bundles *700#
+ *   (support.telecel.com.gh). No airtime-balance code was confirmed, so none is offered.
+ * - AT Money is *110# (at.com.gh/airteltigo-money/home); AT doesn't publish its menu steps, so the
+ *   person follows AT's menu with the details shown. Bundles *111#, balance *504# (at.com.gh).
+ * - Filling in the menu by itself (Android) stays MTN-only until tried on Telecel and AT phones:
+ *   for those, the phone dials the code and the person goes through the menu.
  * A web page can't dial by itself or drive the menu: the person taps the button, then presses
  * call. iPhones may not open codes with * and # from a web page; then the code is shown to dial.
  */
 
 import type { Pesewas } from "../../../src/money.js";
 
-export type UssdPurpose = "send" | "balance" | "momo" | "airtime_balance" | "data" | "mashup";
+export type UssdPurpose = "send" | "balance" | "momo" | "airtime_balance" | "data" | "mashup" | "bill";
+
+/** The network the person's mobile money is on. */
+export type MomoNetwork = "mtn" | "telecel" | "at";
+export const MOMO_NETWORKS: readonly MomoNetwork[] = ["mtn", "telecel", "at"];
 
 export type UssdHandoff = {
   code: string;
   purpose: UssdPurpose;
-  /** Only for "send": what to type in MTN's menu. */
+  /** Only for "send": what to type in the network's menu. */
   send: { amount: Pesewas; national: string; reference: string | null } | null;
+  /** Only for "bill": who it's for and what to type, as the person said them. */
+  bill?: { biller: string | null; account: string | null; amount: Pesewas | null };
+  /** Whose menu; missing means MTN (hand-offs made before other networks existed). */
+  network?: MomoNetwork;
 };
 
-export function ussdCode(purpose: UssdPurpose): string {
-  switch (purpose) {
-    case "airtime_balance":
-      return "*124#";
-    case "data":
-      return "*138#";
-    case "mashup":
-      return "*567#";
-    default:
-      return "*170#";
-  }
+/** Each network's confirmed codes; a purpose missing here isn't offered on that network. */
+const CODES: Record<MomoNetwork, Partial<Record<UssdPurpose, string>>> = {
+  mtn: { send: "*170#", balance: "*170#", momo: "*170#", airtime_balance: "*124#", data: "*138#", mashup: "*567#", bill: "*170#" },
+  telecel: { send: "*110#", balance: "*110#", momo: "*110#", data: "*700#", bill: "*110#" },
+  at: { send: "*110#", balance: "*110#", momo: "*110#", airtime_balance: "*504#", data: "*111#", bill: "*110#" },
+};
+
+export function ussdCode(purpose: UssdPurpose, network: MomoNetwork = "mtn"): string {
+  return CODES[network][purpose] ?? CODES[network].momo!;
+}
+
+/** Whether this network has a confirmed code for it (Telecel: no airtime-balance code; Mashup is MTN's). */
+export function ussdAvailable(purpose: UssdPurpose, network: MomoNetwork): boolean {
+  return CODES[network][purpose] !== undefined;
+}
+
+/** The names people use: "MTN MoMo", "Telecel Cash" (once Vodafone Cash), "AT Money" (once AirtelTigo Money). */
+export function networkName(network: MomoNetwork | undefined, long = false): string {
+  const n = network ?? "mtn";
+  if (n === "telecel") return long ? "Telecel Cash" : "Telecel";
+  if (n === "at") return long ? "AT Money" : "AT";
+  return long ? "MTN MoMo" : "MTN";
+}
+
+/** A network the person named: "Telecel", "Vodafone", "AT", "AirtelTigo", "MTN". Null if none or several. */
+export function networkIn(words: string): MomoNetwork | null {
+  const w = words.toLowerCase();
+  const found = new Set<MomoNetwork>();
+  if (/\bmtn\b/.test(w)) found.add("mtn");
+  if (/\b(telecel|vodafone|voda)\b/.test(w)) found.add("telecel");
+  if (/\b(airtel\s?tigo|airtel|tigo)\b|\bat money\b|^\s*at\s*$|\b(?:on|is|use|using|to|with)\s+at\b(?!\s*\d)|\bat\s+(?:money|cash|network|sim)\b/.test(w)) found.add("at");
+  return found.size === 1 ? [...found][0]! : null;
+}
+
+/**
+ * MTN's wording, for another network: "MTN MoMo" → "Telecel Cash", "MTN" → "Telecel", and
+ * MTN's own code → the network's. Every screen and reply written for MTN reads right for the
+ * person's own network without a second copy of each sentence.
+ */
+export function forNetwork(text: string, network: MomoNetwork | undefined): string {
+  if (!network || network === "mtn") return text;
+  return text
+    .replace(/\bMTN MoMo\b/g, networkName(network, true))
+    .replace(/\bMTN\b/g, networkName(network))
+    .replace(/\*170#/g, ussdCode("momo", network))
+    .replace(/star 1 7 0 hash/g, `star ${[...ussdCode("momo", network).replace(/[*#]/g, "")].join(" ")} hash`);
 }
 
 /** An Android phone: the only place a web page can open the dialer with a * and # code. */
@@ -74,3 +124,39 @@ export function ussdShortcut(words: string): UssdPurpose | null {
   if (/\b(momo|mobile money) menu\b|\*170#/.test(w)) return "momo";
   return null;
 }
+
+
+/** A set of screen words written for MTN, read for another network (every string and every function's result). */
+export function stringsForNetwork<T>(words: T, network: MomoNetwork | undefined): T {
+  if (!network || network === "mtn") return words;
+  const walk = (v: unknown): unknown => {
+    if (typeof v === "string") return forNetwork(v, network);
+    if (typeof v === "function") return (...args: unknown[]) => walk((v as (...a: unknown[]) => unknown)(...args));
+    if (Array.isArray(v)) return v.map(walk);
+    if (v && typeof v === "object") return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, walk(x)]));
+    return v;
+  };
+  return walk(words) as T;
+}
+
+let networkThisVisit: MomoNetwork | null = null;
+
+/** The person's network, remembered on this phone only (it never leaves the device). */
+export const savedNetwork = {
+  get(): MomoNetwork | null {
+    try {
+      const v = localStorage.getItem("momoNetwork");
+      return v === "mtn" || v === "telecel" || v === "at" ? v : networkThisVisit;
+    } catch {
+      return networkThisVisit;
+    }
+  },
+  set(network: MomoNetwork): void {
+    networkThisVisit = network;
+    try {
+      localStorage.setItem("momoNetwork", network);
+    } catch {
+      // Private mode: asked again next time.
+    }
+  },
+};

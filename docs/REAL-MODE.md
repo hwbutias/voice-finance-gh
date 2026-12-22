@@ -104,3 +104,19 @@ Built and tested (`tests/live.test.ts`, `tests/hubtel.test.ts`, `e2e/live.spec.t
 connection is built from Hubtel's documentation ([HUBTEL.md](HUBTEL.md)). It can't run for real
 until there is a Hubtel merchant account with keys, the server is on Hubtel's allow-list, and
 Hubtel and the lawyer confirm the money flow.
+
+### Networks and bills (before a payment partner)
+
+- **MTN MoMo (*170#), Telecel Cash (*110#), AT Money (*110#).** The chat asks once which network the
+  person's mobile money is on (three buttons) and remembers it on that phone. "…with Telecel" in a
+  request, or "My network is AT", changes it. Never guessed from a phone number.
+- **Steps shown:** MTN's and Telecel's send steps come from their own pages. AT doesn't publish its
+  menu, so the card shows the details to type and the person follows AT's menu.
+- **Android app:** fills in the menu by itself on MTN only. On Telecel and AT it dials the code and the
+  person goes through the menu, until it has been tried on those networks.
+- **Bills:** MTN: *170# → MoMo Pay & Pay Bill → Pay Bill → the biller (mtn.com.gh). Telecel: *110# →
+  Make Payments → Pay Bill (telecel.com.gh); for ECG Telecel's help points to Telecel Play. AT: *110#,
+  the person follows the menu. The card shows the bill, meter or account number and amount to copy.
+- **Other codes:** data MTN *138#, Telecel *700#, AT *111#; airtime balance MTN *124#, AT *504#.
+  Telecel has no confirmed airtime-balance code, so the assistant says so instead of guessing.
+- Sources: src/rails/catalog/ghana_ussd_catalog.json (checked 19 Dec 2026) and app/src/voice/ussd.ts.

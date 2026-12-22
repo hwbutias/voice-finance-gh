@@ -694,13 +694,13 @@ describe("no payment partner: the person's own MTN menu (USSD)", () => {
     expect(voice.getState().ussd).toBeNull();
   });
 
-  it("checks the MoMo balance in *170#, and bills or airtime in *170#, data in *138#", async () => {
+  it("checks the MoMo balance in *170#, bills in *170# Pay Bill, data in *138#", async () => {
     const balance = make({ ok: true, draft: draft({ intent: "balance_enquiry", amount_minor: null, recipient: null }) }).voice;
     await balance.ask("What is my balance?");
     expect(balance.getState().ussd).toMatchObject({ code: "*170#", purpose: "balance" });
     const bill = make({ ok: true, draft: draft({ intent: "bill_payment", recipient: { type: "biller", biller_name: "ECG" } }) }).voice;
     await bill.ask("pay my ECG bill");
-    expect(bill.getState().ussd).toMatchObject({ code: "*170#", purpose: "momo" });
+    expect(bill.getState().ussd).toMatchObject({ code: "*170#", purpose: "bill" });
     const data = make({ ok: true, draft: draft({ intent: "data_purchase", recipient: { type: "self" } }) }).voice;
     await data.ask("buy data");
     expect(data.getState().ussd).toMatchObject({ code: "*138#", purpose: "data" });

@@ -11,6 +11,8 @@ import {
   onIphone,
   onPhone,
   telLink,
+  networkName,
+  stringsForNetwork,
   type UssdHandoff,
 } from "../../voice/ussd";
 import { inNativeApp, nativeApi, type UssdUpdate } from "../../native/bridge";
@@ -55,7 +57,9 @@ export function UssdCard({
   autoOpened?: boolean;
   native?: UssdUpdate | null;
 }) {
-  const u = t.voice.ussd;
+  // Written for MTN; on Telecel or AT every line reads with that network's name and code.
+  const u = stringsForNetwork(t.voice.ussd, handoff.network);
+  const net = handoff.network ?? "mtn";
   const app = inNativeApp();
   // The phone is doing it (Android app): no manual steps, the dialer button becomes a fallback.
   const auto =
@@ -83,6 +87,8 @@ export function UssdCard({
       </button>
     );
   const checklist = checklistFor(handoff);
+  const steps = handoff.purpose === "bill" ? u.billSteps[net] : null;
+  const billSteps = steps ? steps(handoff.bill?.biller ?? u.theBill) : null;
   return (
     <section
       aria-label={u.titles[handoff.purpose]}
@@ -134,7 +140,45 @@ export function UssdCard({
           )}
         </dl>
       )}
-      {auto ? null : checklist.length > 0 ? (
+      {handoff.purpose === "bill" && handoff.bill && (
+        <dl className="mt-3 space-y-2 text-sm" data-testid="ussd-bill">
+          {handoff.bill.biller && (
+            <div className="flex justify-between gap-3">
+              <dt className="text-muted">{u.biller}</dt>
+              <dd className="font-medium">{handoff.bill.biller}</dd>
+            </div>
+          )}
+          {handoff.bill.account && (
+            <div className="flex items-center justify-between gap-3">
+              <dt className="text-muted">{u.account}</dt>
+              <dd className="flex items-center gap-2 font-medium tabular-nums">
+                {handoff.bill.account}
+                {copyButton("account", handoff.bill.account)}
+              </dd>
+            </div>
+          )}
+          {handoff.bill.amount !== null && (
+            <div className="flex justify-between gap-3">
+              <dt className="text-muted">{u.amount}</dt>
+              <dd className="flex items-center gap-2 font-medium tabular-nums">
+                {formatCedis(handoff.bill.amount)}
+                {copyButton("amount", amountForMenu(handoff.bill.amount / 100))}
+              </dd>
+            </div>
+          )}
+        </dl>
+      )}
+      {handoff.purpose === "bill" && billSteps ? (
+        <div className="mt-3 text-sm" data-testid="ussd-steps">
+          <p className="text-muted">{u.guide.intro}</p>
+          <ol className="mt-1 list-decimal space-y-1 pl-5">
+            {billSteps.map((step, i) => (
+              <li key={i}>{step}</li>
+            ))}
+          </ol>
+          {net === "telecel" && /\becg\b/i.test(handoff.bill?.biller ?? "") && <p className="mt-1 text-xs text-muted">{u.telecelEcg}</p>}
+        </div>
+      ) : auto ? null : checklist.length > 0 ? (
         <div className="mt-3 text-sm" data-testid="ussd-steps">
           <p className="text-muted">{u.guide.intro}</p>
           <ol className="mt-1 list-decimal space-y-1 pl-5">
@@ -142,7 +186,7 @@ export function UssdCard({
               <li key={i}>{stepText(item, u.guide)}</li>
             ))}
           </ol>
-          {send && <p className="mt-1 text-xs text-muted">{u.guide.otherNetworks}</p>}
+          {send && net === "mtn" && <p className="mt-1 text-xs text-muted">{u.guide.otherNetworks}</p>}
         </div>
       ) : (
         <p className="mt-2 text-sm">{u.follow}</p>
@@ -187,7 +231,8 @@ export function UssdCard({
           {u.native.getApp}
         </a>
       )}
-      <p className="mt-1 text-xs text-muted">{u.mtnOnly}</p>
+      {app && net !== "mtn" && <p className="mt-1 text-xs text-muted">{u.manualOnly(networkName(net, true))}</p>}
+      <p className="mt-1 text-xs text-muted" data-testid="ussd-network-note">{t.voice.ussd.networkNote(networkName(net, true))}</p>
     </section>
   );
 }

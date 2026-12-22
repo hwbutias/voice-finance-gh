@@ -17,6 +17,10 @@ const NO_API = { collections: false, disbursements: false, flowIds: [] };
 
 /** The catalog flow for a hand-off, or null when MTN's steps for it aren't confirmed (the person follows MTN's menu). */
 export function flowFor(handoff: UssdHandoff): string | null {
+  const network = handoff.network ?? "mtn";
+  // Telecel's send steps are on its own page; AT doesn't publish its menu, so the person follows it.
+  if (network === "telecel") return handoff.purpose === "send" ? "TELECEL_SEND_MOMO" : null;
+  if (network === "at") return null;
   if (handoff.purpose === "send") return "MTN_SEND_MOMO";
   if (handoff.purpose === "balance") return "MTN_CHECK_BALANCE";
   return null;

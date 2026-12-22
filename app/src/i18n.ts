@@ -8,6 +8,7 @@
 import { formatCedis, type Pesewas } from "../../src/money.js";
 import type { AssistantMessage, RequestSummary } from "./voice/session";
 import type { SmallTalkTopic } from "./voice/smalltalk";
+import { forNetwork, networkName, ussdCode } from "./voice/ussd";
 import { TW_REVIEW } from "./review/tw-review";
 import { applyReview } from "./review/twi";
 import { inNativeApp } from "./native/bridge";
@@ -1476,7 +1477,17 @@ const en = {
       noteBox: "Type the reference",
     },
     ussd: {
-      titles: { send: "Send with your MTN MoMo menu", balance: "Check your MoMo balance", momo: "Use your MTN MoMo menu", airtime_balance: "Check your airtime", data: "Buy data", mashup: "MTN Mashup" },
+      titles: { send: "Send with your MTN MoMo menu", balance: "Check your MoMo balance", momo: "Use your MTN MoMo menu", airtime_balance: "Check your airtime", data: "Buy data", mashup: "MTN Mashup", bill: "Pay a bill with your MTN MoMo menu" },
+      biller: "Bill",
+      theBill: "the bill",
+      account: "Meter or account number",
+      // Each network's own bill steps (mtn.com.gh products page and help centre; telecel.com.gh). AT: none published.
+      billSteps: {
+        mtn: (biller: string) => ["Choose “MoMo Pay & Pay Bill”, then “Pay Bill”.", `Choose ${biller}, then follow MTN's prompts (meter or account number, amount).`, "Type your MoMo PIN on MTN's screen to approve."],
+        telecel: (biller: string) => ["Choose “Make Payments”, then “Pay Bill”.", `Choose ${biller} if it's listed, then follow Telecel's prompts.`, "Type your Telecel Cash PIN on Telecel's screen to approve."],
+        at: null,
+      },
+      telecelEcg: "For ECG, Telecel's own help points to the Telecel Play app.",
       open: (code: string) => `Open ${code}`,
       number: "Number to type",
       amount: "Amount",
@@ -1501,7 +1512,9 @@ const en = {
       notHere: "This happens in MTN's menu, so it won't appear in Activity here.",
       iphone: (code: string) => `If nothing opens (some iPhones), dial ${code} yourself.`,
       iphoneNoAuto: "On iPhone, Apple doesn't let any app or website dial MTN codes or fill in the menu by itself. That works in the Voice Finance app on Android.",
-      mtnOnly: "MTN only for now: Telecel Cash and AT Money menus aren't supported yet.",
+      whichNetwork: "Your mobile money network",
+      networkNote: (name: string) => `Using your ${name} menu. Another network? Say “My network is MTN”, “Telecel” or “AT”.`,
+      manualOnly: (name: string) => `On ${name}, the phone opens the menu and you go through it yourself. Filling it in by itself works on MTN only for now.`,
       opening: (code: string) => `Opening ${code} on your phone…`,
       copiedNumber: "The number is copied: paste it when MTN asks for it.",
       computer: "This opens your phone's dialer, so it only works on a phone. On a computer, open this site on your Android phone, or dial the code on your phone.",
@@ -3022,7 +3035,16 @@ const tw: Strings = {
     total: "Ne nyinaa",
     confirmAndAuthorise: "Si so dua na pene so",
     ussd: {
-      titles: { send: "Fa wo MTN MoMo menu soma", balance: "Hwɛ wo MoMo sika", momo: "Fa wo MTN MoMo menu yɛ", airtime_balance: "Hwɛ wo credit", data: "Tɔ data", mashup: "MTN Mashup" },
+      titles: { send: "Fa wo MTN MoMo menu soma", balance: "Hwɛ wo MoMo sika", momo: "Fa wo MTN MoMo menu yɛ", airtime_balance: "Hwɛ wo credit", data: "Tɔ data", mashup: "MTN Mashup", bill: "Fa wo MTN MoMo menu tua ka" },
+      biller: "Ka",
+      theBill: "ka no",
+      account: "Meter anaa account nɔma",
+      billSteps: {
+        mtn: (biller: string) => ["Paw “MoMo Pay & Pay Bill”, afei “Pay Bill”.", `Paw ${biller}, na di MTN nkyerɛkyerɛ akyi (meter anaa account nɔma, sika dodoɔ).`, "Kyerɛw wo MoMo PIN wɔ MTN screen no so na ama kwan."],
+        telecel: (biller: string) => ["Paw “Make Payments”, afei “Pay Bill”.", `Paw ${biller} sɛ ɛwɔ hɔ a, na di Telecel nkyerɛkyerɛ akyi.`, "Kyerɛw wo Telecel Cash PIN wɔ Telecel screen no so na ama kwan."],
+        at: null,
+      },
+      telecelEcg: "ECG de, Telecel ankasa kyerɛ Telecel Play app no.",
       open: (code: string) => `Bue ${code}`,
       number: "Nɔma a wobɛkyerɛw",
       amount: "Sika dodoɔ",
@@ -3046,7 +3068,9 @@ const tw: Strings = {
       notHere: "Yei kɔ so wɔ MTN menu mu, enti ɛrenna Activity ha.",
       iphone: (code: string) => `Sɛ biribiara ammue a (iPhone binom), fa wo nsa frɛ ${code}.`,
       iphoneNoAuto: "Wɔ iPhone so, Apple mma app anaa website biara nfrɛ MTN code anaa ntumi menu no ankasa. Ɛyɛ adwuma wɔ Voice Finance app a ɛwɔ Android so.",
-      mtnOnly: "MTN nko ara seesei: Telecel Cash ne AT Money menu nni ha nnya.",
+      whichNetwork: "Wo mobile money network",
+      networkNote: (name: string) => `Yɛde wo ${name} menu na ɛredi dwuma. Network foforɔ? Ka “Me network ne MTN”, “Telecel” anaa “AT”.`,
+      manualOnly: (name: string) => `${name} so de, fon no bue menu no na wo ara na wofa mu. Ɛno ankasa tumi yɛ no MTN nko ara so seesei.`,
       opening: (code: string) => `Mebue ${code} wɔ wo fon so…`,
       copiedNumber: "Mayɛ nɔma no copy: fa hyɛ mu bere a MTN bisa.",
       computer: "Yei bue wo fon dialer, enti ɛyɛ adwuma wɔ fon so nko ara. Sɛ wowɔ kɔmputa so a, bue site yi wɔ wo Android fon so, anaa frɛ code no wɔ wo fon so.",
@@ -3207,6 +3231,12 @@ function smallTalkText(topic: SmallTalkTopic, en: boolean, vary: (options: reado
  * now: the Twi wording stays the one being reviewed.
  */
 export function assistantText(message: AssistantMessage, language: Language, n = 0): string {
+  // Written for MTN; a hand-off on Telecel or AT reads with that network's name and code.
+  const network = message.kind === "ussd" || message.kind === "ussd_confirm" ? message.handoff.network : message.kind === "only_transfers" ? message.network : undefined;
+  return forNetwork(replyText(message, language, n), network);
+}
+
+function replyText(message: AssistantMessage, language: Language, n: number): string {
   const en = language === "en";
   const vary = (options: readonly string[]) => options[n % options.length]!;
   switch (message.kind) {
@@ -3303,6 +3333,10 @@ export function assistantText(message: AssistantMessage, language: Language, n =
       return en ? vary(["Who should I send it to? Just type their name or number.", "And who is it for? A name or a number is fine.", "Who should get it?"]) : "Hwan na memfa nkɔma no? Kyerɛw ne din anaa ne nɔma ara kwa.";
     }
     case "only_transfers":
+      if (message.limited && message.network && message.network !== "mtn")
+        return en
+          ? `I can get a payment ready and open your ${networkName(message.network, true)} menu (${ussdCode("momo", message.network)}) with the number and amount to type. I can also open ${networkName(message.network)}'s data menu (${ussdCode("data", message.network)})${message.network === "at" ? " and balance (*504#)" : ""}. Try “Send 20 cedis to 024 123 4567” or “Buy data”. You type your PIN on ${networkName(message.network)}'s screen; I never see it. To change network, say “My network is MTN”.`
+          : `Metumi asiesie sika soma na mabue wo ${networkName(message.network, true)} menu (${ussdCode("momo", message.network)}) a nɔma ne sika dodoɔ a wobɛkyerɛw wɔ so. Metumi nso abue ${networkName(message.network)} data menu (${ussdCode("data", message.network)}). Sɛ nhwɛsoɔ: “Fa sidi 20 kɔma 024 123 4567”. Wobɛkyerɛw wo PIN wɔ ${networkName(message.network)} screen no so; menhu da.`;
       if (message.limited)
         return en
           ? "I can get a payment ready and open your MTN MoMo menu (*170#) with the number and amount to type. I can also open MTN's menus to check your airtime (*124#), buy data (*138#) or Mashup (*567#). Try “Send 20 cedis to 024 123 4567” or “Check my airtime”. You type your PIN on MTN's screen; I never see it."
@@ -3381,8 +3415,25 @@ export function assistantText(message: AssistantMessage, language: Language, n =
         : "Kɔkɔbɔ kɛseɛ bi wɔ sika soma yi ho. Mesrɛ wo, kenkan na fa nsɛnkyerɛnne hyɛ adaka a ɛwɔ aseɛ hɔ no mu kane, ansa na woaka aane anaa woamia Soma.";
     case "ussd": {
       const h = message.handoff;
+      const net = h.network ?? "mtn";
       const pin = en ? " You type your PIN on MTN's screen; I never see it." : " Wobɛkyerɛw wo PIN wɔ MTN screen no so; menhu da.";
-      // Inside the Android app the phone dials and fills in the menu itself: no "tap".
+      const billFor = h.bill?.biller ? h.bill.biller : en ? "the bill" : "ka no";
+      if (h.purpose === "bill") {
+        const steps =
+          net === "mtn"
+            ? en ? `choose “MoMo Pay & Pay Bill”, then “Pay Bill”, then ${billFor}, and follow MTN's prompts` : `paw “MoMo Pay & Pay Bill”, afei “Pay Bill”, afei ${billFor}, na di MTN nkyerɛkyerɛ akyi`
+            : net === "telecel"
+              ? en ? `choose “Make Payments”, then “Pay Bill”, then ${billFor} if it's listed, and follow the prompts` : `paw “Make Payments”, afei “Pay Bill”, afei ${billFor} sɛ ɛwɔ hɔ a, na di nkyerɛkyerɛ no akyi`
+              : en ? "follow the menu to pay bills" : "di menu no akyi na tua ka no";
+        return en ? `To pay ${billFor}, tap “Open ${h.code}”, ${steps}.${pin}` : `Sɛ wobɛtua ${billFor} a, mia “Bue ${h.code}”, ${steps}.${pin}`;
+      }
+      // Inside the Android app the phone dials and fills in the menu itself (MTN): no "tap".
+      if (inNativeApp() && net !== "mtn" && h.purpose === "send" && h.send) {
+        const number = `${h.send.national.slice(0, 3)} ${h.send.national.slice(3, 6)} ${h.send.national.slice(6)}`;
+        return en
+          ? `I'm opening your MTN MoMo menu (${h.code}). Send ${formatCedis(h.send.amount)} to ${number}: the details are on the card.${pin}`
+          : `Merebue wo MTN MoMo menu (${h.code}). Fa ${formatCedis(h.send.amount)} kɔma ${number}: nsɛm no wɔ card no so.${pin}`;
+      }
       if (inNativeApp()) {
         if (h.purpose === "send" && h.send) {
           const number = `${h.send.national.slice(0, 3)} ${h.send.national.slice(3, 6)} ${h.send.national.slice(6)}`;
@@ -3397,7 +3448,7 @@ export function assistantText(message: AssistantMessage, language: Language, n =
           case "airtime_balance":
             return en ? "Checking your airtime with MTN…" : "Merehwɛ wo credit dodoɔ wɔ MTN hɔ…";
           case "data":
-            return en ? "Opening *138# for MTN's data bundles." : "Merebue *138# ma MTN data bundles.";
+            return en ? `Opening ${h.code} for MTN's data bundles.` : `Merebue ${h.code} ma MTN data bundles.`;
           case "mashup":
             return en ? "Opening *567# for MTN Mashup." : "Merebue *567# ma MTN Mashup.";
           default:
@@ -3408,16 +3459,16 @@ export function assistantText(message: AssistantMessage, language: Language, n =
         const number = `${h.send.national.slice(0, 3)} ${h.send.national.slice(3, 6)} ${h.send.national.slice(6)}`;
         const ref = h.send.reference;
         return en
-          ? `I'll open your MTN MoMo menu to send ${formatCedis(h.send.amount)} to ${number}${ref ? `, reference “${ref}”` : ""}. Tap “Open *170#”, choose Transfer Money, then MoMo User, and type the number, the amount and the reference.${pin}`
-          : `Mɛbue wo MTN MoMo menu na wode ${formatCedis(h.send.amount)} akɔma ${number}${ref ? `, nkyerɛkyerɛmu “${ref}”` : ""}. Mia “Bue *170#”, paw Transfer Money, na afei MoMo User, na kyerɛw nɔma no, sika dodoɔ ne nkyerɛkyerɛmu no.${pin}`;
+          ? `I'll open your MTN MoMo menu to send ${formatCedis(h.send.amount)} to ${number}${ref ? `, reference “${ref}”` : ""}. Tap “Open ${h.code}”, ${net === "telecel" ? "choose Send Money, then Telecel Cash User" : net === "at" ? "follow the menu to send money" : "choose Transfer Money, then MoMo User"}, and type the number, the amount and the reference.${pin}`
+          : `Mɛbue wo MTN MoMo menu na wode ${formatCedis(h.send.amount)} akɔma ${number}${ref ? `, nkyerɛkyerɛmu “${ref}”` : ""}. Mia “Bue ${h.code}”, ${net === "telecel" ? "paw Send Money, na afei Telecel Cash User" : net === "at" ? "di menu no akyi kɔsoma sika" : "paw Transfer Money, na afei MoMo User"}, na kyerɛw nɔma no, sika dodoɔ ne nkyerɛkyerɛmu no.${pin}`;
       }
       switch (h.purpose) {
         case "balance":
           return en ? `Your balance is in your MTN MoMo menu. Tap “Open *170#” and follow MTN's prompts.${pin}` : `Wo sika wɔ wo MTN MoMo menu mu. Mia “Bue *170#” na di MTN nkyerɛkyerɛ akyi.${pin}`;
         case "airtime_balance":
-          return en ? "Tap “Open *124#”. MTN shows your airtime balance on your screen." : "Mia “Bue *124#”. MTN bɛkyerɛ wo credit dodoɔ wɔ wo screen so.";
+          return en ? `Tap “Open ${h.code}”. MTN shows your airtime balance on your screen.` : `Mia “Bue ${h.code}”. MTN bɛkyerɛ wo credit dodoɔ wɔ wo screen so.`;
         case "data":
-          return en ? "Tap “Open *138#” for MTN's data bundles, and follow the prompts." : "Mia “Bue *138#” na woahu MTN data bundles, na di nkyerɛkyerɛ no akyi.";
+          return en ? `Tap “Open ${h.code}” for MTN's data bundles, and follow the prompts.` : `Mia “Bue ${h.code}” na woahu MTN data bundles, na di nkyerɛkyerɛ no akyi.`;
         case "mashup":
           return en ? "Tap “Open *567#” for MTN Mashup, and follow the prompts." : "Mia “Bue *567#” ma MTN Mashup, na di nkyerɛkyerɛ no akyi.";
         default:
@@ -3449,6 +3500,18 @@ export function assistantText(message: AssistantMessage, language: Language, n =
       return en
         ? `I couldn't find ${message.name} in your phone's contacts. Say their number, like “Send 20 cedis to 024 123 4567”.`
         : `Mannhu ${message.name} wɔ wo fon contacts mu. Ka ne nɔma, sɛ “Fa sidi 20 kɔma 024 123 4567”.`;
+    case "which_network":
+      return en ? "Which network is your mobile money on? Tap MTN, Telecel or AT. I'll remember it on this phone." : "Network bɛn so na wo mobile money wɔ? Mia MTN, Telecel anaa AT. Mɛkae wɔ fon yi so.";
+    case "network_set":
+      return en
+        ? `Got it: ${networkName(message.network, true)}. I'll use its menu from now on. To change it, say “My network is MTN”, “Telecel” or “AT”.`
+        : `Mate: ${networkName(message.network, true)}. Mede ne menu bɛdi dwuma firi seesei. Sɛ wopɛ sɛ wosesa a, ka “Me network ne MTN”, “Telecel” anaa “AT”.`;
+    case "ussd_not_on_network": {
+      const what = { send: "sending", balance: "your balance", momo: "the MoMo menu", airtime_balance: "checking airtime", data: "data bundles", mashup: "Mashup bundles", bill: "paying bills" }[message.purpose];
+      return en
+        ? `I don't have a confirmed ${networkName(message.network)} code for ${what} yet, so I won't guess one. Try ${networkName(message.network, true)}'s own menu, ${ussdCode("momo", message.network)}.`
+        : `Minnya ${networkName(message.network)} code a wɔasi so dua ama yei, enti merenhyɛ da nka bi. Sɔ ${networkName(message.network, true)} menu, ${ussdCode("momo", message.network)}.`;
+    }
     case "who_is": {
       const r = message.relation.replace(/^(?:my|me|wo)\s+/i, "");
       return en

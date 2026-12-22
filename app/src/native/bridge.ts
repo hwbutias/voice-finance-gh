@@ -272,7 +272,8 @@ export function runNativeUssd(
       onUpdate({ status: "menus_off", text: null });
       return;
     }
-    if (e.status === "opened" && handoff.purpose !== "momo" && handoff.purpose !== "data" && handoff.purpose !== "mashup") {
+    const ownMenu = handoff.network !== undefined && handoff.network !== "mtn";
+    if (e.status === "opened" && !ownMenu && handoff.purpose !== "momo" && handoff.purpose !== "data" && handoff.purpose !== "mashup") {
       off(); // after menus_off: keep showing how to turn it on
       return;
     }
@@ -280,7 +281,10 @@ export function runNativeUssd(
     if (FINAL.includes(e.status)) off();
   });
   onUpdate({ status: "starting", text: null });
-  if (handoff.purpose === "airtime_balance") {
+  if (handoff.network && handoff.network !== "mtn") {
+    // Telecel and AT: the phone dials the code; filling in the menu is MTN-only until tried on those networks.
+    api.dial(id, handoff.code);
+  } else if (handoff.purpose === "airtime_balance") {
     api.askUssd(id, handoff.code);
   } else if (handoff.purpose === "send" || handoff.purpose === "balance") {
     const send = handoff.purpose === "send" ? handoff.send : null;

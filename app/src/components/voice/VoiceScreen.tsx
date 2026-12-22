@@ -19,7 +19,7 @@ import { ResultCard } from "./ResultCard";
 import { UssdCard } from "./UssdCard";
 import { VoiceMode, type VoiceModeStatus } from "./VoiceMode";
 import { UssdConfirm } from "./UssdConfirm";
-import { onAndroid, telLink, type UssdHandoff } from "../../voice/ussd";
+import { MOMO_NETWORKS, networkName, onAndroid, telLink, type UssdHandoff } from "../../voice/ussd";
 import { runNativeUssd, type UssdUpdate } from "../../native/bridge";
 import { endsConversation } from "../../voice/conversation";
 
@@ -457,6 +457,22 @@ export function VoiceScreen({ session, t, language, onClose, startTyping = false
             ),
           )}
         </ul>
+
+        {/* "Which network is your mobile money on?": one tap, remembered on this phone. */}
+        {!live && phase === "ready" && state.networkQuestion && (
+          <div className="flex flex-wrap gap-2" role="group" aria-label={t.voice.ussd.whichNetwork} data-testid="network-choice">
+            {MOMO_NETWORKS.map((n) => (
+              <button
+                key={n}
+                type="button"
+                onClick={() => void session.chooseNetwork(n)}
+                className="min-h-11 rounded-full border border-line bg-surface px-4 text-sm font-medium hover:border-accent focus-visible:outline-2 focus-visible:outline-accent"
+              >
+                {networkName(n, true)}
+              </button>
+            ))}
+          </div>
+        )}
 
         {/* After chat, a "didn't understand" or a help answer, offer the same tappable starters as the greeting. */}
         {!live && phase === "ready" && chips.length > 0 && followUpChips(state.messages.at(-1)) && (

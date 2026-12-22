@@ -1,0 +1,141 @@
+import { describe, expect, it } from "vitest";
+import type { TextAnswer, TextAssistant } from "./assistant";
+import { pesewas } from "../../../src/money";
+import { assistantText } from "../i18n";
+import { LocalGateway } from "./gateway";
+import { checklistFor } from "./guided";
+import { forNetwork, networkIn, ussdAvailable, ussdCode, type MomoNetwork } from "./ussd";
+import { VoiceSession, type AssistantMessage } from "./session";
+
+const draft = (overrides: Record<string, unknown> = {}) => ({
+  intent: "money_transfer",
+  language: "en",
+  currency: "GHS",
+  amount_minor: 2000,
+  source_account_id: null,
+  recipient: { type: "phone_number", e164: "+233201234567", national: "0201234567" },
+  reference: null,
+  missing_fields: [],
+  requires_recipient_verification: true,
+  requires_confirmation: true,
+  requires_authentication: true,
+  status: "draft",
+  ...overrides,
+});
+class Always implements TextAssistant {
+  constructor(private readonly answer: TextAnswer) {}
+  async kind() {
+    return "demo_rules" as const;
+  }
+  async interpret() {
+    return this.answer;
+  }
+}
+const noAccounts = Object.assign(new LocalGateway(), { balances: async () => [] });
+function make(saved: MomoNetwork | null, answer: TextAnswer = { ok: true, draft: draft() }) {
+  const store = { value: saved, get: () => store.value, set: (n: MomoNetwork) => void (store.value = n) };
+  const voice = new VoiceSession({ delay: async () => {}, assistant: new Always(answer), gateway: noAccounts, ussd: true, unavailable: ["bills", "cash", "rules", "bank"], momoNetwork: store });
+  return { voice, store };
+}
+const last = (s: VoiceSession): AssistantMessage | undefined => {
+  const m = s.getState().messages.filter((x) => x.from === "assistant").at(-1);
+  return m?.from === "assistant" ? m.message : undefined;
+};
+
+describe("each network's codes", () => {
+  it("MTN *170#, Telecel Cash and AT Money *110#, and only confirmed extras", () => {
+    expect(ussdCode("send", "mtn")).toBe("*170#");
+    expect(ussdCode("send", "telecel")).toBe("*110#");
+    expect(ussdCode("send", "at")).toBe("*110#");
+    expect(ussdCode("data", "telecel")).toBe("*700#");
+    expect(ussdCode("data", "at")).toBe("*111#");
+    expect(ussdAvailable("airtime_balance", "telecel")).toBe(false);
+    expect(ussdAvailable("mashup", "at")).toBe(false);
+  });
+  it("knows the names people use, old and new", () => {
+    expect(networkIn("Telecel")).toBe("telecel");
+    expect(networkIn("I'm on Vodafone")).toBe("telecel");
+    expect(networkIn("AirtelTigo")).toBe("at");
+    expect(networkIn("AT")).toBe("at");
+    expect(networkIn("send 20 with MTN")).toBe("mtn");
+    expect(networkIn("send 20 cedis at 5pm")).toBeNull();
+    expect(networkIn("MTN or Telecel")).toBeNull();
+  });
+  it("MTN's wording reads right for another network", () => {
+    expect(forNetwork("Open your MTN MoMo menu (*170#) and type your PIN on MTN's screen.", "telecel")).toBe("Open your Telecel Cash menu (*110#) and type your PIN on Telecel's screen.");
+    expect(forNetwork("MTN", "mtn")).toBe("MTN");
+  });
+  it("Telecel's send steps come from its own page; AT's menu is followed by the person", () => {
+    const send = { amount: pesewas(2000), national: "0201234567", reference: null };
+    const telecel = checklistFor({ code: "*110#", purpose: "send", send, network: "telecel" }).map((i) => ("option" in i ? i.option : i.kind));
+    expect(telecel.join(" | ")).toMatch(/Send Money.*Telecel Cash User/);
+    expect(checklistFor({ code: "*110#", purpose: "send", send, network: "at" })).toEqual([]);
+  });
+});
+
+describe("asked once, then remembered", () => {
+  it("asks which network before the first send, then carries on with that network's menu", async () => {
+    const { voice, store } = make(null);
+    await voice.ask("Send 20 cedis to 020 123 4567");
+    expect(last(voice)).toEqual({ kind: "which_network" });
+    expect(voice.getState().networkQuestion).toBe(true);
+    await voice.chooseNetwork("telecel");
+    expect(store.value).toBe("telecel");
+    expect(last(voice)).toMatchObject({ kind: "ussd_confirm", handoff: { code: "*110#", network: "telecel" } });
+    const text = assistantText(last(voice)!, "en");
+    expect(text).toContain("Telecel Cash");
+    expect(text).not.toContain("MTN");
+  });
+
+  it("a typed answer works too, and the next send doesn't ask again", async () => {
+    const { voice } = make(null);
+    await voice.ask("Send 20 cedis to 020 123 4567");
+    await voice.ask("AirtelTigo");
+    expect(last(voice)).toMatchObject({ kind: "ussd_confirm", handoff: { code: "*110#", network: "at" } });
+    await voice.ask("no");
+    await voice.ask("Send 20 cedis to 020 123 4567");
+    expect(last(voice)).toMatchObject({ kind: "ussd_confirm", handoff: { network: "at" } });
+  });
+
+  it("a network named in the request is used and remembered", async () => {
+    const { voice, store } = make("mtn");
+    await voice.ask("Send 20 cedis to 020 123 4567 with Telecel");
+    expect(last(voice)).toMatchObject({ kind: "ussd_confirm", handoff: { code: "*110#", network: "telecel" } });
+    expect(store.value).toBe("telecel");
+  });
+
+  it("'My network is AT' changes it", async () => {
+    const { voice, store } = make("mtn");
+    await voice.ask("My network is AT");
+    expect(last(voice)).toEqual({ kind: "network_set", network: "at" });
+    expect(store.value).toBe("at");
+  });
+
+  it("no made-up code: Telecel has no confirmed airtime-balance code", async () => {
+    const { voice } = make("telecel");
+    await voice.ask("check my airtime");
+    expect(last(voice)).toEqual({ kind: "ussd_not_on_network", purpose: "airtime_balance", network: "telecel" });
+  });
+
+  it("MTN is unchanged", async () => {
+    const { voice } = make("mtn");
+    await voice.ask("Send 20 cedis to 020 123 4567");
+    const m = last(voice);
+    expect(m).toMatchObject({ kind: "ussd_confirm", handoff: { code: "*170#" } });
+    expect(m && "handoff" in m ? m.handoff.network : "x").toBeUndefined();
+  });
+});
+
+describe("bills through the network's own menu", () => {
+  it("'pay ECG 50' opens the Pay Bill menu with the bill and amount on the card", async () => {
+    const answer: TextAnswer = { ok: true, draft: draft({ intent: "bill_payment", amount_minor: 5000, recipient: { type: "biller", biller_name: "ECG", customer_reference: "0123456789" } }) };
+    const { voice } = make("mtn", answer);
+    await voice.ask("pay ECG 50 cedis for meter 0123456789");
+    expect(last(voice)).toMatchObject({ kind: "ussd", handoff: { code: "*170#", purpose: "bill", bill: { biller: "ECG", account: "0123456789", amount: 5000 } } });
+    expect(assistantText(last(voice)!, "en")).toMatch(/MoMo Pay & Pay Bill.*Pay Bill.*ECG/);
+    const telecel = make("telecel", answer);
+    await telecel.voice.ask("pay ECG 50 cedis");
+    expect(last(telecel.voice)).toMatchObject({ kind: "ussd", handoff: { code: "*110#", purpose: "bill", network: "telecel" } });
+    expect(assistantText(last(telecel.voice)!, "en")).toMatch(/Make Payments.*Pay Bill/);
+  });
+});

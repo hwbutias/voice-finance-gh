@@ -6,6 +6,13 @@
 import { expect, test, type Page } from "@playwright/test";
 import { LIVE_SITE } from "../playwright.config.js";
 
+// Most tests are a returning MTN user: the network was chosen before. The "which network?" test clears it.
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => {
+    if (!sessionStorage.getItem("askNetwork")) localStorage.setItem("momoNetwork", "mtn");
+  });
+});
+
 const PHONE = "0244001250";
 /** Invited too, but never links a wallet: sending goes through the person's own MTN menu. */
 const NO_WALLET_PHONE = "0208000111";
@@ -311,6 +318,32 @@ test("chatting: hello, 'send money', then just 'Ama 20', and starters to tap aft
   await box.press("Enter");
   await expect(reply).toContainText("Sorry about that");
   await expect(page.getByTestId("reply-suggestions").getByRole("button", { name: "Check my airtime" })).toBeVisible();
+});
+
+test("other networks: asked once, then Telecel's own menu and steps", async ({ page }) => {
+  await page.addInitScript(() => {
+    sessionStorage.setItem("askNetwork", "1");
+    localStorage.removeItem("momoNetwork");
+  });
+  await signInLive(page, NO_WALLET_PHONE);
+  const box = page.locator("#assistant-text");
+  await box.fill("Send 5 cedis to 020 123 4567");
+  await box.press("Enter");
+  await expect(page.locator("li").last()).toContainText("Which network is your mobile money on?");
+  await page.getByTestId("network-choice").getByRole("button", { name: "Telecel Cash" }).click();
+  await expect(page.locator("li").last()).toContainText(/Telecel Cash/);
+  await expect(page.locator("li").last()).not.toContainText("MTN");
+  await box.fill("yes");
+  await box.press("Enter");
+  const card = page.getByTestId("ussd-card");
+  await expect(card.getByRole("link", { name: "Open *110#" })).toBeVisible();
+  await expect(card.getByTestId("ussd-steps")).toContainText("Telecel Cash User");
+  await expect(card).not.toContainText(/MTN MoMo|MTN's/);
+  expect(await page.evaluate(() => localStorage.getItem("momoNetwork"))).toBe("telecel");
+  // Bills: Telecel's own Pay Bill menu.
+  await box.fill("pay ECG 20 cedis");
+  await box.press("Enter");
+  await expect(page.getByTestId("ussd-card").getByTestId("ussd-steps")).toContainText("Make Payments");
 });
 
 test("talking hands-free: it listens again after each spoken reply, until 'stop'", async ({ page }) => {
