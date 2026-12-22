@@ -1074,4 +1074,15 @@ export const MIGRATIONS: readonly string[] = [
   CREATE INDEX money_reminders_due ON money_reminders(next_at);
   CREATE INDEX money_reminders_user ON money_reminders(user_id);
   `,
+  // 38: spending limits the person sets ("never more than GH₵500 a day"). Checked before every
+  // payment is confirmed, against what they spent through their menus (menu_activity).
+  `
+  CREATE TABLE spend_limits (
+    user_id    TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    period     TEXT NOT NULL CHECK (period IN ('day', 'week', 'month')),
+    max_minor  INTEGER NOT NULL CHECK (max_minor > 0 AND max_minor <= 100000000),
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (user_id, period)
+  ) STRICT;
+  `,
 ];

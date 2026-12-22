@@ -15,7 +15,7 @@
 import { buildDisputeDossier, type DisputeDossier, type DossierResult, type ProviderCallback } from "../../../src/dispute.js";
 import { validateIntent, type ValidatedIntent } from "../../../src/intent.js";
 import { isSafeToRetry, transition, type Transaction } from "../../../src/lifecycle.js";
-import { add, parseCedis, type Pesewas } from "../../../src/money.js";
+import { add, parseCedis, pesewas, type Pesewas } from "../../../src/money.js";
 import { maskPhone, normalizeGhanaPhone, type GhanaPhone } from "../../../src/phone.js";
 import { DEMO_PROVIDERS } from "../../../src/provider/demo-data.js";
 import type { MockOutcome } from "../../../src/provider/mock.js";
@@ -27,6 +27,7 @@ import { bankById, bankIn, type UssdBank } from "./banks";
 import { reminderIn, type ReminderSchedule } from "../../../src/money-reminders.js";
 import { asksForReminders, stopsReminder, type RemindersBackend, type SavedReminder } from "./reminders";
 import type { MenuActivityBackend, MenuStatus } from "../activity/menu";
+import { limitIn, type LimitPeriod, type SpendLimitsBackend } from "./limits";
 import { networkIn, ussdAvailable, ussdCode, ussdShortcut, type MomoNetwork, type UssdHandoff, type UssdPurpose } from "./ussd";
 import { smallTalk, soundsTwi, type SmallTalkTopic } from "./smalltalk";
 import { matchSavedByName, namesAgree, RecipientBook, recencyOf, type SaveError } from "../recipients/book";
@@ -114,6 +115,12 @@ export type AssistantMessage =
   | { kind: "ussd_need_number" }
   /** The phone's contacts were searched for a name and nobody matched. */
   | { kind: "contact_not_found"; name: string }
+  /** Spending limits (PRD balance protection). */
+  | { kind: "limit_set"; period: LimitPeriod; max: Pesewas }
+  | { kind: "limit_removed"; count: number }
+  | { kind: "limit_list"; items: Array<{ period: LimitPeriod; max: Pesewas; spent: Pesewas }> }
+  /** A payment stopped because it would go over a limit the person set. */
+  | { kind: "over_limit"; period: LimitPeriod; max: Pesewas; spent: Pesewas; amount: Pesewas }
   /** A money reminder was saved; alertsOn false: this phone isn't set up for alerts yet. */
   | { kind: "reminder_set"; request: string; schedule: ReminderSchedule; alertsOn: boolean }
   | { kind: "reminder_list"; items: Array<{ request: string; schedule: ReminderSchedule }> }
@@ -356,6 +363,8 @@ export type SessionOptions = {
   userName?: () => string | null;
   /** Real mode: payments made in a network's or bank's menu are kept in Activity. */
   menuActivity?: MenuActivityBackend;
+  /** Spending limits the person set: every payment is checked before it is confirmed. */
+  spendLimits?: SpendLimitsBackend;
   /** ACC-04: pay from this account when the user doesn't name one (they chose it in Accounts). Absent: ask each time. */
   defaultAccountId?: string | null;
   /** The user's own number, for "buy me airtime". */
@@ -484,6 +493,7 @@ export class VoiceSession {
   private readonly reminders: RemindersBackend | null;
   private readonly nameOf: () => string | null;
   private readonly menuActivity: MenuActivityBackend | null;
+  private readonly spendLimits: SpendLimitsBackend | null;
   /** The Activity record for each menu hand-off, once the server has made it. */
   private readonly records = new WeakMap<UssdHandoff, Promise<string | null>>();
   /** What to do once the person says which bank they send from. */
@@ -525,6 +535,7 @@ export class VoiceSession {
     this.reminders = options.reminders ?? null;
     this.nameOf = options.userName ?? (() => null);
     this.menuActivity = options.menuActivity ?? null;
+    this.spendLimits = options.spendLimits ?? null;
     this.defaultAccountId = options.defaultAccountId ?? null;
     this.ownPhone = options.ownPhone ?? null;
     this.recipients = options.recipients ?? new RecipientBook();
@@ -743,6 +754,11 @@ export class VoiceSession {
       this.momoNetwork.set(named);
       return this.speak(run, { kind: "network_set", network: named }, "ready");
     }
+    // Spending limits: "don't let me spend more than 500 a day", "my limits", "remove my daily limit".
+    if (this.spendLimits) {
+      const asked = limitIn(words);
+      if (asked) return this.limitWords(run, asked);
+    }
     // Money reminders: "remind me to send Ama 50 every Friday", "my reminders", "stop reminder 2".
     if (this.reminders) {
       const handled = await this.reminderWords(run, words);
@@ -867,6 +883,7 @@ export class VoiceSession {
         if (intent.intent === "bill_payment") {
           // ECG, water, TV…: the network's own Pay Bill menu, with what to type shown on the card.
           const r = intent.recipient;
+          if (intent.amountMinor !== null && (await this.overLimit(run, intent.amountMinor))) return;
           const biller = r?.type === "biller" ? r.biller_name.trim().replace(/^\w/, (c) => c.toUpperCase()) : null;
           return this.offerUssd(run, "bill", null, { biller, account: r?.type === "biller" ? (r.customer_reference ?? null) : null, amount: intent.amountMinor });
         }
@@ -899,6 +916,7 @@ export class VoiceSession {
       if (!account.ok) need.push("account_number");
       if (need.length > 0 || !toBank || !account.ok || intent.amountMinor === null) return this.speak(run, { kind: "need_details", missing: need }, "ready");
       const transfer = { toBank: toBank.name, account: account.accountNumber, amount: intent.amountMinor };
+      if (await this.overLimit(run, intent.amountMinor)) return;
       return this.withBank(run, (rr, bank) => this.offerBank(rr, bank, transfer));
     }
     if (r?.type === "bank_account") {
@@ -1045,7 +1063,8 @@ export class VoiceSession {
   }
 
   /** A send through the person's own network's menu: confirmed first, before anything is dialled. */
-  private confirmUssdSend(run: number, send: NonNullable<UssdHandoff["send"]>): Promise<void> {
+  private async confirmUssdSend(run: number, send: NonNullable<UssdHandoff["send"]>): Promise<void> {
+    if (await this.overLimit(run, send.amount)) return;
     return this.withNetwork(run, (r, network) => {
       const handoff: UssdHandoff = { code: ussdCode("send", network), purpose: "send", send, ...(network !== "mtn" ? { network } : {}) };
       return this.speak(r, { kind: "ussd_confirm", handoff }, "ready", { ussdConfirm: handoff });
@@ -1114,6 +1133,35 @@ export class VoiceSession {
   private onlyTransfers(): AssistantMessage {
     const network = this.momoNetwork?.get() ?? null;
     return { kind: "only_transfers", limited: this.unavailable.has("bills"), ...(network && network !== "mtn" ? { network } : {}) };
+  }
+
+  /** A payment that would go over a limit the person set is stopped, and said so. True: stopped. */
+  private async overLimit(run: number, amount: Pesewas): Promise<boolean> {
+    if (!this.spendLimits) return false;
+    const over = await this.spendLimits.check(amount);
+    this.check(run);
+    if (!over) return false;
+    await this.speak(run, { kind: "over_limit", period: over.period, max: pesewas(over.max_minor), spent: pesewas(over.spent_minor), amount }, "ready");
+    return true;
+  }
+
+  private async limitWords(run: number, asked: NonNullable<ReturnType<typeof limitIn>>): Promise<void> {
+    const backend = this.spendLimits!;
+    if ("set" in asked) {
+      const ok = await backend.set(asked.set.period, asked.set.maxMinor);
+      this.check(run);
+      return this.speak(run, ok ? { kind: "limit_set", period: asked.set.period, max: pesewas(asked.set.maxMinor) } : { kind: "reminder_failed", error: "unreachable" }, "ready");
+    }
+    if ("remove" in asked) {
+      const periods = asked.remove === "all" ? (["day", "week", "month"] as const) : [asked.remove];
+      let removed = 0;
+      for (const p of periods) if (await backend.remove(p)) removed++;
+      this.check(run);
+      return this.speak(run, { kind: "limit_removed", count: removed }, "ready");
+    }
+    const list = await backend.list();
+    this.check(run);
+    return this.speak(run, list ? { kind: "limit_list", items: list.map((l) => ({ period: l.period, max: pesewas(l.max_minor), spent: pesewas(l.spent_minor) })) } : { kind: "reminder_failed", error: "unreachable" }, "ready");
   }
 
   /** Set up, list or stop money reminders. False: these words aren't about reminders. */

@@ -3,6 +3,7 @@
  * notifications, the spoken sign-up steps and every assistant reply, which a developer updates by hand.
  */
 
+import { pesewas } from "../../../src/money.js";
 import { NOTIFICATION_KINDS, type NotificationData } from "../../../src/notifications.js";
 import { assistantText, STRINGS, TWI_DRAFT } from "../i18n";
 import type { AssistantMessage } from "../voice/session";
@@ -49,6 +50,10 @@ export const ASSISTANT_SAMPLES: { [K in AssistantMessage["kind"]]: Array<Extract
     { kind: "need_details", missing: ["bank", "account_number"] },
   ],
   only_transfers: [{ kind: "only_transfers" }, { kind: "only_transfers", limited: true }],
+  limit_set: [{ kind: "limit_set", period: "day", max: pesewas(50000) }],
+  limit_removed: [{ kind: "limit_removed", count: 0 }, { kind: "limit_removed", count: 1 }],
+  limit_list: [{ kind: "limit_list", items: [] }, { kind: "limit_list", items: [{ period: "week", max: pesewas(100000), spent: pesewas(42000) }] }],
+  over_limit: [{ kind: "over_limit", period: "day", max: pesewas(50000), spent: pesewas(42000), amount: pesewas(10000) }],
   reminder_set: [{ kind: "reminder_set", request: "Send 50 cedis to Ama", schedule: { kind: "weekly", day: 5, hour: 18, minute: 0 }, alertsOn: true }, { kind: "reminder_set", request: "Send 500 cedis to my landlord", schedule: { kind: "monthly", day: 1, hour: 9, minute: 0 }, alertsOn: false }],
   reminder_list: [{ kind: "reminder_list", items: [] }, { kind: "reminder_list", items: [{ request: "Send 50 cedis to Ama", schedule: { kind: "daily", day: null, hour: 8, minute: 0 } }] }],
   reminder_stopped: [{ kind: "reminder_stopped", count: 0 }, { kind: "reminder_stopped", count: 1 }, { kind: "reminder_stopped", count: 2 }],

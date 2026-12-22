@@ -3322,6 +3322,9 @@ export function formatTime(iso: string): string {
 }
 
 /** Turn an assistant message into text in the chosen language (Twi: unreviewed draft). */
+const PERIOD_EN = { day: "a day", week: "a week", month: "a month" } as const;
+const PERIOD_TW = { day: "da biara", week: "nnawɔtwe biara", month: "bosome biara" } as const;
+
 /** Replies to everyday chat. Plain and short; every one says what to try next. */
 function smallTalkText(topic: SmallTalkTopic, en: boolean, vary: (options: readonly string[]) => string): string {
   switch (topic) {
@@ -3662,6 +3665,23 @@ function replyText(message: AssistantMessage, language: Language, n: number): st
       return en
         ? `I couldn't find ${message.name} in your phone's contacts. Say their number, like “Send 20 cedis to 024 123 4567”.`
         : `Mannhu ${message.name} wɔ wo fon contacts mu. Ka ne nɔma, sɛ “Fa sidi 20 kɔma 024 123 4567”.`;
+    case "limit_set":
+      return en
+        ? `Done: no more than ${formatCedis(message.max)} ${PERIOD_EN[message.period]}. I'll stop any payment that would go over it. Say “my limits” to see them.`
+        : `Ɛyɛ: ɛnnboro ${formatCedis(message.max)} ${PERIOD_TW[message.period]}. Mɛsi tua biara a ɛbɛboro so kwan. Ka “me limits” na woahu.`;
+    case "limit_removed":
+      return message.count === 0
+        ? en ? "You had no limit like that." : "Wonni limit a ɛte saa."
+        : en ? `Removed ${message.count === 1 ? "that limit" : `${message.count} limits`}.` : `Mayi ${message.count === 1 ? "limit no" : `limits ${message.count}`}.`;
+    case "limit_list":
+      if (message.items.length === 0) return en ? "You have no spending limits. Try “Don't let me spend more than 500 cedis a day”." : "Wonni spending limit biara. Sɔ “Mma memfa nnboro sidi 500 da biara”.";
+      return en
+        ? `Your limits: ${message.items.map((l) => `${formatCedis(l.max)} ${PERIOD_EN[l.period]} (${formatCedis(l.spent)} spent so far)`).join("; ")}.`
+        : `Wo limits: ${message.items.map((l) => `${formatCedis(l.max)} ${PERIOD_TW[l.period]} (woasɛe ${formatCedis(l.spent)} dada)`).join("; ")}.`;
+    case "over_limit":
+      return en
+        ? `I stopped this: ${formatCedis(message.amount)} would take you over your limit of ${formatCedis(message.max)} ${PERIOD_EN[message.period]} (you've spent ${formatCedis(message.spent)} so far). To go ahead, change the limit first, for example “remove my ${message.period === "day" ? "daily" : message.period === "week" ? "weekly" : "monthly"} limit”.`
+        : `Masi yei kwan: ${formatCedis(message.amount)} bɛma woaboro wo limit ${formatCedis(message.max)} ${PERIOD_TW[message.period]} so (woasɛe ${formatCedis(message.spent)} dada). Sɛ wopɛ sɛ wokɔ so a, sesa limit no kane.`;
     case "reminder_set":
       return en
         ? `Done. ${describeSchedule(message.schedule, true)[0]!.toUpperCase()}${describeSchedule(message.schedule, true).slice(1)}, I'll remind you to: “${message.request}”. Tap the reminder and I'll get it ready; you approve it yourself, nothing is sent by itself.${message.alertsOn ? "" : " Turn on alerts in Profile so the reminder reaches this phone."} Say “my reminders” to see or stop them.`
