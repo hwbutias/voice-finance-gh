@@ -58,7 +58,7 @@ export function VoiceMode(p: Props) {
       aria-label={m.title}
       data-testid="voice-mode"
       data-status={p.status}
-      className="absolute inset-0 z-30 flex flex-col overflow-hidden px-5 pt-4 pb-6 text-[#eef4ff] bg-[radial-gradient(120%_70%_at_50%_38%,#0e2a6e_0%,#081133_45%,#03050f_100%)]"
+      className="absolute inset-0 z-30 flex flex-col overflow-hidden px-5 pt-4 pb-6 text-[#eef4ff] bg-[radial-gradient(110%_60%_at_50%_36%,#173a7a_0%,#0e1448_45%,#05071a_100%)]"
     >
       <div className="flex items-center justify-between">
         <span className="rounded-full border border-white/12 bg-white/8 px-3 py-1 text-xs">{p.languageLabel}</span>

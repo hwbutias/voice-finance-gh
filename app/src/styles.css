@@ -39,18 +39,18 @@
   --glow-violet: #7d86c9;
   --brand-primary: #232a63;
   --brand-accent: #34d6a0;
-  --bg-canvas: #0f1335;
-  --bg-surface: #181e4a;
+  --bg-canvas: #0b0f2e;
+  --bg-surface: #151b48;
   --text-primary: #f7f8fa;
   --text-secondary: #aeb4d6;
   --status-success: #34d6a0;
   --status-warning: #fbbf24;
   --status-error: #ff8a9a;
-  --border: #2b3270;
+  --border: #262e6b;
   --hero-text: #f7f8fa;
   --hero-muted: #b9c0e4;
   --hero-warning: #fbbf24;
-  --page: #080b22;
+  --page: #05071a;
 }
 
 @theme inline {
@@ -89,9 +89,23 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-/* The app frame: a plain canvas in both themes (solid, no glow). */
+/*
+ * The app frame: soft light behind the content. Night (the default): deep indigo with a mint glow at
+ * the top and a violet one lower down. Day: off-white with the same light, much fainter. Calm enough
+ * to read on; the strong glow is kept for the microphone, the main button and the balance card.
+ */
 #app-frame {
-  background: var(--bg-canvas);
+  background:
+    radial-gradient(90% 38% at 50% 0%, rgba(52, 214, 160, 0.1), transparent 70%),
+    radial-gradient(70% 34% at 100% 70%, rgba(110, 92, 255, 0.07), transparent 70%),
+    var(--bg-canvas);
+}
+.dark #app-frame {
+  background:
+    radial-gradient(90% 38% at 50% 0%, rgba(52, 214, 160, 0.16), transparent 70%),
+    radial-gradient(70% 34% at 100% 65%, rgba(110, 92, 255, 0.16), transparent 70%),
+    radial-gradient(60% 30% at 0% 92%, rgba(34, 211, 238, 0.08), transparent 70%),
+    var(--bg-canvas);
 }
 h1,
 h2,
@@ -100,28 +114,52 @@ h2,
   letter-spacing: -0.02em;
 }
 @layer components {
-/* Cards: solid white (indigo at night) with a thin line. The class name is kept from before. */
+/* Cards: white with a soft lift by day; frosted indigo glass with a light top edge at night. */
 .glass {
   background: var(--bg-surface);
   border: 1px solid var(--border);
-  box-shadow: 0 1px 2px rgba(23, 28, 70, 0.06);
+  box-shadow: 0 1px 2px rgba(23, 28, 70, 0.05), 0 8px 24px -14px rgba(23, 28, 70, 0.18);
 }
-/* The main action: Mint with Indigo text (Mint is only ever paired with Indigo). */
+.dark .glass {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.075), rgba(255, 255, 255, 0.035));
+  border-color: rgba(160, 172, 255, 0.16);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 12px 32px -18px rgba(0, 0, 0, 0.6);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+/* The main action: Mint into cyan with Indigo text, softly lit. */
 .glow-button {
-  background: var(--brand-accent);
+  background: linear-gradient(90deg, #34d6a0, #2cc9c9);
   color: #171c46;
+  box-shadow: 0 6px 18px -8px rgba(52, 214, 160, 0.75);
+  transition: box-shadow 0.2s, transform 0.1s;
+}
+.dark .glow-button {
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.12) inset, 0 0 22px -4px rgba(52, 214, 160, 0.7);
+}
+.glow-button:active { transform: scale(0.98); }
+/* The balance card: deep indigo into violet, a mint light in the corner, white figures. */
+.hero-card {
+  position: relative;
+  overflow: hidden;
+  background:
+    radial-gradient(70% 90% at 100% 0%, rgba(52, 214, 160, 0.35), transparent 60%),
+    radial-gradient(60% 80% at 0% 100%, rgba(110, 92, 255, 0.35), transparent 65%),
+    linear-gradient(135deg, #1b2266 0%, #241c6e 55%, #15195a 100%);
+  border: 1px solid rgba(160, 172, 255, 0.22);
+  box-shadow: 0 18px 40px -20px rgba(36, 28, 110, 0.8), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+}
+.dark .hero-card {
+  box-shadow: 0 0 36px -10px rgba(52, 214, 160, 0.35), 0 18px 40px -20px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.12);
 }
 }
 
 /* The AI companion orb (Orb.tsx): a lit sphere that breathes; a spinning light ring while listening. */
 /* The mic button (Orb.tsx): a solid Indigo circle with a Mint ring; the ring turns while listening. */
 .companion {
-  background: #171c46;
-  color: #34d6a0;
-  box-shadow: 0 0 0 6px rgba(52, 214, 160, 0.18), 0 8px 24px -10px rgba(23, 28, 70, 0.5);
-}
-.dark .companion {
-  background: #232a63;
+  background: radial-gradient(circle at 34% 28%, #6af2c8 0%, #22b893 42%, #1b2a86 80%, #151a63 100%);
+  color: #ffffff;
+  box-shadow: 0 0 0 6px rgba(52, 214, 160, 0.16), 0 0 26px -2px rgba(52, 214, 160, 0.55), inset 0 6px 14px rgba(255, 255, 255, 0.28), inset 0 -8px 18px rgba(10, 12, 50, 0.45);
 }
 .companion-ring {
   background: conic-gradient(from 0deg, #34d6a0, rgba(52, 214, 160, 0.15), #34d6a0);
