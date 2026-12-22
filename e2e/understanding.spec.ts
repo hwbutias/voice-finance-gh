@@ -13,7 +13,8 @@ test("wrong transfer: explains who can recover it and offers Safety", async ({ p
 test("a Twi amount in words is understood", async ({ page }) => {
   await openApp(page);
   await ask(page, "Fa cedis aduonum kɔma 024 412 3456");
-  await expect(page.getByText("Which account should I send GH₵50.00 from?")).toBeVisible();
+  // Asked in Twi, answered in Twi.
+  await expect(page.getByText("Akawnt bɛn mu na memfi mfa GH₵50.00?")).toBeVisible();
   await page.screenshot({ path: "test-results/understanding-twi-amount.png" });
 });
 
