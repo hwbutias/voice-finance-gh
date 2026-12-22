@@ -10,6 +10,7 @@
  * cash-out need the networks to confirm them. Staff sign-in needs an email
  * service, which isn't chosen, so the admin portal is off too.
  */
+import { GATEWAY_TOKEN_MIN, createSmsGatewayApi, gatewaySms } from "./sms-gateway.js";
 import type { Database } from "../db/index.js";
 import { pesewas, type Pesewas } from "../money.js";
 import { normalizeGhanaPhone } from "../phone.js";
@@ -154,7 +155,9 @@ export function createLiveApi(db: Database, authenticate: Authenticate, services
     // No network reports float balances to us yet: say so (null), never invent a figure.
     reportedFloats: async () => Object.fromEntries(AGENT_NETWORKS.map((n) => [n, null])) as Record<(typeof AGENT_NETWORKS)[number], null>,
   });
+  const gateway = createSmsGatewayApi(db, options.env.VF_SMS_GATEWAY_TOKEN?.trim(), options.now ? { now: options.now } : {});
   const handler: Handler = (request) => {
+    if (request.path.startsWith("/gateway/sms/")) return gateway(request);
     const callback = /^\/hubtel\/callback\/(receive|send)$/.exec(request.path);
     if (callback && request.method === "POST") {
       // Hubtel's result for a payment step. Not signed, so it is only recorded (decisions come
@@ -230,6 +233,13 @@ export async function liveServicesFromEnv(env: NodeJS.ProcessEnv, db?: Database)
     if (arkMissing.length) problems.push(`Arkesel SMS is half set up: missing ${arkMissing.join(", ")}.`);
     else if (env.ARKESEL_SENDER!.length > 11) problems.push("ARKESEL_SENDER must be your approved Arkesel sender ID, at most 11 characters.");
     else sms = arkeselSms({ apiKey: env.ARKESEL_API_KEY!, sender: env.ARKESEL_SENDER! });
+  }
+  // The owner's own SMS phone (vf-sms-gateway): used when no paid SMS service is set up.
+  const gatewayToken = (env.VF_SMS_GATEWAY_TOKEN ?? "").trim();
+  if (!sms && gatewayToken) {
+    if (gatewayToken.length < GATEWAY_TOKEN_MIN) problems.push(`VF_SMS_GATEWAY_TOKEN must be at least ${GATEWAY_TOKEN_MIN} characters (a long random pairing key).`);
+    else if (!db) problems.push("The SMS phone needs the database.");
+    else sms = gatewaySms(db);
   }
   const providers: Record<string, LiveProvider> = {};
   const payMissing = missing(HUBTEL_PAYMENT_KEYS);

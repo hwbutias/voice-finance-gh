@@ -184,8 +184,9 @@ export function createSite(options: SiteOptions) {
     const url = new URL(req.url ?? "/", "http://localhost");
     if (url.pathname === "/healthz") return send(res, 200, "text/plain; charset=utf-8", "ok");
     if (url.pathname === "/__access" && req.method === "POST" && token !== null) return gate(req, res);
-    // Hubtel's payment results reach the API without the site password (Hubtel has no cookie).
-    const allowed = token === null || url.pathname.startsWith("/api/hubtel/callback/") || same(cookie(req, COOKIE) ?? "", token);
+    // Hubtel's payment results and the owner's SMS phone reach the API without the site password
+    // (no cookie there; the SMS phone has its own pairing key).
+    const allowed = token === null || url.pathname.startsWith("/api/hubtel/callback/") || url.pathname.startsWith("/api/gateway/sms/") || same(cookie(req, COOKIE) ?? "", token);
     if (!allowed) {
       if (url.pathname.startsWith("/api/")) return send(res, 401, "application/json; charset=utf-8", JSON.stringify({ error: "site_locked", message: "Open the site and enter its password first." }));
       return send(res, 401, "text/html; charset=utf-8", GATE_PAGE(false, options.live === true), { "Cache-Control": "no-store" });
