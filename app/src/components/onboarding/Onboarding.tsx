@@ -7,6 +7,7 @@ import type { Language, Strings } from "../../i18n";
 import { giveVoiceConsent, withdrawVoiceConsent } from "../../voice/speech";
 import {
   AVAILABLE_MODES,
+  cleanName,
   nextStep,
   parsePhone,
   previousStep,
@@ -72,6 +73,7 @@ export function Onboarding({ t, language, onLanguageChange, onDone, signIn: give
   const [codeInput, setCodeInput] = useState("");
   const [codeError, setCodeError] = useState<string | null>(null);
   const [mode, setMode] = useState<Mode>("individual");
+  const [name, setName] = useState("");
   const [agreed, setAgreed] = useState(false);
   const [mic, setMic] = useState<boolean | null>(null);
   const [contacts, setContacts] = useState<boolean | null>(null);
@@ -150,6 +152,7 @@ export function Onboarding({ t, language, onLanguageChange, onDone, signIn: give
       agreedAt: new Date().toISOString(),
       contactsAllowed: contacts === true,
       microphoneAllowed: mic === true,
+      ...(cleanName(name) ? { name: cleanName(name)! } : {}),
     };
     saveProfile(saved);
     setProfile(saved);
@@ -361,7 +364,22 @@ export function Onboarding({ t, language, onLanguageChange, onDone, signIn: give
 
         {step === "mode" && (
           <>
-            <h1 className="text-2xl font-semibold">{o.modeTitle}</h1>
+            <label htmlFor="onboarding-name" className="text-2xl font-semibold">
+              {o.nameTitle}
+            </label>
+            <p className="mt-1 text-sm text-muted">{o.nameHelp}</p>
+            <input
+              id="onboarding-name"
+              type="text"
+              autoComplete="given-name"
+              maxLength={40}
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder={o.namePlaceholder}
+              className="mt-3 min-h-12 w-full rounded-2xl border border-line bg-surface px-4 text-base focus-visible:outline-2 focus-visible:outline-accent"
+            />
+            {name.trim() !== "" && !cleanName(name) && <p className="mt-1 text-sm text-error">{o.nameInvalid}</p>}
+            <h2 className="mt-8 text-xl font-semibold">{o.modeTitle}</h2>
             {listen}
             <div className="mt-6 grid gap-3" role="radiogroup" aria-label={o.modeTitle}>
               {(LIVE ? (["individual", "business"] as const) : (["individual", "agent", "business"] as const)).map((m) => {
@@ -389,7 +407,7 @@ export function Onboarding({ t, language, onLanguageChange, onDone, signIn: give
               })}
             </div>
             <div className="mt-auto pt-6">
-              <button type="button" className={primary} onClick={() => go("privacy")}>
+              <button type="button" className={primary} disabled={name.trim() !== "" && !cleanName(name)} onClick={() => go("privacy")}>
                 {o.next}
               </button>
             </div>

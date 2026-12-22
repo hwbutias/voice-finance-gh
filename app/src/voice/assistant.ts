@@ -36,7 +36,7 @@ export interface TextAssistant {
   interpret(text: string): Promise<TextAnswer>;
   kind(): Promise<AssistantKind>;
   /** A conversational answer (the AI's own words) for anything that isn't a money action; null when it can't. */
-  chat?(text: string, history: readonly ChatTurn[], language?: "en" | "tw" | "mixed"): Promise<ChatAnswer | null>;
+  chat?(text: string, history: readonly ChatTurn[], language?: "en" | "tw" | "mixed", name?: string | null): Promise<ChatAnswer | null>;
 }
 
 export class ApiTextAssistant implements TextAssistant {
@@ -51,12 +51,13 @@ export class ApiTextAssistant implements TextAssistant {
     }
   }
 
-  async chat(text: string, history: readonly ChatTurn[], language?: "en" | "tw" | "mixed"): Promise<ChatAnswer | null> {
+  async chat(text: string, history: readonly ChatTurn[], language?: "en" | "tw" | "mixed", name?: string | null): Promise<ChatAnswer | null> {
     try {
       const answer = await this.client.call<{ reply?: unknown; language?: unknown }>("POST", "/assistant/chat", {
         text,
         history: history.slice(-6).map((t) => ({ from: t.from, text: t.text.slice(0, 1000) })),
         ...(language ? { language } : {}),
+        ...(name?.trim() ? { name: name.trim().slice(0, 40) } : {}),
       });
       if (!answer.ok || typeof answer.body.reply !== "string" || !answer.body.reply.trim()) return null;
       return { reply: answer.body.reply.trim(), language: answer.body.language === "tw" ? "tw" : "en" };

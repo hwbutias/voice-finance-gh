@@ -364,6 +364,38 @@ test("money reminders: set one by typing, see it, stop it (nothing is sent)", as
   await expect(page.locator("li").last()).toContainText(/Stopped/);
 });
 
+test("Networks screen: MTN, Telecel and AT side by side; switch network; start a service in the chat", async ({ page }) => {
+  await signInLive(page, NO_WALLET_PHONE);
+  await page.getByRole("navigation").getByRole("button", { name: "Profile" }).click();
+  await page.getByTestId("open-networks").click();
+  await expect(page.getByRole("heading", { name: "Networks" })).toBeVisible();
+  await expect(page.getByTestId("network-mine")).toBeVisible(); // MTN, chosen before (test setup)
+  await page.getByTestId("network-tab-telecel").click();
+  await page.getByRole("button", { name: /Send money/ }).click();
+  await expect(page.getByTestId("network-services")).toContainText("Telecel Cash User");
+  await page.getByRole("button", { name: /Loans/ }).count();
+  await expect(page.getByTestId("network-services")).toContainText("Telecel doesn't publish this");
+  await page.getByTestId("network-use").click();
+  await expect(page.getByTestId("network-mine")).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem("momoNetwork"))).toBe("telecel");
+  // Start it in the chat: the assistant asks for the details as usual.
+  await page.getByRole("button", { name: "Do it in the chat" }).click();
+  await expect(page.locator("li").last()).toContainText(/How much, and to whom|Who should get it|name or number, and the amount/);
+});
+
+test("your name: set in Profile, used in the greeting", async ({ page }) => {
+  await signInLive(page, NO_WALLET_PHONE);
+  await page.getByRole("navigation").getByRole("button", { name: "Profile" }).click();
+  await page.locator("#profile-name-input").fill("Ama");
+  await page.locator("#profile-name-input").press("Enter");
+  await expect(page.getByTestId("profile-name")).toHaveText("Ama");
+  await page.getByRole("navigation").getByRole("button", { name: "Chat" }).click();
+  const box = page.locator("#assistant-text");
+  await box.fill("hello");
+  await box.press("Enter");
+  await expect(page.locator("li").last()).toContainText(", Ama!");
+});
+
 test("talking hands-free: it listens again after each spoken reply, until 'stop'", async ({ page }) => {
   await page.addInitScript(fakeVoice([]), { phrases: ["What can you do", "Check my airtime"] });
   await signInLive(page);

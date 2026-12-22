@@ -100,7 +100,7 @@ export type AssistantMessage =
   /** limited: real mode before partners, so only sending, balances and spending questions work. */
   | { kind: "only_transfers"; limited?: boolean; network?: MomoNetwork }
   /** Everyday chat (hello, thanks, who are you), answered on the phone without the assistant service. */
-  | { kind: "small_talk"; topic: SmallTalkTopic }
+  | { kind: "small_talk"; topic: SmallTalkTopic; name?: string }
   /** The AI's own conversational answer, already in the person's language (English, Twi or both). */
   | { kind: "chat"; text: string }
   /** An answer about the user's own spending, worked out from their records (already in their language). */
@@ -351,6 +351,8 @@ export type SessionOptions = {
   myBank?: { get(): string | null; set(id: string): void };
   /** Money reminders (real mode): the server notifies at the time; absent, "remind me…" isn't offered. */
   reminders?: RemindersBackend;
+  /** What the person asked to be called (Profile), for greetings. */
+  userName?: () => string | null;
   /** ACC-04: pay from this account when the user doesn't name one (they chose it in Accounts). Absent: ask each time. */
   defaultAccountId?: string | null;
   /** The user's own number, for "buy me airtime". */
@@ -477,6 +479,7 @@ export class VoiceSession {
   private afterNetwork: ((run: number, network: MomoNetwork) => Promise<void>) | null = null;
   private readonly myBank: { get(): string | null; set(id: string): void } | null;
   private readonly reminders: RemindersBackend | null;
+  private readonly nameOf: () => string | null;
   /** What to do once the person says which bank they send from. */
   private afterBank: ((run: number, bank: UssdBank) => Promise<void>) | null = null;
   /** A send through MTN's menu waiting for the person to pick which contact they meant. */
@@ -514,6 +517,7 @@ export class VoiceSession {
     this.momoNetwork = options.momoNetwork ?? null;
     this.myBank = options.myBank ?? null;
     this.reminders = options.reminders ?? null;
+    this.nameOf = options.userName ?? (() => null);
     this.defaultAccountId = options.defaultAccountId ?? null;
     this.ownPhone = options.ownPhone ?? null;
     this.recipients = options.recipients ?? new RecipientBook();
@@ -743,7 +747,8 @@ export class VoiceSession {
     if (topic) {
       this.set({ language: soundsTwi(words) ? "tw" : "en" });
       if (topic === "capabilities") return this.speak(run, this.onlyTransfers(), "ready");
-      return this.speak(run, { kind: "small_talk", topic }, "ready");
+      const name = this.nameOf();
+      return this.speak(run, { kind: "small_talk", topic, ...(name && topic !== "frustrated" && topic !== "okay" && topic !== "identity" ? { name } : {}) }, "ready");
     }
     const shortcut = this.ussd ? ussdShortcut(words) : null;
     if (shortcut) {
@@ -1051,7 +1056,11 @@ export class VoiceSession {
     return this.speak(run, { kind: "which_network" }, "ready", { networkQuestion: true });
   }
 
-  /** "What can you do?": in real mode before partners, with the menus of the person's own network. */
+  /** What the person asked to be called, or null. */
+  userName(): string | null {
+    return this.nameOf();
+  }
+
   /** The AI's conversational answer, said in its language; false when there isn't one. */
   private async chatReply(run: number, words: string): Promise<boolean> {
     const chat = this.assistant?.chat?.bind(this.assistant);
@@ -1062,7 +1071,7 @@ export class VoiceSession {
     });
     const asked = soundsTwi(words) ? "tw" : this.state.language === "mixed" ? "mixed" : undefined;
     await this.enter(run, "processing");
-    const answer = await chat(words, history, asked);
+    const answer = await chat(words, history, asked, this.nameOf());
     this.check(run);
     if (!answer) return false;
     this.set({ language: answer.language });
@@ -1070,6 +1079,7 @@ export class VoiceSession {
     return true;
   }
 
+  /** "What can you do?": in real mode before partners, with the menus of the person's own network. */
   private onlyTransfers(): AssistantMessage {
     const network = this.momoNetwork?.get() ?? null;
     return { kind: "only_transfers", limited: this.unavailable.has("bills"), ...(network && network !== "mtn" ? { network } : {}) };

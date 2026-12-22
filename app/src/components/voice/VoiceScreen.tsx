@@ -19,9 +19,9 @@ import { ResultCard } from "./ResultCard";
 import { UssdCard } from "./UssdCard";
 import { VoiceMode, type VoiceModeStatus } from "./VoiceMode";
 import { UssdConfirm } from "./UssdConfirm";
-import { MOMO_NETWORKS, networkName, onAndroid, telLink, type UssdHandoff } from "../../voice/ussd";
+import { MOMO_NETWORKS, networkName, onAndroid, stringsForNetwork, telLink, type UssdHandoff } from "../../voice/ussd";
 import { COMMON_BANKS, bankById } from "../../voice/banks";
-import { runNativeUssd, type UssdUpdate } from "../../native/bridge";
+import { noPhoneVoice, onNoPhoneVoice, runNativeUssd, type UssdUpdate } from "../../native/bridge";
 import { endsConversation } from "../../voice/conversation";
 
 type Props = {
@@ -41,6 +41,8 @@ type Props = {
   onOpenInsights?: (question: string) => void;
   /** FRAUD-001: the Safety screen (report: start at the report form). */
   onOpenSafety?: (report: boolean) => void;
+  /** Real mode: the Networks screen (MTN, Telecel, AT), offered among the starters. */
+  onOpenNetworks?: () => void;
   onOpenRule?: (rule: NonNullable<VoiceState["ruleHandoff"]>) => void;
   /** A rule that exists: the Automation screen asks the user to confirm the change. */
   onOpenRuleControl?: (control: NonNullable<VoiceState["ruleControl"]>) => void;
@@ -48,7 +50,7 @@ type Props = {
   home?: { onNewChat: () => void; listenNow: boolean; onListened: () => void };
 };
 
-export function VoiceScreen({ session, t, language, onClose, startTyping = false, voiceOut, hideBalances = false, onOpenBills, onOpenCash, onOpenRule, onOpenRuleControl, onOpenInsights, onOpenSafety, home }: Props) {
+export function VoiceScreen({ session, t, language, onClose, startTyping = false, voiceOut, hideBalances = false, onOpenBills, onOpenCash, onOpenRule, onOpenRuleControl, onOpenInsights, onOpenSafety, onOpenNetworks, home }: Props) {
   const state = useSyncExternalStore(session.subscribe, session.getState);
   const { phase } = state;
   const scroller = useRef<HTMLDivElement>(null);
@@ -85,6 +87,9 @@ export function VoiceScreen({ session, t, language, onClose, startTyping = false
   // English with the phone's voice; Twi only with a Twi voice (Khaya's, through our server).
   const canSpeak = voiceOut?.available === true && (language === "en" || voiceOut.canSpeak?.(language) === true);
   const [muted, setMuted] = useState(repliesMuted);
+  // The Android app said this phone has no voice for replies: say how to fix it, once.
+  const [voiceMissing, setVoiceMissing] = useState(noPhoneVoice);
+  useEffect(() => onNoPhoneVoice(() => setVoiceMissing(true)), []);
   /** The reply being read aloud, for voice mode's captions (words light up as they're said). */
   const [saying, setSaying] = useState<{ text: string; start: number; ms: number } | null>(null);
   const latest = state.messages.at(-1);
@@ -162,7 +167,8 @@ export function VoiceScreen({ session, t, language, onClose, startTyping = false
     const native = runNativeUssd(
       h,
       {
-        words: t.voice.ussd.native.card,
+        // Written for MTN; read with the person's own network's name on Telecel and AT.
+        words: stringsForNetwork({ ...t.voice.ussd.native.card, ...t.voice.ussd.native.guided }, h.network),
         speak: speakOut && language === "en",
         speakResult: speakOut && language === "en" && !hideBalances,
       },
@@ -287,6 +293,7 @@ export function VoiceScreen({ session, t, language, onClose, startTyping = false
         // Real mode sends through MTN's menu, so there's nothing to add up here yet: airtime instead.
         LIVE ? { label: c.airtime, onClick: () => suggest(c.airtime) } : { label: c.spent, onClick: () => suggest(c.spent) },
         { label: c.help, onClick: () => suggest(c.help) },
+        ...(onOpenNetworks ? [{ label: t.networks.open, onClick: onOpenNetworks }] : []),
       ]
     : [];
   const dossier = dossierOpen ? (state.dispute ? { ok: true as const, dossier: state.dispute.dossier } : session.buildDossier()) : null;
@@ -418,7 +425,7 @@ export function VoiceScreen({ session, t, language, onClose, startTyping = false
             <div className="flex items-start gap-3">
               <span className="companion mt-1 size-9 shrink-0 rounded-full" aria-hidden="true" />
               <div className="max-w-[85%] rounded-2xl rounded-tl-md glass px-4 py-3 leading-[1.45]">
-                <p className="font-semibold">{t.voice.homeAsk}</p>
+                <p className="font-semibold">{session.userName() ? t.voice.homeAskNamed(session.userName()!) : t.voice.homeAsk}</p>
                 <p className="mt-1 text-sm text-muted">{c.intro}</p>
               </div>
             </div>
@@ -794,6 +801,18 @@ export function VoiceScreen({ session, t, language, onClose, startTyping = false
                     ? `${LIVE ? t.voice.typeRules : t.voice.typeDemoRules} ${t.voice.typeHint}`
                     : t.voice.typeHint}
             </p>
+            {/* Plainly visible: the AI (Groq, free) understands everyday sentences in English and Twi. */}
+            {kind === "ai" && !correcting && (
+              <p data-testid="ai-on" className="mt-1 flex items-center gap-1.5 text-xs text-muted">
+                <span className="size-1.5 rounded-full bg-success" aria-hidden="true" />
+                {t.voice.aiOn}
+              </p>
+            )}
+            {voiceMissing && (
+              <p role="status" data-testid="no-phone-voice" className="mt-1 text-xs text-warning">
+                {t.voice.noPhoneVoice}
+              </p>
+            )}
           </form>
         )}
         {showSamples && (

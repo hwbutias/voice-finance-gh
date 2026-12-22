@@ -165,6 +165,8 @@ const Body = z.strictObject({ text: z.string().trim().min(1).max(MAX_TEXT_LENGTH
 const ChatBody = z.strictObject({
   text: z.string().trim().min(1).max(MAX_TEXT_LENGTH),
   language: z.enum(["en", "tw", "mixed"]).optional(),
+  /** The name the person asked to be called (set on the phone at sign-up). */
+  name: z.string().trim().max(40).optional(),
   history: z.array(z.strictObject({ from: z.enum(["user", "assistant"]), text: z.string().max(1000) })).max(10).optional(),
 });
 
@@ -323,7 +325,8 @@ export function createAssistantApi(deps: AssistantDeps): Handler {
         if (!allow(userId)) return problem(429, "too_many_requests", "Please wait a moment before asking again.");
         const user = deps.db.prepare("SELECT display_name, preferred_language FROM users WHERE id = ?").get(userId) as { display_name: string; preferred_language: string } | undefined;
         // A real first name only: sign-up stores the phone number as a stand-in until a name is set.
-        const name = user?.display_name && !/\d/.test(user.display_name) ? user.display_name.split(/\s+/)[0] : null;
+        const stored = user?.display_name && !/\d/.test(user.display_name) ? user.display_name.split(/\s+/)[0] : null;
+        const name = body.data.name && !/\d/.test(body.data.name) ? body.data.name : stored;
         let answer: Awaited<ReturnType<Chat["answer"]>> = null;
         try {
           answer = await deps.chat.answer({ text: body.data.text, language: body.data.language ?? (user?.preferred_language === "tw" ? "tw" : undefined), name, history: body.data.history });

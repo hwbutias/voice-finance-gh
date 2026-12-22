@@ -30,7 +30,16 @@ export type Profile = {
   contactsAllowed: boolean;
   /** AUTH-08: recorded as voice consent when given. */
   microphoneAllowed: boolean;
+  /** What the assistant calls the person ("Ama"). Optional; kept on this phone only. */
+  name?: string;
 };
+
+/** A first name or nickname as typed: letters, spaces, apostrophes and hyphens, at most 40. Null if none. */
+export function cleanName(typed: string): string | null {
+  const name = typed.trim().replace(/\s+/g, " ");
+  if (name === "" || name.length > 40 || !/^[\p{L}][\p{L}\p{M} '.-]*$/u.test(name)) return null;
+  return name;
+}
 
 export type CodeCheck = "ok" | "wrong" | "expired" | "too_many_attempts";
 

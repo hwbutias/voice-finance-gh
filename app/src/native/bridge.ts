@@ -36,6 +36,8 @@ export type UssdStatus =
   | "no_permission"
   | "menus_off"
   | "opened"
+  /** 0.3.7+ guided menus: the phone read the screen's options aloud and is listening for the person's choice. */
+  | "choose"
   /** A step the person must do (a one-time code, a final Confirm/Cancel): nothing typed by the app. */
   | "handoff"
   /** MTN said no (limit, funds, wrong number...): nothing sent, never retried. */
@@ -50,7 +52,7 @@ export type UssdDetail = Partial<Record<"clientTxnId" | "error" | "reason" | "na
 
 type NativeEvent =
   | { type: "listen"; id: string; event: "partial" | "final" | "error" | "end"; text?: string; confidence?: number; error?: string }
-  | { type: "tts"; id: string; event: "end" }
+  | { type: "tts"; id: string; event: "end"; error?: string }
   | { type: "voices" }
   | { type: "level"; level: number }
   | { type: "ussd"; id: string; status: UssdStatus; text: string | null; detail?: UssdDetail }
@@ -165,6 +167,12 @@ export function installNative(w: Window & typeof globalThis = window): boolean {
         if (e.type !== "tts" || e.id !== id) return;
         off();
         synth.speaking = false;
+        // 0.3.7+: the phone has no voice for this language. Said once on screen (noPhoneVoice).
+        if (e.error === "no_voice") {
+          phoneVoiceMissing = true;
+          for (const fn of [...missingListeners]) fn();
+          u.onerror?.();
+        }
         u.onend?.();
       });
       api.speak(id, u.text, u.lang || u.voice?.lang || "", u.voice?.name ?? "", u.rate || 1);
@@ -210,6 +218,37 @@ export const MTN_MENUS = {
 } as const;
 
 /** Amount as typed into MTN's menu: "5" or "5.50" cedis. */
+/** The app version is at least major.minor.patch. */
+const atLeast = (version: string | undefined, want: [number, number, number]) => {
+  const v = (version ?? "0").split(".").map((x) => Number.parseInt(x, 10) || 0);
+  for (let i = 0; i < 3; i++) if ((v[i] ?? 0) !== want[i]) return (v[i] ?? 0) > want[i]!;
+  return true;
+};
+/** Guided menus (the phone reads options aloud and listens) arrived in Android 0.3.7. */
+export const canGuide = () => atLeast(nativeStatus()?.version, [0, 3, 7]);
+
+/**
+ * The guided plan for a hand-off the phone doesn't fill in by MTN's declared flows: Telecel, AT,
+ * banks, and MTN's other menus. Only option words the network publishes are given; for every
+ * other screen the person says their choice. Null: not guided (MTN send, balance, *124#, or cash).
+ */
+export function guidedPlan(handoff: UssdHandoff): { menu: string[]; number: string | null; amount: string | null; reference: string | null } | null {
+  if (handoff.purpose === "cash_out" || handoff.purpose === "cash_in") return null;
+  const net = handoff.network ?? "mtn";
+  const send = handoff.purpose === "send" ? handoff.send : null;
+  if (handoff.bank) return { menu: [], number: null, amount: null, reference: null };
+  if (net === "mtn") {
+    if (handoff.purpose === "send" || handoff.purpose === "balance" || handoff.purpose === "airtime_balance") return null;
+    if (handoff.purpose === "bill") return { menu: ["MoMo Pay & Pay Bill", "Pay Bill"], number: null, amount: null, reference: null };
+    if (handoff.purpose === "loan") return { menu: ["Financial Services", "Loans"], number: null, amount: null, reference: null };
+    return { menu: [], number: null, amount: null, reference: null };
+  }
+  const fields = { number: send?.national ?? null, amount: send ? cedisForMenu(send.amount) : null, reference: send ? send.reference || "Payment" : null };
+  if (net === "telecel" && handoff.purpose === "send") return { menu: ["Send Money", "Telecel Cash User"], ...fields };
+  if (net === "telecel" && handoff.purpose === "bill") return { menu: ["Make Payments", "Pay Bill"], ...fields };
+  return { menu: [], ...fields };
+}
+
 export function cedisForMenu(pesewas: number): string {
   return pesewas % 100 === 0 ? String(pesewas / 100) : (pesewas / 100).toFixed(2);
 }
@@ -232,6 +271,11 @@ export type UssdCardWords = {
   pendingCheck: string;
   handoff: string;
   close: string;
+  /** 0.3.7+ guided menus (optional): said before reading options, on a miss, when it can't type it, and for a question. */
+  choose?: string;
+  again?: string;
+  tapIt?: string;
+  answer?: string;
 };
 
 export type UssdRunOptions = {
@@ -283,8 +327,13 @@ export function runNativeUssd(
     if (FINAL.includes(e.status)) off();
   });
   onUpdate({ status: "starting", text: null });
-  if ((handoff.network && handoff.network !== "mtn") || handoff.bank) {
-    // Telecel, AT and banks: the phone dials the code; filling in the menu is MTN-only for now.
+  const guided = guidedPlan(handoff);
+  if (guided && canGuide()) {
+    // 0.3.7+: the phone goes through the menu, choosing published options by their words; anywhere
+    // else it reads the options aloud and types the one the person says. It stops at the PIN.
+    api.runUssd(id, plan({ code: handoff.code, ...guided, guided: true }));
+  } else if (guided) {
+    // An older app: it only dials, and the person goes through the menu.
     api.dial(id, handoff.code);
   } else if (handoff.purpose === "airtime_balance") {
     api.askUssd(id, handoff.code);
@@ -346,3 +395,12 @@ export function findPhoneContacts(name: string, timeoutMs = 20_000): Promise<{ s
 
 /** Whether this app can search the phone's contacts. */
 export const canFindPhoneContacts = () => typeof nativeApi()?.findContacts === "function";
+
+let phoneVoiceMissing = false;
+const missingListeners = new Set<() => void>();
+/** The Android app said the phone has no text-to-speech voice for a reply's language. */
+export const noPhoneVoice = () => phoneVoiceMissing;
+export function onNoPhoneVoice(fn: () => void): () => void {
+  missingListeners.add(fn);
+  return () => missingListeners.delete(fn);
+}

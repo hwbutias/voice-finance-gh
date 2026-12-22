@@ -67,6 +67,8 @@ interface GroqOptions {
   timeoutMs?: number;
   /** Told when Groq couldn't answer and the rules did (for the server log; never the words). */
   onFallback?: (reason: string) => void;
+  /** Told after each Groq answer that was used: which model and how long (never the words). */
+  onAnswered?: (model: string, ms: number) => void;
 }
 
 /** Groq alone: an outcome for every call, never a throw. */
@@ -109,6 +111,7 @@ export function createGroqOnly(options: GroqOptions): Interpreter {
         const first = options.model ?? GROQ_MODEL;
         const second = options.secondModel === undefined ? GROQ_SECOND_MODEL : options.secondModel;
         let model = first;
+        const started = Date.now();
         let answer = await call(input, true, model);
         if (answer.status === 429 && second && second !== first) {
           model = second;
@@ -119,7 +122,9 @@ export function createGroqOnly(options: GroqOptions): Interpreter {
         if (answer.status === 429 || answer.status >= 500) return { ok: false, reason: "busy" };
         if (answer.status !== 200) return { ok: false, reason: "unavailable" };
         if (answer.text === null) return { ok: false, reason: "incomplete" };
-        return { ok: true, proposal: JSON.parse(answer.text) as unknown };
+        const proposal = JSON.parse(answer.text) as unknown;
+        options.onAnswered?.(model, Date.now() - started);
+        return { ok: true, proposal };
       } catch (error) {
         return { ok: false, reason: error instanceof SyntaxError ? "incomplete" : "unavailable" };
       }
@@ -174,5 +179,6 @@ export function groqInterpreterFromEnv(env: NodeJS.ProcessEnv = process.env): In
     apiKey,
     ...(env.GROQ_MODEL?.trim() ? { model: env.GROQ_MODEL.trim() } : {}),
     onFallback: (reason) => console.warn(`Groq couldn't answer (${reason}); the keyword rules answered.`),
+    onAnswered: (model, ms) => console.log(`Groq answered (${model}, ${ms} ms).`),
   });
 }

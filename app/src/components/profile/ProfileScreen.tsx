@@ -9,6 +9,7 @@ import type { Language, Strings } from "../../i18n";
 import type { Profile } from "../../onboarding/flow";
 import { ICON } from "../icon";
 import { setTapSounds, tapSoundsOn } from "../../feedback/tap";
+import { cleanName } from "../../onboarding/flow";
 
 export type ProfileSettings = {
   language: Language;
@@ -31,12 +32,16 @@ type Props = {
   onHidden: (hidden: boolean) => void;
   onVoiceConsent: (on: boolean) => void;
   onSpokenReplies: (on: boolean) => void;
+  /** Change what the assistant calls the person ("" for none). */
+  onName?: (name: string) => void;
   onTextSize: (size: TextSize) => void;
   onSimpleMode: (on: boolean) => void;
   onLowData: (on: boolean) => void;
   onContacts: (on: boolean) => void;
   onManageAccounts: () => void;
   onRecipients: () => void;
+  /** Real mode: MTN, Telecel and AT side by side (components/networks). */
+  onNetworks?: (() => void) | undefined;
   /** FRAUD-001: Safety and scams. */
   onSafety: () => void;
   /** Absent in real mode (agent mode needs the networks' agent service). */
@@ -97,6 +102,8 @@ export function ProfileScreen(props: Props) {
   const defaultAccount = accountsState.accounts.find((a) => a.isDefault && a.status === "connected");
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [tapSounds, setTapSoundsState] = useState(tapSoundsOn);
+  const [nameDraft, setNameDraft] = useState(() => profile?.name ?? "");
+  const [nameSaved, setNameSaved] = useState(false);
   const [closing, setClosing] = useState<"no" | "asking" | "busy" | "payments_in_progress" | "failed">("no");
   const [understood, setUnderstood] = useState(false);
   const closeAccount = async () => {
@@ -140,6 +147,7 @@ export function ProfileScreen(props: Props) {
           </span>
           <div className="min-w-0">
             <p className="text-xs text-muted">{profile ? p.signedInAs : p.notSignedIn}</p>
+            {profile && cleanName(profile.name ?? "") && <p className="text-lg font-semibold" data-testid="profile-name">{cleanName(profile.name ?? "")}</p>}
             {profile && (
               <p className="font-semibold">
                 {phone?.ok ? maskPhone(phone.phone) : "—"} · {p.mode[profile.mode]}
@@ -148,6 +156,51 @@ export function ProfileScreen(props: Props) {
             {!LIVE && <p className="text-xs text-muted">{p.demo}</p>}
           </div>
         </div>
+
+        {profile && props.onName && (
+          <form
+            className="mt-3 rounded-2xl glass p-4"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (nameDraft.trim() !== "" && !cleanName(nameDraft)) return;
+              props.onName!(cleanName(nameDraft) ?? "");
+              setNameSaved(true);
+            }}
+          >
+            <label htmlFor="profile-name-input" className="text-sm font-medium">
+              {p.nameLabel}
+            </label>
+            <div className="mt-2 flex gap-2">
+              <input
+                id="profile-name-input"
+                type="text"
+                maxLength={40}
+                autoComplete="given-name"
+                value={nameDraft}
+                onChange={(e) => {
+                  setNameDraft(e.target.value);
+                  setNameSaved(false);
+                }}
+                placeholder={p.namePlaceholder}
+                className="min-h-11 flex-1 rounded-xl border border-line bg-surface px-3 text-base focus-visible:outline-2 focus-visible:outline-accent"
+              />
+              <button type="submit" className="min-h-11 rounded-xl bg-brand px-4 text-sm font-medium text-white focus-visible:outline-2 focus-visible:outline-accent">
+                {p.nameSave}
+              </button>
+            </div>
+            {nameDraft.trim() !== "" && !cleanName(nameDraft) ? <p className="mt-1 text-sm text-error">{p.nameInvalid}</p> : nameSaved && <p role="status" className="mt-1 text-sm text-success">{p.nameSaved}</p>}
+          </form>
+        )}
+
+        {props.onNetworks && (
+          <button type="button" data-testid="open-networks" onClick={props.onNetworks} className="mt-3 flex min-h-14 w-full items-center justify-between gap-3 rounded-2xl glass px-4 py-3 text-left focus-visible:outline-2 focus-visible:outline-accent">
+            <span>
+              <span className="block font-medium">{t.networks.open}</span>
+              <span className="block text-xs text-muted">{t.networks.openHelp}</span>
+            </span>
+            <ChevronRight {...ICON} size={18} className="text-muted" />
+          </button>
+        )}
 
         <Section title={p.sections.preferences}>
           {segmented(settings.language, [["en", "English"], ["tw", "Twi"]], props.onLanguage, p.language)}

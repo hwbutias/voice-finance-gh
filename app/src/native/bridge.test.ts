@@ -6,10 +6,10 @@ import { pesewas } from "../../../src/money.js";
 
 type Call = [string, ...unknown[]];
 
-function fakePhone() {
+function fakePhone(version = "0.1.0") {
   const calls: Call[] = [];
   const api: NativeApi = {
-    status: () => JSON.stringify({ version: "0.1.0", call: true, mic: true, menus: true }),
+    status: () => JSON.stringify({ version, call: true, mic: true, menus: true }),
     askUssd: (id, code) => void calls.push(["askUssd", id, code]),
     runUssd: (id, plan) => void calls.push(["runUssd", id, JSON.parse(plan)]),
     dial: (id, code) => void calls.push(["dial", id, code]),
@@ -191,6 +191,29 @@ describe("USSD through the phone", () => {
   it("just opens menus it can't fill (*138#, *567#)", () => {
     const { calls } = fakePhone();
     runNativeUssd({ code: "*138#", purpose: "data", send: null }, options, () => {});
+    expect(calls[0]![0]).toBe("dial");
+  });
+
+  it("0.3.7+: Telecel, AT, banks and MTN's other menus are guided, with only published option words", () => {
+    const { calls } = fakePhone("0.3.7");
+    const telecel: UssdHandoff = { code: "*110#", purpose: "send", network: "telecel", send: { amount: pesewas(2000), national: "0201234567", reference: null } };
+    runNativeUssd(telecel, options, () => {});
+    expect(calls[0]![0]).toBe("runUssd");
+    expect(calls[0]![2]).toMatchObject({ code: "*110#", menu: ["Send Money", "Telecel Cash User"], number: "0201234567", amount: "20", reference: "Payment", guided: true });
+    runNativeUssd({ code: "*110#", purpose: "send", network: "at", send: { amount: pesewas(500), national: "0271234567", reference: "Food" } }, options, () => {});
+    expect(calls[1]![2]).toMatchObject({ menu: [], number: "0271234567", amount: "5", guided: true });
+    runNativeUssd({ code: "*170#", purpose: "loan", send: null }, options, () => {});
+    expect(calls[2]![2]).toMatchObject({ menu: ["Financial Services", "Loans"], guided: true });
+    runNativeUssd({ code: "*422#", purpose: "bank_send", send: null, bank: { id: "gcb", name: "GCB Bank", source: "official", transfer: null } }, options, () => {});
+    expect(calls[3]![2]).toMatchObject({ code: "*422#", menu: [], guided: true });
+    // MTN's own declared send flow is unchanged (not guided).
+    runNativeUssd(send, options, () => {});
+    expect(calls[4]![2]).not.toHaveProperty("guided");
+  });
+
+  it("older apps just dial those menus", () => {
+    const { calls } = fakePhone("0.3.6");
+    runNativeUssd({ code: "*110#", purpose: "send", network: "telecel", send: { amount: pesewas(2000), national: "0201234567", reference: null } }, options, () => {});
     expect(calls[0]![0]).toBe("dial");
   });
 
