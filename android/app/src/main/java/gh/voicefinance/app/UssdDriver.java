@@ -146,4 +146,71 @@ public final class UssdDriver {
         String w = normal(wanted);
         return !w.isEmpty() && (o.equals(w) || o.startsWith(w + " "));
     }
+
+    // ---- guided steps: the person says the choice -------------------------------------------------
+
+    private static final String[][] NUMBER_WORDS = {
+        {"1", "one", "first", "baako", "biako"}, {"2", "two", "second", "mmienu", "abien"}, {"3", "three", "third", "mmiensa", "abiesa"},
+        {"4", "four", "fourth", "anan", "nnan"}, {"5", "five", "fifth", "anum", "nnum"}, {"6", "six", "sixth", "nsia"},
+        {"7", "seven", "seventh", "nson"}, {"8", "eight", "eighth", "nwotwe"}, {"9", "nine", "ninth", "nkron"},
+        {"10", "ten", "tenth", "du"}, {"0", "zero", "back"}, {"00", "next", "more"},
+    };
+    private static final java.util.Set<String> FILLER = new java.util.HashSet<>(java.util.Arrays.asList(
+        "the", "a", "an", "to", "my", "i", "want", "option", "number", "choose", "select", "pick", "please", "and", "for", "of", "me", "go", "press", "on"));
+
+    /** The menu options on a screen, in order (number and words). Empty for a question with no menu. */
+    public static List<String[]> options(String screen) {
+        List<String[]> out = new ArrayList<>();
+        for (String line : (screen == null ? "" : screen).split("\\r?\\n")) {
+            Matcher m = OPTION.matcher(line);
+            if (m.matches()) out.add(new String[] {m.group(1), m.group(2)});
+        }
+        return out;
+    }
+
+    /**
+     * What to type for what the person said, on this screen, or null when it's unclear (ask again).
+     * A menu: an option's number ("two", "number 3", "baako") or its words ("airtime", "loan").
+     * A question with no menu: the digits they said (a number or an amount), at most 15.
+     * Never used on a PIN screen: the PIN stop comes first and the microphone is off there.
+     */
+    public static String choiceFor(String spoken, String screen) {
+        if (spoken == null) return null;
+        String said = normal(spoken);
+        List<String[]> opts = options(screen);
+        if (opts.isEmpty()) {
+            String digits = spoken.replaceAll("[^0-9.]", "");
+            if (digits.endsWith(".")) digits = digits.substring(0, digits.length() - 1);
+            return digits.matches("\\d{1,15}(\\.\\d{1,2})?") ? digits : null;
+        }
+        java.util.Set<String> numbers = new java.util.HashSet<>();
+        for (String[] o : opts) numbers.add(o[0]);
+        List<String> words = new ArrayList<>();
+        for (String w : said.split(" ")) if (!w.isEmpty() && !FILLER.contains(w)) words.add(w);
+        // A number on its own ("2", "two", "number two").
+        if (words.size() == 1) {
+            for (String[] row : NUMBER_WORDS) {
+                for (String form : row) if (form.equals(words.get(0)) && numbers.contains(row[0])) return row[0];
+            }
+        }
+        // Otherwise the option whose words match best; a tie is unclear.
+        String best = null;
+        int bestScore = 0;
+        boolean tie = false;
+        for (String[] o : opts) {
+            java.util.Set<String> label = new java.util.HashSet<>(java.util.Arrays.asList(normal(o[1]).split(" ")));
+            int score = 0;
+            for (String w : words) if (w.length() > 1 && !FILLER.contains(w) && label.contains(w)) score++;
+            if (score > bestScore) { best = o[0]; bestScore = score; tie = false; }
+            else if (score == bestScore && score > 0) tie = true;
+        }
+        return bestScore > 0 && !tie ? best : null;
+    }
+
+    /** The options as one line to read aloud: "1, Airtime. 2, Data bundles." */
+    public static String spokenOptions(String screen) {
+        StringBuilder b = new StringBuilder();
+        for (String[] o : options(screen)) b.append(o[0]).append(", ").append(o[1]).append(". ");
+        return b.toString().trim();
+    }
 }

@@ -50,6 +50,8 @@ public class UssdService extends AccessibilityService implements UssdSession.Sta
     private static final Pattern NOT_SEND = Pattern.compile("cancel|dismiss|close|end", Pattern.CASE_INSENSITIVE);
 
     private static volatile boolean running = false;
+    /** The connected service, for a spoken choice from the app (guided steps). Main thread only. */
+    private static UssdService instance;
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Runnable check = this::checkScreen;
@@ -69,6 +71,7 @@ public class UssdService extends AccessibilityService implements UssdSession.Sta
     @Override
     protected void onServiceConnected() {
         running = true;
+        instance = this;
         TestLog.init(this);
         UssdLog.i("UssdService", "connected (Fill in MTN menus is on)");
         tts = new TextToSpeech(this, status -> ttsReady = status == TextToSpeech.SUCCESS);
@@ -159,6 +162,7 @@ public class UssdService extends AccessibilityService implements UssdSession.Sta
     @Override
     public boolean onUnbind(android.content.Intent intent) {
         running = false;
+        instance = null;
         UssdSession.setStarter(null);
         hideCard();
         if (tts != null) tts.shutdown();
@@ -218,6 +222,12 @@ public class UssdService extends AccessibilityService implements UssdSession.Sta
             main.postDelayed(hideCard, 15_000);
             return;
         }
+        if (s.stage == UssdSession.Stage.AWAIT_CHOICE) {
+            // The person tapped the choice themselves: carry on from the new screen.
+            s.stage = UssdSession.Stage.DRIVING;
+            s.choiceScreen = null;
+            UssdSession.report(s.id, "filling", null);
+        }
         boolean password = hasPassword(root);
         UssdDriver.Action action = s.driver.next(text, password); // the PIN firewall: always first
         // Never the typed value or anything from a PIN screen: only what was decided.
@@ -250,12 +260,79 @@ public class UssdService extends AccessibilityService implements UssdSession.Sta
                 }
                 // fall through: no box to type in
             default:
+                if (s.guided && box != null && !password) {
+                    askChoice(s, text);
+                    break;
+                }
                 UssdSession.report(s.id, "lost", text);
                 showCard(s.words.title, s.words.lost + "\n" + text);
                 say(s, s.words.lost);
                 UssdSession.end();
                 main.postDelayed(hideCard, 15_000);
         }
+    }
+
+    // ---- guided steps ------------------------------------------------------------------------------
+
+    /**
+     * A screen the plan doesn't cover (a menu or a question): show it and let the person say the
+     * choice; the app reads it out and listens (MainActivity, on "choose"). Never a PIN screen: the
+     * PIN stop came first.
+     */
+    private void askChoice(UssdSession s, String text) {
+        s.stage = UssdSession.Stage.AWAIT_CHOICE;
+        s.choiceScreen = text;
+        s.choiceTries = 0;
+        s.extend();
+        boolean menu = !UssdDriver.options(text).isEmpty();
+        UssdLog.i("UssdService", "guided: asking (" + (menu ? UssdDriver.options(text).size() + " options" : "a question") + ")");
+        UssdSession.report(s.id, "choose", text);
+        showCard(s.words.title, (menu ? s.words.choose : s.words.answer) + "\n" + text);
+    }
+
+    /**
+     * What the person said for the waiting guided step. "typed" (done), "again" (unclear, ask
+     * again), "tap" (they should tap it themselves) or "none" (nothing waiting).
+     */
+    public static String choose(String spoken) {
+        UssdService svc = instance;
+        UssdSession s = UssdSession.active();
+        if (svc == null || s == null || s.stage != UssdSession.Stage.AWAIT_CHOICE || s.choiceScreen == null) return "none";
+        return svc.applyChoice(s, spoken);
+    }
+
+    /** No way to listen: ask the person to tap their choice on the screen. */
+    public static void tapIt() {
+        UssdService svc = instance;
+        UssdSession s = UssdSession.active();
+        if (svc != null && s != null && s.stage == UssdSession.Stage.AWAIT_CHOICE) svc.showCard(s.words.title, s.words.tapIt + "\n" + s.choiceScreen);
+    }
+
+    private String applyChoice(UssdSession s, String spoken) {
+        String reply = UssdDriver.choiceFor(spoken, s.choiceScreen);
+        if (reply == null) {
+            s.choiceTries++;
+            if (s.choiceTries >= 3) {
+                showCard(s.words.title, s.words.tapIt + "\n" + s.choiceScreen);
+                return "tap";
+            }
+            return "again";
+        }
+        AccessibilityNodeInfo root = getRootInActiveWindow();
+        if (root == null || !isPhone(root.getPackageName())) return "tap";
+        if (!screenText(root).equals(s.choiceScreen)) return "none"; // moved on meanwhile
+        if (hasPassword(root)) return "tap"; // never type into a PIN box
+        AccessibilityNodeInfo box = find(root, true);
+        if (box == null || !type(root, box, reply)) return "tap";
+        String label = reply;
+        for (String[] o : UssdDriver.options(s.choiceScreen)) if (o[0].equals(reply)) label = o[1];
+        boolean menu = !UssdDriver.options(s.choiceScreen).isEmpty();
+        UssdLog.i("UssdService", "guided: typed the " + (menu ? "option" : "answer"));
+        s.stage = UssdSession.Stage.DRIVING;
+        s.choiceScreen = null;
+        addStep(s, menu ? s.words.chose.replace("{x}", label) : reply);
+        UssdSession.report(s.id, "filling", null);
+        return "typed";
     }
 
     // ---- declared flows (MtnFlowRegistry) --------------------------------------------------------

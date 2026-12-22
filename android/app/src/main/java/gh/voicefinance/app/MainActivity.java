@@ -7,6 +7,7 @@ import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -142,7 +143,10 @@ public class MainActivity extends Activity implements UssdSession.Listener {
         });
         tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
             @Override public void onStart(String id) {}
-            @Override public void onDone(String id) { emit(event("tts").putSafe("id", id).putSafe("event", "end")); }
+            @Override public void onDone(String id) {
+                if (GUIDE.equals(id)) { main.post(MainActivity.this::listenForChoice); return; }
+                emit(event("tts").putSafe("id", id).putSafe("event", "end"));
+            }
             @Override public void onError(String id) { emit(event("tts").putSafe("id", id).putSafe("event", "end")); }
         });
         UssdSession.setListener(this);
@@ -162,6 +166,7 @@ public class MainActivity extends Activity implements UssdSession.Listener {
         UssdSession.setListener(null);
         smsConsent.release();
         if (recognizer != null) recognizer.destroy();
+        if (guideRecognizer != null) guideRecognizer.destroy();
         if (tts != null) tts.shutdown();
         web.destroy();
         super.onDestroy();
@@ -236,6 +241,7 @@ public class MainActivity extends Activity implements UssdSession.Listener {
     @Override
     public void onUssdDetail(String id, String status, String text, Map<String, String> detail) {
         if ("pin".equals(status)) main.post(this::micOffForPin);
+        if ("choose".equals(status) && text != null) main.post(() -> guideChoice(text, false));
         Event e = event("ussd").putSafe("id", id).putSafe("status", status).putSafe("text", text);
         if (detail != null && !detail.isEmpty()) e.putSafe("detail", new JSONObject(detail));
         emit(e);
@@ -417,15 +423,96 @@ public class MainActivity extends Activity implements UssdSession.Listener {
     }
 
     /** What the page can call. Every method checks the page is the app's own site. */
+    /**
+     * A short click and buzz for each tap. The view's own haptic and sound effects only work when the
+     * phone's "touch sounds" and "touch vibration" settings are on (often off on Samsung), so this
+     * asks the vibrator and the system click sound directly. The click still follows silent mode.
+     */
+    private void tapFeedback() {
+        try {
+            android.os.Vibrator v = Build.VERSION.SDK_INT >= 31
+                ? getSystemService(android.os.VibratorManager.class).getDefaultVibrator()
+                : getSystemService(android.os.Vibrator.class);
+            if (v != null && v.hasVibrator()) {
+                if (Build.VERSION.SDK_INT >= 29) v.vibrate(android.os.VibrationEffect.createPredefined(android.os.VibrationEffect.EFFECT_CLICK));
+                else v.vibrate(android.os.VibrationEffect.createOneShot(20, android.os.VibrationEffect.DEFAULT_AMPLITUDE));
+            }
+        } catch (RuntimeException ignored) {
+            // No vibrator, or not allowed: the click alone.
+        }
+        android.media.AudioManager audio = getSystemService(android.media.AudioManager.class);
+        if (audio != null) audio.playSoundEffect(android.media.AudioManager.FX_KEY_CLICK, 0.6f);
+    }
+
+    // ---- guided USSD steps: read the options out, listen for the choice --------------------------
+
+    private static final String GUIDE = "guide";
+    private SpeechRecognizer guideRecognizer;
+    private String guideScreen;
+
+    /** A screen the plan doesn't cover: say the options (or the question), then listen. */
+    private void guideChoice(String screen, boolean again) {
+        UssdSession s = UssdSession.active();
+        if (s == null || s.stage != UssdSession.Stage.AWAIT_CHOICE) return;
+        guideScreen = screen;
+        boolean menu = !UssdDriver.options(screen).isEmpty();
+        String say = again ? s.words.again
+            : menu ? s.words.choose + " " + UssdDriver.spokenOptions(screen)
+            : UssdDriver.withoutPinQuestion(screen) + ". " + s.words.answer;
+        if (s.speak && ttsReady) {
+            tts.setLanguage(Locale.UK);
+            tts.speak(SpokenMoney.say(say), TextToSpeech.QUEUE_FLUSH, null, GUIDE);
+        } else {
+            listenForChoice();
+        }
+    }
+
+    /** One spoken answer for the waiting step (menu labels are in English on the networks' menus). */
+    private void listenForChoice() {
+        UssdSession s = UssdSession.active();
+        if (s == null || s.stage != UssdSession.Stage.AWAIT_CHOICE || UssdSession.pausedAtPin()) return;
+        if (!granted(Manifest.permission.RECORD_AUDIO) || !SpeechRecognizer.isRecognitionAvailable(this)) {
+            UssdService.tapIt(); // no microphone: the card asks them to tap it
+            return;
+        }
+        if (guideRecognizer == null) {
+            guideRecognizer = SpeechRecognizer.createSpeechRecognizer(this);
+            guideRecognizer.setRecognitionListener(new RecognitionListener() {
+                @Override public void onReadyForSpeech(Bundle b) {}
+                @Override public void onBeginningOfSpeech() {}
+                @Override public void onRmsChanged(float db) {}
+                @Override public void onBufferReceived(byte[] b) {}
+                @Override public void onEndOfSpeech() {}
+                @Override public void onEvent(int t, Bundle b) {}
+                @Override public void onPartialResults(Bundle b) {}
+                @Override public void onResults(Bundle b) {
+                    ArrayList<String> heard = b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+                    afterChoice(UssdService.choose(heard == null || heard.isEmpty() ? "" : heard.get(0)));
+                }
+                @Override public void onError(int error) { afterChoice(UssdService.choose("")); }
+            });
+        }
+        Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+        i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+        i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en-GH");
+        i.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
+        try {
+            guideRecognizer.startListening(i);
+        } catch (RuntimeException e) {
+            afterChoice(UssdService.choose(""));
+        }
+    }
+
+    private void afterChoice(String outcome) {
+        if ("again".equals(outcome) && guideScreen != null) guideChoice(guideScreen, true);
+    }
+
     final class Bridge {
 
         /** A tap on a button: the phone's own click sound and a light buzz (both follow the phone's touch settings). */
         @JavascriptInterface
         public void tap() {
-            main.post(() -> {
-                web.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY);
-                web.playSoundEffect(android.view.SoundEffectConstants.CLICK);
-            });
+            main.post(MainActivity.this::tapFeedback);
         }
 
         @JavascriptInterface
@@ -435,6 +522,7 @@ public class MainActivity extends Activity implements UssdSession.Listener {
                 .putSafe("call", granted(Manifest.permission.CALL_PHONE))
                 .putSafe("mic", granted(Manifest.permission.RECORD_AUDIO))
                 .putSafe("menus", UssdService.isOn())
+                .putSafe("tts", ttsReady)
                 .toString();
         }
 
@@ -501,10 +589,17 @@ public class MainActivity extends Activity implements UssdSession.Listener {
                         words.pendingCheck = w.optString("pendingCheck", words.pendingCheck);
                         words.handoff = w.optString("handoff", words.handoff);
                         words.close = w.optString("close", words.close);
+                        words.choose = w.optString("choose", words.choose);
+                        words.again = w.optString("again", words.again);
+                        words.tapIt = w.optString("tapIt", words.tapIt);
+                        words.answer = w.optString("answer", words.answer);
                     }
                     boolean speak = p.optBoolean("speak", false);
                     boolean speakResult = p.optBoolean("speakResult", false);
                     boolean readOnly = p.optBoolean("readOnly", false);
+                    // Guided (default): screens the plan doesn't cover are read out and the person
+                    // says the choice, so any menu option works (airtime, loans, other networks).
+                    boolean guided = p.optBoolean("guided", true);
                     MtnFlowRunner runner;
                     try {
                         runner = flowRunner(MainActivity.this, p.optJSONObject("flow"));
@@ -525,7 +620,8 @@ public class MainActivity extends Activity implements UssdSession.Listener {
                     }
                     UssdLog.i("App", "run " + code + " flow=" + (runner != null ? runner.getIntent().getClass().getSimpleName() : "menu") + " readOnly=" + readOnly);
                     withCall(() -> {
-                        UssdSession.start(id, plan, words, speak, speakResult, readOnly, runner);
+                        UssdSession started = UssdSession.start(id, plan, words, speak, speakResult, readOnly, runner);
+                        started.guided = runner == null && !readOnly && guided;
                         Map<String, String> detail = new HashMap<>();
                         if (runner != null) detail.put("clientTxnId", runner.getIntent().getClientTxnId());
                         call(code, () -> onUssdDetail(id, "filling", null, detail), () -> {
@@ -638,7 +734,7 @@ public class MainActivity extends Activity implements UssdSession.Listener {
         public void speak(String id, String text, String lang, String voiceName, float rate) {
             main.post(() -> {
                 if (!onOurPage() || !ttsReady) {
-                    emit(event("tts").putSafe("id", id).putSafe("event", "end"));
+                    emit(event("tts").putSafe("id", id).putSafe("event", "end").putSafe("error", "no_engine"));
                     return;
                 }
                 Voice chosen = null;
@@ -647,7 +743,13 @@ public class MainActivity extends Activity implements UssdSession.Listener {
                 } catch (Exception ignored) {
                 }
                 if (chosen != null) tts.setVoice(chosen);
-                else if (lang != null && !lang.isEmpty()) tts.setLanguage(Locale.forLanguageTag(lang));
+                else if (lang != null && !lang.isEmpty() && tts.setLanguage(Locale.forLanguageTag(lang)) < 0) {
+                    // No voice for this language on the phone (Twi usually): say so, so the page can
+                    // use the server's voice instead of reading Twi in an English accent, or nothing.
+                    UssdLog.i("App", "speak: no phone voice for " + lang);
+                    emit(event("tts").putSafe("id", id).putSafe("event", "end").putSafe("error", "no_voice"));
+                    return;
+                }
                 tts.setSpeechRate(rate > 0 ? rate : 1f);
                 tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, id);
             });
