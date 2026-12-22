@@ -156,6 +156,8 @@ export function VoiceScreen({ session, t, language, onClose, startTyping = false
     const h = state.ussd;
     if (!h || opened.current === h) return;
     opened.current = h;
+    // Cash happens with an agent: nothing is dialled by itself (the card's button opens the menu if needed).
+    if (h.purpose === "cash_out" || h.purpose === "cash_in") return;
     const speakOut = canSpeak && !muted;
     const native = runNativeUssd(
       h,

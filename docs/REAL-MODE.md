@@ -134,3 +134,13 @@ Hubtel and the lawyer confirm the money flow.
   bank, GIP). Their bank's USSD must be set up for their account. PINs go only into the bank's screen.
 - The Android app dials the bank code; it never fills in a bank's menu. No banking app is ever opened,
   logged into or tapped by the app.
+
+### Cash with agents (before a payment partner)
+
+- "Withdraw 200 cedis" / "Deposit 50 cedis" show the safe way with an authorised agent of the person's
+  own network: approve only on your own phone and only your amount, count the cash, wait for the
+  network's own message. Nothing is dialled by itself; cash-out has a button to open the MoMo menu if
+  the agent asks the person to start it.
+- No network publishes its cash-out menu steps, so none are given. Telecel's ATM cash-out (*110# →
+  Withdraw Cash → From ATM, voucher for 10 minutes, Ecobank and Absa ATMs) is shown on Telecel.
+- No agent list or map: no network shares one with the app, and none is made up.

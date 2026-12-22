@@ -1479,7 +1479,21 @@ const en = {
       noteBox: "Type the reference",
     },
     ussd: {
-      titles: { send: "Send with your MTN MoMo menu", balance: "Check your MoMo balance", momo: "Use your MTN MoMo menu", airtime_balance: "Check your airtime", data: "Buy data", mashup: "MTN Mashup", bill: "Pay a bill with your MTN MoMo menu", bank_send: "Send with your bank's menu", bank_balance: "Check your bank balance" },
+      titles: { send: "Send with your MTN MoMo menu", balance: "Check your MoMo balance", momo: "Use your MTN MoMo menu", airtime_balance: "Check your airtime", data: "Buy data", mashup: "MTN Mashup", bill: "Pay a bill with your MTN MoMo menu", bank_send: "Send with your bank's menu", bank_balance: "Check your bank balance", cash_out: "Cash out at an MTN MoMo agent", cash_in: "Deposit cash at an MTN MoMo agent" },
+      // The safe way with an agent. The networks don't publish their cash-out menu steps, so none are given.
+      cashOutSteps: [
+        "Go to an authorised MTN MoMo agent (a branded kiosk or shop). Tell them the amount; never tell anyone your PIN.",
+        "Approve only on your own phone, and only for the amount you asked for. Read the agent's name and the amount before you type your PIN.",
+        "Count the cash before you leave, and wait for MTN's own confirmation message (from MTN, not from the agent's phone).",
+      ],
+      cashInSteps: [
+        "Go to an authorised MTN MoMo agent. Give the cash and your own number; the agent sends it to your wallet.",
+        "Check the number the agent types before they send.",
+        "Wait for MTN's own confirmation message before you leave (from MTN, not from the agent's phone). No PIN is needed to receive.",
+      ],
+      cashOutMenu: "If the agent asks you to start the withdrawal yourself, open your MoMo menu and follow MTN's prompts.",
+      telecelAtm: "Telecel Cash also does cash from an ATM without a card: *110# → Withdraw Cash → From ATM gives a voucher for 10 minutes, at Ecobank and Absa ATMs. Generate it only when you're at the ATM, and never share it.",
+      noAgentList: "I can't show nearby agents yet: no network shares its agent list with this app.",
       toBank: "To bank",
       accountNumber: "Account number",
       bankFollow: (bank: string) => `Tap the button, press call, and follow ${bank}'s menu: choose a transfer to another bank (GIP), then type the bank, account number and amount below when asked.`,
@@ -3045,7 +3059,20 @@ const tw: Strings = {
     total: "Ne nyinaa",
     confirmAndAuthorise: "Si so dua na pene so",
     ussd: {
-      titles: { send: "Fa wo MTN MoMo menu soma", balance: "Hwɛ wo MoMo sika", momo: "Fa wo MTN MoMo menu yɛ", airtime_balance: "Hwɛ wo credit", data: "Tɔ data", mashup: "MTN Mashup", bill: "Fa wo MTN MoMo menu tua ka", bank_send: "Fa wo bank menu soma", bank_balance: "Hwɛ wo bank sika" },
+      titles: { send: "Fa wo MTN MoMo menu soma", balance: "Hwɛ wo MoMo sika", momo: "Fa wo MTN MoMo menu yɛ", airtime_balance: "Hwɛ wo credit", data: "Tɔ data", mashup: "MTN Mashup", bill: "Fa wo MTN MoMo menu tua ka", bank_send: "Fa wo bank menu soma", bank_balance: "Hwɛ wo bank sika", cash_out: "Yi sika wɔ MTN MoMo agent hɔ", cash_in: "De sika gu mu wɔ MTN MoMo agent hɔ" },
+      cashOutSteps: [
+        "Kɔ MTN MoMo agent a wɔama no tumi (kiosk anaa shop a ne din wɔ so). Ka sika dodoɔ no kyerɛ no; mma obiara wo PIN da.",
+        "Pene so wɔ wo ankasa fon so nko ara, na sika dodoɔ a wobisaeɛ no nko ara. Kenkan agent no din ne sika dodoɔ no ansa na woakyerɛw wo PIN.",
+        "Kan sika no ansa na woafi hɔ, na twɛn MTN ankasa nkra (firi MTN, ɛnyɛ agent no fon).",
+      ],
+      cashInSteps: [
+        "Kɔ MTN MoMo agent a wɔama no tumi. Ma no sika no ne wo nɔma; agent no de bɛkɔ wo wallet mu.",
+        "Hwɛ nɔma a agent no kyerɛw no ansa na ɔde akɔ.",
+        "Twɛn MTN ankasa nkra ansa na woafi hɔ (firi MTN, ɛnyɛ agent no fon). Wonhia PIN sɛ wobɛgye sika.",
+      ],
+      cashOutMenu: "Sɛ agent no ka sɛ wo ara nhyɛ aseɛ a, bue wo MoMo menu na di MTN nkyerɛkyerɛ akyi.",
+      telecelAtm: "Telecel Cash nso ma wotumi yi sika wɔ ATM a card nnim: *110# → Withdraw Cash → From ATM de voucher ma wo simma 10, wɔ Ecobank ne Absa ATM so. Yɛ no berɛ a woduru ATM no ho nko ara, na mma obiara.",
+      noAgentList: "Mintumi nkyerɛ agent a wɔbɛn wo nnya: network biara mfaa ne agent list mmaa app yi.",
       toBank: "Kɔ bank",
       accountNumber: "Account nɔma",
       bankFollow: (bank: string) => `Mia button no, frɛ, na di ${bank} menu akyi: paw sika a ɛkɔ bank foforɔ so (GIP), na kyerɛw bank, account nɔma ne sika dodoɔ a ɛwɔ aseɛ ha no berɛ a wɔbisa.`,
@@ -3489,6 +3516,14 @@ function replyText(message: AssistantMessage, language: Language, n: number): st
       switch (h.purpose) {
         case "balance":
           return en ? `Your balance is in your MTN MoMo menu. Tap “Open *170#” and follow MTN's prompts.${pin}` : `Wo sika wɔ wo MTN MoMo menu mu. Mia “Bue *170#” na di MTN nkyerɛkyerɛ akyi.${pin}`;
+        case "cash_out":
+          return en
+            ? `To cash out${h.cash?.amount ? ` ${formatCedis(h.cash.amount)}` : ""}, go to an authorised MTN MoMo agent. Approve only on your own phone, for only the amount you asked for, and wait for MTN's own message before you leave. The steps are on the card.`
+            : `Sɛ wobɛyi${h.cash?.amount ? ` ${formatCedis(h.cash.amount)}` : ""} a, kɔ MTN MoMo agent a wɔama no tumi. Pene so wɔ wo ankasa fon so nko ara, sika dodoɔ a wobisaeɛ no nko ara, na twɛn MTN ankasa nkra ansa na woafi hɔ. Anammɔn no wɔ card no so.`;
+        case "cash_in":
+          return en
+            ? `To deposit${h.cash?.amount ? ` ${formatCedis(h.cash.amount)}` : ""}, give the cash and your number to an authorised MTN MoMo agent, check the number they type, and wait for MTN's own message. You don't need your PIN to receive.`
+            : `Sɛ wobɛde${h.cash?.amount ? ` ${formatCedis(h.cash.amount)}` : ""} agu mu a, ma MTN MoMo agent a wɔama no tumi sika no ne wo nɔma, hwɛ nɔma a ɔkyerɛw no, na twɛn MTN ankasa nkra. Wonhia PIN sɛ wobɛgye sika.`;
         case "airtime_balance":
           return en ? `Tap “Open ${h.code}”. MTN shows your airtime balance on your screen.` : `Mia “Bue ${h.code}”. MTN bɛkyerɛ wo credit dodoɔ wɔ wo screen so.`;
         case "data":
@@ -3533,7 +3568,7 @@ function replyText(message: AssistantMessage, language: Language, n: number): st
         ? `Got it: ${networkName(message.network, true)}. I'll use its menu from now on. To change it, say “My network is MTN”, “Telecel” or “AT”.`
         : `Mate: ${networkName(message.network, true)}. Mede ne menu bɛdi dwuma firi seesei. Sɛ wopɛ sɛ wosesa a, ka “Me network ne MTN”, “Telecel” anaa “AT”.`;
     case "ussd_not_on_network": {
-      const what = { send: "sending", balance: "your balance", momo: "the MoMo menu", airtime_balance: "checking airtime", data: "data bundles", mashup: "Mashup bundles", bill: "paying bills", bank_send: "bank transfers", bank_balance: "bank balance" }[message.purpose];
+      const what = { send: "sending", balance: "your balance", momo: "the MoMo menu", airtime_balance: "checking airtime", data: "data bundles", mashup: "Mashup bundles", bill: "paying bills", bank_send: "bank transfers", bank_balance: "bank balance", cash_out: "cash out", cash_in: "deposits" }[message.purpose];
       return en
         ? `I don't have a confirmed ${networkName(message.network)} code for ${what} yet, so I won't guess one. Try ${networkName(message.network, true)}'s own menu, ${ussdCode("momo", message.network)}.`
         : `Minnya ${networkName(message.network)} code a wɔasi so dua ama yei, enti merenhyɛ da nka bi. Sɔ ${networkName(message.network, true)} menu, ${ussdCode("momo", message.network)}.`;

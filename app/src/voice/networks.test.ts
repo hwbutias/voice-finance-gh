@@ -139,3 +139,22 @@ describe("bills through the network's own menu", () => {
     expect(assistantText(last(telecel.voice)!, "en")).toMatch(/Make Payments.*Pay Bill/);
   });
 });
+
+describe("cash with an agent", () => {
+  it("withdraw: the safe steps for the person's network, nothing dialled by itself, no made-up menu", async () => {
+    const answer: TextAnswer = { ok: true, draft: draft({ intent: "cash_out", amount_minor: 20000, recipient: null }) };
+    const { voice } = make("mtn", answer);
+    await voice.ask("withdraw 200 cedis");
+    expect(last(voice)).toMatchObject({ kind: "ussd", handoff: { purpose: "cash_out", code: "*170#", cash: { amount: 20000 } } });
+    expect(assistantText(last(voice)!, "en")).toMatch(/authorised MTN MoMo agent.*only the amount you asked for/);
+    const telecel = make("telecel", answer);
+    await telecel.voice.ask("withdraw 200 cedis");
+    expect(assistantText(last(telecel.voice)!, "en")).toMatch(/Telecel Cash agent/);
+  });
+  it("deposit: no PIN needed to receive", async () => {
+    const { voice } = make("at", { ok: true, draft: draft({ intent: "cash_in", amount_minor: 5000, recipient: { type: "self" } }) });
+    await voice.ask("deposit 50 cedis");
+    expect(last(voice)).toMatchObject({ kind: "ussd", handoff: { purpose: "cash_in", network: "at" } });
+    expect(assistantText(last(voice)!, "en")).toMatch(/AT Money agent.*don't need your PIN/);
+  });
+});

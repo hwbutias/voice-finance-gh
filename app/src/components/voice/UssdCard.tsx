@@ -87,6 +87,7 @@ export function UssdCard({
       </button>
     );
   const checklist = checklistFor(handoff);
+  if (handoff.purpose === "cash_out" || handoff.purpose === "cash_in") return <CashCard handoff={handoff} t={t} />;
   if (handoff.bank) return <BankCard handoff={handoff} bank={handoff.bank} t={t} copyButton={copyButton} />;
   const steps = handoff.purpose === "bill" ? u.billSteps[net] : null;
   const billSteps = steps ? steps(handoff.bill?.biller ?? u.theBill) : null;
@@ -437,6 +438,46 @@ function BankCard({
       </p>
       {u.bankSource[bank.source] && <p className="mt-1 text-xs text-muted" data-testid="ussd-bank-source">{u.bankSource[bank.source]}</p>}
       {!inNativeApp() && <p className="mt-1 text-xs text-muted">{u.iphone(handoff.code)}</p>}
+    </section>
+  );
+}
+
+/** Cash with an authorised agent of the person's own network: the safe way, no made-up menu steps. */
+function CashCard({ handoff, t }: { handoff: UssdHandoff; t: Strings }) {
+  const u = stringsForNetwork(t.voice.ussd, handoff.network);
+  const out = handoff.purpose === "cash_out";
+  const amount = handoff.cash?.amount ?? null;
+  return (
+    <section aria-label={u.titles[handoff.purpose]} data-testid="ussd-card" className="rounded-2xl border border-line bg-surface p-4">
+      <h2 className="font-semibold">{u.titles[handoff.purpose]}</h2>
+      {amount !== null && (
+        <p className="mt-2 text-sm">
+          <span className="text-muted">{u.amount}: </span>
+          <span className="font-medium tabular-nums">{formatCedis(amount)}</span>
+        </p>
+      )}
+      <ol className="mt-3 list-decimal space-y-1 pl-5 text-sm" data-testid="cash-steps">
+        {(out ? u.cashOutSteps : u.cashInSteps).map((step, i) => (
+          <li key={i}>{step}</li>
+        ))}
+      </ol>
+      {out && (
+        <>
+          <p className="mt-3 text-sm text-muted">{u.cashOutMenu}</p>
+          <a
+            href={telLink(handoff.code)}
+            className="mt-2 inline-flex min-h-11 items-center gap-2 text-sm font-medium underline"
+          >
+            <Phone {...ICON} size={16} />
+            {u.open(handoff.code)}
+          </a>
+        </>
+      )}
+      {out && handoff.network === "telecel" && <p className="mt-2 text-xs text-muted" data-testid="telecel-atm">{t.voice.ussd.telecelAtm}</p>}
+      <p className="mt-3 flex gap-2 text-xs text-muted">
+        <ShieldCheck {...ICON} size={16} className="shrink-0 text-success" />
+        {u.noAgentList}
+      </p>
     </section>
   );
 }

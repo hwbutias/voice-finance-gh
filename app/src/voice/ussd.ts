@@ -24,7 +24,7 @@
 
 import type { Pesewas } from "../../../src/money.js";
 
-export type UssdPurpose = "send" | "balance" | "momo" | "airtime_balance" | "data" | "mashup" | "bill" | "bank_send" | "bank_balance";
+export type UssdPurpose = "send" | "balance" | "momo" | "airtime_balance" | "data" | "mashup" | "bill" | "bank_send" | "bank_balance" | "cash_out" | "cash_in";
 
 /** The network the person's mobile money is on. */
 export type MomoNetwork = "mtn" | "telecel" | "at";
@@ -37,6 +37,8 @@ export type UssdHandoff = {
   send: { amount: Pesewas; national: string; reference: string | null } | null;
   /** Only for "bill": who it's for and what to type, as the person said them. */
   bill?: { biller: string | null; account: string | null; amount: Pesewas | null };
+  /** Only for "cash_out" and "cash_in": the amount, if said. */
+  cash?: { amount: Pesewas | null };
   /** Only for "bank_send" and "bank_balance": the person's own bank's menu, and what to type. */
   bank?: { id: string; name: string; source: "official" | "press" | "third_party"; transfer: { toBank: string; account: string; amount: Pesewas } | null };
   /** Whose menu; missing means MTN (hand-offs made before other networks existed). */
@@ -45,9 +47,9 @@ export type UssdHandoff = {
 
 /** Each network's confirmed codes; a purpose missing here isn't offered on that network. */
 const CODES: Record<MomoNetwork, Partial<Record<UssdPurpose, string>>> = {
-  mtn: { send: "*170#", balance: "*170#", momo: "*170#", airtime_balance: "*124#", data: "*138#", mashup: "*567#", bill: "*170#" },
-  telecel: { send: "*110#", balance: "*110#", momo: "*110#", data: "*700#", bill: "*110#" },
-  at: { send: "*110#", balance: "*110#", momo: "*110#", airtime_balance: "*504#", data: "*111#", bill: "*110#" },
+  mtn: { send: "*170#", balance: "*170#", momo: "*170#", airtime_balance: "*124#", data: "*138#", mashup: "*567#", bill: "*170#", cash_out: "*170#", cash_in: "*170#" },
+  telecel: { send: "*110#", balance: "*110#", momo: "*110#", data: "*700#", bill: "*110#", cash_out: "*110#", cash_in: "*110#" },
+  at: { send: "*110#", balance: "*110#", momo: "*110#", airtime_balance: "*504#", data: "*111#", bill: "*110#", cash_out: "*110#", cash_in: "*110#" },
 };
 
 export function ussdCode(purpose: UssdPurpose, network: MomoNetwork = "mtn"): string {

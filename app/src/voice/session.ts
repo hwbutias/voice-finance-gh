@@ -820,6 +820,8 @@ export class VoiceSession {
     // "Cancel that": stop, nothing is sent.
     if (intent.intent === "cancel_action") return this.cancel();
     if (intent.intent === "cash_out" || intent.intent === "cash_in") {
+      // No partner: cash with an authorised agent of the person's own network, the safe way.
+      if (this.unavailable.has("cash") && this.ussd) return this.offerUssd(run, intent.intent, null, undefined, { amount: intent.amountMinor });
       if (this.unavailable.has("cash")) return this.speak(run, { kind: "not_available_yet", feature: "cash" }, "ready");
       return this.speak(run, { kind: "cash_handoff", item: summarise(intent) }, "ready", { cashHandoff: { kind: intent.intent, amount: intent.amountMinor } });
     }
@@ -957,10 +959,10 @@ export class VoiceSession {
   }
 
   /** Open the person's MTN menu: the card shows the code, the details to type and MTN's steps. */
-  private offerUssd(run: number, purpose: UssdPurpose, send: UssdHandoff["send"], bill?: UssdHandoff["bill"]): Promise<void> {
+  private offerUssd(run: number, purpose: UssdPurpose, send: UssdHandoff["send"], bill?: UssdHandoff["bill"], cash?: UssdHandoff["cash"]): Promise<void> {
     return this.withNetwork(run, (r, network) => {
       if (!ussdAvailable(purpose, network)) return this.speak(r, { kind: "ussd_not_on_network", purpose, network }, "ready");
-      const handoff: UssdHandoff = { code: ussdCode(purpose, network), purpose, send, ...(bill ? { bill } : {}), ...(network !== "mtn" ? { network } : {}) };
+      const handoff: UssdHandoff = { code: ussdCode(purpose, network), purpose, send, ...(bill ? { bill } : {}), ...(cash ? { cash } : {}), ...(network !== "mtn" ? { network } : {}) };
       return this.speak(r, { kind: "ussd", handoff }, "ready", { ussd: handoff });
     });
   }
