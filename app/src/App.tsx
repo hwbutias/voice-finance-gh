@@ -107,7 +107,7 @@ function fromQuery<T extends string>(key: string, allowed: readonly T[]): T | nu
 
 export function App() {
   const [theme, setTheme] = useState<Theme>(
-    () => fromQuery("theme", ["light", "dark"] as const) ?? stored("brandTheme", ["light", "dark"] as const, "light"),
+    () => fromQuery("theme", ["light", "dark"] as const) ?? stored("brandTheme", ["light", "dark"] as const, "dark"),
   );
   const [language, setLanguage] = useState<Language>(
     () => fromQuery("lang", ["en", "tw"] as const) ?? stored("lang", ["en", "tw"] as const, "en"),

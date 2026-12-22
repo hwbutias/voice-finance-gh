@@ -988,3 +988,14 @@ Still to do before real users: publish on Google Play (Play Protect and app-inte
 - **Fix:** a meter or account number next to the words "meter" or "account" is no longer mistaken for a phone number.
 - **Proper names on the card:** ECG, DStv, GOtv, Ghana Water.
 - **Tests:** unit tests for the bill reader; a browser test with a stand-in phone shows scan, check, Pay, then *170#.
+
+## The glowing look (approved from docs/previews/glow-bright.png)
+
+- **Night is the default:** deep indigo with soft mint and violet light behind the content.
+- **Cards** are frosted indigo glass with a light top edge.
+- **Main buttons** are mint into cyan, softly lit.
+- **The balance card** is indigo into violet, with mint light in the corner.
+- **The microphone** is a lit mint and indigo sphere with a halo.
+- **Light mode** keeps the same look on off-white, much fainter.
+- **Kept calm on purpose** (the owner said "not too bright"): the strong glow is only on the microphone, the main button and the balance card; text stays plain and readable.
+- **Result:** docs/previews/glow-applied.png.

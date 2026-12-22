@@ -9,7 +9,7 @@ import { ICON } from "../icon";
  * colour. Colour is never the only signal: the caption, icon or card always says it too.
  */
 export const ORB_LOOK: Record<Phase, { core: [string, string, string]; glow: string; motion: "" | "breathe" | "spin" | "pulse" | "wave" }> = {
-  ready: { core: ["#3b4290", "#232a63", "#171c46"], glow: "23,28,70", motion: "breathe" },
+  ready: { core: ["#6af2c8", "#22b893", "#1b2a86"], glow: "38,198,166", motion: "breathe" },
   listening: { core: ["#7ee8c4", "#34d6a0", "#13906a"], glow: "52,214,160", motion: "spin" },
   processing: { core: ["#8a92d6", "#4a52a8", "#2b3275"], glow: "74,82,168", motion: "pulse" },
   speaking: { core: ["#5ee0b4", "#2fb68a", "#171c46"], glow: "47,182,138", motion: "wave" },
@@ -22,7 +22,7 @@ export const ORB_LOOK: Record<Phase, { core: [string, string, string]; glow: str
 /** States with a colour of their own (the rest use the companion sphere). */
 const OWN_COLOUR: readonly Phase[] = ["clarification", "prepared", "authentication", "success", "failure"];
 const sphere = ([a, b, c]: [string, string, string]) => `radial-gradient(circle at 34% 28%, ${a} 0%, ${b} 55%, ${c} 100%)`;
-const halo = (rgb: string, k = 1) => `0 0 0 ${6 * k}px rgba(${rgb},0.18), 0 8px ${24 * k}px -10px rgba(${rgb},0.6)`;
+const halo = (rgb: string, k = 1) => `0 0 0 ${6 * k}px rgba(${rgb},0.16), 0 0 ${28 * k}px -2px rgba(${rgb},0.55)`;
 const ICONS: Partial<Record<Phase, typeof Mic>> = { clarification: CircleQuestionMark, prepared: ShieldCheck, authentication: Lock, success: Check, failure: TriangleAlert };
 
 function Wave({ tone }: { tone: "listen" | "speak" }) {
