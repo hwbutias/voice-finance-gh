@@ -53,6 +53,14 @@ describe("assistant conversation", () => {
     ]);
   });
 
+  it("leaves money requests out of the history", async () => {
+    const assistant = new Talker(help("en"), { reply: "Save a little each week.", language: "en" });
+    const voice = new VoiceSession({ delay: async () => {}, assistant });
+    await voice.ask("cancel");
+    await voice.ask("How can I save money?");
+    expect(assistant.chats[0]?.history).toEqual([]);
+  });
+
   it("an unclear sentence also gets an answer", async () => {
     const assistant = new Talker({ ok: false, error: "assistant_unclear" }, { reply: "I'm not sure what you mean. Could you say it another way?", language: "en" });
     const voice = new VoiceSession({ delay: async () => {}, assistant });

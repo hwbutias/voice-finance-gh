@@ -1089,10 +1089,17 @@ export class VoiceSession {
   private async chatReply(run: number, words: string): Promise<boolean> {
     const chat = this.assistant?.chat?.bind(this.assistant);
     if (!chat || !words.trim()) return false;
-    const history = this.state.messages.slice(-7, -1).flatMap((m): Array<{ from: "user" | "assistant"; text: string }> => {
-      if (m.from === "user") return [{ from: "user", text: m.text }];
-      return m.message.kind === "chat" ? [{ from: "assistant", text: m.message.text }] : [];
+    // Only earlier conversation (a question and the AI's answer to it): money requests stay out,
+    // so "how can I save?" isn't answered about the transfer asked for a moment ago.
+    const earlier = this.state.messages.slice(0, -1);
+    const history: Array<{ from: "user" | "assistant"; text: string }> = [];
+    earlier.forEach((m, i) => {
+      const next = earlier[i + 1];
+      if (m.from === "user" && next?.from === "assistant" && next.message.kind === "chat") {
+        history.push({ from: "user", text: m.text }, { from: "assistant", text: next.message.text });
+      }
     });
+    history.splice(0, Math.max(0, history.length - 6));
     const asked = soundsTwi(words) ? "tw" : this.state.language === "mixed" ? "mixed" : undefined;
     await this.enter(run, "processing");
     const answer = await chat(words, history, asked, this.nameOf());
