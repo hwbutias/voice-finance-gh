@@ -142,7 +142,7 @@ export function khayaSynthesizer(options: { apiKey: string; fetch?: Fetch; baseU
       if (res.ok) {
         const audio = new Uint8Array(await res.arrayBuffer());
         if (audio.length === 0) return { ok: false, error: "unavailable", code: null };
-        return { ok: true, audio, contentType: (res.headers.get("content-type") ?? "audio/mpeg").split(";")[0]!.trim() };
+        return { ok: true, audio, contentType: audioType(res.headers.get("content-type")) };
       }
       const code = codeOf((await res.json().catch(() => null)) as unknown);
       const error = errorFor(res.status);
@@ -150,6 +150,18 @@ export function khayaSynthesizer(options: { apiKey: string; fetch?: Fetch; baseU
       return { ok: false, error, code };
     },
   };
+}
+
+/**
+ * The standard name for the audio type. Khaya answers "audio/mp3", which isn't a registered type:
+ * browsers and Android's WebView refuse to play a clip labelled that way ("no supported source"),
+ * so Twi replies were silent. MP3 is "audio/mpeg".
+ */
+export function audioType(header: string | null): string {
+  const t = (header ?? "").split(";")[0]!.trim().toLowerCase();
+  if (t === "" || t === "audio/mp3" || t === "audio/x-mp3" || t === "audio/mpeg3" || t === "audio/x-mpeg" || t === "application/octet-stream") return "audio/mpeg";
+  if (t === "audio/x-wav" || t === "audio/wave") return "audio/wav";
+  return t;
 }
 
 /** Khaya's voice only when KHAYA_API_KEY is set. KHAYA_TTS_URL points at a stand-in for local tests only. */

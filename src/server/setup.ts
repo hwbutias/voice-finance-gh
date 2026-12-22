@@ -7,6 +7,7 @@ import type { Database } from "../db/index.js";
 import { claudeInterpreterFromEnv } from "./claude-interpreter.js";
 import { createDemoInterpreter } from "./demo-interpreter.js";
 import { groqInterpreterFromEnv } from "./groq-interpreter.js";
+import { groqChatFromEnv } from "./groq-chat.js";
 import { createDevServer } from "./dev.js";
 import type { Authenticate } from "./http.js";
 import { momoConfigForDev } from "../provider/momo-sandbox.js";
@@ -24,6 +25,8 @@ export function assistantAndSpeech(env: NodeJS.ProcessEnv) {
   // keyword rules answering whenever Groq can't (busy, offline, the day's free requests used up).
   const groq = env.VF_ASSISTANT === "off" ? undefined : groqInterpreterFromEnv(env);
   const interpreter = claudeInterpreterFromEnv(env) ?? groq ?? (env.VF_ASSISTANT === "off" ? undefined : createDemoInterpreter());
+  // Conversation (questions that aren't money actions): Groq's free plan, when its key is set.
+  const chat = groqChatFromEnv(env);
   // Twi speech (decision 3): Khaya AI, only when its key is set. Each request uses Khaya credits.
   const transcriber = khayaFromEnv(env);
   // Abena first (Ghanaian English and Twi), then Khaya for Twi if Abena can't answer.
@@ -41,11 +44,12 @@ export function assistantAndSpeech(env: NodeJS.ProcessEnv) {
       ? "Spoken replies: Abena AI's Ghanaian English (Akua) and Twi (Abena) voices (uses Abena credits)."
       : "Spoken replies: the phone's own voice for English (set ABENA_API_KEY for Abena AI's Ghanaian voices).",
   ];
-  return { interpreter, transcriber, synthesizer, status };
+  if (chat) status.push("Assistant conversation: Groq free plan (answers questions in English, Twi or both).");
+  return { interpreter, chat, transcriber, synthesizer, status };
 }
 
 export async function demoApi(db: Database, authenticate: Authenticate, env: NodeJS.ProcessEnv = process.env) {
-  const { interpreter, transcriber, synthesizer, status: shared } = assistantAndSpeech(env);
+  const { interpreter, chat, transcriber, synthesizer, status: shared } = assistantAndSpeech(env);
   // MTN MoMo sandbox, only when its subscription keys are set (MOMO_COLLECTION_KEY, MOMO_DISBURSEMENT_KEY).
   // Sandbox money is test money; production needs MTN onboarding and server secrets.
   let momo: MtnMomoProvider | null = null;
@@ -58,7 +62,7 @@ export async function demoApi(db: Database, authenticate: Authenticate, env: Nod
     console.error(`MTN MoMo sandbox not connected: ${error instanceof Error ? error.message : String(error)}`);
   }
   const live = momo ? { [(await momo.getCapabilities()).providerId]: momo } : {};
-  const { handler } = createDevServer(db, authenticate, { interpreter, live, env, transcriber, synthesizer });
+  const { handler } = createDevServer(db, authenticate, { interpreter, chat, live, env, transcriber, synthesizer });
   // Data retention (decision 12, docs/RETENTION.md): delete expired short-lived records now, then daily.
   if (env.VF_RETENTION !== "off") scheduleRetention(db);
   const status = [

@@ -3376,6 +3376,8 @@ function replyText(message: AssistantMessage, language: Language, n: number): st
       if (amount) return en ? vary(["How much should I send? Just type the amount, like “20”.", "And how much?", "What amount should I send?"]) : "Sɛn na memfa nkɔ? Kyerɛw sika dodoɔ no ara kwa, te sɛ “20”.";
       return en ? vary(["Who should I send it to? Just type their name or number.", "And who is it for? A name or a number is fine.", "Who should get it?"]) : "Hwan na memfa nkɔma no? Kyerɛw ne din anaa ne nɔma ara kwa.";
     }
+    case "chat":
+      return message.text;
     case "only_transfers":
       if (message.limited && message.network && message.network !== "mtn")
         return en

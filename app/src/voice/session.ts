@@ -101,6 +101,8 @@ export type AssistantMessage =
   | { kind: "only_transfers"; limited?: boolean; network?: MomoNetwork }
   /** Everyday chat (hello, thanks, who are you), answered on the phone without the assistant service. */
   | { kind: "small_talk"; topic: SmallTalkTopic }
+  /** The AI's own conversational answer, already in the person's language (English, Twi or both). */
+  | { kind: "chat"; text: string }
   /** An answer about the user's own spending, worked out from their records (already in their language). */
   | { kind: "insight_answer"; text: string }
   /** Asked for balances with no account connected. */
@@ -761,7 +763,11 @@ export class VoiceSession {
         this.lastWords = together;
       }
     }
-    if (!answer.ok) return this.speak(run, { kind: "assistant_error", error: answer.error }, "ready");
+    if (!answer.ok) {
+      // Not understood as a money action: let the AI answer in its own words.
+      if (answer.error === "assistant_unclear" && (await this.chatReply(run, words))) return;
+      return this.speak(run, { kind: "assistant_error", error: answer.error }, "ready");
+    }
 
     // A feature that isn't available yet is said so plainly, before any check of its details
     // (a rule asked for in real mode would otherwise read as "unclear").
@@ -854,7 +860,12 @@ export class VoiceSession {
       if (this.unavailable.has("bills")) return this.speak(run, { kind: "not_available_yet", feature: "bills" }, "ready");
       return this.speak(run, { kind: "bill_handoff", item: summarise(intent) }, "ready", { handoff: this.handoffFor(intent) });
     }
-    if (intent.intent !== "money_transfer") return this.speak(run, this.onlyTransfers(), "ready");
+    if (intent.intent !== "money_transfer") {
+      // A question or chat ("What's the capital of Ghana?", "How do I save for school fees?"):
+      // the AI answers it in the person's language. The list of what the app can do only if it can't.
+      if (intent.intent === "help_request" && (await this.chatReply(run, this.lastWords))) return;
+      return this.speak(run, this.onlyTransfers(), "ready");
+    }
     const missing: Array<"amount" | "recipient" | "bank" | "account_number"> = [];
     if (intent.amountMinor === null) missing.push("amount");
     if (intent.recipient === null) missing.push("recipient");
@@ -1041,6 +1052,24 @@ export class VoiceSession {
   }
 
   /** "What can you do?": in real mode before partners, with the menus of the person's own network. */
+  /** The AI's conversational answer, said in its language; false when there isn't one. */
+  private async chatReply(run: number, words: string): Promise<boolean> {
+    const chat = this.assistant?.chat?.bind(this.assistant);
+    if (!chat || !words.trim()) return false;
+    const history = this.state.messages.slice(-7, -1).flatMap((m): Array<{ from: "user" | "assistant"; text: string }> => {
+      if (m.from === "user") return [{ from: "user", text: m.text }];
+      return m.message.kind === "chat" ? [{ from: "assistant", text: m.message.text }] : [];
+    });
+    const asked = soundsTwi(words) ? "tw" : this.state.language === "mixed" ? "mixed" : undefined;
+    await this.enter(run, "processing");
+    const answer = await chat(words, history, asked);
+    this.check(run);
+    if (!answer) return false;
+    this.set({ language: answer.language });
+    await this.speak(run, { kind: "chat", text: answer.reply }, "ready");
+    return true;
+  }
+
   private onlyTransfers(): AssistantMessage {
     const network = this.momoNetwork?.get() ?? null;
     return { kind: "only_transfers", limited: this.unavailable.has("bills"), ...(network && network !== "mtn" ? { network } : {}) };
@@ -1788,13 +1817,18 @@ export class VoiceSession {
     const n = this.state.messages.filter((m) => m.from === "assistant" && m.message.kind === message.kind).length;
     await this.enter(run, "speaking", {
       ...patch,
-      messages: [...this.state.messages, { from: "assistant", message, ...(n > 0 ? { n } : {}), ...(this.state.language === "tw" ? { lang: "tw" as const } : {}) }],
+      messages: [...this.state.messages, { from: "assistant", message, ...(n > 0 ? { n } : {}), ...(this.repliesInTwi() ? { lang: "tw" as const } : {}) }],
     });
     await this.wait(run, 1200);
     await this.enter(run, then);
   }
 
   // ---- helpers --------------------------------------------------------------------
+
+  /** Twi replies for Twi, and for Twi mixed with English ("Mepɛ sɛ me send 20 cedis kɔma Ama"). */
+  private repliesInTwi(): boolean {
+    return this.state.language === "tw" || (this.state.language === "mixed" && soundsTwi(this.lastWords));
+  }
 
   private record(providerReference: string, status: string, channel: ProviderCallback["channel"]): void {
     this.set({

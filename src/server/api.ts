@@ -1,5 +1,6 @@
 /** The whole internal API: payments, automation and agent endpoints behind one handler. */
 
+import type { Chat } from "./groq-chat.js";
 import type { AgentLedger, AgentNetwork } from "../agent.js";
 import type { Pesewas } from "../money.js";
 import { createAccountsApi } from "./accounts.js";
@@ -29,6 +30,8 @@ export type ApiDeps = PaymentsDeps & {
   reportedFloats: (agentId: string, ledger: AgentLedger) => Promise<Record<AgentNetwork, Pesewas | null>>;
   /** The text assistant's AI service; absent means /assistant/* answers 503. */
   interpreter?: Interpreter | undefined;
+  /** The assistant's conversation (Groq); absent means /assistant/chat answers 503. */
+  chat?: Chat | undefined;
   /** Development only: sign-in codes come back in the response (no SMS provider yet). */
   revealCode?: boolean;
   newCode?: () => string;

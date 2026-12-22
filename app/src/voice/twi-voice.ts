@@ -45,8 +45,32 @@ export function serverSay(baseUrl = "/api", fetchFn: typeof fetch = (...a) => fe
   };
 }
 
+/** Standard audio types only: a clip labelled "audio/mp3" is refused by browsers and Android's WebView. */
+export function clipSource(type: string, base64: string): string {
+  const t = type.toLowerCase();
+  const fixed = t === "audio/mp3" || t === "audio/x-mp3" || t === "audio/mpeg3" || t === "" ? "audio/mpeg" : t;
+  return `data:${fixed};base64,${base64}`;
+}
+
+/**
+ * A data: clip as a blob: URL. The page's Content-Security-Policy allows media from 'self' and
+ * blob: only (not data:), so a data: clip was refused and Twi replies were silent.
+ */
+export function blobUrl(src: string): string {
+  const m = /^data:([^;,]+);base64,(.*)$/s.exec(src);
+  if (!m || typeof URL.createObjectURL !== "function") return src;
+  const bytes = Uint8Array.from(atob(m[2]!), (c) => c.charCodeAt(0));
+  return URL.createObjectURL(new Blob([bytes], { type: m[1]! }));
+}
+
 const playInBrowser: Play = (src, onEnded) => {
-  const audio = new Audio(src);
+  const url = blobUrl(src);
+  const audio = new Audio(url);
+  const done = () => {
+    if (url !== src) URL.revokeObjectURL(url);
+  };
+  audio.addEventListener("ended", done, { once: true });
+  audio.addEventListener("error", done, { once: true });
   if (onEnded) audio.addEventListener("ended", onEnded, { once: true });
   // Browsers may refuse sound before the user has touched the page: then it's just not heard.
   void audio.play().catch(() => {});
@@ -84,7 +108,7 @@ export class TwiVoice {
         if (id === this.latest) onFail?.();
         return;
       }
-      const src = `data:${clip.type};base64,${clip.audio}`;
+      const src = clipSource(clip.type, clip.audio);
       if (this.clips.size >= CACHE) this.clips.delete(this.clips.keys().next().value!);
       this.clips.set(words, src);
       if (id === this.latest) this.playing = this.play(src, ended);
