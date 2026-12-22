@@ -24,7 +24,7 @@
 
 import type { Pesewas } from "../../../src/money.js";
 
-export type UssdPurpose = "send" | "balance" | "momo" | "airtime_balance" | "data" | "mashup" | "bill" | "bank_send" | "bank_balance" | "cash_out" | "cash_in" | "loan";
+export type UssdPurpose = "send" | "balance" | "momo" | "airtime_balance" | "data" | "mashup" | "bill" | "bank_send" | "bank_balance" | "cash_out" | "cash_in" | "loan" | "airtime";
 
 /** The network the person's mobile money is on. */
 export type MomoNetwork = "mtn" | "telecel" | "at";
@@ -43,6 +43,8 @@ export type UssdHandoff = {
   bank?: { id: string; name: string; source: "official" | "press" | "third_party"; transfer: { toBank: string; account: string; amount: Pesewas } | null };
   /** Whose menu; missing means MTN (hand-offs made before other networks existed). */
   network?: MomoNetwork;
+  /** Only for "airtime": how much, and the number to top up (null: the person's own). */
+  airtime?: { amount: Pesewas; national: string | null };
   /** Only for "data": the bundle the person named ("1GB", "weekly"), chosen on the network's own list. */
   choice?: string[];
 };
@@ -68,9 +70,10 @@ const CODES: Record<MomoNetwork, Partial<Record<UssdPurpose, string>>> = {
   // Loans: MTN *170# → Financial Services → Loans (help-center.mtn.com.gh); AT through *110# (AT's
   // speed-loan terms). Telecel publishes no MoMo loan, so none is offered.
   // Airtime balance: MTN and Telecel *124# were given by the owner (customers of both); AT *504# (at.com.gh FAQ).
-  mtn: { send: "*170#", balance: "*170#", momo: "*170#", airtime_balance: "*124#", data: "*138#", mashup: "*567#", bill: "*170#", cash_out: "*170#", cash_in: "*170#", loan: "*170#" },
-  telecel: { send: "*110#", balance: "*110#", momo: "*110#", airtime_balance: "*124#", data: "*700#", bill: "*110#", cash_out: "*110#", cash_in: "*110#" },
-  at: { send: "*110#", balance: "*110#", momo: "*110#", airtime_balance: "*504#", data: "*111#", bill: "*110#", cash_out: "*110#", cash_in: "*110#", loan: "*110#" },
+  // Buying airtime with MoMo: from each network's MoMo menu (the phone picks the airtime option by its words).
+  mtn: { send: "*170#", balance: "*170#", momo: "*170#", airtime_balance: "*124#", data: "*138#", mashup: "*567#", bill: "*170#", cash_out: "*170#", cash_in: "*170#", loan: "*170#", airtime: "*170#" },
+  telecel: { send: "*110#", balance: "*110#", momo: "*110#", airtime_balance: "*124#", data: "*700#", bill: "*110#", cash_out: "*110#", cash_in: "*110#", airtime: "*110#" },
+  at: { send: "*110#", balance: "*110#", momo: "*110#", airtime_balance: "*504#", data: "*111#", bill: "*110#", cash_out: "*110#", cash_in: "*110#", loan: "*110#", airtime: "*110#" },
 };
 
 export function ussdCode(purpose: UssdPurpose, network: MomoNetwork = "mtn"): string {

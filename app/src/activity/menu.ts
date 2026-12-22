@@ -30,20 +30,20 @@ export interface MenuActivityBackend {
   list(): Promise<MenuRecord[] | null>;
 }
 
-const KINDS = new Set<UssdHandoff["purpose"]>(["send", "bill", "bank_send", "loan", "data", "cash_out", "cash_in"]);
+const KINDS = new Set<UssdHandoff["purpose"]>(["send", "bill", "bank_send", "loan", "data", "cash_out", "cash_in", "airtime"]);
 
 /** What a hand-off records, or null for menus that move no money (balances, Mashup…). */
 export function recordFor(h: UssdHandoff): { kind: MenuKind; provider: string; code: string; amount_minor: number | null; counterparty: string | null; reference: string | null } | null {
   if (!KINDS.has(h.purpose)) return null;
   const provider = h.bank ? h.bank.name : networkName(h.network, true);
-  const amount = h.send?.amount ?? h.bank?.transfer?.amount ?? h.bill?.amount ?? h.cash?.amount ?? null;
+  const amount = h.send?.amount ?? h.bank?.transfer?.amount ?? h.bill?.amount ?? h.cash?.amount ?? h.airtime?.amount ?? null;
   const counterparty = h.send
     ? h.send.national
     : h.bank?.transfer
       ? `${h.bank.transfer.toBank} ${h.bank.transfer.account}`.slice(0, 60)
       : h.bill
         ? [h.bill.biller, h.bill.account].filter(Boolean).join(" ").slice(0, 60) || null
-        : null;
+        : (h.airtime?.national ?? null);
   return { kind: h.purpose as MenuKind, provider, code: h.code, amount_minor: amount, counterparty, reference: h.send?.reference ?? null };
 }
 

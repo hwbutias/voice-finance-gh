@@ -1342,7 +1342,7 @@ const en = {
     no: "It didn't",
     saved: "Saved in Activity.",
     search: "Search: a name, number, network or amount",
-    kind: { send: "Sent money", bill: "Paid a bill", bank_send: "Bank transfer", loan: "Loan", data: "Data bundle", cash_out: "Cash out", cash_in: "Cash deposit" },
+    kind: { send: "Sent money", bill: "Paid a bill", bank_send: "Bank transfer", loan: "Loan", data: "Data bundle", cash_out: "Cash out", cash_in: "Cash deposit", airtime: "Airtime" },
     status: { started: "Started: did it go through?", successful: "Went through", failed: "Didn't go through", unknown: "Not sure: check your approvals before trying again" },
     by: { network: "the network's message", person: "you said" },
   },
@@ -1465,6 +1465,7 @@ const en = {
       send: "Send money",
       sendPrefill: "Send ",
       scanBill: "Scan a bill",
+      scanReading: "Reading the bill on your phone… (the photo stays on your phone)",
       scanUnreadable: "I couldn't read that bill. Try a sharper photo in good light, or tell me the biller, account number and amount.",
       newChat: "New chat",
       title: "Assistant",
@@ -1525,7 +1526,7 @@ const en = {
       noteBox: "Type the reference",
     },
     ussd: {
-      titles: { send: "Send with your MTN MoMo menu", balance: "Check your MoMo balance", momo: "Use your MTN MoMo menu", airtime_balance: "Check your airtime", data: "Buy data", mashup: "MTN Mashup", bill: "Pay a bill with your MTN MoMo menu", bank_send: "Send with your bank's menu", bank_balance: "Check your bank balance", loan: "MoMo loans", cash_out: "Cash out at an MTN MoMo agent", cash_in: "Deposit cash at an MTN MoMo agent" },
+      titles: { send: "Send with your MTN MoMo menu", balance: "Check your MoMo balance", momo: "Use your MTN MoMo menu", airtime_balance: "Check your airtime", data: "Buy data", mashup: "MTN Mashup", bill: "Pay a bill with your MTN MoMo menu", bank_send: "Send with your bank's menu", bank_balance: "Check your bank balance", loan: "MoMo loans", cash_out: "Cash out at an MTN MoMo agent", cash_in: "Deposit cash at an MTN MoMo agent", airtime: "Buy airtime with your MTN MoMo menu" },
       // The safe way with an agent. The networks don't publish their cash-out menu steps, so none are given.
       cashOutSteps: [
         "Go to an authorised MTN MoMo agent (a branded kiosk or shop). Tell them the amount; never tell anyone your PIN.",
@@ -1540,6 +1541,8 @@ const en = {
       cashOutMenu: "If the agent asks you to start the withdrawal yourself, open your MoMo menu and follow MTN's prompts.",
       telecelAtm: "Telecel Cash also does cash from an ATM without a card: *110# → Withdraw Cash → From ATM gives a voucher for 10 minutes, at Ecobank and Absa ATMs. Generate it only when you're at the ATM, and never share it.",
       noAgentList: "I can't show nearby agents yet: no network shares its agent list with this app.",
+      airtimeFor: "For",
+      ownNumber: "Your own number",
       bundle: "Bundle",
       bundlePicked: "The phone chooses it on the network's own list if it's there; otherwise it shows you the list. You approve with your PIN.",
       bundleTip: "Tip: say the bundle with your request (for example \"buy 1GB data\" or \"weekly bundle\") and the phone chooses it for you in the menu.",
@@ -1589,7 +1592,7 @@ const en = {
       opening: (code: string) => `Opening ${code} on your phone…`,
       copiedNumber: "The number is copied: paste it when MTN asks for it.",
       computer: "This opens your phone's dialer, so it only works on a phone. On a computer, open this site on your Android phone, or dial the code on your phone.",
-      confirm: { title: "Please confirm", pinNote: "I'll stop at the PIN for you. You type your PIN on MTN's screen.", send: "Send", pay: "Pay", cancel: "Cancel", checkBill: "Check what I read from the bill before you pay." },
+      confirm: { title: "Please confirm", pinNote: "I'll stop at the PIN for you. You type your PIN on MTN's screen.", send: "Send", pay: "Pay", buy: "Buy", cancel: "Cancel", checkBill: "Check what I read from the bill before you pay." },
       native: {
         asking: (code: string) => `Asking MTN (${code})…`,
         filling: "Filling in MTN's menu for you…",
@@ -2988,7 +2991,7 @@ const tw: Strings = {
     no: "Ɛankɔ",
     saved: "Yɛakora wɔ Activity mu.",
     search: "Hwehwɛ: din, nɔma, network anaa sika dodoɔ",
-    kind: { send: "Somaa sika", bill: "Tuaa ka", bank_send: "Bank transfer", loan: "Loan", data: "Data bundle", cash_out: "Yii sika", cash_in: "De sika guu mu" },
+    kind: { send: "Somaa sika", bill: "Tuaa ka", bank_send: "Bank transfer", loan: "Loan", data: "Data bundle", cash_out: "Yii sika", cash_in: "De sika guu mu", airtime: "Credit" },
     status: { started: "Wɔafiti aseɛ: ɛkɔeɛ anaa?", successful: "Ɛkɔeɛ", failed: "Ɛankɔ", unknown: "Yɛnnim: hwɛ wo approvals ansa na woasan ayɛ bio" },
     by: { network: "network no nkra", person: "wo na wokaeɛ" },
   },
@@ -3111,6 +3114,7 @@ const tw: Strings = {
       send: "Soma sika",
       sendPrefill: "Fa sidi ",
       scanBill: "Twa bill no mfonin",
+      scanReading: "Merekenkan bill no wɔ wo fon so… (mfonin no tena wo fon so)",
       scanUnreadable: "Mantumi ankenkan bill no. San twa mfonin a ɛda hɔ pefee wɔ hann mu, anaa ka biller no, akawnt nɔma ne sika dodoɔ kyerɛ me.",
       newChat: "Nkɔmmɔ foforɔ",
       title: "Ɔboafoɔ",
@@ -3156,7 +3160,7 @@ const tw: Strings = {
     total: "Ne nyinaa",
     confirmAndAuthorise: "Si so dua na pene so",
     ussd: {
-      titles: { send: "Fa wo MTN MoMo menu soma", balance: "Hwɛ wo MoMo sika", momo: "Fa wo MTN MoMo menu yɛ", airtime_balance: "Hwɛ wo credit", data: "Tɔ data", mashup: "MTN Mashup", bill: "Fa wo MTN MoMo menu tua ka", bank_send: "Fa wo bank menu soma", bank_balance: "Hwɛ wo bank sika", loan: "MoMo loan", cash_out: "Yi sika wɔ MTN MoMo agent hɔ", cash_in: "De sika gu mu wɔ MTN MoMo agent hɔ" },
+      titles: { send: "Fa wo MTN MoMo menu soma", balance: "Hwɛ wo MoMo sika", momo: "Fa wo MTN MoMo menu yɛ", airtime_balance: "Hwɛ wo credit", data: "Tɔ data", mashup: "MTN Mashup", bill: "Fa wo MTN MoMo menu tua ka", bank_send: "Fa wo bank menu soma", bank_balance: "Hwɛ wo bank sika", loan: "MoMo loan", cash_out: "Yi sika wɔ MTN MoMo agent hɔ", cash_in: "De sika gu mu wɔ MTN MoMo agent hɔ", airtime: "Fa wo MTN MoMo menu tɔ credit" },
       cashOutSteps: [
         "Kɔ MTN MoMo agent a wɔama no tumi (kiosk anaa shop a ne din wɔ so). Ka sika dodoɔ no kyerɛ no; mma obiara wo PIN da.",
         "Pene so wɔ wo ankasa fon so nko ara, na sika dodoɔ a wobisaeɛ no nko ara. Kenkan agent no din ne sika dodoɔ no ansa na woakyerɛw wo PIN.",
@@ -3170,6 +3174,8 @@ const tw: Strings = {
       cashOutMenu: "Sɛ agent no ka sɛ wo ara nhyɛ aseɛ a, bue wo MoMo menu na di MTN nkyerɛkyerɛ akyi.",
       telecelAtm: "Telecel Cash nso ma wotumi yi sika wɔ ATM a card nnim: *110# → Withdraw Cash → From ATM de voucher ma wo simma 10, wɔ Ecobank ne Absa ATM so. Yɛ no berɛ a woduru ATM no ho nko ara, na mma obiara.",
       noAgentList: "Mintumi nkyerɛ agent a wɔbɛn wo nnya: network biara mfaa ne agent list mmaa app yi.",
+      airtimeFor: "Ma",
+      ownNumber: "Wo ankasa wo nɔma",
       bundle: "Bundle",
       bundlePicked: "Fon no bɛpaw no wɔ network no ankasa list so sɛ ɛwɔ hɔ a; anyɛ saa a ɛbɛkyerɛ wo list no. Wode wo PIN na ɛpene so.",
       bundleTip: "Afotu: ka bundle no ka w'abisadeɛ ho (sɛ \"tɔ 1GB data\" anaa \"weekly bundle\") na fon no bɛpaw ama wo wɔ menu no mu.",
@@ -3217,7 +3223,7 @@ const tw: Strings = {
       opening: (code: string) => `Mebue ${code} wɔ wo fon so…`,
       copiedNumber: "Mayɛ nɔma no copy: fa hyɛ mu bere a MTN bisa.",
       computer: "Yei bue wo fon dialer, enti ɛyɛ adwuma wɔ fon so nko ara. Sɛ wowɔ kɔmputa so a, bue site yi wɔ wo Android fon so, anaa frɛ code no wɔ wo fon so.",
-      confirm: { title: "Mesrɛ wo, si so dua", pinNote: "Mɛgyina PIN no so ama wo. Wo ara na wobɛkyerɛw wo PIN wɔ MTN screen no so.", send: "Soma", pay: "Tua", cancel: "Gyae", checkBill: "Hwɛ deɛ mekenkanee firi bill no so ansa na woatua." },
+      confirm: { title: "Mesrɛ wo, si so dua", pinNote: "Mɛgyina PIN no so ama wo. Wo ara na wobɛkyerɛw wo PIN wɔ MTN screen no so.", send: "Soma", pay: "Tua", buy: "Tɔ", cancel: "Gyae", checkBill: "Hwɛ deɛ mekenkanee firi bill no so ansa na woatua." },
       native: {
         asking: (code: string) => `Merebisa MTN (${code})…`,
         filling: "Meretumi MTN menu no ma wo…",
@@ -3659,6 +3665,13 @@ function replyText(message: AssistantMessage, language: Language, n: number): st
     case "ussd_confirm": {
       const send = message.handoff.send;
       const bill = message.handoff.bill;
+      const airtime = message.handoff.airtime;
+      if (airtime) {
+        const who = airtime.national ? `${airtime.national.slice(0, 3)} ${airtime.national.slice(3, 6)} ${airtime.national.slice(6)}` : null;
+        return en
+          ? `Please confirm: buy ${formatCedis(airtime.amount)} airtime for ${who ?? "your own number"}, with your MTN MoMo. Say yes or no. I'll stop at the PIN for you.`
+          : `Mesrɛ wo si so dua: tɔ credit ${formatCedis(airtime.amount)} ma ${who ?? "wo ankasa wo nɔma"}, fa wo MTN MoMo so. Ka aane anaa daabi. Mɛgyina PIN no so ama wo.`;
+      }
       if (!send && bill) {
         const biller = bill.biller ?? (en ? "the" : "");
         const parts = [bill.account ? (en ? `number ${bill.account}` : `nɔma ${bill.account}`) : null, bill.amount !== null ? formatCedis(bill.amount) : null].filter(Boolean).join(", ");
@@ -3730,7 +3743,7 @@ function replyText(message: AssistantMessage, language: Language, n: number): st
         ? `Got it: ${networkName(message.network, true)}. I'll use its menu from now on. To change it, say “My network is MTN”, “Telecel” or “AT”.`
         : `Mate: ${networkName(message.network, true)}. Mede ne menu bɛdi dwuma firi seesei. Sɛ wopɛ sɛ wosesa a, ka “Me network ne MTN”, “Telecel” anaa “AT”.`;
     case "ussd_not_on_network": {
-      const what = { send: "sending", balance: "your balance", momo: "the MoMo menu", airtime_balance: "checking airtime", data: "data bundles", mashup: "Mashup bundles", bill: "paying bills", bank_send: "bank transfers", bank_balance: "bank balance", cash_out: "cash out", cash_in: "deposits", loan: "loans" }[message.purpose];
+      const what = { send: "sending", balance: "your balance", momo: "the MoMo menu", airtime_balance: "checking airtime", data: "data bundles", mashup: "Mashup bundles", bill: "paying bills", bank_send: "bank transfers", bank_balance: "bank balance", cash_out: "cash out", cash_in: "deposits", loan: "loans", airtime: "buying airtime" }[message.purpose];
       return en
         ? `I don't have a confirmed ${networkName(message.network)} code for ${what} yet, so I won't guess one. Try ${networkName(message.network, true)}'s own menu, ${ussdCode("momo", message.network)}.`
         : `Minnya ${networkName(message.network)} code a wɔasi so dua ama yei, enti merenhyɛ da nka bi. Sɔ ${networkName(message.network, true)} menu, ${ussdCode("momo", message.network)}.`;

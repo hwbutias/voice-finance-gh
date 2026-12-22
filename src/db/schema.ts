@@ -1085,4 +1085,27 @@ export const MIGRATIONS: readonly string[] = [
     PRIMARY KEY (user_id, period)
   ) STRICT;
   `,
+  // 39: airtime bought through the person's own MoMo menu is recorded too. The table is rebuilt
+  // to widen its kind check.
+  `
+  CREATE TABLE menu_activity_v39 (
+    id           TEXT PRIMARY KEY,
+    user_id      TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    kind         TEXT NOT NULL CHECK (kind IN ('send', 'bill', 'bank_send', 'loan', 'data', 'cash_out', 'cash_in', 'airtime')),
+    provider     TEXT NOT NULL CHECK (length(provider) BETWEEN 1 AND 40),
+    code         TEXT NOT NULL CHECK (length(code) BETWEEN 2 AND 20),
+    amount_minor INTEGER CHECK (amount_minor IS NULL OR amount_minor > 0),
+    counterparty TEXT CHECK (counterparty IS NULL OR length(counterparty) <= 60),
+    reference    TEXT CHECK (reference IS NULL OR length(reference) <= 40),
+    status       TEXT NOT NULL CHECK (status IN ('started', 'successful', 'failed', 'unknown')),
+    status_by    TEXT CHECK (status_by IS NULL OR status_by IN ('network', 'person')),
+    network_text TEXT CHECK (network_text IS NULL OR length(network_text) <= 300),
+    created_at   TEXT NOT NULL,
+    updated_at   TEXT NOT NULL
+  ) STRICT;
+  INSERT INTO menu_activity_v39 SELECT id, user_id, kind, provider, code, amount_minor, counterparty, reference, status, status_by, network_text, created_at, updated_at FROM menu_activity;
+  DROP TABLE menu_activity;
+  ALTER TABLE menu_activity_v39 RENAME TO menu_activity;
+  CREATE INDEX menu_activity_user ON menu_activity(user_id, created_at);
+  `,
 ];

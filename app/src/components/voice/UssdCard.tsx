@@ -142,6 +142,24 @@ export function UssdCard({
           )}
         </dl>
       )}
+      {handoff.purpose === "airtime" && handoff.airtime && (
+        <dl className="mt-3 space-y-2 text-sm" data-testid="ussd-airtime">
+          <div className="flex items-center justify-between gap-3">
+            <dt className="text-muted">{u.airtimeFor}</dt>
+            <dd className="flex items-center gap-2 font-medium tabular-nums">
+              {handoff.airtime.national ?? u.ownNumber}
+              {handoff.airtime.national && copyButton("number", handoff.airtime.national)}
+            </dd>
+          </div>
+          <div className="flex items-center justify-between gap-3">
+            <dt className="text-muted">{u.amount}</dt>
+            <dd className="flex items-center gap-2 font-medium tabular-nums">
+              {formatCedis(handoff.airtime.amount)}
+              {copyButton("amount", amountForMenu(handoff.airtime.amount / 100))}
+            </dd>
+          </div>
+        </dl>
+      )}
       {handoff.purpose === "data" && (
         <p className="mt-3 text-sm" data-testid="ussd-bundle">
           {handoff.choice?.length ? (

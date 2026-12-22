@@ -3,6 +3,8 @@
  * Only the SMS service and one provider are test stand-ins; the test reads the SMS and answers the
  * provider's "approve on your phone" prompts, as the person would on their own phone.
  */
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
 import { LIVE_SITE } from "../playwright.config.js";
 
@@ -173,12 +175,16 @@ test("real mode: invite-only SMS sign-in, connect a real account, pay with appro
   // Sent once: the callback, the app's tap and the status check never made a second payout.
   expect(await (await fetch(`${LIVE_SITE}/__test/payouts`)).json()).toEqual({ count: 1 });
 
-  // No scripted sample phrases. Airtime has no billing partner yet: the person's MTN MoMo menu instead of a sample screen.
+  // No scripted sample phrases. Airtime has no billing partner yet: confirmed first, then the person's MTN MoMo menu.
   await expect(page.getByText(/tap a phrase/i)).toHaveCount(0);
   await page.locator("#assistant-text").fill("Buy 5 cedis airtime for me");
   await page.keyboard.press("Enter");
-  await expect(page.getByText(/your MTN MoMo menu can/).last()).toBeVisible();
+  const airtime = page.getByTestId("ussd-confirm");
+  await expect(airtime).toContainText("Your own number");
+  await expect(airtime).toContainText("GH₵5.00");
+  await airtime.getByRole("button", { name: /Buy/ }).click();
   await expect(page.getByRole("link", { name: "Open *170#" })).toHaveAttribute("href", "tel:*170%23");
+  await expect(page.getByTestId("ussd-airtime")).toContainText("GH₵5.00");
   await expect(page.getByTestId("not-live-yet")).toHaveCount(0);
   // A smart rule says plainly it isn't available yet.
   await page.locator("#assistant-text").fill("Keep 100 cedis in MoMo and move the rest to savings");
@@ -614,6 +620,48 @@ test.describe("inside the Android app: data bundles", () => {
     const plans = () => page.evaluate(() => (window as unknown as { __phone: { plans: Record<string, unknown>[] } }).__phone.plans);
     await expect.poll(async () => (await plans()).length).toBe(1);
     expect((await plans())[0]).toMatchObject({ code: "*138#", menu: ["1GB", "1 GB"], say: ["1GB", "1 GB"], guided: true, amount: null });
+  });
+});
+
+test("on the website, a photo of an ECG bill is read in the browser and becomes a bill payment to check", async ({ page }) => {
+  test.setTimeout(120_000);
+  await signInLive(page);
+  // The website reads the photo itself (no Android app): the same checks as the phone's reader.
+  await page.getByTestId("bill-photo-input").setInputFiles(join(dirname(fileURLToPath(import.meta.url)), "fixtures/ecg-bill.png"));
+  const check = page.getByTestId("ussd-confirm");
+  await expect(check).toBeVisible({ timeout: 90_000 });
+  await expect(check).toContainText("ECG");
+  await expect(check).toContainText("01234567890");
+  await expect(check).toContainText("GH₵120.50");
+});
+
+test.describe("inside the Android app: buying airtime", () => {
+  test.use({ userAgent: "Mozilla/5.0 (Linux; Android 14; Pixel 7; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/131.0.0.0 Mobile Safari/537.36 VoiceFinanceApp/0.4.2" });
+  test("'buy 5 cedis airtime for…' is confirmed first, then the phone goes through the MoMo menu with the amount and number", async ({ page }) => {
+    await page.addInitScript(fakeAndroidApp(), { phrases: [], mtnSays: "" });
+    await page.addInitScript(() => {
+      const w = window as unknown as Record<string, any>;
+      const install = (): void => {
+        if (!w.VFNative) {
+          setTimeout(install, 5);
+          return;
+        }
+        w.VFNative.status = () => JSON.stringify({ version: "0.4.2", call: true, mic: true, menus: true });
+      };
+      install();
+    });
+    await signInLive(page);
+    await page.locator("#assistant-text").fill("buy 5 cedis airtime for 0241234567");
+    await page.keyboard.press("Enter");
+    const check = page.getByTestId("ussd-confirm");
+    await expect(check).toContainText("024 123 4567");
+    await expect(check).toContainText("GH₵5.00");
+    const plans = () => page.evaluate(() => (window as unknown as { __phone: { plans: Record<string, unknown>[] } }).__phone.plans);
+    // Nothing is dialled before the yes.
+    expect(await plans()).toEqual([]);
+    await check.getByRole("button", { name: /Buy/ }).click();
+    await expect.poll(async () => (await plans()).length).toBe(1);
+    expect((await plans())[0]).toMatchObject({ code: "*170#", number: "0241234567", amount: "5", say: ["airtime", "airtime", "other"], guided: true });
   });
 });
 

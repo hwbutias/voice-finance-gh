@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig, type Plugin, type ProxyOptions } from "vite";
 import react from "@vitejs/plugin-react";
@@ -56,8 +59,37 @@ const liveTitle: Plugin = {
   transformIndexHtml: (html) => (process.env.VITE_LIVE === "1" ? html.replace(/<title>[^<]*<\/title>/, `<title>${LIVE_TITLE}</title>`) : html),
 };
 
+/**
+ * Reading a photo of a bill on the website (app/src/bills/photo/ocr.ts): the OCR engine
+ * (tesseract.js, Apache-2.0) and its English data are served from this site under /ocr/, so the
+ * photo never leaves the phone and the page still loads code only from itself. Downloaded only
+ * when someone scans a bill.
+ */
+const need = createRequire(import.meta.url);
+const OCR_FILES: Record<string, string> = {
+  "ocr/worker.min.js": join(dirname(need.resolve("tesseract.js/package.json")), "dist/worker.min.js"),
+  "ocr/eng.traineddata.gz": join(dirname(need.resolve("@tesseract.js-data/eng/package.json")), "4.0.0_best_int/eng.traineddata.gz"),
+  ...Object.fromEntries(
+    ["tesseract-core-lstm.wasm.js", "tesseract-core-simd-lstm.wasm.js", "tesseract-core-relaxedsimd-lstm.wasm.js"].map((f) => [`ocr/core/${f}`, join(dirname(need.resolve("tesseract.js-core/package.json")), f)]),
+  ),
+};
+const ocrFiles: Plugin = {
+  name: "ocr-files",
+  generateBundle() {
+    for (const [fileName, from] of Object.entries(OCR_FILES)) this.emitFile({ type: "asset", fileName, source: readFileSync(from) });
+  },
+  configureServer(server) {
+    server.middlewares.use((req, res, next) => {
+      const from = OCR_FILES[(req.url ?? "").replace(/^\//, "").split("?")[0]!];
+      if (!from) return next();
+      res.setHeader("content-type", from.endsWith(".js") ? "text/javascript" : "application/octet-stream");
+      res.end(readFileSync(from));
+    });
+  },
+};
+
 export default defineConfig({
-  plugins: [react(), tailwindcss(), contentSecurityPolicy, liveTitle],
+  plugins: [react(), tailwindcss(), contentSecurityPolicy, liveTitle, ocrFiles],
   server: { port: 5173, proxy: api },
   // Two pages: the customer app, and the separate staff admin portal (ADMIN-001).
   // Plus the push service worker, at a fixed address (/sw.js) so a phone's subscription survives new builds.

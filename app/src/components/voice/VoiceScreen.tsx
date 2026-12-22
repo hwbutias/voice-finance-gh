@@ -334,6 +334,26 @@ export function VoiceScreen({ session, t, language, onClose, startTyping = false
     if (request) void session.ask(request);
     else void session.say(c.scanUnreadable);
   };
+  // The website (and older Android apps): a photo from the camera or the gallery, read in this browser.
+  const photoInput = useRef<HTMLInputElement>(null);
+  const [readingPhoto, setReadingPhoto] = useState(false);
+  const scanBillOnWeb = async (photo: File | undefined) => {
+    if (!photo || !canType) return;
+    voiceOut?.stop();
+    setReadingPhoto(true);
+    try {
+      const { readPhotoText } = await import("../../bills/photo/ocr");
+      const request = billRequest(readBill(await readPhotoText(photo)));
+      if (request) void session.ask(request);
+      else void session.say(c.scanUnreadable);
+    } catch (error) {
+      console.error("Reading the bill photo failed:", error);
+      void session.say(c.scanUnreadable);
+    } finally {
+      setReadingPhoto(false);
+      if (photoInput.current) photoInput.current.value = "";
+    }
+  };
   const chips = canType
     ? [
         { label: c.send, onClick: prefillSend },
@@ -342,7 +362,7 @@ export function VoiceScreen({ session, t, language, onClose, startTyping = false
         LIVE ? { label: c.airtime, onClick: () => suggest(c.airtime) } : { label: c.spent, onClick: () => suggest(c.spent) },
         { label: c.help, onClick: () => suggest(c.help) },
         ...(onOpenNetworks ? [{ label: t.networks.open, onClick: onOpenNetworks }] : []),
-        ...(canScanBill() ? [{ label: c.scanBill, onClick: () => void scanBill() }] : []),
+        { label: c.scanBill, onClick: () => (canScanBill() ? void scanBill() : photoInput.current?.click()) },
       ]
     : [];
   const dossier = dossierOpen ? (state.dispute ? { ok: true as const, dossier: state.dispute.dossier } : session.buildDossier()) : null;
@@ -793,6 +813,20 @@ export function VoiceScreen({ session, t, language, onClose, startTyping = false
       </div>
 
       <div className={`border-t border-line bg-surface px-5 pt-3 ${home ? "pb-3" : "pb-[max(env(safe-area-inset-bottom),16px)]"}`}>
+        <input
+          ref={photoInput}
+          type="file"
+          accept="image/*"
+          capture="environment"
+          className="hidden"
+          data-testid="bill-photo-input"
+          onChange={(e) => void scanBillOnWeb(e.target.files?.[0])}
+        />
+        {readingPhoto && (
+          <p role="status" className="px-5 pb-2 text-sm text-muted" data-testid="reading-bill">
+            {c.scanReading}
+          </p>
+        )}
         {home && idle && !state.noteQuestion && state.messages.length > 0 && chips.length > 0 && (
           <div className="-mx-5 mb-2 flex gap-2 overflow-x-auto px-5 pb-1 [scrollbar-width:none]">
             {chips.map((chip) => (

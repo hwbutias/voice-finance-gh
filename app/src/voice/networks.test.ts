@@ -272,3 +272,12 @@ describe("naming a data bundle", () => {
     expect(guidedPlan({ code: "*138#", purpose: "data", send: null })?.menu).toEqual([]);
   });
 });
+
+describe("buying airtime with MoMo", () => {
+  it("chooses the airtime option by its words, then types the amount and number where asked", () => {
+    const other = guidedPlan({ code: "*170#", purpose: "airtime", send: null, airtime: { amount: pesewas(500), national: "0241234567" } });
+    expect(other).toEqual({ menu: [], number: "0241234567", amount: "5", reference: null, say: ["airtime", "airtime", "other"] });
+    const own = guidedPlan({ code: "*170#", purpose: "airtime", send: null, airtime: { amount: pesewas(250), national: null } });
+    expect(own).toMatchObject({ number: null, amount: "2.50", say: ["airtime", "airtime", "self"] });
+  });
+});

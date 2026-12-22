@@ -904,7 +904,8 @@ export class VoiceSession {
           // Checked first, like a send: the menu is filled in only after a yes (a misread or misheard number is caught here).
           return this.confirmUssdBill(run, { biller, account: r?.type === "biller" ? (r.customer_reference ?? null) : null, amount: intent.amountMinor });
         }
-        return this.offerUssd(run, intent.intent === "data_purchase" ? "data" : "momo", null, undefined, undefined, intent.intent === "data_purchase" ? bundleChoice(this.lastWords) : []);
+        if (intent.intent === "airtime_purchase") return this.ussdAirtime(run, intent);
+        return this.offerUssd(run, "data", null, undefined, undefined, bundleChoice(this.lastWords));
       }
       if (this.unavailable.has("bills")) return this.speak(run, { kind: "not_available_yet", feature: "bills" }, "ready");
       return this.speak(run, { kind: "bill_handoff", item: summarise(intent) }, "ready", { handoff: this.handoffFor(intent) });
@@ -1085,6 +1086,23 @@ export class VoiceSession {
       if (!ussdAvailable("bill", network)) return this.speak(r, { kind: "ussd_not_on_network", purpose: "bill", network }, "ready");
       const handoff: UssdHandoff = { code: ussdCode("bill", network), purpose: "bill", send: null, bill, ...(network !== "mtn" ? { network } : {}) };
       return this.speak(r, { kind: "ussd_confirm", handoff }, "ready", { ussdConfirm: handoff });
+    });
+  }
+
+  /**
+   * Airtime with MoMo ("buy 5 cedis airtime", "…for 024 123 4567"): confirmed first, then the
+   * phone goes through the network's menu with the amount and number, and stops at the PIN.
+   */
+  private async ussdAirtime(run: number, intent: ValidatedIntent): Promise<void> {
+    if (intent.amountMinor === null) return this.speak(run, { kind: "need_details", missing: ["amount"] }, "ready");
+    const r = intent.recipient;
+    if (r?.type === "contact_name") return this.speak(run, { kind: "ussd_need_number" }, "ready");
+    const national = r?.type === "phone_number" ? r.national : null;
+    if (await this.overLimit(run, intent.amountMinor)) return;
+    const airtime = { amount: intent.amountMinor, national };
+    return this.withNetwork(run, (r2, network) => {
+      const handoff: UssdHandoff = { code: ussdCode("airtime", network), purpose: "airtime", send: null, airtime, ...(network !== "mtn" ? { network } : {}) };
+      return this.speak(r2, { kind: "ussd_confirm", handoff }, "ready", { ussdConfirm: handoff });
     });
   }
 

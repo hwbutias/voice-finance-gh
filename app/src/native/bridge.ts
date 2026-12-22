@@ -241,6 +241,12 @@ export function guidedPlan(handoff: UssdHandoff): { menu: string[]; number: stri
   if (handoff.purpose === "cash_out" || handoff.purpose === "cash_in") return null;
   // A bundle the person named: the phone picks the option that starts with it on the network's own
   // list ("1GB …"), with no reading out. `say` is their words, for phones that match more loosely.
+  // Airtime with MoMo: the airtime option chosen by its words on the live menu ("Airtime & Bundles",
+  // then "Airtime"), then "Self" or another number; the amount and number typed where asked.
+  if (handoff.purpose === "airtime" && handoff.airtime) {
+    const a = handoff.airtime;
+    return { menu: [], number: a.national, amount: cedisForMenu(a.amount), reference: null, say: ["airtime", "airtime", a.national ? "other" : "self"] };
+  }
   if (handoff.purpose === "data" && handoff.choice?.length) return { menu: handoff.choice, number: null, amount: null, reference: null, say: handoff.choice };
   const net = handoff.network ?? "mtn";
   const send = handoff.purpose === "send" ? handoff.send : null;

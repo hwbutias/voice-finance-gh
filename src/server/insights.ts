@@ -41,7 +41,7 @@ export function menuMovements(db: Database, userId: string): Movement[] {
   const rows = db
     .prepare("SELECT id, kind, provider, amount_minor, counterparty, status, created_at FROM menu_activity WHERE user_id = ? AND amount_minor IS NOT NULL ORDER BY created_at")
     .all(userId) as Array<{ id: string; kind: string; provider: string; amount_minor: number; counterparty: string | null; status: string; created_at: string }>;
-  const KIND: Record<string, Movement["kind"] | undefined> = { send: "send", bill: "bill", bank_send: "bank_transfer", data: "airtime_data", cash_out: "cash_out", cash_in: "cash_in" };
+  const KIND: Record<string, Movement["kind"] | undefined> = { send: "send", bill: "bill", bank_send: "bank_transfer", data: "airtime_data", airtime: "airtime_data", cash_out: "cash_out", cash_in: "cash_in" };
   return rows.flatMap((r): Movement[] => {
     const kind = KIND[r.kind];
     if (!kind) return []; // loans: money borrowed isn't spending

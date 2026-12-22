@@ -17,7 +17,7 @@ import { badRequest, json, problem, Router, signedIn, type Authenticate, type Ha
 const SECRET = /\b(pin|password|passcode|otp|one[- ]time|verification code|secret code)\b/i;
 
 const Start = z.strictObject({
-  kind: z.enum(["send", "bill", "bank_send", "loan", "data", "cash_out", "cash_in"]),
+  kind: z.enum(["send", "bill", "bank_send", "loan", "data", "cash_out", "cash_in", "airtime"]),
   provider: z.string().trim().min(1).max(40),
   code: z.string().regex(/^\*[\d*]{1,15}#$/),
   amount_minor: z.number().int().positive().max(10_000_000).nullable().optional(),
