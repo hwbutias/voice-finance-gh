@@ -81,6 +81,19 @@ public class MainActivity extends Activity implements UssdSession.Listener {
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         TestLog.init(this);
+        // No screenshots, recordings or casting of our screens; other apps' pop-ups hidden over them.
+        ScreenGuard.protect(this);
+        if (!ScreenGuard.genuine(this)) {
+            // A changed copy (someone else's signature): it could have been made to steal PINs.
+            android.widget.TextView warn = new android.widget.TextView(this);
+            warn.setPadding(48, 160, 48, 48);
+            warn.setTextSize(19);
+            warn.setTextColor(Color.WHITE);
+            warn.setBackgroundColor(Color.parseColor("#7f1d1d"));
+            warn.setText("This is not the real Voice Finance app.\n\nSomeone changed this copy. It could steal your PIN or your money. Uninstall it now, and download Voice Finance only from the official website.\n\nVoice Finance never asks for your PIN.\n\nƐnyɛ Voice Finance ankasa. Yi fi wo fon so.");
+            setContentView(warn);
+            return;
+        }
         home = Uri.parse(BuildConfig.APP_URL);
         final boolean assist = isAssist();
         final int backdrop = assist ? Color.TRANSPARENT : Color.parseColor("#080d25");
@@ -178,17 +191,22 @@ public class MainActivity extends Activity implements UssdSession.Listener {
         super.onNewIntent(intent);
         setIntent(intent);
         Uri data = intent.getData();
-        if (!isAssist() && data != null && ours(data)) web.loadUrl(data.toString());
+        if (web != null && !isAssist() && data != null && ours(data)) web.loadUrl(data.toString());
     }
 
     @Override
     protected void onSaveInstanceState(Bundle out) {
         super.onSaveInstanceState(out);
-        web.saveState(out);
+        if (web != null) web.saveState(out);
     }
 
     @Override
     protected void onDestroy() {
+        ScreenGuard.release(this);
+        if (web == null) {
+            super.onDestroy();
+            return;
+        }
         if (!isAssist()) UssdSession.setListener(null);
         smsConsent.release();
         if (recognizer != null) recognizer.destroy();
@@ -226,7 +244,7 @@ public class MainActivity extends Activity implements UssdSession.Listener {
     @SuppressWarnings("deprecation")
     @Override
     public void onBackPressed() {
-        if (web.canGoBack()) web.goBack();
+        if (web != null && web.canGoBack()) web.goBack();
         else super.onBackPressed();
     }
 
@@ -679,6 +697,19 @@ public class MainActivity extends Activity implements UssdSession.Listener {
                         return;
                     }
                     UssdLog.i("App", "run " + code + " flow=" + (runner != null ? runner.getIntent().getClass().getSimpleName() : "menu") + " readOnly=" + readOnly);
+                    if (!readOnly) {
+                        // A menu that ends at a PIN: first make sure nothing else can see the screen.
+                        ScreenGuard.beforePin(MainActivity.this, () -> startRun(id, code, plan, words, speak, speakResult, readOnly, guided, runner), () -> ussd(id, "ended", null));
+                        return;
+                    }
+                    startRun(id, code, plan, words, speak, speakResult, readOnly, guided, runner);
+                } catch (JSONException e) {
+                    ussd(id, "failed", null);
+                }
+            });
+        }
+
+        private void startRun(String id, String code, UssdDriver.Plan plan, UssdSession.Words words, boolean speak, boolean speakResult, boolean readOnly, boolean guided, MtnFlowRunner runner) {
                     withCall(() -> {
                         UssdSession started = UssdSession.start(id, plan, words, speak, speakResult, readOnly, runner);
                         started.guided = runner == null && !readOnly && guided;
@@ -689,10 +720,6 @@ public class MainActivity extends Activity implements UssdSession.Listener {
                             ussd(id, "failed", null);
                         });
                     }, () -> { UssdLog.i("App", "run " + code + ": Phone permission refused"); ussd(id, "no_permission", null); });
-                } catch (JSONException e) {
-                    ussd(id, "failed", null);
-                }
-            });
         }
 
         /** Our sign-in page waits for its SMS code: Google's consent screen, see SMS_CODE_JS. */
@@ -713,7 +740,9 @@ public class MainActivity extends Activity implements UssdSession.Listener {
         public void dial(String id, String code) {
             main.post(() -> {
                 if (!onOurPage() || !validCode(code)) return;
-                withCall(() -> call(code, () -> ussd(id, "opened", null), () -> ussd(id, "failed", null)), () -> ussd(id, "no_permission", null));
+                ScreenGuard.beforePin(MainActivity.this,
+                    () -> withCall(() -> call(code, () -> ussd(id, "opened", null), () -> ussd(id, "failed", null)), () -> ussd(id, "no_permission", null)),
+                    () -> ussd(id, "ended", null));
             });
         }
 

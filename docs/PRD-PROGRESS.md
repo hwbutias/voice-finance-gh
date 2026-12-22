@@ -971,3 +971,12 @@ Phase 4, admin portal, Phase 5. One step at a time.
 ## Talk without opening the app (Android 0.3.8)
 
 Voice Finance can be the phone's assistant. Hold the power button and it pops up over any app, already listening. Design: `docs/previews/assistant-popup.png` (approved). Questions are answered in the pop-up, and money requests continue in the full app. There is also a "Talk" tile in the quick settings and a "Talk" shortcut on the app icon. To set it up, go to Profile, then "Talk to me without opening the app". Details are in `android/README.md`.
+
+## PIN privacy and protection against copies (Android 0.3.9)
+
+- **Changed copies refuse to run:** the app checks its signature at start.
+- **Our screens can't be screenshotted or recorded.**
+- **Warning before the PIN step** if another app can read the screen, or the screen is being recorded or shared.
+- **Public page `/real-app.html`:** official download, the PIN rule, and the signing fingerprint.
+
+Still to do before real users: publish on Google Play (Play Protect and app-integrity checks), register the name, and use a fresh signing key.
