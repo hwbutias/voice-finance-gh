@@ -113,9 +113,18 @@ public final class UssdDriver {
         lastScreen = text;
 
         for (String wanted : plan.menu) {
+            // Exactly one option with these words; two ("1GB @ GHS 5", "1GB Weekly") is unclear: ask.
+            // An exact label wins ("MoMo User" over "MoMo User (Free)"), as before.
+            Option match = null, exact = null;
+            int count = 0, exacts = 0;
             for (Option o : options) {
-                if (sameLabel(o.label, wanted)) return answer(o.number, "menu", o.label);
+                if (!sameLabel(o.label, wanted)) continue;
+                match = o;
+                count++;
+                if (normal(o.label).equals(normal(wanted))) { exact = o; exacts++; }
             }
+            if (exacts == 1) return answer(exact.number, "menu", exact.label);
+            if (count == 1) return answer(match.number, "menu", match.label);
         }
         // The person's own words ("1GB"), said up front: only a clear match on this screen's options.
         if (!options.isEmpty()) {

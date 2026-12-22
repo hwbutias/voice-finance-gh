@@ -180,4 +180,14 @@ public class UssdDriverTest {
         plan.say.add("1GB");
         assertEquals(UssdDriver.Kind.PIN, new UssdDriver(plan).next("Buy 1GB for GHS 5. Enter MM PIN").kind);
     }
+
+    @Test
+    public void aMenuLabelMatchingTwoOptionsAsksInstead() {
+        UssdDriver.Plan plan = new UssdDriver.Plan();
+        plan.menu.add("1GB");
+        String screen = "Bundles\n1) 1GB @ GHS 5\n2) 1GB Weekly @ GHS 6\n3) 2GB @ GHS 9";
+        assertEquals(UssdDriver.Kind.LOST, new UssdDriver(plan).next(screen).kind);
+        plan.menu.set(0, "2GB");
+        assertEquals("3", new UssdDriver(plan).next(screen).reply);
+    }
 }
