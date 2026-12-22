@@ -219,7 +219,9 @@ export function App() {
   const [voice, setVoice] = useState<VoiceSession | null>(() => (fromQuery("screen", ["voice"] as const) ? newSession() : null));
   const [outcome, setOutcome] = useState<MockOutcome>("successful");
   const [mode, setMode] = useState<"personal" | "agent" | "business">(
-    () => fromQuery("mode", ["personal", "agent", "business"] as const) ?? modeOf(loadProfile()?.mode),
+    // Real mode is personal only: voice payments through the person's own menus. Business and
+    // Agent mode are kept in the code for the demo build, off here (owner's decision, 22 Dec 2026).
+    () => (LIVE ? "personal" : (fromQuery("mode", ["personal", "agent", "business"] as const) ?? modeOf(loadProfile()?.mode))),
   );
   // First open: onboarding (AUTH-001). Screenshot links that jump to a screen skip it; ?onboarding=1 forces it.
   const [profile, setProfile] = useState<Profile | null>(loadProfile);
@@ -232,7 +234,7 @@ export function App() {
     if (data === "api") reloadApi();
     setProfile(done);
     setOnboarding(false);
-    setMode(modeOf(done.mode));
+    setMode(LIVE ? "personal" : modeOf(done.mode));
   };
   const [localAgent] = useState(() => new AgentStore());
   const [apiAgent] = useState(() => new ApiAgentStore());
@@ -502,7 +504,7 @@ export function App() {
   /** Everything from the server again (after signing in or out, the user may be someone else). */
   function reloadApi() {
     // Real mode has no agent mode yet (it needs the networks' agent service), so nothing to load.
-    void Promise.all([...(LIVE ? [] : [apiAutomation.load(), apiAgent.load()]), apiBusiness.load(), apiAccounts.load(), activity === apiActivity ? activityReuse.refresh() : apiActivity.load(), apiNotices.load()]);
+    void Promise.all([...(LIVE ? [] : [apiAutomation.load(), apiAgent.load(), apiBusiness.load()]), apiAccounts.load(), activity === apiActivity ? activityReuse.refresh() : apiActivity.load(), apiNotices.load()]);
   }
   const changeOutcome = (next: MockOutcome) => {
     setOutcome(next);
@@ -878,7 +880,7 @@ export function App() {
                 devices={devices}
                 onSignOutDevice={(id) => void new ApiClient().call("DELETE", `/auth/sessions/${id}`).then(loadDevices)}
                 {...(LIVE ? {} : { onAgentMode: () => setMode("agent") })}
-                onBusinessMode={() => setMode("business")}
+                {...(LIVE ? {} : { onBusinessMode: () => setMode("business") })}
                 onSignOut={() => {
                   if (sessionToken()) void new ApiClient().call("POST", "/auth/sign-out").finally(() => {
                     clearSession();

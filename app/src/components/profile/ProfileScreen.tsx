@@ -46,7 +46,7 @@ type Props = {
   onSafety: () => void;
   /** Absent in real mode (agent mode needs the networks' agent service). */
   onAgentMode?: () => void;
-  onBusinessMode: () => void;
+  onBusinessMode?: (() => void) | undefined;
   onSignOut: () => void;
   onDeleteData: () => void;
   /** Signed-in devices (server sign-in only); null when signed in on this device only. */
@@ -311,6 +311,7 @@ export function ProfileScreen(props: Props) {
           )}
         </Section>
 
+        {(props.onAgentMode || props.onBusinessMode) && (
         <Section title={p.sections.modeTitle}>
           {props.onAgentMode && (
             <button type="button" onClick={props.onAgentMode} className="flex min-h-14 w-full items-center justify-between border-b border-line py-3 text-left font-medium">
@@ -318,11 +319,14 @@ export function ProfileScreen(props: Props) {
               <ChevronRight {...ICON} size={18} className="text-muted" />
             </button>
           )}
-          <button type="button" onClick={props.onBusinessMode} className="flex min-h-14 w-full items-center justify-between py-3 text-left font-medium">
-            {p.switchToBusiness}
-            <ChevronRight {...ICON} size={18} className="text-muted" />
-          </button>
+          {props.onBusinessMode && (
+            <button type="button" onClick={props.onBusinessMode} className="flex min-h-14 w-full items-center justify-between py-3 text-left font-medium">
+              {p.switchToBusiness}
+              <ChevronRight {...ICON} size={18} className="text-muted" />
+            </button>
+          )}
         </Section>
+        )}
 
         <div className="mt-6 flex flex-col gap-3">
           <button

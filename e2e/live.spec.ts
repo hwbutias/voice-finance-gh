@@ -57,7 +57,9 @@ test("real mode: invite-only SMS sign-in, connect a real account, pay with appro
   await expect(page.getByText(/Your code is/)).toHaveCount(0);
   await page.locator("#app-frame input:visible").first().fill(await smsCode());
   await page.getByRole("button", { name: "Verify" }).click();
-  await page.getByRole("radio", { name: /^Personal/ }).check();
+  // Personal only in the real app: the step asks for a name (optional) and has no mode choice.
+  await expect(page.locator("#onboarding-name")).toBeVisible();
+  await expect(page.getByRole("radio", { name: /^Business/ })).toHaveCount(0);
   await page.getByRole("button", { name: "Continue" }).click();
   await page.locator("#app-frame input[type=checkbox]").check();
   await page.getByRole("button", { name: "Continue" }).click();
@@ -131,9 +133,9 @@ test("real mode: invite-only SMS sign-in, connect a real account, pay with appro
   await expect(page.getByText("Balance not shared").first()).toBeVisible();
   await expect(page.getByText("GH₵0.00")).toHaveCount(0);
 
-  // Profile: business mode is there; agent mode isn't (it needs the networks' agent service).
+  // Profile: personal only. No business or agent mode in the real app.
   await page.getByRole("button", { name: "Profile" }).click();
-  await expect(page.getByRole("button", { name: "Switch to business mode" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Switch to business mode" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Switch to agent mode" })).toHaveCount(0);
   await noDemoAnywhere(page);
   await page.getByRole("button", { name: "Money", exact: true }).click();
@@ -278,11 +280,10 @@ async function signInLive(page: Page, phone = PHONE) {
   await page.locator("#app-frame input:visible").first().fill(await smsCode(phone));
   await page.getByRole("button", { name: "Verify" }).click();
   // Already set up on this server (first test): straight in; otherwise finish onboarding.
-  const personal = page.getByRole("radio", { name: /^Personal/ });
+  const personal = page.locator("#onboarding-name");
   const box = page.locator("#assistant-text");
   await expect(personal.or(box)).toBeVisible();
   if (await personal.isVisible()) {
-    await personal.check();
     await page.getByRole("button", { name: "Continue" }).click();
     await page.locator("#app-frame input[type=checkbox]").check();
     await page.getByRole("button", { name: "Continue" }).click();
@@ -367,6 +368,8 @@ test("money reminders: set one by typing, see it, stop it (nothing is sent)", as
 test("Networks screen: MTN, Telecel and AT side by side; switch network; start a service in the chat", async ({ page }) => {
   await signInLive(page, NO_WALLET_PHONE);
   await page.getByRole("navigation").getByRole("button", { name: "Profile" }).click();
+  // Personal only: no Business or Agent mode in the real app.
+  await expect(page.getByText(/Switch to business|Switch to agent/i)).toHaveCount(0);
   await page.getByTestId("open-networks").click();
   await expect(page.getByRole("heading", { name: "Networks" })).toBeVisible();
   await expect(page.getByTestId("network-mine")).toBeVisible(); // MTN, chosen before (test setup)

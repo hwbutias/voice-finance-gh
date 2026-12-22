@@ -379,10 +379,11 @@ export function Onboarding({ t, language, onLanguageChange, onDone, signIn: give
               className="mt-3 min-h-12 w-full rounded-2xl border border-line bg-surface px-4 text-base focus-visible:outline-2 focus-visible:outline-accent"
             />
             {name.trim() !== "" && !cleanName(name) && <p className="mt-1 text-sm text-error">{o.nameInvalid}</p>}
-            <h2 className="mt-8 text-xl font-semibold">{o.modeTitle}</h2>
+            {/* Real mode is personal only: no choice of mode. */}
+            {!LIVE && <h2 className="mt-8 text-xl font-semibold">{o.modeTitle}</h2>}
             {listen}
-            <div className="mt-6 grid gap-3" role="radiogroup" aria-label={o.modeTitle}>
-              {(LIVE ? (["individual", "business"] as const) : (["individual", "agent", "business"] as const)).map((m) => {
+            {!LIVE && <div className="mt-6 grid gap-3" role="radiogroup" aria-label={o.modeTitle}>
+              {(["individual", "agent", "business"] as const).map((m) => {
                 const available = AVAILABLE_MODES.includes(m);
                 const [title, body] = o.modes[m];
                 return (
@@ -405,7 +406,7 @@ export function Onboarding({ t, language, onLanguageChange, onDone, signIn: give
                   </button>
                 );
               })}
-            </div>
+            </div>}
             <div className="mt-auto pt-6">
               <button type="button" className={primary} disabled={name.trim() !== "" && !cleanName(name)} onClick={() => go("privacy")}>
                 {o.next}

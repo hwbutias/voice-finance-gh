@@ -110,6 +110,7 @@ const NOT_LIVE_YET: ReadonlyArray<{ prefix: string; message: string }> = [
   { prefix: "/cash/", message: "Cash deposits and withdrawals with agents aren't available yet. They need the agent network." },
   { prefix: "/automation/", message: "Smart rules aren't available yet: the networks don't share balances with this app, and each transfer needs your approval." },
   { prefix: "/agent/", message: "Agent mode isn't available yet. It needs the mobile money networks' agent service." },
+  { prefix: "/business/", message: "Business tools aren't part of this app: it's for personal payments by voice." },
   { prefix: "/admin/", message: "The staff portal is off in real mode until staff sign-in has an email service." },
 ];
 
