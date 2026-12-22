@@ -1507,6 +1507,7 @@ voice.ussd.native.guided.choose,voice,Change freely,,Which one? Say the number o
 voice.ussd.native.guided.again,voice,Change freely,,I didn't catch that. Please say it again.,Mante aseɛ. Yɛ sɛ ka bio.,,,,
 voice.ussd.native.guided.tapIt,voice,Change freely,,Please tap it yourself on MTN's screen.,Yɛ sɛ mia so wo ara wɔ MTN screen no so.,,,,
 voice.ussd.native.guided.answer,voice,Change freely,,"What should I type? Say it, digit by digit.",Ɛdeɛn na menkyerɛw? Ka no nɔma biara.,,,,
+voice.ussd.native.guided.chooseShort,voice,Change freely,,Say your choice. Or say: read them.,Ka deɛ wopɛ. Anaa ka sɛ: kenkan.,,,,
 voice.ussd.native.getApp,voice,Change freely,,"Get the Voice Finance Android app: it dials and fills in MTN's menu by itself, up to your PIN.","Gye Voice Finance Android app no: ɛfrɛ na ɛtumi MTN menu no ankasa, kosi wo PIN so.",,,,
 voice.ussd.native.handoff,voice,Change freely,,This step is yours: do it on MTN's screen. I don't type one-time codes or press the final Confirm.,"Anammɔn yi yɛ wo dea: yɛ no wɔ MTN screen no so. Menkyerɛw one-time code, na mente Confirm a ɛtwa toɔ no.",,,,
 voice.ussd.native.carrierError,voice,Change freely,,"MTN said no, so nothing was sent. I won't try again by myself:","MTN ampene, enti biribiara nkɔɔ. Merensan nhwehwɛ bio me ara:",,,,

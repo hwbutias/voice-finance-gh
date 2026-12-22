@@ -281,6 +281,8 @@ export type UssdCardWords = {
   close: string;
   /** 0.3.7+ guided menus (optional): said before reading options, on a miss, when it can't type it, and for a question. */
   choose?: string;
+  /** 0.4.1+: the only words said before listening on a guided step (options stay on the card). */
+  chooseShort?: string;
   again?: string;
   tapIt?: string;
   answer?: string;
