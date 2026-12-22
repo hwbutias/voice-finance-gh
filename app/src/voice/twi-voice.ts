@@ -10,21 +10,18 @@
  */
 
 import type { Language } from "../i18n";
-import { BrowserVoice, type SpeechOutput } from "./voice-out";
+import { BrowserVoice, amountsIn, type SpeechOutput } from "./voice-out";
 
 /**
  * Amounts as words the Twi voice can read: "GH₵1,250.00" → "sidi 1250", "GH₵12.05" →
  * "sidi 12 ne pesewa 5", "GH₵0.50" → "pesewa 50", "GH₵0.00" → "sidi 0". Draft wording, for native-speaker review.
  */
 export function sayMoneyTw(text: string): string {
-  return text
-    .replace(/GH₵([\d,]+)\.(\d{2})/g, (_, whole: string, fraction: string) => {
-      const cedis = whole.replace(/,/g, "");
-      const p = Number(fraction);
-      if (cedis === "0") return p === 0 ? "sidi 0" : `pesewa ${p}`;
-      return p === 0 ? `sidi ${cedis}` : `sidi ${cedis} ne pesewa ${p}`;
-    })
-    .replace(/\s·\s/g, ", ");
+  return amountsIn(text, (cedis, p) => {
+    const whole = cedis.replace(/,/g, "");
+    if (whole === "0") return p === 0 ? "sidi 0" : `pesewa ${p}`;
+    return p === 0 ? `sidi ${whole}` : `sidi ${whole} ne pesewa ${p}`;
+  }).replace(/\s·\s/g, ", ");
 }
 
 /** Asks our server to say a sentence; null when it can't (then nothing is played). */

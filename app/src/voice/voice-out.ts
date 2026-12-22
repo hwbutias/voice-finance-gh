@@ -157,7 +157,7 @@ const NOVELTY = /albert|bad news|bahh|bells|boing|bubbles|cellos|good news|jeste
  * English always; Twi only when there's a Twi voice (`twi`). With balances hidden, a balance
  * reply is replaced by a pointer to the screen. Twi amounts are turned into words by the voice.
  */
-export function spokenReply(message: AssistantMessage, options: { language: Language; hideBalances: boolean; twi?: boolean }): string | null {
+export function spokenReply(message: AssistantMessage, options: { language: Language; hideBalances: boolean; twi?: boolean; n?: number | undefined }): string | null {
   if (options.language === "tw") {
     if (!options.twi) return null;
     if ((message.kind === "balances" || message.kind === "insight_answer") && options.hideBalances) return "Wo sika wɔ screen no so.";
@@ -165,7 +165,7 @@ export function spokenReply(message: AssistantMessage, options: { language: Lang
   }
   if (message.kind === "balances" && options.hideBalances) return "Your balances are on the screen.";
   if (message.kind === "insight_answer" && options.hideBalances) return "The answer is on the screen.";
-  return speakable(sayMoney(assistantText(message, "en")).replace(/\s·\s/g, ", "));
+  return speakable(sayMoney(assistantText(message, "en", options.n)).replace(/\s·\s/g, ", "));
 }
 
 /**
@@ -204,12 +204,28 @@ export function sayIn(voice: SpeechOutput, text: string, language: Language): bo
 
 /** "GH₵1,250.00" → "1,250 cedis", "GH₵0.50" → "50 pesewas", "GH₵12.05" → "12 cedis 5 pesewas". */
 export function sayMoney(text: string): string {
-  return text.replace(/GH₵([\d,]+)\.(\d{2})/g, (_, whole: string, fraction: string) => {
-    const cedis = whole.replace(/,/g, "") === "0" ? "" : `${whole} ${whole === "1" ? "cedi" : "cedis"}`;
-    const p = Number(fraction);
-    const pesewas = p === 0 ? "" : `${p} ${p === 1 ? "pesewa" : "pesewas"}`;
-    return [cedis, pesewas].filter(Boolean).join(" ") || "0 cedis";
+  return amountsIn(text, (cedis, pesewas) => {
+    const c = cedis === "0" ? "" : `${cedis} Ghana ${cedis === "1" ? "cedi" : "cedis"}`;
+    const p = pesewas === 0 ? "" : `${pesewas} ${pesewas === 1 ? "pesewa" : "pesewas"}`;
+    return [c, p].filter(Boolean).join(" ") || "0 Ghana cedis";
   });
+}
+
+/**
+ * Every way an amount gets written, by us or by MTN's screens: "GH₵200.00", "GHS 200.00",
+ * "GHS200", "GHC 5", "GH¢5.50", "Ghc5", "₵20", "200.00 GHS", "200 cedis". Each is passed to
+ * `say` as whole cedis (with thousands commas kept, so a voice reads "1,250" as a number)
+ * and pesewas, so it can be read the right way round: the number first, then the currency.
+ */
+export function amountsIn(text: string, say: (cedis: string, pesewas: number) => string): string {
+  const one = (whole: string, fraction: string | undefined) => {
+    const digits = whole.replace(/,/g, "");
+    const cedis = Number(digits).toLocaleString("en-US");
+    return say(digits === "0" ? "0" : cedis, fraction ? Number(fraction.padEnd(2, "0").slice(0, 2)) : 0);
+  };
+  return text
+    .replace(/(?:GH₵|GH¢|GHS|GHC|Ghc|Ghs|₵|¢)\s?(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{1,2}))?(?!\d)/g, (_, w: string, f?: string) => one(w, f))
+    .replace(/(?<![\d.,])(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{1,2}))?\s?(?:GHS|GHC|GH₵|cedis|cedi)\b/gi, (_, w: string, f?: string) => one(w, f));
 }
 
 // ---- the user's choice (stored on this device) --------------------------------

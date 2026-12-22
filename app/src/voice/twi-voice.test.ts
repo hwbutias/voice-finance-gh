@@ -11,6 +11,7 @@ describe("sayMoneyTw", () => {
     expect(sayMoneyTw("GH₵12.05")).toBe("sidi 12 ne pesewa 5");
     expect(sayMoneyTw("GH₵0.50")).toBe("pesewa 50");
     expect(sayMoneyTw("GH₵0.00")).toBe("sidi 0");
+    expect(sayMoneyTw("MTN: GHS200.00")).toBe("MTN: sidi 200");
   });
 });
 

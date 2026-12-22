@@ -15,7 +15,7 @@ describe("speakable", () => {
 
   it("is used for the MTN menu reply", () => {
     const text = spokenReply({ kind: "ussd", handoff: { code: "*170#", purpose: "send", send: { amount: 2000 as never, national: "0244001250", reference: "Food" } } }, { language: "en", hideBalances: false })!;
-    expect(text).toContain("20 cedis to 0 2 4, 4 0 0, 1 2 5 0, reference Food");
+    expect(text).toContain("20 Ghana cedis to 0 2 4, 4 0 0, 1 2 5 0, reference Food");
     expect(text).toContain("Tap Open star 1 7 0 hash");
     expect(text).not.toMatch(/[*#“”]/);
   });

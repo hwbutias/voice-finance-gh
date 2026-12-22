@@ -344,7 +344,8 @@ public class UssdService extends AccessibilityService implements UssdSession.Sta
 
     private void say(UssdSession s, String text) {
         if (!s.speak || text == null || text.trim().isEmpty() || tts == null || !ttsReady) return;
-        tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "ussd");
+        // "GHS200.00" on MTN's screen is said "200 Ghana cedis", not "Ghana cedis 200".
+        tts.speak(SpokenMoney.say(text), TextToSpeech.QUEUE_FLUSH, null, "ussd");
     }
 
     /** Any text box that hides what is typed (a PIN box). Only the flag is read, never the box's text. */

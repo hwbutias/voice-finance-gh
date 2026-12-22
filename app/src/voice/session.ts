@@ -198,7 +198,8 @@ export type RuleControl = {
   changes: RuleHandoff | null;
 };
 
-export type Message = { from: "user"; text: string } | { from: "assistant"; message: AssistantMessage };
+/** n: how many earlier replies of the same kind this conversation has had, so a repeat can be worded differently. */
+export type Message = { from: "user"; text: string } | { from: "assistant"; message: AssistantMessage; n?: number };
 
 /**
  * An account the user can pay from, offered when they didn't name one, with what
@@ -1572,9 +1573,10 @@ export class VoiceSession {
 
   /** Show the assistant speaking for a moment, then move to the next phase. */
   private async speak(run: number, message: AssistantMessage, then: Phase, patch: Partial<VoiceState> = {}): Promise<void> {
+    const n = this.state.messages.filter((m) => m.from === "assistant" && m.message.kind === message.kind).length;
     await this.enter(run, "speaking", {
       ...patch,
-      messages: [...this.state.messages, { from: "assistant", message }],
+      messages: [...this.state.messages, n > 0 ? { from: "assistant", message, n } : { from: "assistant", message }],
     });
     await this.wait(run, 1200);
     await this.enter(run, then);

@@ -152,3 +152,17 @@ describe("joinFollowUp()", () => {
     expect(joinFollowUp({ words: "send money to Ama", missing: ["amount"] }, "50")).toBe("send money to Ama 50");
   });
 });
+
+describe("not the same words every time", () => {
+  it("the first reply is the usual one; a repeat of the same kind is worded differently", async () => {
+    const voice = new VoiceSession({ delay: async () => {}, assistant: new ByWords({}) });
+    await voice.ask("hi");
+    await voice.ask("hello");
+    await voice.ask("hey");
+    const replies = voice.getState().messages.flatMap((m) => (m.from === "assistant" ? [assistantText(m.message, "en", m.n)] : []));
+    expect(replies[0]).toMatch(/^Hello! I'm here to help with your money/);
+    expect(new Set(replies).size).toBe(3);
+    // Twi keeps the one wording under review.
+    expect(assistantText({ kind: "small_talk", topic: "greeting" }, "tw", 1)).toBe(assistantText({ kind: "small_talk", topic: "greeting" }, "tw", 0));
+  });
+});
