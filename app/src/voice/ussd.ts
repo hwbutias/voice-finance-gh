@@ -24,7 +24,7 @@
 
 import type { Pesewas } from "../../../src/money.js";
 
-export type UssdPurpose = "send" | "balance" | "momo" | "airtime_balance" | "data" | "mashup" | "bill" | "bank_send" | "bank_balance" | "cash_out" | "cash_in";
+export type UssdPurpose = "send" | "balance" | "momo" | "airtime_balance" | "data" | "mashup" | "bill" | "bank_send" | "bank_balance" | "cash_out" | "cash_in" | "loan";
 
 /** The network the person's mobile money is on. */
 export type MomoNetwork = "mtn" | "telecel" | "at";
@@ -47,9 +47,12 @@ export type UssdHandoff = {
 
 /** Each network's confirmed codes; a purpose missing here isn't offered on that network. */
 const CODES: Record<MomoNetwork, Partial<Record<UssdPurpose, string>>> = {
-  mtn: { send: "*170#", balance: "*170#", momo: "*170#", airtime_balance: "*124#", data: "*138#", mashup: "*567#", bill: "*170#", cash_out: "*170#", cash_in: "*170#" },
-  telecel: { send: "*110#", balance: "*110#", momo: "*110#", data: "*700#", bill: "*110#", cash_out: "*110#", cash_in: "*110#" },
-  at: { send: "*110#", balance: "*110#", momo: "*110#", airtime_balance: "*504#", data: "*111#", bill: "*110#", cash_out: "*110#", cash_in: "*110#" },
+  // Loans: MTN *170# → Financial Services → Loans (help-center.mtn.com.gh); AT through *110# (AT's
+  // speed-loan terms). Telecel publishes no MoMo loan, so none is offered.
+  // Airtime balance: MTN and Telecel *124# were given by the owner (customers of both); AT *504# (at.com.gh FAQ).
+  mtn: { send: "*170#", balance: "*170#", momo: "*170#", airtime_balance: "*124#", data: "*138#", mashup: "*567#", bill: "*170#", cash_out: "*170#", cash_in: "*170#", loan: "*170#" },
+  telecel: { send: "*110#", balance: "*110#", momo: "*110#", airtime_balance: "*124#", data: "*700#", bill: "*110#", cash_out: "*110#", cash_in: "*110#" },
+  at: { send: "*110#", balance: "*110#", momo: "*110#", airtime_balance: "*504#", data: "*111#", bill: "*110#", cash_out: "*110#", cash_in: "*110#", loan: "*110#" },
 };
 
 export function ussdCode(purpose: UssdPurpose, network: MomoNetwork = "mtn"): string {
@@ -125,7 +128,9 @@ export function ussdShortcut(words: string): UssdPurpose | null {
   if (/\bmash\s?up\b/.test(w)) return "mashup";
   if (/\b(airtime|credit)\b.*(balance|left|remaining|remain|sɛn|dodoɔ)/.test(w) || /\b(balance|how much)\b.*\b(airtime|credit)\b/.test(w)) return "airtime_balance";
   if (/\bcheck (my )?(airtime|credit)\b/.test(w)) return "airtime_balance";
-  if (/\b(momo|mobile money) menu\b|\*170#/.test(w)) return "momo";
+  if (/\b(momo|mobile money) menu\b|\*170#|\*110#/.test(w)) return "momo";
+  // "I need a loan", "borrow 100", "QwikLoan", "repay my loan": the network's own loan menu.
+  if (/\b(loans?|borrow|qwik\s?loan|xpress\s?loan|ahomka|speed\s?loan)\b/.test(w)) return "loan";
   return null;
 }
 

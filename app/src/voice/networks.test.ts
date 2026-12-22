@@ -49,7 +49,7 @@ describe("each network's codes", () => {
     expect(ussdCode("send", "at")).toBe("*110#");
     expect(ussdCode("data", "telecel")).toBe("*700#");
     expect(ussdCode("data", "at")).toBe("*111#");
-    expect(ussdAvailable("airtime_balance", "telecel")).toBe(false);
+    expect(ussdAvailable("loan", "telecel")).toBe(false);
     expect(ussdAvailable("mashup", "at")).toBe(false);
   });
   it("knows the names people use, old and new", () => {
@@ -111,10 +111,10 @@ describe("asked once, then remembered", () => {
     expect(store.value).toBe("at");
   });
 
-  it("no made-up code: Telecel has no confirmed airtime-balance code", async () => {
+  it("no made-up code: Mashup is MTN's only", async () => {
     const { voice } = make("telecel");
-    await voice.ask("check my airtime");
-    expect(last(voice)).toEqual({ kind: "ussd_not_on_network", purpose: "airtime_balance", network: "telecel" });
+    await voice.ask("mashup");
+    expect(last(voice)).toEqual({ kind: "ussd_not_on_network", purpose: "mashup", network: "telecel" });
   });
 
   it("MTN is unchanged", async () => {
@@ -191,5 +191,27 @@ describe("money reminders in the chat", () => {
     await voice.ask("stop reminder 1");
     expect(last(voice)).toEqual({ kind: "reminder_stopped", count: 1 });
     expect(saved).toHaveLength(0);
+  });
+});
+
+describe("airtime and loans on each network", () => {
+  it("Telecel airtime is *124# (owner-given); AT is *504#", async () => {
+    const t = make("telecel");
+    await t.voice.ask("check my airtime");
+    expect(last(t.voice)).toMatchObject({ kind: "ussd", handoff: { code: "*124#", purpose: "airtime_balance", network: "telecel" } });
+    const a = make("at");
+    await a.voice.ask("check my airtime");
+    expect(last(a.voice)).toMatchObject({ kind: "ussd", handoff: { code: "*504#" } });
+  });
+  it("loans: MTN's official path, AT's menu, none made up for Telecel", async () => {
+    const m = make("mtn");
+    await m.voice.ask("I need a loan");
+    expect(assistantText(last(m.voice)!, "en")).toMatch(/Financial Services, then Loans.*QwikLoan/);
+    const a = make("at");
+    await a.voice.ask("borrow 100 cedis");
+    expect(last(a.voice)).toMatchObject({ kind: "ussd", handoff: { code: "*110#", purpose: "loan" } });
+    const t = make("telecel");
+    await t.voice.ask("I need a loan");
+    expect(last(t.voice)).toEqual({ kind: "ussd_not_on_network", purpose: "loan", network: "telecel" });
   });
 });

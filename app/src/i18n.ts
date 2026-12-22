@@ -1480,7 +1480,7 @@ const en = {
       noteBox: "Type the reference",
     },
     ussd: {
-      titles: { send: "Send with your MTN MoMo menu", balance: "Check your MoMo balance", momo: "Use your MTN MoMo menu", airtime_balance: "Check your airtime", data: "Buy data", mashup: "MTN Mashup", bill: "Pay a bill with your MTN MoMo menu", bank_send: "Send with your bank's menu", bank_balance: "Check your bank balance", cash_out: "Cash out at an MTN MoMo agent", cash_in: "Deposit cash at an MTN MoMo agent" },
+      titles: { send: "Send with your MTN MoMo menu", balance: "Check your MoMo balance", momo: "Use your MTN MoMo menu", airtime_balance: "Check your airtime", data: "Buy data", mashup: "MTN Mashup", bill: "Pay a bill with your MTN MoMo menu", bank_send: "Send with your bank's menu", bank_balance: "Check your bank balance", loan: "MoMo loans", cash_out: "Cash out at an MTN MoMo agent", cash_in: "Deposit cash at an MTN MoMo agent" },
       // The safe way with an agent. The networks don't publish their cash-out menu steps, so none are given.
       cashOutSteps: [
         "Go to an authorised MTN MoMo agent (a branded kiosk or shop). Tell them the amount; never tell anyone your PIN.",
@@ -3060,7 +3060,7 @@ const tw: Strings = {
     total: "Ne nyinaa",
     confirmAndAuthorise: "Si so dua na pene so",
     ussd: {
-      titles: { send: "Fa wo MTN MoMo menu soma", balance: "Hwɛ wo MoMo sika", momo: "Fa wo MTN MoMo menu yɛ", airtime_balance: "Hwɛ wo credit", data: "Tɔ data", mashup: "MTN Mashup", bill: "Fa wo MTN MoMo menu tua ka", bank_send: "Fa wo bank menu soma", bank_balance: "Hwɛ wo bank sika", cash_out: "Yi sika wɔ MTN MoMo agent hɔ", cash_in: "De sika gu mu wɔ MTN MoMo agent hɔ" },
+      titles: { send: "Fa wo MTN MoMo menu soma", balance: "Hwɛ wo MoMo sika", momo: "Fa wo MTN MoMo menu yɛ", airtime_balance: "Hwɛ wo credit", data: "Tɔ data", mashup: "MTN Mashup", bill: "Fa wo MTN MoMo menu tua ka", bank_send: "Fa wo bank menu soma", bank_balance: "Hwɛ wo bank sika", loan: "MoMo loan", cash_out: "Yi sika wɔ MTN MoMo agent hɔ", cash_in: "De sika gu mu wɔ MTN MoMo agent hɔ" },
       cashOutSteps: [
         "Kɔ MTN MoMo agent a wɔama no tumi (kiosk anaa shop a ne din wɔ so). Ka sika dodoɔ no kyerɛ no; mma obiara wo PIN da.",
         "Pene so wɔ wo ankasa fon so nko ara, na sika dodoɔ a wobisaeɛ no nko ara. Kenkan agent no din ne sika dodoɔ no ansa na woakyerɛw wo PIN.",
@@ -3517,6 +3517,14 @@ function replyText(message: AssistantMessage, language: Language, n: number): st
       switch (h.purpose) {
         case "balance":
           return en ? `Your balance is in your MTN MoMo menu. Tap “Open *170#” and follow MTN's prompts.${pin}` : `Wo sika wɔ wo MTN MoMo menu mu. Mia “Bue *170#” na di MTN nkyerɛkyerɛ akyi.${pin}`;
+        case "loan":
+          return net === "mtn"
+            ? en
+              ? `Tap “Open ${h.code}”, then choose Financial Services, then Loans, and pick QwikLoan, XpressLoan or Ahomka. MTN decides if you qualify; check the fee and the repayment date before you confirm with your PIN.`
+              : `Mia “Bue ${h.code}”, afei paw Financial Services, afei Loans, na paw QwikLoan, XpressLoan anaa Ahomka. MTN na ɔhwɛ sɛ wofata; hwɛ ka no ne da a wobɛtua ansa na woakyerɛw wo PIN.`
+            : en
+              ? `Tap “Open ${h.code}” and look for the loan option in the menu (AT doesn't publish the steps). Check the interest and repayment date before you confirm with your PIN.`
+              : `Mia “Bue ${h.code}” na hwehwɛ loan wɔ menu no mu (AT mfaa anammɔn no nto dwa). Hwɛ nsiho ne da a wobɛtua ansa na woakyerɛw wo PIN.`;
         case "cash_out":
           return en
             ? `To cash out${h.cash?.amount ? ` ${formatCedis(h.cash.amount)}` : ""}, go to an authorised MTN MoMo agent. Approve only on your own phone, for only the amount you asked for, and wait for MTN's own message before you leave. The steps are on the card.`
@@ -3586,7 +3594,7 @@ function replyText(message: AssistantMessage, language: Language, n: number): st
         ? `Got it: ${networkName(message.network, true)}. I'll use its menu from now on. To change it, say “My network is MTN”, “Telecel” or “AT”.`
         : `Mate: ${networkName(message.network, true)}. Mede ne menu bɛdi dwuma firi seesei. Sɛ wopɛ sɛ wosesa a, ka “Me network ne MTN”, “Telecel” anaa “AT”.`;
     case "ussd_not_on_network": {
-      const what = { send: "sending", balance: "your balance", momo: "the MoMo menu", airtime_balance: "checking airtime", data: "data bundles", mashup: "Mashup bundles", bill: "paying bills", bank_send: "bank transfers", bank_balance: "bank balance", cash_out: "cash out", cash_in: "deposits" }[message.purpose];
+      const what = { send: "sending", balance: "your balance", momo: "the MoMo menu", airtime_balance: "checking airtime", data: "data bundles", mashup: "Mashup bundles", bill: "paying bills", bank_send: "bank transfers", bank_balance: "bank balance", cash_out: "cash out", cash_in: "deposits", loan: "loans" }[message.purpose];
       return en
         ? `I don't have a confirmed ${networkName(message.network)} code for ${what} yet, so I won't guess one. Try ${networkName(message.network, true)}'s own menu, ${ussdCode("momo", message.network)}.`
         : `Minnya ${networkName(message.network)} code a wɔasi so dua ama yei, enti merenhyɛ da nka bi. Sɔ ${networkName(message.network, true)} menu, ${ussdCode("momo", message.network)}.`;
