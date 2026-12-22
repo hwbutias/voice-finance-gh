@@ -215,3 +215,37 @@ describe("airtime and loans on each network", () => {
     expect(last(t.voice)).toEqual({ kind: "ussd_not_on_network", purpose: "loan", network: "telecel" });
   });
 });
+
+describe("menu payments are kept in Activity", () => {
+  it("a confirmed send is recorded once, and the person's answer is kept", async () => {
+    const started: unknown[] = [];
+    const finished: unknown[] = [];
+    const backend = {
+      async start(h: unknown) {
+        started.push(h);
+        return "mnu_1";
+      },
+      async finish(id: string, status: string, by: string) {
+        finished.push([id, status, by]);
+        return true;
+      },
+      async list() {
+        return [];
+      },
+    };
+    const voice = new VoiceSession({ delay: async () => {}, assistant: new Always({ ok: true, draft: draft() }), gateway: noAccounts, ussd: true, unavailable: ["bills", "cash", "rules", "bank"], menuActivity: backend });
+    await voice.ask("Send 20 cedis to 020 123 4567");
+    expect(started).toHaveLength(0); // only asked to confirm so far
+    await voice.ask("yes");
+    expect(started).toHaveLength(1);
+    const h = voice.getState().ussd!;
+    expect(voice.recordsMenu(h)).toBe(true);
+    expect(await voice.reportMenu(h, "successful", "person")).toBe(true);
+    expect(finished).toEqual([["mnu_1", "successful", "person"]]);
+  });
+  it("balances and browsing aren't recorded", async () => {
+    const { recordFor } = await import("../activity/menu");
+    expect(recordFor({ code: "*124#", purpose: "airtime_balance", send: null })).toBeNull();
+    expect(recordFor({ code: "*170#", purpose: "send", send: { amount: pesewas(2000), national: "0201234567", reference: null } })).toMatchObject({ kind: "send", provider: "MTN MoMo", amount_minor: 2000, counterparty: "0201234567" });
+  });
+});

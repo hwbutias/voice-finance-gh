@@ -1333,6 +1333,16 @@ const en = {
     skip: "Skip",
     waiting: (n: number) => (n === 1 ? "1 more request from your message" : `${n} more requests from your message`),
   },
+  activityMenu: {
+    title: "In your network's menu",
+    ask: "Did it go through? I'll keep it in Activity.",
+    yes: "It went through",
+    no: "It didn't",
+    saved: "Saved in Activity.",
+    kind: { send: "Sent money", bill: "Paid a bill", bank_send: "Bank transfer", loan: "Loan", data: "Data bundle", cash_out: "Cash out", cash_in: "Cash deposit" },
+    status: { started: "Started: did it go through?", successful: "Went through", failed: "Didn't go through", unknown: "Not sure: check your approvals before trying again" },
+    by: { network: "the network's message", person: "you said" },
+  },
   networks: {
     title: "Networks",
     intro: "Choose MTN, Telecel or AT to see what its mobile money menu does. Your network is the one the assistant uses; change it any time here or by saying “My network is Telecel”.",
@@ -2960,6 +2970,16 @@ const tw: Strings = {
     next: (what: string) => `Deɛ ɛdi hɔ: ${what}`,
     skip: "Twa mu",
     waiting: (n: number) => `Biribi ${n} aka wɔ wo nkra no mu`,
+  },
+  activityMenu: {
+    title: "Wɔ wo network menu mu",
+    ask: "Ɛkɔeɛ anaa? Mɛkora wɔ Activity mu.",
+    yes: "Ɛkɔeɛ",
+    no: "Ɛankɔ",
+    saved: "Yɛakora wɔ Activity mu.",
+    kind: { send: "Somaa sika", bill: "Tuaa ka", bank_send: "Bank transfer", loan: "Loan", data: "Data bundle", cash_out: "Yii sika", cash_in: "De sika guu mu" },
+    status: { started: "Wɔafiti aseɛ: ɛkɔeɛ anaa?", successful: "Ɛkɔeɛ", failed: "Ɛankɔ", unknown: "Yɛnnim: hwɛ wo approvals ansa na woasan ayɛ bio" },
+    by: { network: "network no nkra", person: "wo na wokaeɛ" },
   },
   networks: {
     title: "Networks",

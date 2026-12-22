@@ -26,6 +26,7 @@ import { matchContacts } from "./contacts";
 import { bankById, bankIn, type UssdBank } from "./banks";
 import { reminderIn, type ReminderSchedule } from "../../../src/money-reminders.js";
 import { asksForReminders, stopsReminder, type RemindersBackend, type SavedReminder } from "./reminders";
+import type { MenuActivityBackend, MenuStatus } from "../activity/menu";
 import { networkIn, ussdAvailable, ussdCode, ussdShortcut, type MomoNetwork, type UssdHandoff, type UssdPurpose } from "./ussd";
 import { smallTalk, soundsTwi, type SmallTalkTopic } from "./smalltalk";
 import { matchSavedByName, namesAgree, RecipientBook, recencyOf, type SaveError } from "../recipients/book";
@@ -353,6 +354,8 @@ export type SessionOptions = {
   reminders?: RemindersBackend;
   /** What the person asked to be called (Profile), for greetings. */
   userName?: () => string | null;
+  /** Real mode: payments made in a network's or bank's menu are kept in Activity. */
+  menuActivity?: MenuActivityBackend;
   /** ACC-04: pay from this account when the user doesn't name one (they chose it in Accounts). Absent: ask each time. */
   defaultAccountId?: string | null;
   /** The user's own number, for "buy me airtime". */
@@ -480,6 +483,9 @@ export class VoiceSession {
   private readonly myBank: { get(): string | null; set(id: string): void } | null;
   private readonly reminders: RemindersBackend | null;
   private readonly nameOf: () => string | null;
+  private readonly menuActivity: MenuActivityBackend | null;
+  /** The Activity record for each menu hand-off, once the server has made it. */
+  private readonly records = new WeakMap<UssdHandoff, Promise<string | null>>();
   /** What to do once the person says which bank they send from. */
   private afterBank: ((run: number, bank: UssdBank) => Promise<void>) | null = null;
   /** A send through MTN's menu waiting for the person to pick which contact they meant. */
@@ -518,6 +524,7 @@ export class VoiceSession {
     this.myBank = options.myBank ?? null;
     this.reminders = options.reminders ?? null;
     this.nameOf = options.userName ?? (() => null);
+    this.menuActivity = options.menuActivity ?? null;
     this.defaultAccountId = options.defaultAccountId ?? null;
     this.ownPhone = options.ownPhone ?? null;
     this.recipients = options.recipients ?? new RecipientBook();
@@ -1057,6 +1064,20 @@ export class VoiceSession {
     if (network) return then(run, network);
     this.afterNetwork = then;
     return this.speak(run, { kind: "which_network" }, "ready", { networkQuestion: true });
+  }
+
+  /**
+   * How a menu hand-off ended: from the network's own message (Android app) or from the person.
+   * Kept in Activity. False if it isn't recorded (no server, or a menu that moves no money).
+   */
+  async reportMenu(handoff: UssdHandoff, status: Exclude<MenuStatus, "started">, by: "network" | "person", text?: string | null): Promise<boolean> {
+    const id = await (this.records.get(handoff) ?? Promise.resolve(null));
+    return id && this.menuActivity ? this.menuActivity.finish(id, status, by, text) : false;
+  }
+
+  /** Whether this hand-off is kept in Activity (so the card can ask how it went). */
+  recordsMenu(handoff: UssdHandoff): boolean {
+    return this.records.has(handoff);
   }
 
   /** What the person asked to be called, or null. */
@@ -1834,6 +1855,8 @@ export class VoiceSession {
 
   /** Show the assistant speaking for a moment, then move to the next phase. */
   private async speak(run: number, message: AssistantMessage, then: Phase, patch: Partial<VoiceState> = {}): Promise<void> {
+    // A payment started in a network's or bank's menu goes into Activity (not balances or browsing).
+    if (message.kind === "ussd" && this.menuActivity && !this.records.has(message.handoff)) this.records.set(message.handoff, this.menuActivity.start(message.handoff));
     const n = this.state.messages.filter((m) => m.from === "assistant" && m.message.kind === message.kind).length;
     await this.enter(run, "speaking", {
       ...patch,

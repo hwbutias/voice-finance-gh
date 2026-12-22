@@ -1029,4 +1029,25 @@ export const MIGRATIONS: readonly string[] = [
   CREATE INDEX money_reminders_due ON money_reminders(next_at);
   CREATE INDEX money_reminders_user ON money_reminders(user_id);
   `,
+  // 36: payments made through the person's own network or bank menu (USSD) before a payment
+  // partner: what they asked for, and how it ended, from the network's own message (Android app)
+  // or from the person ("it went through"). Never a PIN; the network's message is capped.
+  `
+  CREATE TABLE menu_activity (
+    id           TEXT PRIMARY KEY,
+    user_id      TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    kind         TEXT NOT NULL CHECK (kind IN ('send', 'bill', 'bank_send', 'loan', 'data', 'cash_out', 'cash_in')),
+    provider     TEXT NOT NULL CHECK (length(provider) BETWEEN 1 AND 40),
+    code         TEXT NOT NULL CHECK (length(code) BETWEEN 2 AND 20),
+    amount_minor INTEGER CHECK (amount_minor IS NULL OR amount_minor > 0),
+    counterparty TEXT CHECK (counterparty IS NULL OR length(counterparty) <= 60),
+    reference    TEXT CHECK (reference IS NULL OR length(reference) <= 40),
+    status       TEXT NOT NULL CHECK (status IN ('started', 'successful', 'failed', 'unknown')),
+    status_by    TEXT CHECK (status_by IS NULL OR status_by IN ('network', 'person')),
+    network_text TEXT CHECK (network_text IS NULL OR length(network_text) <= 300),
+    created_at   TEXT NOT NULL,
+    updated_at   TEXT NOT NULL
+  ) STRICT;
+  CREATE INDEX menu_activity_user ON menu_activity(user_id, created_at);
+  `,
 ];
