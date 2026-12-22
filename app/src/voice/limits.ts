@@ -3,7 +3,7 @@
  * cedis a day", "Set my weekly limit to 1000", "My limits", "Remove my daily limit". Every payment
  * is checked before it's confirmed.
  */
-import { ApiClient } from "../api/client";
+import { ApiClient } from "../api/client.js";
 
 export type LimitPeriod = "day" | "week" | "month";
 export type LimitOver = { period: LimitPeriod; max_minor: number; spent_minor: number };
