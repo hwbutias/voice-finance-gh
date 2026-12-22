@@ -5,6 +5,8 @@ import type { ActivityBackend } from "../../activity/store";
 import type { Strings } from "../../i18n";
 import { ICON } from "../icon";
 import { ActivityRows } from "../RecentActivity";
+import type { MenuActivityBackend, MenuRecord } from "../../activity/menu";
+import { formatCedis, pesewas } from "../../../../src/money.js";
 
 type Filter = "all" | "pending" | "failed";
 
@@ -19,15 +21,32 @@ type Props = {
   load?: () => Promise<void>;
   /** Low-data mode: a button to fetch the history now. */
   onRefresh?: (() => void) | undefined;
+  /** Real mode: payments made in the person's own network or bank menu. */
+  menu?: MenuActivityBackend | undefined;
+  hideAmounts?: boolean;
 };
 
 /** The Activity tab: every payment, with filters, and a check on unfinished ones when it opens. */
-export function ActivityScreen({ store, t, hidden, onOpen, openable, load, onRefresh }: Props) {
+export function ActivityScreen({ store, t, hidden, onOpen, openable, load, onRefresh, menu }: Props) {
   const state = useSyncExternalStore(store.subscribe, store.getState);
   const [filter, setFilter] = useState<Filter>("all");
   const a = t.activity;
 
   useEffect(() => void (load ?? (() => store.load()))(), [store, load]);
+  const [records, setRecords] = useState<MenuRecord[] | null>(null);
+  useEffect(() => {
+    if (!menu) return;
+    let live = true;
+    void menu.list().then((r) => live && setRecords(r ?? []));
+    return () => {
+      live = false;
+    };
+  }, [menu]);
+  const shownRecords = (records ?? []).filter((r) => filter === "all" || (filter === "pending" ? r.status === "started" || r.status === "unknown" : r.status === "failed"));
+  const answer = async (r: MenuRecord, status: "successful" | "failed") => {
+    setRecords((list) => (list ?? []).map((x) => (x.id === r.id ? { ...x, status, status_by: "person" } : x)));
+    await menu?.finish(r.id, status, "person");
+  };
 
   const items = state.items.filter((i) => filter === "all" || i.status === filter);
 
@@ -84,7 +103,43 @@ export function ActivityScreen({ store, t, hidden, onOpen, openable, load, onRef
           ))}
         </div>
 
-        {state.loaded && state.items.length === 0 ? (
+        {shownRecords.length > 0 && (
+          <section className="mt-4" aria-label={t.activityMenu.title} data-testid="menu-activity">
+            <h2 className="text-sm font-semibold">{t.activityMenu.title}</h2>
+            <ul className="mt-2 space-y-2">
+              {shownRecords.map((r) => (
+                <li key={r.id} className="rounded-2xl border border-line bg-surface p-3">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="font-medium">{t.activityMenu.kind[r.kind]}{r.counterparty ? ` · ${r.counterparty}` : ""}</p>
+                      <p className="text-xs text-muted">
+                        {r.provider} · {r.code} · {new Date(r.created_at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}
+                      </p>
+                    </div>
+                    {r.amount_minor !== null && <p className="shrink-0 font-semibold tabular-nums">{hidden ? "••••" : formatCedis(pesewas(r.amount_minor))}</p>}
+                  </div>
+                  <p className={`mt-1 text-sm ${r.status === "successful" ? "text-success" : r.status === "failed" ? "text-error" : "text-muted"}`}>
+                    {t.activityMenu.status[r.status]}
+                    {r.status_by ? ` · ${t.activityMenu.by[r.status_by]}` : ""}
+                  </p>
+                  {r.network_text && !hidden && <p className="mt-1 whitespace-pre-line text-xs text-muted">{r.network_text}</p>}
+                  {r.status === "started" && (
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      <button type="button" onClick={() => void answer(r, "successful")} className="min-h-11 rounded-full border border-line px-4 text-sm font-medium hover:border-accent focus-visible:outline-2 focus-visible:outline-accent">
+                        {t.activityMenu.yes}
+                      </button>
+                      <button type="button" onClick={() => void answer(r, "failed")} className="min-h-11 rounded-full border border-line px-4 text-sm font-medium hover:border-accent focus-visible:outline-2 focus-visible:outline-accent">
+                        {t.activityMenu.no}
+                      </button>
+                    </div>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
+        {state.loaded && state.items.length === 0 && (records ?? []).length > 0 ? null : state.loaded && state.items.length === 0 ? (
           <p className="mt-6 text-center text-sm text-muted">{a.empty}</p>
         ) : (
           <ActivityRows items={items} hidden={hidden} t={t} openable={items.filter((i) => openable(i.id)).map((i) => i.id)} onOpen={onOpen} />

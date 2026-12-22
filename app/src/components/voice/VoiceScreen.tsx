@@ -22,6 +22,7 @@ import { UssdConfirm } from "./UssdConfirm";
 import { MOMO_NETWORKS, networkName, onAndroid, stringsForNetwork, telLink, type UssdHandoff } from "../../voice/ussd";
 import { COMMON_BANKS, bankById } from "../../voice/banks";
 import { noPhoneVoice, onNoPhoneVoice, runNativeUssd, type UssdUpdate } from "../../native/bridge";
+import { outcomeOf } from "../../activity/menu";
 import { endsConversation } from "../../voice/conversation";
 
 type Props = {
@@ -174,6 +175,9 @@ export function VoiceScreen({ session, t, language, onClose, startTyping = false
       },
       (update) => {
         setNativeRun((run) => (run && run.handoff !== h ? run : { handoff: h, update }));
+        // The network's own last word goes into Activity (sends, bills, banks, loans, data).
+        const outcome = outcomeOf(update.status);
+        if (outcome) void session.reportMenu(h, outcome, "network", update.text);
         // *124#: MTN's answer comes back while the app is open: read it out.
         if (update.status === "result" && update.text && h.purpose === "airtime_balance" && speakOut && language === "en" && !hideBalances) {
           // MTN writes "GHS5.00": said as "5 Ghana cedis", the number first.
@@ -649,6 +653,10 @@ export function VoiceScreen({ session, t, language, onClose, startTyping = false
           />
         )}
         {phase === "ready" && state.ussd && <UssdCard handoff={state.ussd} t={t} autoOpened={autoOpened === state.ussd} native={nativeRun?.handoff === state.ussd ? nativeRun.update : null} />}
+        {/* Kept in Activity: when the phone can't read the network's answer, the person says how it went. */}
+        {phase === "ready" && state.ussd && session.recordsMenu(state.ussd) && !(nativeRun?.handoff === state.ussd && outcomeOf(nativeRun.update.status)) && (
+          <MenuOutcome key={state.ussd.code + (state.ussd.send?.national ?? "")} t={t} onAnswer={(status) => session.reportMenu(state.ussd!, status, "person")} />
+        )}
 
         {phase === "ready" && state.cashHandoff && onOpenCash && (
           <button
@@ -1008,4 +1016,27 @@ function followUpChips(m: VoiceState["messages"][number] | undefined): boolean {
   const kind = m.message.kind;
   if (kind === "small_talk") return m.message.topic !== "thanks" && m.message.topic !== "goodbye";
   return kind === "only_transfers" || (kind === "assistant_error" && m.message.error === "assistant_unclear");
+}
+
+/** "Did it go through?" after a menu payment the phone can't read: the answer goes into Activity. */
+function MenuOutcome({ t, onAnswer }: { t: Strings; onAnswer: (status: "successful" | "failed") => Promise<boolean> }) {
+  const [said, setSaid] = useState<"successful" | "failed" | null>(null);
+  const answer = (status: "successful" | "failed") => {
+    setSaid(status);
+    void onAnswer(status);
+  };
+  if (said) return <p role="status" data-testid="menu-outcome-saved" className="text-sm text-muted">{t.activityMenu.saved}</p>;
+  return (
+    <div data-testid="menu-outcome" className="rounded-2xl border border-line bg-surface p-3">
+      <p className="text-sm font-medium">{t.activityMenu.ask}</p>
+      <div className="mt-2 flex flex-wrap gap-2">
+        <button type="button" onClick={() => answer("successful")} className="min-h-11 rounded-full border border-line px-4 text-sm font-medium hover:border-accent focus-visible:outline-2 focus-visible:outline-accent">
+          {t.activityMenu.yes}
+        </button>
+        <button type="button" onClick={() => answer("failed")} className="min-h-11 rounded-full border border-line px-4 text-sm font-medium hover:border-accent focus-visible:outline-2 focus-visible:outline-accent">
+          {t.activityMenu.no}
+        </button>
+      </div>
+    </div>
+  );
 }

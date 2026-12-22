@@ -44,8 +44,10 @@ import { savedNetwork } from "./voice/ussd";
 import { savedBank } from "./voice/banks";
 import { NetworksScreen } from "./components/networks/NetworksScreen";
 import { ApiReminders } from "./voice/reminders";
+import { ApiMenuActivity } from "./activity/menu";
 
 const apiReminders = new ApiReminders();
+const apiMenuActivity = new ApiMenuActivity();
 import { NotLiveYet } from "./components/NotLiveYet";
 import { VoiceScreen } from "./components/voice/VoiceScreen";
 import type { MockOutcome } from "../../src/provider/mock.js";
@@ -210,7 +212,7 @@ export function App() {
     const defaultAccountId = accountsStore.getState().accounts.find((a) => a.isDefault && a.status === "connected")?.id ?? null;
     return new VoiceSession(
       data === "api"
-        ? { gateway: withConnectivity(apiGateway, isOnline), assistant: apiAssistant, speech: language === "tw" && twiSpeechOn ? twiSpeech : speech, contactsAllowed, defaultAccountId, ownPhone, recipients: recipientBook, insights: answerInsight, askReference: LIVE, ussd: LIVE, ...(canFindPhoneContacts() ? { phoneContacts: findPhoneContacts } : {}), ...(LIVE ? { momoNetwork: savedNetwork, myBank: savedBank, reminders: apiReminders } : {}), userName: () => cleanName(loadProfile()?.name ?? ""), ...(LIVE ? { unavailable: ["bills", "cash", "rules", "bank"] as const } : {}) }
+        ? { gateway: withConnectivity(apiGateway, isOnline), assistant: apiAssistant, speech: language === "tw" && twiSpeechOn ? twiSpeech : speech, contactsAllowed, defaultAccountId, ownPhone, recipients: recipientBook, insights: answerInsight, askReference: LIVE, ussd: LIVE, ...(canFindPhoneContacts() ? { phoneContacts: findPhoneContacts } : {}), ...(LIVE ? { momoNetwork: savedNetwork, myBank: savedBank, reminders: apiReminders, menuActivity: apiMenuActivity } : {}), userName: () => cleanName(loadProfile()?.name ?? ""), ...(LIVE ? { unavailable: ["bills", "cash", "rules", "bank"] as const } : {}) }
         : { gateway: withConnectivity(localGateway, isOnline), contactsAllowed, defaultAccountId, ownPhone, recipients: recipientBook },
     );
   };
@@ -837,7 +839,7 @@ export function App() {
         ) : tab === "activity" ? (
           <>
             <div className="min-h-0 flex-1">
-              <ActivityScreen store={activity} load={activityReuse.load} onRefresh={lowData ? () => void activityReuse.refresh() : undefined} t={t} hidden={hidden} onOpen={setDetail} openable={canOpenActivity} />
+              <ActivityScreen store={activity} load={activityReuse.load} onRefresh={lowData ? () => void activityReuse.refresh() : undefined} t={t} hidden={hidden} onOpen={setDetail} openable={canOpenActivity} menu={LIVE ? apiMenuActivity : undefined} />
             </div>
             <BottomNav active="activity" t={t} onVoice={barMic} onTab={changeTab} simple={simpleMode} noRules={LIVE} chatHome={chatHome} />
           </>

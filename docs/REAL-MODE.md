@@ -159,3 +159,12 @@ Hubtel and the lawyer confirm the money flow.
   it moves to its next time. With amounts hidden, the lock screen shows only "Your money reminder".
 - Automatic rules that move money by themselves ("keep 1000 in MTN, move the rest") still need a
   payment partner; the assistant says so and suggests a reminder.
+
+### Activity for menu payments (real)
+
+- Every send, bill, bank transfer, loan, data bundle or cash request started in the chat through a
+  network's or bank's menu is kept in Activity (src/server/menu-activity.ts, migration 36): what,
+  to whom, how much, which network and code.
+- It ends with the network's own message when the Android app reads it ("Payment … successful"),
+  or with the person tapping "It went through" / "It didn't" (on the card and in Activity). The
+  network's answer can't be overwritten by a tap. Balances and browsing aren't kept. Never a PIN.

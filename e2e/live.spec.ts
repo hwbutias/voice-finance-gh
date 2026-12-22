@@ -396,6 +396,23 @@ test("your name: set in Profile, used in the greeting", async ({ page }) => {
   await expect(page.locator("li").last()).toContainText(", Ama!");
 });
 
+test("Activity: a send through the MoMo menu is kept, with how it went", async ({ page }) => {
+  await signInLive(page, NO_WALLET_PHONE);
+  const box = page.locator("#assistant-text");
+  await box.fill("Send 7 cedis to 020 765 4321");
+  await box.press("Enter");
+  await box.fill("yes");
+  await box.press("Enter");
+  await expect(page.getByTestId("menu-outcome")).toBeVisible();
+  await page.getByTestId("menu-outcome").getByRole("button", { name: "It went through" }).click();
+  await expect(page.getByTestId("menu-outcome-saved")).toBeVisible();
+  await page.getByRole("navigation").getByRole("button", { name: "Activity" }).click();
+  const list = page.getByTestId("menu-activity");
+  await expect(list).toContainText("Sent money · 0207654321");
+  await expect(list).toContainText("GH₵7.00");
+  await expect(list).toContainText("Went through · you said");
+});
+
 test("talking hands-free: it listens again after each spoken reply, until 'stop'", async ({ page }) => {
   await page.addInitScript(fakeVoice([]), { phrases: ["What can you do", "Check my airtime"] });
   await signInLive(page);
