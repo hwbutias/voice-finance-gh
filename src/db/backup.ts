@@ -15,7 +15,7 @@
 
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
 import { createReadStream, createWriteStream, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync } from "node:fs";
-import { open, rename } from "node:fs/promises";
+import { open, readFile, rename, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pipeline } from "node:stream/promises";
@@ -167,6 +167,26 @@ function checkDatabaseFile(path: string, file: string): RestoreCheck {
   } finally {
     db.close();
   }
+}
+
+/** An encrypted copy of `db` as bytes (same .vfbak layout), for an off-site store. */
+export function encryptedSnapshot(db: Database, key: Buffer): Promise<Buffer> {
+  return withPrivateTemp(async (tmp) => {
+    const plain = join(tmp, "copy.db");
+    const sealed = join(tmp, "copy.vfbak");
+    await sqliteBackup(db, plain);
+    await encryptFile(plain, sealed, key);
+    return readFile(sealed);
+  });
+}
+
+/** Restore .vfbak bytes into a new database at `dest` (never over an existing file) and check it. */
+export function restoreFromBytes(bytes: Buffer, dest: string, key: Buffer): Promise<RestoreCheck> {
+  return withPrivateTemp(async (tmp) => {
+    const file = join(tmp, "download.vfbak");
+    await writeFile(file, bytes, { mode: 0o600 });
+    return restoreBackup(file, dest, key);
+  });
 }
 
 /** Restore drill: open the newest backup in a private temporary folder, check it, delete it. */
