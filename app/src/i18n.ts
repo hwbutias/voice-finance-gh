@@ -1411,6 +1411,8 @@ const en = {
     consentLater: "Not now, I'll type",
     tryPhrase: "Try saying",
     tapToSpeak: "Tap to speak",
+    aiOn: "AI assistant on: say it your own way, in English, Twi or both.",
+    noPhoneVoice: "Your phone has no voice for spoken replies. Install or update “Speech Services by Google” from the Play Store, then reopen the app.",
     homeAsk: "How can I help you today?",
     chat: {
       intro: "I'm your money assistant. Type or speak, in English or Twi, and I'll get it ready. Nothing moves until you approve it on your phone.",
@@ -1553,6 +1555,9 @@ const en = {
         noPermission: "Allow Voice Finance to make phone calls, so it can dial MTN for you.",
         failed: "MTN didn't answer. Try again, or open it yourself.",
         spokenResult: (text: string) => `MTN says: ${text}`,
+        sayChoice: "Say your choice: the phone read MTN's options aloud and is listening.",
+        // Guided menus (Android 0.3.7+): the phone says these between MTN's options.
+        guided: { choose: "Which one? Say the number or its words.", again: "I didn't catch that. Please say it again.", tapIt: "Please tap it yourself on MTN's screen.", answer: "What should I type? Say it, digit by digit." },
         getApp: "Get the Voice Finance Android app: it dials and fills in MTN's menu by itself, up to your PIN.",
         handoff: "This step is yours: do it on MTN's screen. I don't type one-time codes or press the final Confirm.",
         carrierError: "MTN said no, so nothing was sent. I won't try again by myself:",
@@ -3006,6 +3011,8 @@ const tw: Strings = {
     consentLater: "Ɛnnɛ deɛ, mɛkyerɛw",
     tryPhrase: "Ka sɛ",
     tapToSpeak: "Mia na kasa",
+    aiOn: "AI boafoɔ no abue: ka no wo ara kwan so, Borɔfo, Twi anaa ne mmienu.",
+    noPhoneVoice: "Wo fon nni nne a ɛkenkan mmuaeɛ. Fa “Speech Services by Google” firi Play Store anaa yɛ no foforɔ, na bue app no bio.",
     homeAsk: "Wo pɛ sɛ meboa wo dɛn?",
     chat: {
       intro: "Mene wo sika ho boafoɔ. Kyerɛw anaa kasa, Borɔfo anaa Twi mu, na mɛsiesie ama wo. Biribiara nkɔ kosi sɛ wobɛpene so wɔ wo fon so.",
@@ -3130,6 +3137,8 @@ const tw: Strings = {
         noPermission: "Ma Voice Finance kwan ma ɛnfrɛ, na atumi afrɛ MTN ama wo.",
         failed: "MTN annye so. San hwehwɛ bio, anaa bue no wo ara.",
         spokenResult: (text: string) => `MTN se: ${text}`,
+        sayChoice: "Ka deɛ wopɛ: fon no akenkan MTN nneɛma no denam so na ɛretie.",
+        guided: { choose: "Ɛwhea? Ka nɔma no anaa ne nsɛm.", again: "Mante aseɛ. Yɛ sɛ ka bio.", tapIt: "Yɛ sɛ mia so wo ara wɔ MTN screen no so.", answer: "Ɛdeɛn na menkyerɛw? Ka no nɔma biara." },
         getApp: "Gye Voice Finance Android app no: ɛfrɛ na ɛtumi MTN menu no ankasa, kosi wo PIN so.",
         handoff: "Anammɔn yi yɛ wo dea: yɛ no wɔ MTN screen no so. Menkyerɛw one-time code, na mente Confirm a ɛtwa toɔ no.",
         carrierError: "MTN ampene, enti biribiara nkɔɔ. Merensan nhwehwɛ bio me ara:",

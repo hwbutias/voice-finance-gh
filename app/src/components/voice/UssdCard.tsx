@@ -249,9 +249,16 @@ function NativeStatus({
   handoff: UssdHandoff;
   t: Strings;
 }) {
-  const n = t.voice.ussd.native;
+  const n = stringsForNetwork(t.voice.ussd.native, handoff.network);
   const box = "mt-2 rounded-xl p-2 text-sm";
   switch (update.status) {
+    case "choose":
+      return (
+        <div role="status" data-testid="ussd-native" className={`${box} bg-brand/10`}>
+          <p className="font-medium">{n.sayChoice}</p>
+          {update.text && <p className="mt-1 whitespace-pre-line text-xs text-muted">{update.text}</p>}
+        </div>
+      );
     case "starting":
     case "filling":
       return (
@@ -262,7 +269,7 @@ function NativeStatus({
         >
           {handoff.purpose === "airtime_balance"
             ? n.asking(handoff.code)
-            : handoff.purpose === "send" || handoff.purpose === "balance"
+            : handoff.purpose === "send" || handoff.purpose === "balance" || update.status === "filling"
               ? n.filling
               : t.voice.ussd.opening(handoff.code)}
         </p>
