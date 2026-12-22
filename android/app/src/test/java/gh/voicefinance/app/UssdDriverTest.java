@@ -143,4 +143,41 @@ public class UssdDriverTest {
     public void optionsAreReadInOrder() {
         assertEquals("1, Buy Airtime. 2, Buy Data Bundle. 3, Pay Loan. 4, Self. 0, Back.", UssdDriver.spokenOptions(MENU));
     }
+
+    // ---- said up front: "buy 1GB MTN data" ----------------------------------------------------------
+
+    private static final String TOP = "MTN Data\n1) Data Bundles\n2) Kokrokoo Bundles\n3) Social Media Bundles\n0) Back";
+    private static final String SIZES = "Data Bundles\n1) 350MB @ GHS 2\n2) 1GB @ GHS 5\n3) 2.5GB @ GHS 10\n4) 5GB @ GHS 20";
+
+    @Test
+    public void wordsSaidUpFrontPickEachMenuWithoutAsking() {
+        UssdDriver.Plan plan = new UssdDriver.Plan();
+        plan.say.add("data bundles");
+        plan.say.add("1GB");
+        UssdDriver d = new UssdDriver(plan);
+        UssdDriver.Action first = d.next(TOP);
+        assertEquals(UssdDriver.Kind.REPLY, first.kind);
+        assertEquals("1", first.reply);
+        UssdDriver.Action second = d.next(SIZES);
+        assertEquals("2", second.reply);
+        assertEquals("1GB @ GHS 5", second.label);
+    }
+
+    @Test
+    public void unclearWordsSaidUpFrontAskInstead() {
+        UssdDriver.Plan plan = new UssdDriver.Plan();
+        plan.say.add("bundles"); // matches three options equally
+        assertEquals(UssdDriver.Kind.LOST, new UssdDriver(plan).next(TOP).kind);
+        // A bare position or "next" said before the menu existed means nothing.
+        assertEquals(null, UssdDriver.sayChoice("two", SIZES));
+        assertEquals(null, UssdDriver.sayChoice("2", SIZES));
+        assertEquals(null, UssdDriver.sayChoice("back", TOP));
+    }
+
+    @Test
+    public void wordsSaidUpFrontNeverPassThePin() {
+        UssdDriver.Plan plan = new UssdDriver.Plan();
+        plan.say.add("1GB");
+        assertEquals(UssdDriver.Kind.PIN, new UssdDriver(plan).next("Buy 1GB for GHS 5. Enter MM PIN").kind);
+    }
 }

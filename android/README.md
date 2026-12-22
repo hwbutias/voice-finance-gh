@@ -253,3 +253,8 @@ The pop-up is `AssistActivity`: the same screen as the app, see-through, showing
 - **Only the words go back to the page.** The photo is deleted from the app's cache straight away. `PhotoProvider` isn't exported and serves only that one file.
 - **What's read from the bill:** `app/src/bills/photo/read-bill.ts` takes only what's clearly labelled on it: the biller, the meter or account number, and the amount due. When there's no "amount due" label and the bill shows several amounts, it doesn't guess.
 - **Every bill is now checked first,** typed, spoken or scanned: a "Please confirm" card with Cancel or Pay comes before the network's Pay Bill menu opens. The PIN is still typed by the person on the network's own screen.
+
+## Faster menus: say it up front, talk over the prompt (0.4.1)
+
+- **Say it up front.** The page can send the person's own words in the plan, for example `say: ["data bundles", "1GB"]`. On a menu the plan doesn't cover, the first phrase that clearly matches exactly one option is typed straight away, with nothing read out. Only the option's words count: never a bare number or "next", which meant nothing before the menu was seen. Anything unclear falls back to asking. The PIN stop still comes first, and the PIN screen's summary is read aloud.
+- **Short prompts.** A guided step says only "Say your choice. Or say: read them." (`words.chooseShort`). The options are on the card. Then it listens at once, before the network's menu times out. "Read them" or "what are the options" reads them aloud.

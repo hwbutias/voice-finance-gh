@@ -51,6 +51,12 @@ public final class UssdDriver {
         public String number;
         public String amount;
         public String reference;
+        /**
+         * The person's own words for the choices ahead, in order ("data bundles", "1GB"): on a menu
+         * the plan doesn't cover, the first one that clearly matches exactly one option is chosen
+         * at once, with nothing read out. No clear match: the person is asked as usual.
+         */
+        public final List<String> say = new ArrayList<>();
         public int maxReplies = 12;
     }
 
@@ -109,6 +115,15 @@ public final class UssdDriver {
         for (String wanted : plan.menu) {
             for (Option o : options) {
                 if (sameLabel(o.label, wanted)) return answer(o.number, "menu", o.label);
+            }
+        }
+        // The person's own words ("1GB"), said up front: only a clear match on this screen's options.
+        if (!options.isEmpty()) {
+            for (int i = 0; i < plan.say.size(); i++) {
+                String pick = sayChoice(plan.say.get(i), text);
+                if (pick == null) continue;
+                plan.say.remove(i);
+                for (Option o : options) if (o.number.equals(pick)) return answer(o.number, "menu", o.label);
             }
         }
         if (plan.reference != null && asked.contains("reference")) return answer(plan.reference, "reference", null);
@@ -205,6 +220,19 @@ public final class UssdDriver {
             else if (score == bestScore && score > 0) tie = true;
         }
         return bestScore > 0 && !tie ? best : null;
+    }
+
+    /**
+     * A choice said before the menu was seen: matched by the option's words only (never "next",
+     * "back" or a bare position, which meant nothing before the screen existed), and only when
+     * exactly one option matches best.
+     */
+    static String sayChoice(String said, String screen) {
+        String n = normal(said == null ? "" : said);
+        if (n.isEmpty() || n.matches("\\d{1,2}")) return null;
+        for (String[] row : NUMBER_WORDS) for (String form : row) if (form.equals(n)) return null;
+        String pick = choiceFor(said, screen);
+        return pick == null || pick.equals("0") || pick.equals("00") ? null : pick;
     }
 
     /** The options as one line to read aloud: "1, Airtime. 2, Data bundles." */
