@@ -20,6 +20,7 @@ import { UssdCard } from "./UssdCard";
 import { VoiceMode, type VoiceModeStatus } from "./VoiceMode";
 import { UssdConfirm } from "./UssdConfirm";
 import { MOMO_NETWORKS, networkName, onAndroid, telLink, type UssdHandoff } from "../../voice/ussd";
+import { COMMON_BANKS, bankById } from "../../voice/banks";
 import { runNativeUssd, type UssdUpdate } from "../../native/bridge";
 import { endsConversation } from "../../voice/conversation";
 
@@ -469,6 +470,25 @@ export function VoiceScreen({ session, t, language, onClose, startTyping = false
                 className="min-h-11 rounded-full border border-line bg-surface px-4 text-sm font-medium hover:border-accent focus-visible:outline-2 focus-visible:outline-accent"
               >
                 {networkName(n, true)}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {/* "Which bank do you send from?": the most used banks to tap; any other can be typed. */}
+        {!live && phase === "ready" && state.bankQuestion && (
+          <div className="flex flex-wrap gap-2" role="group" aria-label={t.voice.ussd.toBank} data-testid="bank-choice">
+            {COMMON_BANKS.flatMap((id) => {
+              const bank = bankById(id);
+              return bank ? [bank] : [];
+            }).map((bank) => (
+              <button
+                key={bank.id}
+                type="button"
+                onClick={() => void session.chooseBank(bank.id)}
+                className="min-h-11 rounded-full border border-line bg-surface px-4 text-sm font-medium hover:border-accent focus-visible:outline-2 focus-visible:outline-accent"
+              >
+                {bank.name}
               </button>
             ))}
           </div>

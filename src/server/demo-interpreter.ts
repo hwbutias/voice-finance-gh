@@ -98,7 +98,9 @@ function amount(text: string): string | null {
 }
 
 /** Bank names a person might say ("GCB", "Ecobank", "Stanbic Bank"). */
-const BANK_WORD = /\b(gcb|ecobank|eco\s*bank|calbank|cal\s+bank|fidelity|stanbic)\b/i;
+// The five with a bank code in the intent schema, then other banks with a USSD menu (the app
+// matches those by name, app/src/voice/banks.ts); their bank_code stays null.
+const BANK_WORD = /\b(gcb|ecobank|eco\s*bank|calbank|cal\s+bank|fidelity|stanbic|absa|access|zenith|uba|gt\s?bank|gtb|republic|prudential|first\s+atlantic|first\s?bank|bank\s+of\s+africa|adb|nib|cbg|consolidated|omni\s?bsic|ghana\s?pay)\b/i;
 const ACCOUNT_NUMBER = /\b\d(?:[\s-]?\d){9,15}\b/;
 
 /**

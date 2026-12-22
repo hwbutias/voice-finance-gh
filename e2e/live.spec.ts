@@ -185,7 +185,11 @@ test("real mode: invite-only SMS sign-in, connect a real account, pay with appro
   // Bank accounts: the Hubtel connection pays mobile money numbers only; said up front.
   await page.locator("#assistant-text").fill("Send 20 cedis to GCB account 1234567890");
   await page.keyboard.press("Enter");
-  await expect(page.getByText(/Sending to bank accounts isn't available yet/).last()).toBeVisible();
+  // Bank transfers go through the person's own bank's USSD menu: first, which bank they send from.
+  await expect(page.locator("li").last()).toContainText("Which bank are you sending from?");
+  await page.getByTestId("bank-choice").getByRole("button", { name: "GCB Bank" }).click();
+  await expect(page.getByTestId("ussd-card").getByRole("link", { name: "Open *422#" })).toBeVisible();
+  await expect(page.getByTestId("ussd-bank")).toContainText("1234567890");
   await noDemoAnywhere(page);
 
   // A Siri Shortcut link opens the confirmation for its request; a link never sends anything.

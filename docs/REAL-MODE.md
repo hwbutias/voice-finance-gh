@@ -120,3 +120,17 @@ Hubtel and the lawyer confirm the money flow.
 - **Other codes:** data MTN *138#, Telecel *700#, AT *111#; airtime balance MTN *124#, AT *504#.
   Telecel has no confirmed airtime-balance code, so the assistant says so instead of guessing.
 - Sources: src/rails/catalog/ghana_ussd_catalog.json (checked 19 Dec 2026) and app/src/voice/ussd.ts.
+
+### Banks (before a payment partner)
+
+- "Send 200 cedis to Ecobank account 1021300040506" opens the person's **own bank's USSD menu**,
+  with the recipient bank, account number and amount on the card to copy. The chat asks once which
+  bank they send from (common banks to tap, or any name typed) and remembers it on the phone;
+  "…from my Absa" picks it in the request. "My GCB balance" opens the bank's menu too.
+- Only codes the bank catalog allows (src/rails/catalog/ghana_banks_catalog.json, checked 19 Dec
+  2026): 20 banks and GhanaPay; Standard Chartered, Societe Generale, UMB and Fiaseman are left out
+  (not found or conflicting). Codes known only from news reports or public lists say so on the card.
+- Banks don't publish their menu steps, so the person follows the bank's menu (transfer to another
+  bank, GIP). Their bank's USSD must be set up for their account. PINs go only into the bank's screen.
+- The Android app dials the bank code; it never fills in a bank's menu. No banking app is ever opened,
+  logged into or tapped by the app.

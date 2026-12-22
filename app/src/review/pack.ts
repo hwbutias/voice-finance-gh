@@ -49,6 +49,7 @@ export const ASSISTANT_SAMPLES: { [K in AssistantMessage["kind"]]: Array<Extract
     { kind: "need_details", missing: ["bank", "account_number"] },
   ],
   only_transfers: [{ kind: "only_transfers" }, { kind: "only_transfers", limited: true }],
+  which_bank: [{ kind: "which_bank" }],
   which_network: [{ kind: "which_network" }],
   network_set: [{ kind: "network_set", network: "telecel" }],
   ussd_not_on_network: [{ kind: "ussd_not_on_network", purpose: "airtime_balance", network: "telecel" }],

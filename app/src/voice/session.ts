@@ -23,6 +23,7 @@ import type { Arrival, ProviderError } from "../../../src/provider/types.js";
 import { cheaperRoute, type Route, type RouteStatus } from "../../../src/routing.js";
 import { scamPatternIn, type RiskSignal } from "../../../src/risk.js";
 import { matchContacts } from "./contacts";
+import { bankById, bankIn, type UssdBank } from "./banks";
 import { networkIn, ussdAvailable, ussdCode, ussdShortcut, type MomoNetwork, type UssdHandoff, type UssdPurpose } from "./ussd";
 import { smallTalk, soundsTwi, type SmallTalkTopic } from "./smalltalk";
 import { matchSavedByName, namesAgree, RecipientBook, recencyOf, type SaveError } from "../recipients/book";
@@ -108,6 +109,8 @@ export type AssistantMessage =
   | { kind: "ussd_need_number" }
   /** The phone's contacts were searched for a name and nobody matched. */
   | { kind: "contact_not_found"; name: string }
+  /** Asked once: which bank the person sends from with its USSD menu. */
+  | { kind: "which_bank" }
   /** Asked once: which network the person's mobile money is on (MTN, Telecel or AT). */
   | { kind: "which_network" }
   | { kind: "network_set"; network: MomoNetwork }
@@ -308,6 +311,8 @@ export type VoiceState = {
   ussdConfirm?: UssdHandoff | null;
   /** Waiting for "which network is your MoMo on?" (the chat shows MTN, Telecel and AT to tap). */
   networkQuestion?: boolean;
+  /** Waiting for "which bank do you send from?" (the chat shows common banks to tap). */
+  bankQuestion?: boolean;
 };
 
 export type SessionOptions = {
@@ -333,6 +338,8 @@ export type SessionOptions = {
    * once, the first time a network's menu is needed. Absent: MTN (as before other networks).
    */
   momoNetwork?: { get(): MomoNetwork | null; set(network: MomoNetwork): void };
+  /** The bank the person sends from with its USSD menu, remembered on this phone. Absent: bank transfers aren't offered. */
+  myBank?: { get(): string | null; set(id: string): void };
   /** ACC-04: pay from this account when the user doesn't name one (they chose it in Accounts). Absent: ask each time. */
   defaultAccountId?: string | null;
   /** The user's own number, for "buy me airtime". */
@@ -438,6 +445,7 @@ const initialState = (nextOutcome: MockOutcome = "successful"): VoiceState => ({
   ussd: null,
   ussdConfirm: null,
   networkQuestion: false,
+  bankQuestion: false,
 });
 
 const RULE_INTENTS: ReadonlySet<string> = new Set(["create_automation", "modify_automation", "pause_automation"]);
@@ -456,6 +464,9 @@ export class VoiceSession {
   private readonly momoNetwork: { get(): MomoNetwork | null; set(network: MomoNetwork): void } | null;
   /** What to do once the person says which network they're on. */
   private afterNetwork: ((run: number, network: MomoNetwork) => Promise<void>) | null = null;
+  private readonly myBank: { get(): string | null; set(id: string): void } | null;
+  /** What to do once the person says which bank they send from. */
+  private afterBank: ((run: number, bank: UssdBank) => Promise<void>) | null = null;
   /** A send through MTN's menu waiting for the person to pick which contact they meant. */
   private ussdPick: { amount: Pesewas; reference: string | null } | null = null;
   readonly defaultAccountId: string | null;
@@ -489,6 +500,7 @@ export class VoiceSession {
     this.contactsAllowed = options.contactsAllowed ?? true;
     this.phoneContacts = options.phoneContacts ?? null;
     this.momoNetwork = options.momoNetwork ?? null;
+    this.myBank = options.myBank ?? null;
     this.defaultAccountId = options.defaultAccountId ?? null;
     this.ownPhone = options.ownPhone ?? null;
     this.recipients = options.recipients ?? new RecipientBook();
@@ -692,6 +704,11 @@ export class VoiceSession {
       if (words.trim().split(/\s+/).length <= 3) return this.speak(run, { kind: "ussd_confirm_again" }, "ready");
       this.set({ ussdConfirm: null });
     }
+    // "Which bank?" → "GCB": remembered, and the waiting transfer carries on.
+    const waitingBank = this.afterBank;
+    const typedBank = waitingBank && words.trim().split(/\s+/).length <= 5 ? bankIn(words) : null;
+    if (typedBank) return this.useBank(run, typedBank);
+    this.afterBank = null;
     // "Which network?" → "Telecel": remembered, and the waiting request carries on.
     const waiting = this.afterNetwork;
     const named = networkIn(words);
@@ -826,7 +843,20 @@ export class VoiceSession {
     // REC-07: a bank transfer needs the bank and the account number; the app asks rather than guessing.
     const r = intent.recipient;
     // Real mode pays mobile money numbers only: say so first, before asking for any bank details.
-    if (r?.type === "bank_account" && this.unavailable.has("bank")) return this.speak(run, { kind: "not_available_yet", feature: "bank" }, "ready");
+    if (r?.type === "bank_account" && this.unavailable.has("bank")) {
+      // No partner: the person's own bank's USSD menu (bank to bank by GIP), with what to type shown.
+      if (!this.myBank || !this.ussd) return this.speak(run, { kind: "not_available_yet", feature: "bank" }, "ready");
+      const words = this.lastWords;
+      const toBank = (r.bank_code ? bankById(r.bank_code) : null) ?? bankIn(words.replace(/\bfrom\s+(?:my\s+)?[\w ]+?(?=\s+(?:to|into)\b|$)/i, " "));
+      const account = r.account_number ? checkAccountNumber(r.account_number) : { ok: false as const };
+      const need: Array<"amount" | "bank" | "account_number"> = [];
+      if (intent.amountMinor === null) need.push("amount");
+      if (!toBank) need.push("bank");
+      if (!account.ok) need.push("account_number");
+      if (need.length > 0 || !toBank || !account.ok || intent.amountMinor === null) return this.speak(run, { kind: "need_details", missing: need }, "ready");
+      const transfer = { toBank: toBank.name, account: account.accountNumber, amount: intent.amountMinor };
+      return this.withBank(run, (rr, bank) => this.offerBank(rr, bank, transfer));
+    }
     if (r?.type === "bank_account") {
       if (!r.bank_code || !bankNamed(r.bank_code)) missing.push("bank");
       if (!r.account_number || !checkAccountNumber(r.account_number).ok) missing.push("account_number");
@@ -887,7 +917,12 @@ export class VoiceSession {
     this.check(run);
     const named = accountId ? all.filter((b) => b.accountId === accountId) : [];
     const lines = (named.length > 0 ? named : all).map((b) => ({ name: b.name, available: b.available }));
-    if (lines.length === 0) return this.ussd ? this.offerUssd(run, "balance", null) : this.speak(run, { kind: "no_accounts" }, "ready");
+    if (lines.length === 0) {
+      // "My GCB balance": the bank's own menu. Otherwise the mobile money menu.
+      const bank = this.myBank && this.ussd ? bankIn(this.lastWords) : null;
+      if (bank) return this.offerBank(run, bank, null);
+      return this.ussd ? this.offerUssd(run, "balance", null) : this.speak(run, { kind: "no_accounts" }, "ready");
+    }
     const known = lines.flatMap((l) => (l.available === null ? [] : [l.available]));
     const total = lines.length > 1 && known.length > 0 ? known.reduce((a, b) => add(a, b)) : null;
     await this.speak(run, { kind: "balances", lines, total }, "ready");
@@ -928,6 +963,41 @@ export class VoiceSession {
       const handoff: UssdHandoff = { code: ussdCode(purpose, network), purpose, send, ...(bill ? { bill } : {}), ...(network !== "mtn" ? { network } : {}) };
       return this.speak(r, { kind: "ussd", handoff }, "ready", { ussd: handoff });
     });
+  }
+
+  /** The person's own bank's USSD menu: a transfer (what to type shown) or the balance. */
+  private offerBank(run: number, bank: UssdBank, transfer: NonNullable<UssdHandoff["bank"]>["transfer"]): Promise<void> {
+    const handoff: UssdHandoff = { code: bank.code, purpose: transfer ? "bank_send" : "bank_balance", send: null, bank: { id: bank.id, name: bank.name, source: bank.source, transfer } };
+    return this.speak(run, { kind: "ussd", handoff }, "ready", { ussd: handoff });
+  }
+
+  /** The bank to send from: named after "from" in the request, else remembered, else ask once. */
+  private withBank(run: number, then: (run: number, bank: UssdBank) => Promise<void>): Promise<void> {
+    const from = /\bfrom\s+(?:my\s+)?(.+?)(?=\s+(?:to|into)\b|$)/i.exec(this.lastWords)?.[1];
+    const named = from ? bankIn(from) : null;
+    if (named) this.myBank?.set(named.id);
+    const saved = this.myBank?.get();
+    const bank = named ?? (saved ? bankById(saved) : null);
+    if (bank) return then(run, bank);
+    this.afterBank = then;
+    return this.speak(run, { kind: "which_bank" }, "ready", { bankQuestion: true });
+  }
+
+  /** The person tapped or typed their bank: remembered, and the waiting transfer carries on. */
+  chooseBank(id: string): Promise<void> {
+    const bank = bankById(id);
+    if (!bank || !this.afterBank || !["ready", "success", "failure"].includes(this.state.phase)) return Promise.resolve();
+    return this.guarded(async (run) => {
+      this.set({ messages: [...this.state.messages, { from: "user", text: bank.name }], bankQuestion: false });
+      await this.useBank(run, bank);
+    });
+  }
+
+  private useBank(run: number, bank: UssdBank): Promise<void> {
+    this.myBank?.set(bank.id);
+    const then = this.afterBank;
+    this.afterBank = null;
+    return then ? then(run, bank) : Promise.resolve();
   }
 
   /** A send through the person's own network's menu: confirmed first, before anything is dialled. */

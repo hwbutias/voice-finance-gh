@@ -2,7 +2,7 @@
  * Do it in your own MTN menu: the details to type, MTN's steps, and a button that opens the phone's
  * dialer at the code. The app moves no money here and never sees the PIN (MTN's screen asks).
  */
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Copy, Phone, ShieldCheck } from "lucide-react";
 import { formatCedis } from "../../../../src/money.js";
 import type { Strings } from "../../i18n";
@@ -87,6 +87,7 @@ export function UssdCard({
       </button>
     );
   const checklist = checklistFor(handoff);
+  if (handoff.bank) return <BankCard handoff={handoff} bank={handoff.bank} t={t} copyButton={copyButton} />;
   const steps = handoff.purpose === "bill" ? u.billSteps[net] : null;
   const billSteps = steps ? steps(handoff.bill?.biller ?? u.theBill) : null;
   return (
@@ -376,4 +377,66 @@ function NativeStatus({
     default:
       return null;
   }
+}
+
+/** The person's own bank's USSD menu: what to type, and the bank's code to dial. */
+function BankCard({
+  handoff,
+  bank,
+  t,
+  copyButton,
+}: {
+  handoff: UssdHandoff;
+  bank: NonNullable<UssdHandoff["bank"]>;
+  t: Strings;
+  copyButton: (field: string, value: string) => ReactNode;
+}) {
+  const u = t.voice.ussd;
+  const transfer = bank.transfer;
+  return (
+    <section aria-label={u.titles[handoff.purpose]} data-testid="ussd-card" className="rounded-2xl border border-line bg-surface p-4">
+      <h2 className="font-semibold">{u.titles[handoff.purpose]}</h2>
+      {!inNativeApp() && !onPhone() && (
+        <p data-testid="ussd-computer" className="mt-2 rounded-xl border border-warning/40 p-2 text-sm">
+          {u.computer}
+        </p>
+      )}
+      {transfer && (
+        <dl className="mt-3 space-y-2 text-sm" data-testid="ussd-bank">
+          <div className="flex justify-between gap-3">
+            <dt className="text-muted">{u.toBank}</dt>
+            <dd className="font-medium">{transfer.toBank}</dd>
+          </div>
+          <div className="flex items-center justify-between gap-3">
+            <dt className="text-muted">{u.accountNumber}</dt>
+            <dd className="flex items-center gap-2 font-medium tabular-nums">
+              {transfer.account}
+              {copyButton("account", transfer.account)}
+            </dd>
+          </div>
+          <div className="flex justify-between gap-3">
+            <dt className="text-muted">{u.amount}</dt>
+            <dd className="flex items-center gap-2 font-medium tabular-nums">
+              {formatCedis(transfer.amount)}
+              {copyButton("amount", amountForMenu(transfer.amount / 100))}
+            </dd>
+          </div>
+        </dl>
+      )}
+      <p className="mt-2 text-sm">{transfer ? u.bankFollow(bank.name) : u.bankBalanceFollow(bank.name)}</p>
+      <a
+        href={telLink(handoff.code)}
+        className="mt-4 flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-brand px-4 font-medium text-white focus-visible:outline-2 focus-visible:outline-accent dark:bg-[linear-gradient(90deg,#1463f3,#853bff)]"
+      >
+        <Phone {...ICON} size={18} />
+        {u.open(handoff.code)}
+      </a>
+      <p className="mt-3 flex gap-2 text-xs text-muted">
+        <ShieldCheck {...ICON} size={16} className="shrink-0 text-success" />
+        {u.bankPin(bank.name)}
+      </p>
+      {u.bankSource[bank.source] && <p className="mt-1 text-xs text-muted" data-testid="ussd-bank-source">{u.bankSource[bank.source]}</p>}
+      {!inNativeApp() && <p className="mt-1 text-xs text-muted">{u.iphone(handoff.code)}</p>}
+    </section>
+  );
 }

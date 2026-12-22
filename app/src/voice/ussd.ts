@@ -24,7 +24,7 @@
 
 import type { Pesewas } from "../../../src/money.js";
 
-export type UssdPurpose = "send" | "balance" | "momo" | "airtime_balance" | "data" | "mashup" | "bill";
+export type UssdPurpose = "send" | "balance" | "momo" | "airtime_balance" | "data" | "mashup" | "bill" | "bank_send" | "bank_balance";
 
 /** The network the person's mobile money is on. */
 export type MomoNetwork = "mtn" | "telecel" | "at";
@@ -37,6 +37,8 @@ export type UssdHandoff = {
   send: { amount: Pesewas; national: string; reference: string | null } | null;
   /** Only for "bill": who it's for and what to type, as the person said them. */
   bill?: { biller: string | null; account: string | null; amount: Pesewas | null };
+  /** Only for "bank_send" and "bank_balance": the person's own bank's menu, and what to type. */
+  bank?: { id: string; name: string; source: "official" | "press" | "third_party"; transfer: { toBank: string; account: string; amount: Pesewas } | null };
   /** Whose menu; missing means MTN (hand-offs made before other networks existed). */
   network?: MomoNetwork;
 };

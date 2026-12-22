@@ -1479,7 +1479,13 @@ const en = {
       noteBox: "Type the reference",
     },
     ussd: {
-      titles: { send: "Send with your MTN MoMo menu", balance: "Check your MoMo balance", momo: "Use your MTN MoMo menu", airtime_balance: "Check your airtime", data: "Buy data", mashup: "MTN Mashup", bill: "Pay a bill with your MTN MoMo menu" },
+      titles: { send: "Send with your MTN MoMo menu", balance: "Check your MoMo balance", momo: "Use your MTN MoMo menu", airtime_balance: "Check your airtime", data: "Buy data", mashup: "MTN Mashup", bill: "Pay a bill with your MTN MoMo menu", bank_send: "Send with your bank's menu", bank_balance: "Check your bank balance" },
+      toBank: "To bank",
+      accountNumber: "Account number",
+      bankFollow: (bank: string) => `Tap the button, press call, and follow ${bank}'s menu: choose a transfer to another bank (GIP), then type the bank, account number and amount below when asked.`,
+      bankBalanceFollow: (bank: string) => `Tap the button, press call, and choose the balance option in ${bank}'s menu.`,
+      bankPin: (bank: string) => `Your PIN only goes into ${bank}'s screen. This app never sees it. Your bank's USSD must be set up for your account (ask your bank if it isn't).`,
+      bankSource: { official: "", press: "This code is from news reports, not the bank's own site: check it if it doesn't open.", third_party: "This code is from public lists, not the bank's own site: check it if it doesn't open." },
       biller: "Bill",
       theBill: "the bill",
       account: "Meter or account number",
@@ -3039,7 +3045,13 @@ const tw: Strings = {
     total: "Ne nyinaa",
     confirmAndAuthorise: "Si so dua na pene so",
     ussd: {
-      titles: { send: "Fa wo MTN MoMo menu soma", balance: "Hwɛ wo MoMo sika", momo: "Fa wo MTN MoMo menu yɛ", airtime_balance: "Hwɛ wo credit", data: "Tɔ data", mashup: "MTN Mashup", bill: "Fa wo MTN MoMo menu tua ka" },
+      titles: { send: "Fa wo MTN MoMo menu soma", balance: "Hwɛ wo MoMo sika", momo: "Fa wo MTN MoMo menu yɛ", airtime_balance: "Hwɛ wo credit", data: "Tɔ data", mashup: "MTN Mashup", bill: "Fa wo MTN MoMo menu tua ka", bank_send: "Fa wo bank menu soma", bank_balance: "Hwɛ wo bank sika" },
+      toBank: "Kɔ bank",
+      accountNumber: "Account nɔma",
+      bankFollow: (bank: string) => `Mia button no, frɛ, na di ${bank} menu akyi: paw sika a ɛkɔ bank foforɔ so (GIP), na kyerɛw bank, account nɔma ne sika dodoɔ a ɛwɔ aseɛ ha no berɛ a wɔbisa.`,
+      bankBalanceFollow: (bank: string) => `Mia button no, frɛ, na paw balance wɔ ${bank} menu mu.`,
+      bankPin: (bank: string) => `Wo PIN kɔ ${bank} screen no so nko ara. App yi nhu da. Ɛsɛ sɛ wo bank USSD ayɛ krado ama wo account (bisa wo bank sɛ ɛnyɛ krado a).`,
+      bankSource: { official: "", press: "Code yi firi kaseɛbɔ mu, ɛnyɛ bank no ankasa website: hwɛ sɛ ɛmmue a.", third_party: "Code yi firi baguam list mu, ɛnyɛ bank no ankasa website: hwɛ sɛ ɛmmue a." },
       biller: "Ka",
       theBill: "ka no",
       account: "Meter anaa account nɔma",
@@ -3422,6 +3434,14 @@ function replyText(message: AssistantMessage, language: Language, n: number): st
       const net = h.network ?? "mtn";
       const pin = en ? " You type your PIN on MTN's screen; I never see it." : " Wobɛkyerɛw wo PIN wɔ MTN screen no so; menhu da.";
       const billFor = h.bill?.biller ? h.bill.biller : en ? "the bill" : "ka no";
+      if (h.bank) {
+        const b = h.bank;
+        if (b.transfer)
+          return en
+            ? `I'll open ${b.name}'s menu (${h.code}) to send ${formatCedis(b.transfer.amount)} to ${b.transfer.toBank} account ${b.transfer.account}. Choose a transfer to another bank, and type the details shown on the card. You type your PIN on ${b.name}'s screen; I never see it.`
+            : `Mɛbue ${b.name} menu (${h.code}) na wode ${formatCedis(b.transfer.amount)} akɔ ${b.transfer.toBank} account ${b.transfer.account}. Paw sika a ɛkɔ bank foforɔ so, na kyerɛw nsɛm a ɛwɔ card no so. Wobɛkyerɛw wo PIN wɔ ${b.name} screen no so; menhu da.`;
+        return en ? `Tap “Open ${h.code}” for ${b.name}'s menu, and choose the balance option. You type your PIN on ${b.name}'s screen.` : `Mia “Bue ${h.code}” ma ${b.name} menu, na paw balance. Wobɛkyerɛw wo PIN wɔ ${b.name} screen no so.`;
+      }
       if (h.purpose === "bill") {
         const steps =
           net === "mtn"
@@ -3504,6 +3524,8 @@ function replyText(message: AssistantMessage, language: Language, n: number): st
       return en
         ? `I couldn't find ${message.name} in your phone's contacts. Say their number, like “Send 20 cedis to 024 123 4567”.`
         : `Mannhu ${message.name} wɔ wo fon contacts mu. Ka ne nɔma, sɛ “Fa sidi 20 kɔma 024 123 4567”.`;
+    case "which_bank":
+      return en ? "Which bank are you sending from? Tap it, or type its name. I'll use its USSD menu and remember it on this phone." : "Bank bɛn na wode sika firi mu? Mia so anaa kyerɛw ne din. Mede ne USSD menu bɛdi dwuma na mɛkae wɔ fon yi so.";
     case "which_network":
       return en ? "Which network is your mobile money on? Tap MTN, Telecel or AT. I'll remember it on this phone." : "Network bɛn so na wo mobile money wɔ? Mia MTN, Telecel anaa AT. Mɛkae wɔ fon yi so.";
     case "network_set":
@@ -3511,7 +3533,7 @@ function replyText(message: AssistantMessage, language: Language, n: number): st
         ? `Got it: ${networkName(message.network, true)}. I'll use its menu from now on. To change it, say “My network is MTN”, “Telecel” or “AT”.`
         : `Mate: ${networkName(message.network, true)}. Mede ne menu bɛdi dwuma firi seesei. Sɛ wopɛ sɛ wosesa a, ka “Me network ne MTN”, “Telecel” anaa “AT”.`;
     case "ussd_not_on_network": {
-      const what = { send: "sending", balance: "your balance", momo: "the MoMo menu", airtime_balance: "checking airtime", data: "data bundles", mashup: "Mashup bundles", bill: "paying bills" }[message.purpose];
+      const what = { send: "sending", balance: "your balance", momo: "the MoMo menu", airtime_balance: "checking airtime", data: "data bundles", mashup: "Mashup bundles", bill: "paying bills", bank_send: "bank transfers", bank_balance: "bank balance" }[message.purpose];
       return en
         ? `I don't have a confirmed ${networkName(message.network)} code for ${what} yet, so I won't guess one. Try ${networkName(message.network, true)}'s own menu, ${ussdCode("momo", message.network)}.`
         : `Minnya ${networkName(message.network)} code a wɔasi so dua ama yei, enti merenhyɛ da nka bi. Sɔ ${networkName(message.network, true)} menu, ${ussdCode("momo", message.network)}.`;
