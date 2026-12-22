@@ -494,17 +494,27 @@ public class MainActivity extends Activity implements UssdSession.Listener {
     // ---- guided USSD steps: read the options out, listen for the choice --------------------------
 
     private static final String GUIDE = "guide";
+    private static final java.util.regex.Pattern READ_THEM = java.util.regex.Pattern.compile(
+        "\\b(read|options|choices|repeat|what are|kenkan|san ka)\\b", java.util.regex.Pattern.CASE_INSENSITIVE);
     private SpeechRecognizer guideRecognizer;
     private String guideScreen;
 
-    /** A screen the plan doesn't cover: say the options (or the question), then listen. */
+    /**
+     * A screen the plan doesn't cover: a short prompt, then listen at once (the network's menu times
+     * out, so the options are on the card and read aloud only when asked: "read them").
+     */
     private void guideChoice(String screen, boolean again) {
+        guideChoice(screen, again, false);
+    }
+
+    private void guideChoice(String screen, boolean again, boolean readAll) {
         UssdSession s = UssdSession.active();
         if (s == null || s.stage != UssdSession.Stage.AWAIT_CHOICE) return;
         guideScreen = screen;
         boolean menu = !UssdDriver.options(screen).isEmpty();
-        String say = again ? s.words.again
-            : menu ? s.words.choose + " " + UssdDriver.spokenOptions(screen)
+        String say = readAll ? s.words.choose + " " + UssdDriver.spokenOptions(screen)
+            : again ? s.words.again
+            : menu ? s.words.chooseShort
             : UssdDriver.withoutPinQuestion(screen) + ". " + s.words.answer;
         if (s.speak && ttsReady) {
             tts.setLanguage(Locale.UK);
@@ -534,7 +544,10 @@ public class MainActivity extends Activity implements UssdSession.Listener {
                 @Override public void onPartialResults(Bundle b) {}
                 @Override public void onResults(Bundle b) {
                     ArrayList<String> heard = b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
-                    afterChoice(UssdService.choose(heard == null || heard.isEmpty() ? "" : heard.get(0)));
+                    String said = heard == null || heard.isEmpty() ? "" : heard.get(0);
+                    // "Read them", "what are the options", "repeat": the options aloud, then listen again.
+                    if (guideScreen != null && READ_THEM.matcher(said).find()) { guideChoice(guideScreen, false, true); return; }
+                    afterChoice(UssdService.choose(said));
                 }
                 @Override public void onError(int error) { afterChoice(UssdService.choose("")); }
             });
@@ -661,6 +674,12 @@ public class MainActivity extends Activity implements UssdSession.Listener {
                     plan.number = p.isNull("number") ? null : p.optString("number", null);
                     plan.amount = p.isNull("amount") ? null : p.optString("amount", null);
                     plan.reference = p.isNull("reference") ? null : p.optString("reference", null);
+                    // The person's own words for the choices ahead ("data bundles", "1GB"), at most 6.
+                    JSONArray say = p.optJSONArray("say");
+                    for (int i = 0; say != null && i < say.length() && i < 6; i++) {
+                        String w = say.optString(i, "").trim();
+                        if (!w.isEmpty() && w.length() <= 60) plan.say.add(w);
+                    }
                     UssdSession.Words words = new UssdSession.Words();
                     JSONObject w = p.optJSONObject("words");
                     if (w != null) {
@@ -682,6 +701,7 @@ public class MainActivity extends Activity implements UssdSession.Listener {
                         words.again = w.optString("again", words.again);
                         words.tapIt = w.optString("tapIt", words.tapIt);
                         words.answer = w.optString("answer", words.answer);
+                        words.chooseShort = w.optString("chooseShort", words.chooseShort);
                     }
                     boolean speak = p.optBoolean("speak", false);
                     boolean speakResult = p.optBoolean("speakResult", false);

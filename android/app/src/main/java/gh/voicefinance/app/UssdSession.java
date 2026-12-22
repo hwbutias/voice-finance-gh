@@ -48,6 +48,8 @@ public final class UssdSession {
         public String again = "Sorry, I didn't catch that. Say the number of the option.";
         public String tapIt = "Please tap your choice on the screen.";
         public String answer = "Say the answer.";
+        /** The short prompt for a menu (options on the card; "read them" reads them aloud). */
+        public String chooseShort = "Say your choice. Or say: read them.";
     }
 
     public enum Stage { DRIVING, AWAIT_RESULT, AWAIT_CHOICE }
