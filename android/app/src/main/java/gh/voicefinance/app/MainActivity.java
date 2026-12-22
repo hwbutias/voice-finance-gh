@@ -67,22 +67,33 @@ public class MainActivity extends Activity implements UssdSession.Listener {
     private TextToSpeech tts;
     private volatile boolean ttsReady = false;
 
+    /**
+     * The pop-up assistant (AssistActivity) is this same screen, see-through, showing the site's
+     * /assist.html card at the bottom. It listens and speaks with the same phone code, never runs
+     * a USSD menu itself, and hands anything about money to the full app.
+     */
+    protected boolean isAssist() {
+        return false;
+    }
+
     @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         TestLog.init(this);
         home = Uri.parse(BuildConfig.APP_URL);
-        getWindow().setStatusBarColor(Color.parseColor("#080d25"));
-        getWindow().setNavigationBarColor(Color.parseColor("#02040b"));
+        final boolean assist = isAssist();
+        final int backdrop = assist ? Color.TRANSPARENT : Color.parseColor("#080d25");
+        getWindow().setStatusBarColor(assist ? Color.TRANSPARENT : Color.parseColor("#080d25"));
+        getWindow().setNavigationBarColor(assist ? Color.TRANSPARENT : Color.parseColor("#02040b"));
 
         web = new WebView(this);
-        web.setBackgroundColor(Color.parseColor("#080d25"));
+        web.setBackgroundColor(backdrop);
         // Android 15 draws every app edge to edge: the page would sit under the status bar and the
         // phone's back/home buttons (the onboarding Continue button was hidden there). The page sits
         // in a frame padded by the bars, the camera cut-out and the keyboard.
         android.widget.FrameLayout root = new android.widget.FrameLayout(this);
-        root.setBackgroundColor(Color.parseColor("#080d25"));
+        root.setBackgroundColor(backdrop);
         root.addView(web, new android.widget.FrameLayout.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT));
         if (android.os.Build.VERSION.SDK_INT >= 35) {
             root.setOnApplyWindowInsetsListener((v, insets) -> {
@@ -149,10 +160,25 @@ public class MainActivity extends Activity implements UssdSession.Listener {
             }
             @Override public void onError(String id) { emit(event("tts").putSafe("id", id).putSafe("event", "end")); }
         });
-        UssdSession.setListener(this);
+        if (!assist) UssdSession.setListener(this);
 
-        if (state == null) web.loadUrl(home.toString());
+        if (assist) web.loadUrl(Uri.withAppendedPath(home, "assist.html").toString());
+        else if (state == null) web.loadUrl(startUrl(getIntent()));
         else web.restoreState(state);
+    }
+
+    /** The page to open: the app's home, or a request handed over by the pop-up (?ask=…, our site only). */
+    private String startUrl(Intent intent) {
+        Uri data = intent == null ? null : intent.getData();
+        return data != null && ours(data) ? data.toString() : home.toString();
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        Uri data = intent.getData();
+        if (!isAssist() && data != null && ours(data)) web.loadUrl(data.toString());
     }
 
     @Override
@@ -163,7 +189,7 @@ public class MainActivity extends Activity implements UssdSession.Listener {
 
     @Override
     protected void onDestroy() {
-        UssdSession.setListener(null);
+        if (!isAssist()) UssdSession.setListener(null);
         smsConsent.release();
         if (recognizer != null) recognizer.destroy();
         if (guideRecognizer != null) guideRecognizer.destroy();
@@ -510,6 +536,40 @@ public class MainActivity extends Activity implements UssdSession.Listener {
     final class Bridge {
 
         /** A tap on a button: the phone's own click sound and a light buzz (both follow the phone's touch settings). */
+        /** The pop-up: open the full app with a request for it to check and confirm (?ask=…). */
+        @JavascriptInterface
+        public void openApp(String ask) {
+            main.post(() -> {
+                Uri.Builder b = home.buildUpon();
+                if (ask != null && !ask.trim().isEmpty()) b.appendQueryParameter("ask", ask.trim().length() > 160 ? ask.trim().substring(0, 160) : ask.trim());
+                Intent i = new Intent(MainActivity.this, MainActivity.class).setData(b.build()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(i);
+                if (isAssist()) finish();
+            });
+        }
+
+        /** Android's "Digital assistant app" setting, where the person picks Voice Finance. */
+        @JavascriptInterface
+        public void openAssistantSettings() {
+            main.post(() -> {
+                for (String action : new String[] {Settings.ACTION_VOICE_INPUT_SETTINGS, "android.settings.MANAGE_DEFAULT_APPS_SETTINGS", Settings.ACTION_SETTINGS}) {
+                    try {
+                        startActivity(new Intent(action));
+                        return;
+                    } catch (Exception ignored) {
+                    }
+                }
+            });
+        }
+
+        /** The pop-up: close it (tapped outside, or said goodbye). */
+        @JavascriptInterface
+        public void closeAssist() {
+            main.post(() -> {
+                if (isAssist()) finish();
+            });
+        }
+
         @JavascriptInterface
         public void tap() {
             main.post(MainActivity.this::tapFeedback);

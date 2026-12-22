@@ -10,6 +10,7 @@ import type { Profile } from "../../onboarding/flow";
 import { ICON } from "../icon";
 import { setTapSounds, tapSoundsOn } from "../../feedback/tap";
 import { cleanName } from "../../onboarding/flow";
+import { canBeAssistant, openAssistantSettings } from "../../native/bridge";
 
 export type ProfileSettings = {
   language: Language;
@@ -197,6 +198,20 @@ export function ProfileScreen(props: Props) {
             <span>
               <span className="block font-medium">{t.networks.open}</span>
               <span className="block text-xs text-muted">{t.networks.openHelp}</span>
+            </span>
+            <ChevronRight {...ICON} size={18} className="text-muted" />
+          </button>
+        )}
+
+        {canBeAssistant() && (
+          <button type="button" data-testid="make-assistant" onClick={openAssistantSettings} className="mt-3 flex min-h-14 w-full items-center justify-between gap-3 rounded-2xl glass px-4 py-3 text-left focus-visible:outline-2 focus-visible:outline-accent">
+            <span>
+              <span className="block font-medium">{settings.language === "tw" ? "Kasa kyerɛ me a wommue app no" : "Talk to me without opening the app"}</span>
+              <span className="block text-xs text-muted">
+                {settings.language === "tw"
+                  ? "Wɔ Settings mu, paw Voice Finance sɛ “Digital assistant app”. Afei mia power button no kyɛ na kasa."
+                  : "In Settings, choose Voice Finance as the “Digital assistant app”. Then hold the power button and talk."}
+              </span>
             </span>
             <ChevronRight {...ICON} size={18} className="text-muted" />
           </button>

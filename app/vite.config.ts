@@ -66,6 +66,8 @@ export default defineConfig({
       input: {
         main: fileURLToPath(new URL("./index.html", import.meta.url)),
         admin: fileURLToPath(new URL("./admin.html", import.meta.url)),
+        // The pop-up assistant (Android: hold the power button).
+        assist: fileURLToPath(new URL("./assist.html", import.meta.url)),
         sw: fileURLToPath(new URL("./src/sw.ts", import.meta.url)),
       },
       output: { entryFileNames: (chunk) => (chunk.name === "sw" ? "sw.js" : "assets/[name]-[hash].js") },

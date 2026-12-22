@@ -227,3 +227,11 @@ Tap feedback: `VFNative.tap()` now uses the vibrator and the system click direct
 when the phone's "touch sounds" / "touch vibration" settings are off. The click follows silent
 mode. `VFNative.speak` answers `error: "no_voice"` when the phone has no voice for the language
 (Twi, usually) and `status()` includes `tts` (whether the phone's voice engine is ready).
+
+## Talk without opening the app (0.3.8)
+
+- **Hold the power button** (or swipe up from a bottom corner, depending on the phone): Voice Finance pops up at the bottom of the screen over any app, already listening. To set this up once, go to Profile, then "Talk to me without opening the app", which opens Android's setting, and choose Voice Finance as the "Digital assistant app". On Samsung phones, also set Settings → Advanced features → Side button → Press and hold → Digital assistant.
+- **Quick settings tile:** pull down the quick settings, tap the pencil to edit, and add "Voice Finance".
+- **Shortcut:** long-press the app icon and choose "Talk", or drag "Talk" to the home screen.
+
+The pop-up is `AssistActivity`: the same screen as the app, see-through, showing the site's `/assist.html`. Questions are answered there by the AI. Money, balances, data and other menu requests open the full app with the words (`?ask=`), where they are checked and confirmed as usual. The pop-up never runs a USSD menu, never shows over the lock screen, and stops listening as soon as it closes.
