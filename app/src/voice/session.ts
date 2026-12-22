@@ -747,6 +747,9 @@ export class VoiceSession {
     if (topic) {
       this.set({ language: soundsTwi(words) ? "tw" : "en" });
       if (topic === "capabilities") return this.speak(run, this.onlyTransfers(), "ready");
+      // Real conversation ("how are you", "who made you") from the AI when it's on; greetings,
+      // thanks and goodbyes stay instant.
+      if (!["greeting", "thanks", "goodbye", "okay"].includes(topic) && (await this.chatReply(run, words))) return;
       const name = this.nameOf();
       return this.speak(run, { kind: "small_talk", topic, ...(name && topic !== "frustrated" && topic !== "okay" && topic !== "identity" ? { name } : {}) }, "ready");
     }

@@ -46,7 +46,7 @@ function looksTwi(text: string): boolean {
   return /[ɛɔƐƆ]/.test(text) || /\b(me|wo|yɛ|sɛ|na|ne|anaa|ɛte|mepɛ|medaase|akwaaba|sika|ɛnnɛ)\b/i.test(text) && /[ɛɔ]|\b(medaase|akwaaba|mepɛ|ɛnnɛ|wo ho)\b/i.test(text);
 }
 
-export function createGroqChat(options: { apiKey: string; model?: string; secondModel?: string | null; fetch?: typeof fetch; timeoutMs?: number; onFailure?: (reason: string) => void }): Chat {
+export function createGroqChat(options: { apiKey: string; model?: string; secondModel?: string | null; fetch?: typeof fetch; timeoutMs?: number; onFailure?: (reason: string) => void; onAnswered?: (model: string, ms: number) => void }): Chat {
   const doFetch = options.fetch ?? fetch;
   const models = [options.model ?? GROQ_MODEL, ...(options.secondModel === null ? [] : [options.secondModel ?? GROQ_SECOND_MODEL])];
   const fail = (reason: string) => {
@@ -63,6 +63,7 @@ export function createGroqChat(options: { apiKey: string; model?: string; second
         input.language === "tw" ? "\n\nThe app is set to Twi: answer in Twi." : input.language === "mixed" ? "\n\nThe person often mixes Twi and English." : ""
       }`;
       const history = (input.history ?? []).slice(-6).map((t) => ({ role: t.from === "user" ? "user" : "assistant", content: redactNumbers(t.text.slice(0, CHAT_MAX_CHARS)).text }));
+      const started = Date.now();
       for (const model of models) {
         let res: Response;
         try {
@@ -91,6 +92,7 @@ export function createGroqChat(options: { apiKey: string; model?: string; second
         if (!reply) return fail("empty");
         // The guard the prompt asks for, checked again: never a request for a secret.
         if (/\b(your|ka|kyerɛ)\b.{0,20}\b(pin|password|otp|one[- ]time code)\b/i.test(reply) && !/\b(never|don't|do not|mma|nkyerɛ obiara)\b/i.test(reply)) return fail("unsafe");
+        options.onAnswered?.(model, Date.now() - started);
         return { reply, language: input.language === "tw" || looksTwi(reply) ? "tw" : "en" };
       }
       return fail("rate_limited");
@@ -102,5 +104,10 @@ export function createGroqChat(options: { apiKey: string; model?: string; second
 export function groqChatFromEnv(env: NodeJS.ProcessEnv = process.env): Chat | undefined {
   const apiKey = env.GROQ_API_KEY?.trim();
   if (!apiKey || env.VF_ASSISTANT === "off") return undefined;
-  return createGroqChat({ apiKey, onFailure: (reason) => console.error(`Assistant chat: Groq couldn't answer (${reason}).`) });
+  return createGroqChat({
+    apiKey,
+    onFailure: (reason) => console.error(`Assistant chat: Groq couldn't answer (${reason}).`),
+    // One line per answer, never the words: shows the AI is being used.
+    onAnswered: (model, ms) => console.log(`Assistant chat: Groq answered (${model}, ${ms} ms).`),
+  });
 }
