@@ -949,3 +949,14 @@ Phase 4, admin portal, Phase 5. One step at a time.
 - **Checks:** 9 new server tests (including a real-mode sign-in texted through the phone), 1,478 unit tests in all; 6 phone-app tests.
 - **Off until the owner says so:** turning it on sends real SMS from the owner's SIM (their credit). It needs `VF_SMS_GATEWAY_TOKEN` set on Render and the same key typed into the phone.
 
+- **On (22 Dec):** the owner paired a phone; sign-in codes now arrive by SMS. Gateway 1.0.1 opens the app's settings page when Android blocks the SMS permission for an app installed from a website ("restricted setting"). Codes show the SIM's number: the owner chose a separate SIM; a custom sender name needs a paid SMS company.
+
+## 22 Dec 2026: keep data on the free server (off-site copy)
+
+- The free Render plan has no lasting disk, so every restart or redeploy wiped the database (sign-ins, activity, rules). The owner wants to stay free.
+- New `src/db/offsite.ts`: an encrypted copy of the database (the same AES-256-GCM `.vfbak` as the daily backups, key `VF_BACKUP_KEY`) kept as a file on one release of a **private** GitHub repository of the owner's. GitHub never sees readable data or the key; release files are replaced, not committed, so the repository doesn't grow. The newest 3 copies stay; a new copy is uploaded before old ones are removed.
+- At start, when the database file is missing, the newest copy is restored. If GitHub can't be reached or the token is wrong, the server refuses to start rather than start empty and later upload an empty database over the good copy. A public repository is refused.
+- While running: a copy every 10 minutes when data changed (`VF_OFFSITE_MINUTES`), and once more on SIGTERM (Render sends it before a restart or redeploy). At most the last few minutes can be lost if the server crashes without warning.
+- Settings: `VF_OFFSITE_GITHUB_REPO`, `VF_OFFSITE_GITHUB_TOKEN` (fine-grained, that one repository, Contents read and write), `VF_BACKUP_KEY`.
+- Pilot measure only: launch still needs managed servers in Ghana (decision 8).
+- **Checks:** 7 new tests (upload only on change, encrypted, keep 3, restore, refuse on wrong token, missing repository, public repository or wrong key); 1,488 unit tests in all.

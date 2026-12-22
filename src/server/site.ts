@@ -12,6 +12,9 @@
  * and optionally the MTN sandbox keys (MOMO_*).
  * Backups (decision 8, docs/DEPLOY-GHANA.md): VF_BACKUP_DIR and VF_BACKUP_KEY turn on an encrypted
  * backup every day at VF_BACKUP_HOUR (Ghana time, default 1 = 01:00), keeping VF_BACKUP_KEEP (30).
+ * Off-site copy (a host with no lasting disk, e.g. Render's free plan): VF_OFFSITE_GITHUB_REPO,
+ * VF_OFFSITE_GITHUB_TOKEN and VF_BACKUP_KEY keep an encrypted copy on a private GitHub repository,
+ * restored at start when the database file is missing (src/db/offsite.ts).
  */
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { mkdirSync, readFileSync, statSync } from "node:fs";
@@ -27,6 +30,7 @@ import { pesewas } from "../money.js";
 import { createLiveApi, hasDemoData, invitedPhones, isPrelaunch, liveProblems, liveProviderProblems, liveServicesFromEnv } from "./live.js";
 import { scheduleRetention } from "../db/retention.js";
 import { backupKey, keyFingerprint, scheduleBackups } from "../db/backup.js";
+import { githubReleaseStore, restoreIfMissing, startOffsiteSync, type OffsiteStore } from "../db/offsite.js";
 
 const TYPES: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
@@ -211,7 +215,41 @@ async function main() {
   }
   const dbPath = process.env.VF_DB ?? (live ? "data/live.db" : "data/site.db");
   mkdirSync(dirname(dbPath), { recursive: true });
+  // Off-site copy (a server with no lasting disk): restore the newest copy before opening the
+  // database. If the store can't be reached, refuse to start rather than start empty and later
+  // upload an empty database over the good copy.
+  let offsite: { store: OffsiteStore; key: Buffer } | null = null;
+  const offsiteStatus: string[] = [];
+  if (process.env.VF_OFFSITE_GITHUB_REPO) {
+    try {
+      const key = backupKey(process.env.VF_BACKUP_KEY);
+      const store = githubReleaseStore({ repo: process.env.VF_OFFSITE_GITHUB_REPO.trim(), token: process.env.VF_OFFSITE_GITHUB_TOKEN ?? "" });
+      const { note } = await restoreIfMissing(dbPath, store, key);
+      offsite = { store, key };
+      offsiteStatus.push(`Off-site copy: ${store.name} every ${offsiteMinutes()} minutes when data changes, and on stop (key ${keyFingerprint(key)}); at start: ${note}.`);
+    } catch (error) {
+      console.error(`Refusing to start: the off-site copy is set but ${error instanceof Error ? error.message : String(error)}`);
+      process.exit(1);
+    }
+  }
   const db: Database = openDatabase(dbPath);
+  if (offsite) {
+    const sync = startOffsiteSync(db, offsite.store, offsite.key, { minutes: offsiteMinutes() });
+    // Render (and most hosts) send SIGTERM before a restart or redeploy: save once more, then stop.
+    let stopping = false;
+    const stop = (signal: string) => {
+      if (stopping) return;
+      stopping = true;
+      console.log(`${signal}: saving the off-site copy before stopping.`);
+      const deadline = setTimeout(() => process.exit(0), 25_000);
+      void sync.flush().finally(() => {
+        clearTimeout(deadline);
+        process.exit(0);
+      });
+    };
+    process.once("SIGTERM", () => stop("SIGTERM"));
+    process.once("SIGINT", () => stop("SIGINT"));
+  }
   let handler: Handler;
   let status: string[];
   if (live) {
@@ -273,6 +311,7 @@ async function main() {
   } else {
     status.push("Backups: off (set VF_BACKUP_DIR and VF_BACKUP_KEY; see docs/DEPLOY-GHANA.md).");
   }
+  status.push(...offsiteStatus);
   // Real mode serves its own build of the app (VITE_LIVE=1): no demo controls, labels or sample data.
   const distDir = resolve(process.env.VF_DIST ?? (live ? "app/dist-live" : "app/dist"));
   const site = createSite({ password: live && password === "" ? null : password, distDir, handler, live });
@@ -282,6 +321,11 @@ async function main() {
     for (const line of status) console.log(line);
     console.log(live ? (isPrelaunch(process.env) ? "Real app before launch: no sample data; real money starts when Hubtel is connected." : "Real mode: real providers and real money. No demo data.") : "Prototype: simulated providers, test money only, behind SITE_PASSWORD.");
   });
+}
+
+function offsiteMinutes(): number {
+  const n = Number(process.env.VF_OFFSITE_MINUTES ?? 10);
+  return Number.isFinite(n) && n >= 1 ? n : 10;
 }
 
 /** True if dir holds a built app (its index.html). */

@@ -86,6 +86,11 @@ VF_BACKUP_KEY=
 # 01:00 Ghana time; the newest 30 are kept on this server.
 VF_BACKUP_HOUR=1
 VF_BACKUP_KEEP=30
+# Off-site copy, for a host with no lasting disk (e.g. Render's free plan): an encrypted copy on a
+# PRIVATE GitHub repository, restored at start when the database file is missing (uses VF_BACKUP_KEY)
+VF_OFFSITE_GITHUB_REPO=
+VF_OFFSITE_GITHUB_TOKEN=
+VF_OFFSITE_MINUTES=10
 # Optional: MOMO_COLLECTION_KEY, MOMO_DISBURSEMENT_KEY (MTN sandbox), KHAYA_API_KEY (Twi speech;
 # see the cross-border note under decision 8 before using it with real customers), ABENA_API_KEY
 # (Abena AI's Ghanaian English and Twi voices for spoken replies; uses prepaid Abena credits).
