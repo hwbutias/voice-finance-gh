@@ -16,8 +16,10 @@
  * it again, and the person still confirms and approves on their phone. Phone, account and
  * reference numbers are hidden before the words leave this server (withRedaction).
  *
- * When Groq can't answer (no network, busy, the day's free requests used up, an answer that
- * isn't valid JSON), the free keyword rules answer instead, so the chat never goes quiet.
+ * The keyword rules answer first; Groq is asked only when they aren't sure, which keeps the free
+ * plan's small allowance (100 requests a day per model, 8,000 tokens a minute on this key) for the
+ * sentences that need it. When Groq can't answer (offline, busy, limit used up, an answer that
+ * fails the checks), the rules' answer is used, so the chat never goes quiet.
  */
 
 import { ASSISTANT_RULES } from "./assistant-rules.js";
@@ -27,13 +29,40 @@ import { withRedaction } from "./redact.js";
 
 export const GROQ_URL = "https://api.groq.com/openai/v1/chat/completions";
 export const GROQ_MODEL = "openai/gpt-oss-120b";
+/** Free-plan limits are per model, so when the first is over its limit the second is asked. */
+export const GROQ_SECOND_MODEL = "openai/gpt-oss-20b";
 const TIMEOUT_MS = 8000;
 
 type Fetch = typeof fetch;
 
+/**
+ * The answer schema as Groq's strict checker accepts it. Groq rejected null for
+ * `anyOf: [{type: "null"}, {type: "string", enum}]` (json_validate_failed), so those become
+ * `{type: ["string", "null"], enum: [..., null]}`. The meaning is unchanged, and the
+ * server checks every answer again either way.
+ */
+export function groqSchema(node: unknown): unknown {
+  if (Array.isArray(node)) return node.map(groqSchema);
+  if (!node || typeof node !== "object") return node;
+  const n = node as Record<string, unknown>;
+  const any = n.anyOf;
+  if (Array.isArray(any) && any.length === 2) {
+    const nul = any.find((b) => (b as Record<string, unknown>).type === "null");
+    const str = any.find((b) => (b as Record<string, unknown>).type === "string" && Array.isArray((b as Record<string, unknown>).enum)) as Record<string, unknown> | undefined;
+    if (nul && str) {
+      const { anyOf: _drop, ...rest } = n;
+      return { ...rest, type: ["string", "null"], enum: [...(str.enum as unknown[]), null] };
+    }
+  }
+  return Object.fromEntries(Object.entries(n).map(([k, v]) => [k, groqSchema(v)]));
+}
+const GROQ_SCHEMA = groqSchema(MODEL_OUTPUT_SCHEMA);
+
 interface GroqOptions {
   apiKey: string;
   model?: string;
+  /** Asked when the first model is over its free limit; null for none. */
+  secondModel?: string | null;
   fetch?: Fetch;
   timeoutMs?: number;
   /** Told when Groq couldn't answer and the rules did (for the server log; never the words). */
@@ -43,11 +72,10 @@ interface GroqOptions {
 /** Groq alone: an outcome for every call, never a throw. */
 export function createGroqOnly(options: GroqOptions): Interpreter {
   const doFetch = options.fetch ?? fetch;
-  const model = options.model ?? GROQ_MODEL;
-  const call = async (input: InterpretInput, strict: boolean): Promise<{ status: number; text: string | null }> => {
+  const call = async (input: InterpretInput, strict: boolean, model: string): Promise<{ status: number; text: string | null }> => {
     const accountList = input.accounts.map((a) => `- id: ${a.id} | name: ${a.name} | kind: ${a.kind}`).join("\n") || "(none)";
     const system = `${ASSISTANT_RULES}\n\nThe user's accounts:\n${accountList}${
-      strict ? "" : `\n\nAnswer with one JSON object only, matching this JSON Schema:\n${JSON.stringify(MODEL_OUTPUT_SCHEMA)}`
+      strict ? "" : `\n\nAnswer with one JSON object only, matching this JSON Schema:\n${JSON.stringify(GROQ_SCHEMA)}`
     }`;
     const response = await doFetch(GROQ_URL, {
       method: "POST",
@@ -60,7 +88,7 @@ export function createGroqOnly(options: GroqOptions): Interpreter {
         reasoning_effort: "low",
         include_reasoning: false,
         response_format: strict
-          ? { type: "json_schema", json_schema: { name: "voice_finance_requests", schema: MODEL_OUTPUT_SCHEMA, strict: true } }
+          ? { type: "json_schema", json_schema: { name: "voice_finance_requests", schema: GROQ_SCHEMA, strict: true } }
           : { type: "json_object" },
         messages: [
           { role: "system", content: system },
@@ -78,8 +106,16 @@ export function createGroqOnly(options: GroqOptions): Interpreter {
     kind: "ai",
     async interpret(input: InterpretInput): Promise<InterpretOutcome> {
       try {
-        let answer = await call(input, true);
-        if (answer.status === 400) answer = await call(input, false);
+        const first = options.model ?? GROQ_MODEL;
+        const second = options.secondModel === undefined ? GROQ_SECOND_MODEL : options.secondModel;
+        let model = first;
+        let answer = await call(input, true, model);
+        if (answer.status === 429 && second && second !== first) {
+          model = second;
+          answer = await call(input, true, model);
+        }
+        // The model's answer didn't fit the strict schema: once more in JSON mode, the schema in the prompt.
+        if (answer.status === 400) answer = await call(input, false, model);
         if (answer.status === 429 || answer.status >= 500) return { ok: false, reason: "busy" };
         if (answer.status !== 200) return { ok: false, reason: "unavailable" };
         if (answer.text === null) return { ok: false, reason: "incomplete" };
@@ -91,20 +127,41 @@ export function createGroqOnly(options: GroqOptions): Interpreter {
   };
 }
 
-/** Groq first, numbers hidden; the free keyword rules whenever Groq can't answer. */
+/**
+ * A rules answer good enough to use without asking Groq: it passes the checks, it isn't
+ * "didn't understand", and every payment in it has its amount (and a send, its recipient).
+ * Saves the free plan's small daily allowance for the sentences the rules can't read.
+ */
+export function rulesAreSure(proposal: unknown, accountIds: readonly string[]): boolean {
+  const check = checkRequests(proposal, accountIds);
+  if (!check.ok) return false;
+  return check.intents.every((i) => {
+    if (i.intent === "help_request") return false;
+    if (i.intent === "money_transfer") return i.amountMinor !== null && i.recipient !== null;
+    if (i.intent === "airtime_purchase" || i.intent === "data_purchase" || i.intent === "bill_payment") return i.amountMinor !== null;
+    return true;
+  });
+}
+
+/**
+ * The keyword rules first; Groq (numbers hidden) only when the rules aren't sure; and the
+ * rules' answer again whenever Groq can't answer or answers something that fails the checks.
+ */
 export function createGroqInterpreter(options: GroqOptions): Interpreter {
   const groq = withRedaction(createGroqOnly(options));
   const rules = createDemoInterpreter();
   return {
     kind: "ai",
     async interpret(input: InterpretInput): Promise<InterpretOutcome> {
+      const ids = input.accounts.map((a) => a.id);
+      const fromRules = await rules.interpret(input);
+      if (fromRules.ok && rulesAreSure(fromRules.proposal, ids)) return fromRules;
       const outcome = await groq.interpret(input);
-      // An answer that wouldn't pass the server's checks is no better than none: the rules try instead.
-      const check = outcome.ok ? checkRequests(outcome.proposal, input.accounts.map((a) => a.id)) : null;
-      const usable = check !== null && (check.ok || check.reason === "too_many");
-      if (outcome.ok && usable) return outcome;
+      // An answer that wouldn't pass the server's checks is no better than none.
+      const check = outcome.ok ? checkRequests(outcome.proposal, ids) : null;
+      if (outcome.ok && check && (check.ok || check.reason === "too_many")) return outcome;
       options.onFallback?.(outcome.ok ? "answer_failed_checks" : outcome.reason);
-      return rules.interpret(input);
+      return fromRules;
     },
   };
 }

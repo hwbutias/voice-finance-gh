@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { GROQ_MODEL, GROQ_URL, createGroqInterpreter, createGroqOnly, groqInterpreterFromEnv } from "../src/server/groq-interpreter.js";
+import { GROQ_MODEL, GROQ_SECOND_MODEL, GROQ_URL, createGroqInterpreter, createGroqOnly, groqInterpreterFromEnv, groqSchema, rulesAreSure } from "../src/server/groq-interpreter.js";
 
 const accounts = [{ id: "mtn-momo-main", name: "MTN MoMo", kind: "mobile_money" as const }];
 const proposal = (overrides: Record<string, unknown> = {}) => ({
@@ -49,25 +49,45 @@ describe("Groq assistant", () => {
   });
 
   it("over the free limit is 'busy'; no network is 'unavailable'; bad JSON is 'incomplete'", async () => {
-    expect(await createGroqOnly({ apiKey: "k", fetch: fakeFetch(new Response("{}", { status: 429 })).fn }).interpret({ text: "x", accounts })).toEqual({ ok: false, reason: "busy" });
+    expect(await createGroqOnly({ apiKey: "k", secondModel: null, fetch: fakeFetch(new Response("{}", { status: 429 })).fn }).interpret({ text: "x", accounts })).toEqual({ ok: false, reason: "busy" });
     expect(await createGroqOnly({ apiKey: "k", fetch: fakeFetch(new TypeError("fetch failed")).fn }).interpret({ text: "x", accounts })).toEqual({ ok: false, reason: "unavailable" });
     expect(await createGroqOnly({ apiKey: "k", fetch: fakeFetch(ok("not json")).fn }).interpret({ text: "x", accounts })).toEqual({ ok: false, reason: "incomplete" });
     expect(await createGroqOnly({ apiKey: "k", fetch: fakeFetch(ok({ requests: [] }, "length")).fn }).interpret({ text: "x", accounts })).toEqual({ ok: false, reason: "incomplete" });
   });
 
+  it("over the limit on the first model, the second is asked", async () => {
+    const f = fakeFetch(new Response("{}", { status: 429 }), ok({ requests: [proposal()] }));
+    expect((await createGroqOnly({ apiKey: "k", fetch: f.fn }).interpret({ text: "x", accounts })).ok).toBe(true);
+    expect(f.calls.map((c) => c.body.model)).toEqual([GROQ_MODEL, GROQ_SECOND_MODEL]);
+  });
+
+  it("the schema sent to Groq allows null where an optional choice wasn't made", () => {
+    expect(groqSchema({ anyOf: [{ type: "null" }, { type: "string", enum: ["cheapest"] }], description: "d" })).toEqual({ type: ["string", "null"], enum: ["cheapest", null], description: "d" });
+    expect(JSON.stringify(groqSchema({ a: { anyOf: [{ type: "null" }, { type: "string", enum: ["x"] }] } }))).not.toContain("anyOf");
+  });
+
+  it("clear requests are answered by the rules, without using Groq's allowance", async () => {
+    const f = fakeFetch();
+    const out = await createGroqInterpreter({ apiKey: "k", fetch: f.fn }).interpret({ text: "Send Ama 20 cedis", accounts });
+    expect(out).toMatchObject({ ok: true, proposal: { requests: [{ intent: "money_transfer", amount_cedis: "20" }] } });
+    expect(f.calls).toHaveLength(0);
+    expect(rulesAreSure({ requests: [proposal({ amount_cedis: null })] }, ["mtn-momo-main"])).toBe(false);
+    expect(rulesAreSure({ requests: [proposal({ intent: "help_request", amount_cedis: null, recipient: null })] }, ["mtn-momo-main"])).toBe(false);
+  });
+
   it("phone numbers never reach Groq, and come back in the draft", async () => {
     const f = fakeFetch(ok({ requests: [proposal({ recipient: { type: "phone_number", phone_number: "[NUMBER_1]" } })] }));
-    const out = await createGroqInterpreter({ apiKey: "k", fetch: f.fn }).interpret({ text: "send 20 to 024 412 3456", accounts });
+    const out = await createGroqInterpreter({ apiKey: "k", fetch: f.fn }).interpret({ text: "abeg help me sort fifty for 024 412 3456", accounts });
     expect(JSON.stringify(f.calls[0]!.body.messages)).not.toContain("412");
     expect(out).toMatchObject({ ok: true, proposal: { requests: [{ recipient: { phone_number: "024 412 3456" } }] } });
   });
 
   it("when Groq can't answer, or answers something unusable, the keyword rules answer", async () => {
     const reasons: string[] = [];
-    const busy = createGroqInterpreter({ apiKey: "k", fetch: fakeFetch(new Response("{}", { status: 429 })).fn, onFallback: (r) => reasons.push(r) });
-    expect(await busy.interpret({ text: "Send Ama 20 cedis", accounts })).toMatchObject({ ok: true, proposal: { requests: [{ intent: "money_transfer", amount_cedis: "20" }] } });
+    const busy = createGroqInterpreter({ apiKey: "k", secondModel: null, fetch: fakeFetch(new Response("{}", { status: 429 })).fn, onFallback: (r) => reasons.push(r) });
+    expect(await busy.interpret({ text: "send money to Ama", accounts })).toMatchObject({ ok: true, proposal: { requests: [{ intent: "money_transfer", amount_cedis: null }] } });
     const odd = createGroqInterpreter({ apiKey: "k", fetch: fakeFetch(ok({ requests: [{ intent: "launch_rocket" }] })).fn, onFallback: (r) => reasons.push(r) });
-    expect(await odd.interpret({ text: "Send Ama 20 cedis", accounts })).toMatchObject({ ok: true, proposal: { requests: [{ intent: "money_transfer" }] } });
+    expect(await odd.interpret({ text: "send money to Ama", accounts })).toMatchObject({ ok: true, proposal: { requests: [{ intent: "money_transfer" }] } });
     expect(reasons).toEqual(["busy", "answer_failed_checks"]);
   });
 

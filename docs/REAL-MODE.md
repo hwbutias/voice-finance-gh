@@ -57,7 +57,9 @@ Twi or a mix (`src/server/groq-interpreter.ts`).
 
 - Groq only drafts. The server and the app check the draft, and the person confirms and approves as before.
 - Phone, account and reference numbers are hidden before the words leave the server; PIN-like text never leaves the phone.
-- When Groq is busy, offline, or the day's free requests are used up (about 1,000 a day, shared by everyone), or answers something that fails the checks, the keyword rules answer instead.
+- The keyword rules answer first; Groq is asked only when they aren't sure. The free key's limits are small (seen on this key: 100 requests a day per model and 8,000 tokens a minute; each Groq request uses about 2,000), so this saves them for the sentences that need AI. Over the limit on `openai/gpt-oss-120b`, `openai/gpt-oss-20b` is asked (its own 100 a day).
+- When Groq is busy, offline, out of free requests, or answers something that fails the checks, the rules' answer is used.
+- To switch it on for the live site, add `GROQ_API_KEY` in Render → the service → Environment. The key never goes in the code or a chat.
 - Groq's terms: inputs and outputs are not kept by default (temporary abuse or error logs up to 30 days) and not used for training. Turn on Zero Data Retention in Groq's Data Controls to stop even those logs.
 - Claude (`ANTHROPIC_API_KEY`, paid) still takes priority if it is ever set.
 
