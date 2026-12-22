@@ -138,7 +138,7 @@ export function ConfirmCard({ prepared, changed, t, onConfirm, onReportScam, onC
               type="button"
               onClick={() => onConfirm(acknowledged)}
               disabled={mustAcknowledge && !acknowledged}
-              className="min-h-12 rounded-2xl bg-brand px-3 text-base font-semibold text-white hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-40 dark:bg-[linear-gradient(90deg,#1463f3,#853bff)] dark:shadow-[0_0_22px_-6px_rgba(23,107,255,0.7)]"
+              className="min-h-12 rounded-2xl bg-brand px-3 text-base font-semibold text-white hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-40 dark:bg-accent dark:text-brand"
             >
               {p.send(firstName(prepared.recipientName))}
             </button>
@@ -158,7 +158,7 @@ export function ConfirmCard({ prepared, changed, t, onConfirm, onReportScam, onC
         onClick={() => onConfirm(acknowledged)}
         disabled={mustAcknowledge && !acknowledged}
         aria-describedby={mustAcknowledge && !acknowledged ? "risk-ack-hint" : undefined}
-        className="mt-4 min-h-12 w-full rounded-2xl bg-brand dark:bg-accent text-base font-medium text-hero-text dark:text-[#171C46] hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-40"
+        className="mt-4 min-h-12 w-full rounded-2xl bg-brand dark:bg-accent dark:text-brand text-base font-medium text-hero-text dark:text-[#171C46] hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-40"
       >
         {t.voice.confirmAndAuthorise}
       </button>

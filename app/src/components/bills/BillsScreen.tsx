@@ -15,7 +15,7 @@ import { ReceiptButton } from "../ReceiptSheet";
 const CATEGORY_ICON: Record<BillCategory, LucideIcon> = { electricity: Zap, water: Droplet, tv: Tv, internet: Wifi, airtime: Smartphone, data: Smartphone, merchant: Store };
 
 const primary =
-  "flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-brand px-4 font-medium text-white disabled:opacity-50 dark:bg-[linear-gradient(90deg,#1463f3,#853bff)] dark:text-white dark:shadow-[0_0_22px_-4px_rgba(23,107,255,0.7)] focus-visible:outline-2 focus-visible:outline-accent";
+  "flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-brand px-4 font-medium text-white disabled:opacity-50 dark:bg-accent dark:text-brand focus-visible:outline-2 focus-visible:outline-accent";
 const secondary = "flex min-h-11 w-full items-center justify-center rounded-xl border border-line bg-surface px-4 font-medium hover:border-accent focus-visible:outline-2 focus-visible:outline-accent";
 
 type Props = { flow: BillsFlow; t: Strings; hidden: boolean; onBack: () => void };
@@ -226,7 +226,7 @@ function Details({ flow, t, hidden }: { flow: BillsFlow; t: Strings; hidden: boo
               className="min-h-12 flex-1 rounded-xl border border-line bg-surface px-3 text-base focus-visible:outline-2 focus-visible:outline-accent"
             />
             {!checked && (
-              <button type="submit" disabled={state.busy || state.reference.trim() === ""} className="min-h-12 rounded-xl bg-brand px-4 font-medium text-white disabled:opacity-50 dark:bg-[linear-gradient(90deg,#1463f3,#853bff)] dark:text-white dark:shadow-[0_0_22px_-4px_rgba(23,107,255,0.7)]">
+              <button type="submit" disabled={state.busy || state.reference.trim() === ""} className="min-h-12 rounded-xl bg-brand px-4 font-medium text-white disabled:opacity-50 dark:bg-accent dark:text-brand">
                 {b.check}
               </button>
             )}
@@ -562,7 +562,7 @@ function ReminderForm({ saved, flow, t, onDone }: { saved: SavedBiller; flow: Bi
         </label>
       </div>
       <div className="mt-3 flex gap-2">
-        <button type="submit" disabled={busy} className="min-h-11 flex-1 rounded-xl bg-brand px-4 font-medium text-white disabled:opacity-50 dark:bg-[linear-gradient(90deg,#1463f3,#853bff)] dark:text-white dark:shadow-[0_0_22px_-4px_rgba(23,107,255,0.7)]">
+        <button type="submit" disabled={busy} className="min-h-11 flex-1 rounded-xl bg-brand px-4 font-medium text-white disabled:opacity-50 dark:bg-accent dark:text-brand">
           {r.save}
         </button>
         {saved.reminder ? (

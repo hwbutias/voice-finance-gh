@@ -61,7 +61,7 @@ export function InsightsScreen({ store, t, language, hidden, onBack, voice: voic
               type="button"
               aria-pressed={period === p}
               onClick={() => void store.load(p)}
-              className={`min-h-10 flex-1 rounded-full text-sm font-medium ${period === p ? "bg-brand text-white dark:bg-[linear-gradient(90deg,#1463f3,#853bff)] dark:text-white dark:shadow-[0_0_22px_-4px_rgba(23,107,255,0.7)]" : "border border-line bg-surface text-ink"}`}
+              className={`min-h-10 flex-1 rounded-full text-sm font-medium ${period === p ? "bg-brand text-white dark:bg-accent dark:text-brand" : "border border-line bg-surface text-ink"}`}
             >
               {s.periods[p]}
             </button>
@@ -178,7 +178,7 @@ export function InsightsScreen({ store, t, language, hidden, onBack, voice: voic
               <button
                 type="button"
                 onClick={() => void store.periodData(period).then((d) => d && downloadStatement(d, t))}
-                className="flex min-h-12 items-center justify-center gap-2 rounded-xl bg-brand px-4 font-medium text-white dark:bg-[linear-gradient(90deg,#1463f3,#853bff)] dark:text-white dark:shadow-[0_0_22px_-4px_rgba(23,107,255,0.7)]"
+                className="flex min-h-12 items-center justify-center gap-2 rounded-xl bg-brand px-4 font-medium text-white dark:bg-accent dark:text-brand"
               >
                 <Download {...ICON} size={18} />
                 {s.download}
@@ -276,7 +276,7 @@ function Bars({ rows, t, money, showChange }: { rows: CategoryTotal[]; t: String
             <span className="money font-medium">{money(r.amount)}</span>
           </div>
           <div aria-hidden className="mt-1 h-2 rounded-full bg-line">
-            <div className="h-2 rounded-full bg-brand dark:bg-accent" style={{ width: `${Math.max(2, Math.round((r.amount / top) * 100))}%` }} />
+            <div className="h-2 rounded-full bg-brand dark:bg-accent dark:text-brand" style={{ width: `${Math.max(2, Math.round((r.amount / top) * 100))}%` }} />
           </div>
           <p className="mt-0.5 text-xs text-muted">
             {t.insights.count(r.count)}
@@ -349,7 +349,7 @@ function CategorySheet({ store, t, movement, onClose }: { store: InsightsBackend
           type="button"
           disabled={busy || choice === movement.category}
           onClick={() => void save(choice)}
-          className="mt-4 min-h-12 w-full rounded-xl bg-brand px-4 font-medium text-white disabled:opacity-50 dark:bg-[linear-gradient(90deg,#1463f3,#853bff)] dark:text-white dark:shadow-[0_0_22px_-4px_rgba(23,107,255,0.7)]"
+          className="mt-4 min-h-12 w-full rounded-xl bg-brand px-4 font-medium text-white disabled:opacity-50 dark:bg-accent dark:text-brand"
         >
           {s.save}
         </button>

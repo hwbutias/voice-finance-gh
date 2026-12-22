@@ -21,7 +21,7 @@ export function ConsentSheet({ t, onAllow, onLater }: { t: Strings; onAllow: () 
           <button type="button" onClick={onLater} className="min-h-12 rounded-2xl border border-line text-base font-medium hover:border-accent">
             {t.voice.consentLater}
           </button>
-          <button type="button" onClick={onAllow} className="min-h-12 rounded-2xl bg-brand text-base font-medium text-hero-text hover:opacity-90 dark:bg-[linear-gradient(90deg,#1463f3,#853bff)] dark:text-white dark:shadow-[0_0_22px_-4px_rgba(23,107,255,0.7)]">
+          <button type="button" onClick={onAllow} className="min-h-12 rounded-2xl bg-brand text-base font-medium text-hero-text hover:opacity-90 dark:bg-accent dark:text-brand">
             {t.voice.consentAllow}
           </button>
         </div>

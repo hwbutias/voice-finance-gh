@@ -126,7 +126,7 @@ export function ProfileScreen(props: Props) {
             role="radio"
             aria-checked={value === v}
             onClick={() => onChange(v)}
-            className={`min-h-9 rounded-full px-3 text-sm font-medium ${value === v ? "bg-brand text-white dark:bg-[linear-gradient(90deg,#1463f3,#853bff)] dark:text-white dark:shadow-[0_0_22px_-4px_rgba(23,107,255,0.7)]" : "text-muted"}`}
+            className={`min-h-9 rounded-full px-3 text-sm font-medium ${value === v ? "bg-brand text-white dark:bg-accent dark:text-brand" : "text-muted"}`}
           >
             {text}
           </button>
@@ -239,7 +239,7 @@ export function ProfileScreen(props: Props) {
                   aria-checked={settings.textSize === size}
                   onClick={() => props.onTextSize(size)}
                   className={`flex min-h-14 flex-col items-center justify-center rounded-xl border px-1 font-medium ${
-                    settings.textSize === size ? "border-brand bg-brand text-white dark:border-accent dark:bg-[linear-gradient(90deg,#1463f3,#853bff)] dark:text-white dark:shadow-[0_0_22px_-4px_rgba(23,107,255,0.7)]" : "border-line"
+                    settings.textSize === size ? "border-brand bg-brand text-white dark:border-accent dark:bg-accent dark:text-brand" : "border-line"
                   }`}
                 >
                   <span aria-hidden="true" className={["text-base", "text-lg", "text-xl"][i]}>

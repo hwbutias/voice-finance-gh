@@ -130,7 +130,7 @@ export function ReceiptSheet({ receipt, t, hidden = false, onClose }: Props) {
               {x.download}
             </button>
           </div>
-          <button type="button" onClick={onClose} className="min-h-12 w-full rounded-2xl bg-brand font-medium text-white dark:bg-[linear-gradient(90deg,#1463f3,#853bff)] dark:text-white dark:shadow-[0_0_22px_-4px_rgba(23,107,255,0.7)]">
+          <button type="button" onClick={onClose} className="min-h-12 w-full rounded-2xl bg-brand font-medium text-white dark:bg-accent dark:text-brand">
             {x.close}
           </button>
         </div>

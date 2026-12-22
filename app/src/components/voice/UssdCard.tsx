@@ -204,7 +204,7 @@ export function UssdCard({
       ) : (
         <a
           href={telLink(handoff.code)}
-          className="mt-4 flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-brand px-4 font-medium text-white focus-visible:outline-2 focus-visible:outline-accent dark:bg-[linear-gradient(90deg,#1463f3,#853bff)] dark:shadow-[0_0_22px_-4px_rgba(23,107,255,0.7)]"
+          className="mt-4 flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-brand px-4 font-medium text-white focus-visible:outline-2 focus-visible:outline-accent dark:bg-accent dark:text-brand"
         >
           <Phone {...ICON} size={18} />
           {u.open(handoff.code)}
@@ -434,7 +434,7 @@ function BankCard({
       <p className="mt-2 text-sm">{transfer ? u.bankFollow(bank.name) : u.bankBalanceFollow(bank.name)}</p>
       <a
         href={telLink(handoff.code)}
-        className="mt-4 flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-brand px-4 font-medium text-white focus-visible:outline-2 focus-visible:outline-accent dark:bg-[linear-gradient(90deg,#1463f3,#853bff)]"
+        className="mt-4 flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-brand px-4 font-medium text-white focus-visible:outline-2 focus-visible:outline-accent dark:bg-accent dark:text-brand"
       >
         <Phone {...ICON} size={18} />
         {u.open(handoff.code)}

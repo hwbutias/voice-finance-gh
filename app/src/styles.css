@@ -1,6 +1,5 @@
 @import "tailwindcss";
 @import "@fontsource-variable/inter";
-@import "@fontsource-variable/sora";
 
 /* Dark mode is switched by a "dark" class on <html>. */
 @custom-variant dark (&:where(.dark, .dark *));
@@ -13,46 +12,50 @@
  *  - Mint is only ever paired with dark (Indigo) text or icons.
  */
 :root {
-  --glow-blue: #176bff;
-  --glow-cyan: #00d9ff;
-  --glow-violet: #853bff;
+  /* "glow" names kept so older classes still work; they now carry the brand Indigo and Mint. */
+  --glow-blue: #171c46;
+  --glow-cyan: #34d6a0;
+  --glow-violet: #2b3275;
   --brand-primary: #171c46;
   --brand-accent: #34d6a0;
   --bg-canvas: #f7f8fa;
   --bg-surface: #ffffff;
-  --text-primary: #151922;
-  --text-secondary: #667085;
+  --text-primary: #171c46;
+  --text-secondary: #5d6488;
   --status-success: #087a55;
   --status-warning: #b45309;
   --status-error: #c62828;
-  --border: #eaecf0;
+  --border: #e3e6ef;
   --hero-text: #ffffff;
   --hero-muted: #c3c6d9;
   --hero-warning: #fbbf24;
-  --page: #e9ebf2;
+  --page: #e9ecf4;
 }
 
-/* Night: midnight navy with blue, cyan, violet and mint light (the approved glowing look). */
+/* Night: the same Indigo and Mint on a deep indigo page. Solid, no glow. */
 .dark {
-  --brand-primary: #171c46;
+  --glow-blue: #34d6a0;
+  --glow-cyan: #34d6a0;
+  --glow-violet: #7d86c9;
+  --brand-primary: #232a63;
   --brand-accent: #34d6a0;
-  --bg-canvas: #080d25;
-  --bg-surface: #0f1638;
-  --text-primary: #eef4ff;
-  --text-secondary: #a3b2d6;
+  --bg-canvas: #0f1335;
+  --bg-surface: #181e4a;
+  --text-primary: #f7f8fa;
+  --text-secondary: #aeb4d6;
   --status-success: #34d6a0;
   --status-warning: #fbbf24;
   --status-error: #ff8a9a;
-  --border: #243066;
+  --border: #2b3270;
   --hero-text: #f7f8fa;
-  --hero-muted: #b9c6ea;
+  --hero-muted: #b9c0e4;
   --hero-warning: #fbbf24;
-  --page: #02040b;
+  --page: #080b22;
 }
 
 @theme inline {
   --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
-  --font-display: "Sora Variable", "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
   --color-glow-blue: var(--glow-blue);
   --color-glow-cyan: var(--glow-cyan);
   --color-glow-violet: var(--glow-violet);
@@ -86,56 +89,44 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-/* The app frame: a deep night sky in dark mode, a soft lit page in light mode. */
+/* The app frame: a plain canvas in both themes (solid, no glow). */
 #app-frame {
-  background:
-    radial-gradient(120% 45% at 50% 0%, rgba(23, 107, 255, 0.1) 0%, transparent 60%),
-    var(--bg-canvas);
-}
-.dark #app-frame {
-  background:
-    radial-gradient(120% 50% at 50% 0%, rgba(23, 107, 255, 0.32) 0%, transparent 60%),
-    radial-gradient(90% 40% at 100% 100%, rgba(133, 59, 255, 0.18) 0%, transparent 60%),
-    var(--bg-canvas);
+  background: var(--bg-canvas);
 }
 h1,
 h2,
 .font-display {
   font-family: var(--font-display);
-  letter-spacing: -0.01em;
+  letter-spacing: -0.02em;
 }
 @layer components {
-/* Glass cards: a lit edge and a soft glow. Text on them keeps the theme's ink colours. */
+/* Cards: solid white (indigo at night) with a thin line. The class name is kept from before. */
 .glass {
-  background: linear-gradient(135deg, rgba(23, 107, 255, 0.08), rgba(133, 59, 255, 0.05)), var(--bg-surface);
-  border: 1px solid rgba(23, 107, 255, 0.18);
-  box-shadow: 0 10px 30px -18px rgba(23, 107, 255, 0.45);
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  box-shadow: 0 1px 2px rgba(23, 28, 70, 0.06);
 }
-.dark .glass {
-  background: linear-gradient(135deg, rgba(23, 107, 255, 0.16), rgba(133, 59, 255, 0.08)), var(--bg-surface);
-  border-color: rgba(127, 216, 255, 0.22);
-  box-shadow: 0 0 28px -8px rgba(23, 107, 255, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.08);
-}
+/* The main action: Mint with Indigo text (Mint is only ever paired with Indigo). */
 .glow-button {
-  background: linear-gradient(90deg, var(--glow-blue), var(--glow-violet));
-  color: #fff;
-  box-shadow: 0 0 22px -4px rgba(23, 107, 255, 0.7);
+  background: var(--brand-accent);
+  color: #171c46;
 }
 }
 
 /* The AI companion orb (Orb.tsx): a lit sphere that breathes; a spinning light ring while listening. */
+/* The mic button (Orb.tsx): a solid Indigo circle with a Mint ring; the ring turns while listening. */
 .companion {
-  background: radial-gradient(circle at 34% 28%, #ffffff 0%, #9be8ff 10%, #2f8cff 34%, #1a2fb8 62%, #0b0f3a 100%);
-  box-shadow:
-    0 0 36px 6px rgba(47, 140, 255, 0.5),
-    0 0 90px 20px rgba(80, 90, 255, 0.28),
-    inset -14px -18px 32px rgba(150, 70, 255, 0.55),
-    inset 8px 10px 24px rgba(140, 240, 255, 0.35);
+  background: #171c46;
+  color: #34d6a0;
+  box-shadow: 0 0 0 6px rgba(52, 214, 160, 0.18), 0 8px 24px -10px rgba(23, 28, 70, 0.5);
+}
+.dark .companion {
+  background: #232a63;
 }
 .companion-ring {
-  background: conic-gradient(from 0deg, #00d9ff, #176bff, #853bff, #ff4fd8, #853bff, #176bff, #00d9ff);
-  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 7px), #000 calc(100% - 6px));
-  mask: radial-gradient(farthest-side, transparent calc(100% - 7px), #000 calc(100% - 6px));
+  background: conic-gradient(from 0deg, #34d6a0, rgba(52, 214, 160, 0.15), #34d6a0);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 5px), #000 calc(100% - 4px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 5px), #000 calc(100% - 4px));
 }
 @keyframes breathe {
   0%, 100% { transform: scale(1); }

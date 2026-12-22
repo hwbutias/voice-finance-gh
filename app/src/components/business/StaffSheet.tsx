@@ -117,7 +117,7 @@ export function StaffSheet({ store, t, onClose }: { store: BusinessBackend; t: S
               type="button"
               disabled={name.trim().length < 2 || phone.trim().length < 9 || busy}
               onClick={() => void add()}
-              className="mt-4 min-h-12 w-full rounded-xl bg-brand px-4 font-medium text-white disabled:opacity-50 dark:bg-[linear-gradient(90deg,#1463f3,#853bff)] dark:text-white dark:shadow-[0_0_22px_-4px_rgba(23,107,255,0.7)]"
+              className="mt-4 min-h-12 w-full rounded-xl bg-brand px-4 font-medium text-white disabled:opacity-50 dark:bg-accent dark:text-brand"
             >
               {s.save}
             </button>

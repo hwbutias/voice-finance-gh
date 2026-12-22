@@ -52,7 +52,7 @@ export function AutomationScreen({ store, t, drafted = null, onDraftDone, contro
           <button
             type="button"
             onClick={() => setEditing("new")}
-            className="flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-brand px-4 font-medium text-white dark:bg-[linear-gradient(90deg,#1463f3,#853bff)] dark:text-white dark:shadow-[0_0_22px_-4px_rgba(23,107,255,0.7)]"
+            className="flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-brand px-4 font-medium text-white dark:bg-accent dark:text-brand"
           >
             <Plus {...ICON} size={18} />
             {a.create}
@@ -222,7 +222,7 @@ function ActionButton({ children, onClick, primary = false, label }: { children:
       aria-label={label}
       title={label}
       className={`flex min-h-10 min-w-10 items-center justify-center rounded-lg px-3 text-sm font-medium ${
-        primary ? "bg-brand text-white dark:bg-[linear-gradient(90deg,#1463f3,#853bff)] dark:text-white dark:shadow-[0_0_22px_-4px_rgba(23,107,255,0.7)]" : "border border-line bg-surface text-ink"
+        primary ? "bg-brand text-white dark:bg-accent dark:text-brand" : "border border-line bg-surface text-ink"
       }`}
     >
       {children}

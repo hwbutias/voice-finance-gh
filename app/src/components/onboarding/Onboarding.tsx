@@ -55,7 +55,7 @@ const STEP_ICON: Record<Step, LucideIcon> = {
 const COUNTED: readonly Step[] = ["language", "phone", "code", "mode", "privacy", "permissions"];
 
 const primary =
-  "min-h-12 w-full rounded-2xl bg-brand text-base font-medium text-hero-text hover:opacity-90 disabled:opacity-40 dark:bg-[linear-gradient(90deg,#1463f3,#853bff)] dark:text-white dark:shadow-[0_0_22px_-4px_rgba(23,107,255,0.7)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
+  "min-h-12 w-full rounded-2xl bg-brand text-base font-medium text-hero-text hover:opacity-90 disabled:opacity-40 dark:bg-accent dark:text-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
 const field =
   "mt-1 min-h-12 w-full rounded-2xl glass px-4 text-base focus-visible:outline-2 focus-visible:outline-accent";
 
@@ -180,7 +180,7 @@ export function Onboarding({ t, language, onLanguageChange, onDone, signIn: give
             <>
               <span className="sr-only">{o.step(position + 1, COUNTED.length)}</span>
               {COUNTED.map((s, i) => (
-                <span key={s} aria-hidden="true" className={`h-2 rounded-full ${i === position ? "w-6 bg-brand dark:bg-accent" : i < position ? "w-2 bg-brand/60 dark:bg-accent/60" : "w-2 bg-line"}`} />
+                <span key={s} aria-hidden="true" className={`h-2 rounded-full ${i === position ? "w-6 bg-brand dark:bg-accent dark:text-brand" : i < position ? "w-2 bg-brand/60 dark:bg-accent dark:text-brand/60" : "w-2 bg-line"}`} />
               ))}
             </>
           )}
@@ -208,7 +208,7 @@ export function Onboarding({ t, language, onLanguageChange, onDone, signIn: give
                   }}
                   className={`mt-4 flex min-h-16 w-full items-center gap-3 rounded-2xl border-2 px-4 py-3 text-left ${readAloud ? "border-accent bg-accent/15" : "border-line bg-surface"}`}
                 >
-                  <span aria-hidden="true" className="grid size-11 shrink-0 place-items-center rounded-full bg-brand text-hero-text dark:bg-[linear-gradient(90deg,#1463f3,#853bff)] dark:text-white dark:shadow-[0_0_22px_-4px_rgba(23,107,255,0.7)]">
+                  <span aria-hidden="true" className="grid size-11 shrink-0 place-items-center rounded-full bg-brand text-hero-text dark:bg-accent dark:text-brand">
                     <Volume2 {...ICON} size={24} />
                   </span>
                   <span className="flex-1">

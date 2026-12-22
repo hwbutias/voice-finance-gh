@@ -113,7 +113,7 @@ export function NotificationsScreen({ store, t, en, hidden, onBack, onOpenPaymen
               <p className="text-sm font-medium">{n.deviceTitle}</p>
               <p className="mt-0.5 text-xs text-muted">{denied ? n.deviceDenied : pushFailed ? n.pushFailed : hidden ? n.deviceHidden : push ? n.pushBody : n.deviceBody}</p>
             </div>
-            <button type="button" role="switch" aria-checked={alerts} aria-label={n.deviceTitle} onClick={() => void toggleAlerts()} className={`relative mt-0.5 h-7 w-12 shrink-0 rounded-full transition ${alerts ? "bg-brand dark:bg-accent" : "bg-line"}`}>
+            <button type="button" role="switch" aria-checked={alerts} aria-label={n.deviceTitle} onClick={() => void toggleAlerts()} className={`relative mt-0.5 h-7 w-12 shrink-0 rounded-full transition ${alerts ? "bg-brand dark:bg-accent dark:text-brand" : "bg-line"}`}>
               <span className={`absolute top-0.5 size-6 rounded-full bg-white shadow transition-all ${alerts ? "left-[22px]" : "left-0.5"}`} />
             </button>
           </section>
@@ -133,7 +133,7 @@ export function NotificationsScreen({ store, t, en, hidden, onBack, onOpenPaymen
               aria-label={n.spokenTitle}
               disabled={!canSpeak}
               onClick={toggleSpoken}
-              className={`relative mt-0.5 h-7 w-12 shrink-0 rounded-full transition disabled:opacity-40 ${spoken && canSpeak ? "bg-brand dark:bg-accent" : "bg-line"}`}
+              className={`relative mt-0.5 h-7 w-12 shrink-0 rounded-full transition disabled:opacity-40 ${spoken && canSpeak ? "bg-brand dark:bg-accent dark:text-brand" : "bg-line"}`}
             >
               <span className={`absolute top-0.5 size-6 rounded-full bg-white shadow transition-all ${spoken && canSpeak ? "left-[22px]" : "left-0.5"}`} />
             </button>

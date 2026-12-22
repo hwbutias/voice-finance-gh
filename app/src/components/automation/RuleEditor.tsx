@@ -203,7 +203,7 @@ export function RuleEditor({ store, t, rule, drafted = null, changes = null, onC
             type="button"
             disabled={!preview?.ok || busy}
             onClick={() => void save(true)}
-            className="min-h-12 rounded-xl bg-brand px-4 font-medium text-white disabled:opacity-50 dark:bg-[linear-gradient(90deg,#1463f3,#853bff)] dark:text-white dark:shadow-[0_0_22px_-4px_rgba(23,107,255,0.7)]"
+            className="min-h-12 rounded-xl bg-brand px-4 font-medium text-white disabled:opacity-50 dark:bg-accent dark:text-brand"
           >
             {t.automation.turnOn}
           </button>

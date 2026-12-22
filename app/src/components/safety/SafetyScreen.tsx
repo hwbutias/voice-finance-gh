@@ -117,7 +117,7 @@ export function SafetyScreen({ store, t, startOnReport = false, onBack }: Props)
               </label>
             ))}
           </fieldset>
-          <button type="button" disabled={!reason || state.busy} onClick={() => void send()} className="mt-3 min-h-12 w-full rounded-2xl bg-brand text-sm font-medium text-white disabled:opacity-40 dark:bg-[linear-gradient(90deg,#1463f3,#853bff)] dark:text-white dark:shadow-[0_0_22px_-4px_rgba(23,107,255,0.7)]">
+          <button type="button" disabled={!reason || state.busy} onClick={() => void send()} className="mt-3 min-h-12 w-full rounded-2xl bg-brand text-sm font-medium text-white disabled:opacity-40 dark:bg-accent dark:text-brand">
             {s.send}
           </button>
           {sent && (

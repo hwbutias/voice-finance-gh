@@ -55,7 +55,7 @@ export function InvoicesTab({ store, t, onNew, onOpen }: Props) {
       </section>
 
       <div className="mt-4 px-5">
-        <button type="button" onClick={onNew} className="flex min-h-16 w-full items-center gap-3 rounded-2xl bg-brand px-4 text-left text-white dark:bg-[linear-gradient(90deg,#1463f3,#853bff)] dark:text-white dark:shadow-[0_0_22px_-4px_rgba(23,107,255,0.7)]">
+        <button type="button" onClick={onNew} className="flex min-h-16 w-full items-center gap-3 rounded-2xl bg-brand px-4 text-left text-white dark:bg-accent dark:text-brand">
           <FilePlus2 {...ICON} size={22} />
           <span>
             <span className="block font-semibold">{g.newInvoice}</span>

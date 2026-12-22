@@ -116,7 +116,7 @@ export function ResultCard({ result, prepared, transaction, t, onNew, onCheckSta
             <button
               type="button"
               onClick={onDossier}
-              className="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-brand text-base font-medium text-hero-text hover:opacity-90 dark:bg-[linear-gradient(90deg,#1463f3,#853bff)] dark:text-white dark:shadow-[0_0_22px_-4px_rgba(23,107,255,0.7)]"
+              className="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-brand text-base font-medium text-hero-text hover:opacity-90 dark:bg-accent dark:text-brand"
             >
               <FileText {...ICON} size={18} />
               {disputeCaseId ? t.dispute.view : t.dispute.generate}

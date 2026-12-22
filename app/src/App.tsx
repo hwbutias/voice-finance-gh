@@ -107,7 +107,7 @@ function fromQuery<T extends string>(key: string, allowed: readonly T[]): T | nu
 
 export function App() {
   const [theme, setTheme] = useState<Theme>(
-    () => fromQuery("theme", ["light", "dark"] as const) ?? stored("theme", ["light", "dark"] as const, "dark"),
+    () => fromQuery("theme", ["light", "dark"] as const) ?? stored("brandTheme", ["light", "dark"] as const, "light"),
   );
   const [language, setLanguage] = useState<Language>(
     () => fromQuery("lang", ["en", "tw"] as const) ?? stored("lang", ["en", "tw"] as const, "en"),
@@ -515,7 +515,7 @@ export function App() {
 
   useEffect(() => {
     document.documentElement.classList.toggle("dark", theme === "dark");
-    localStorage.setItem("theme", theme);
+    localStorage.setItem("brandTheme", theme);
   }, [theme]);
 
   useEffect(() => {

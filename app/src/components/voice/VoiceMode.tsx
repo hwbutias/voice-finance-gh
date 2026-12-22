@@ -31,10 +31,10 @@ type Props = {
 };
 
 const LOOKS: Record<VoiceModeStatus, { base: string; blobs: [string, string, string]; halo: string; word: string }> = {
-  listening: { base: "#0b2a8a", blobs: ["#00d9ff", "#176bff", "#4fe3ff"], halo: "0,217,255", word: "text-[#7fd8ff]" },
-  thinking: { base: "#2a1270", blobs: ["#853bff", "#ff4fd8", "#176bff"], halo: "133,59,255", word: "text-[#c9a8ff]" },
-  speaking: { base: "#10237a", blobs: ["#176bff", "#853bff", "#00d9ff"], halo: "80,120,255", word: "text-[#7fd8ff]" },
-  paused: { base: "#0d1d5c", blobs: ["#2f8cff", "#1a2fb8", "#6a8cff"], halo: "47,140,255", word: "text-muted" },
+  listening: { base: "#171c46", blobs: ["#34d6a0", "#2fb68a", "#7ee8c4"], halo: "52,214,160", word: "text-accent" },
+  thinking: { base: "#232a63", blobs: ["#4a52a8", "#8a92d6", "#34d6a0"], halo: "74,82,168", word: "text-hero-muted" },
+  speaking: { base: "#171c46", blobs: ["#34d6a0", "#4a52a8", "#2fb68a"], halo: "47,182,138", word: "text-accent" },
+  paused: { base: "#1d2350", blobs: ["#3b4290", "#2b3275", "#5d6488"], halo: "93,100,136", word: "text-muted" },
 };
 
 export function VoiceMode(p: Props) {

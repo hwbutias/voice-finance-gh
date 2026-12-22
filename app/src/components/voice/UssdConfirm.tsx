@@ -40,7 +40,7 @@ export function UssdConfirm({ handoff, t, onSend, onCancel }: { handoff: UssdHan
         <button
           type="button"
           onClick={onSend}
-          className="min-h-12 rounded-2xl bg-brand font-medium text-white focus-visible:outline-2 focus-visible:outline-accent dark:bg-[linear-gradient(90deg,#1463f3,#853bff)]"
+          className="min-h-12 rounded-2xl bg-brand font-medium text-white focus-visible:outline-2 focus-visible:outline-accent dark:bg-accent dark:text-brand"
         >
           {u.confirm.send} {formatCedis(send.amount)}
         </button>

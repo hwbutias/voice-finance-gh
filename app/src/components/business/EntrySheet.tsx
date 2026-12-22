@@ -11,7 +11,7 @@ import type { EntryPrefill } from "../../business/commands";
 type Props = { store: BusinessBackend; t: Strings; kind: EntryKind; onClose: () => void; prefill?: EntryPrefill | null };
 
 const chip = (on: boolean) =>
-  `min-h-10 rounded-xl px-3 text-sm font-medium ${on ? "bg-brand text-white dark:bg-[linear-gradient(90deg,#1463f3,#853bff)] dark:text-white dark:shadow-[0_0_22px_-4px_rgba(23,107,255,0.7)]" : "border border-line bg-canvas"}`;
+  `min-h-10 rounded-xl px-3 text-sm font-medium ${on ? "bg-brand text-white dark:bg-accent dark:text-brand" : "border border-line bg-canvas"}`;
 
 /** Record a sale or an expense. Only a record: no money moves. */
 export function EntrySheet({ store, t, kind, onClose, prefill = null }: Props) {
@@ -106,7 +106,7 @@ export function EntrySheet({ store, t, kind, onClose, prefill = null }: Props) {
           type="button"
           disabled={amount === null || category === null || date === "" || busy}
           onClick={() => void submit()}
-          className="mt-4 min-h-12 w-full rounded-xl bg-brand px-4 font-medium text-white disabled:opacity-50 dark:bg-[linear-gradient(90deg,#1463f3,#853bff)] dark:text-white dark:shadow-[0_0_22px_-4px_rgba(23,107,255,0.7)]"
+          className="mt-4 min-h-12 w-full rounded-xl bg-brand px-4 font-medium text-white disabled:opacity-50 dark:bg-accent dark:text-brand"
         >
           {s.save}
         </button>

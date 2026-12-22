@@ -45,7 +45,7 @@ export function Header({ name, t, language, onLanguageChange, hidden, onToggleHi
             aria-pressed={language === code}
             onClick={() => onLanguageChange(code)}
             className={`min-h-9 rounded-full px-2.5 ${
-              language === code ? "bg-glow-blue text-white shadow-[0_0_14px_rgba(23,107,255,0.55)]" : "text-muted hover:text-ink"
+              language === code ? "bg-brand text-white dark:bg-accent dark:text-brand" : "text-muted hover:text-ink"
             }`}
           >
             {code === "en" ? "EN" : "TWI"}

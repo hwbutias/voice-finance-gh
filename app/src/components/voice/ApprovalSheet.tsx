@@ -61,7 +61,7 @@ export function ApprovalSheet({ providerName, prepared, t, onApprove, onDecline,
           <button type="button" onClick={real ? real.onCancel : onDecline} className="min-h-12 rounded-2xl border border-line text-base font-medium hover:border-error hover:text-error">
             {real ? t.voice.cancelPayment : t.voice.simulateDecline}
           </button>
-          <button type="button" onClick={onApprove} className="min-h-12 rounded-2xl bg-brand dark:bg-accent text-base font-medium text-hero-text dark:text-[#171C46] hover:opacity-90">
+          <button type="button" onClick={onApprove} className="min-h-12 rounded-2xl bg-brand dark:bg-accent dark:text-brand text-base font-medium text-hero-text dark:text-[#171C46] hover:opacity-90">
             {real ? t.voice.checkApproved : t.voice.simulateApprove}
           </button>
         </div>

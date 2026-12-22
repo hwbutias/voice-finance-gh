@@ -310,7 +310,7 @@ function AddForm({ t, verify, onSave }: { t: Strings; verify: Props["verify"]; o
             </label>
           </>
         )}
-        <button type="submit" disabled={busy || number.trim() === ""} className="min-h-12 w-full rounded-xl bg-brand px-4 font-medium text-white disabled:opacity-50 dark:bg-[linear-gradient(90deg,#1463f3,#853bff)] dark:text-white dark:shadow-[0_0_22px_-4px_rgba(23,107,255,0.7)]">
+        <button type="submit" disabled={busy || number.trim() === ""} className="min-h-12 w-full rounded-xl bg-brand px-4 font-medium text-white disabled:opacity-50 dark:bg-accent dark:text-brand">
           {found ? r.saveRecipient : r.check}
         </button>
       </form>

@@ -10,7 +10,7 @@ import { ICON } from "../icon";
 type Props = { store: AccountsBackend; t: Strings; onBack: () => void };
 
 const primary =
-  "flex min-h-11 items-center justify-center gap-2 rounded-xl bg-brand px-4 font-medium text-white disabled:opacity-50 dark:bg-[linear-gradient(90deg,#1463f3,#853bff)] dark:text-white dark:shadow-[0_0_22px_-4px_rgba(23,107,255,0.7)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
+  "flex min-h-11 items-center justify-center gap-2 rounded-xl bg-brand px-4 font-medium text-white disabled:opacity-50 dark:bg-accent dark:text-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
 const secondary =
   "flex min-h-11 items-center justify-center rounded-xl border border-line bg-surface px-3 text-sm font-medium text-ink hover:border-accent focus-visible:outline-2 focus-visible:outline-accent";
 const input = "min-h-11 w-full rounded-xl border border-line bg-surface px-3 text-ink focus-visible:outline-2 focus-visible:outline-accent";

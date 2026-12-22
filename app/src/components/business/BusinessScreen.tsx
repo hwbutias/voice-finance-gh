@@ -153,7 +153,7 @@ export function BusinessScreen({ store, t, language, onSwitchToPersonal, account
               role="tab"
               aria-selected={tab === k}
               onClick={() => setTab(k)}
-              className={`min-h-10 rounded-lg px-1 text-sm leading-tight font-medium ${tab === k ? "bg-brand text-white dark:bg-[linear-gradient(90deg,#1463f3,#853bff)] dark:text-white dark:shadow-[0_0_22px_-4px_rgba(23,107,255,0.7)]" : "text-ink"}`}
+              className={`min-h-10 rounded-lg px-1 text-sm leading-tight font-medium ${tab === k ? "bg-brand text-white dark:bg-accent dark:text-brand" : "text-ink"}`}
             >
               {g.tabs[k]}
             </button>
@@ -172,7 +172,7 @@ export function BusinessScreen({ store, t, language, onSwitchToPersonal, account
               type="button"
               aria-pressed={period === p}
               onClick={() => setPeriod(p)}
-              className={`min-h-10 flex-1 rounded-full text-sm font-medium ${period === p ? "bg-brand text-white dark:bg-[linear-gradient(90deg,#1463f3,#853bff)] dark:text-white dark:shadow-[0_0_22px_-4px_rgba(23,107,255,0.7)]" : "border border-line bg-surface text-ink"}`}
+              className={`min-h-10 flex-1 rounded-full text-sm font-medium ${period === p ? "bg-brand text-white dark:bg-accent dark:text-brand" : "border border-line bg-surface text-ink"}`}
             >
               {g.periods[p]}
             </button>
@@ -286,7 +286,7 @@ function RecordButtons({ t, onRecord }: { t: Strings; onRecord: (kind: EntryKind
           key={kind}
           type="button"
           onClick={() => onRecord(kind)}
-          className="flex min-h-16 items-center gap-3 rounded-2xl bg-brand px-4 text-left text-white dark:bg-[linear-gradient(90deg,#1463f3,#853bff)] dark:text-white dark:shadow-[0_0_22px_-4px_rgba(23,107,255,0.7)]"
+          className="flex min-h-16 items-center gap-3 rounded-2xl bg-brand px-4 text-left text-white dark:bg-accent dark:text-brand"
         >
           {kind === "sale" ? <ArrowDownLeft {...ICON} size={22} /> : <ArrowUpRight {...ICON} size={22} />}
           <span>
@@ -368,7 +368,7 @@ function Breakdown({ title, rows, total }: { title: string; rows: Array<{ label:
               <span className="money">{formatCedis(r.amount)}</span>
             </div>
             <div aria-hidden className="mt-1 h-1.5 rounded-full bg-line">
-              <div className="h-1.5 rounded-full bg-brand dark:bg-accent" style={{ width: `${total > 0 ? Math.max(2, Math.round((r.amount / total) * 100)) : 0}%` }} />
+              <div className="h-1.5 rounded-full bg-brand dark:bg-accent dark:text-brand" style={{ width: `${total > 0 ? Math.max(2, Math.round((r.amount / total) * 100)) : 0}%` }} />
             </div>
           </li>
         ))}
@@ -418,7 +418,7 @@ function ProfileForm({ store, t, initial, onDone }: { store: BusinessBackend; t:
         type="button"
         disabled={name.trim().length < 2 || busy}
         onClick={() => void save()}
-        className="mt-4 min-h-12 w-full rounded-xl bg-brand px-4 font-medium text-white disabled:opacity-50 dark:bg-[linear-gradient(90deg,#1463f3,#853bff)] dark:text-white dark:shadow-[0_0_22px_-4px_rgba(23,107,255,0.7)]"
+        className="mt-4 min-h-12 w-full rounded-xl bg-brand px-4 font-medium text-white disabled:opacity-50 dark:bg-accent dark:text-brand"
       >
         {g.save}
       </button>

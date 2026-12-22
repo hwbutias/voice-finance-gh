@@ -142,7 +142,7 @@ export function DraftsScreen({ t, drafts, recipients, accounts, online, blocked,
               {o.saved}
             </p>
           )}
-          <button type="submit" className="min-h-12 w-full rounded-xl bg-brand px-4 font-semibold text-white focus-visible:outline-2 focus-visible:outline-accent dark:bg-[linear-gradient(90deg,#1463f3,#853bff)] dark:text-white dark:shadow-[0_0_22px_-4px_rgba(23,107,255,0.7)]">
+          <button type="submit" className="min-h-12 w-full rounded-xl bg-brand px-4 font-semibold text-white focus-visible:outline-2 focus-visible:outline-accent dark:bg-accent dark:text-brand">
             {o.save}
           </button>
           <p className="text-xs text-muted">{o.nothingSent}</p>
@@ -172,7 +172,7 @@ export function DraftsScreen({ t, drafts, recipients, accounts, online, blocked,
                   type="button"
                   disabled={!online}
                   onClick={() => onSend(d)}
-                  className="flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-brand px-3 text-sm font-semibold text-white disabled:opacity-50 dark:bg-[linear-gradient(90deg,#1463f3,#853bff)] dark:text-white dark:shadow-[0_0_22px_-4px_rgba(23,107,255,0.7)]"
+                  className="flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-brand px-3 text-sm font-semibold text-white disabled:opacity-50 dark:bg-accent dark:text-brand"
                 >
                   <Send {...ICON} size={16} /> {online ? o.review : o.waitForConnection}
                 </button>
@@ -193,7 +193,7 @@ export function ConnectivityBanner({ t, online, waiting, onOpen }: { t: Strings;
   const o = t.offline;
   if (online && waiting === 0) return null;
   return (
-    <div role="status" className={`flex items-center gap-3 px-4 py-2.5 text-sm ${online ? "bg-brand text-white dark:bg-[linear-gradient(90deg,#1463f3,#853bff)] dark:text-white dark:shadow-[0_0_22px_-4px_rgba(23,107,255,0.7)]" : "bg-warning text-white dark:text-[#171C46]"}`}>
+    <div role="status" className={`flex items-center gap-3 px-4 py-2.5 text-sm ${online ? "bg-brand text-white dark:bg-accent dark:text-brand" : "bg-warning text-white dark:text-[#171C46]"}`}>
       {online ? <Clock {...ICON} size={18} className="shrink-0" /> : <WifiOff {...ICON} size={18} className="shrink-0" />}
       <p className="min-w-0 flex-1">{online ? o.backOnline(waiting) : o.offlineBanner}</p>
       <button type="button" onClick={onOpen} className="min-h-10 shrink-0 rounded-full bg-white/20 px-3 font-semibold underline-offset-2 hover:underline">

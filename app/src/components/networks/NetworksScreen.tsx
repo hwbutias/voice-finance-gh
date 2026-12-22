@@ -43,7 +43,7 @@ export function NetworksScreen({ t, language, onBack, onAsk }: { t: Strings; lan
                 setOpen(null);
               }}
               className={`min-h-11 rounded-full px-2 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-accent ${
-                tab === k ? "bg-brand text-white dark:bg-[linear-gradient(90deg,#1463f3,#853bff)]" : "text-muted"
+                tab === k ? "bg-brand text-white dark:bg-accent dark:text-brand" : "text-muted"
               }`}
             >
               {networkName(k)}

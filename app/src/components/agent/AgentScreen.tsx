@@ -96,7 +96,7 @@ export function AgentScreen({ store, t, language, onSwitchToPersonal, voice, spe
               type="button"
               aria-pressed={filter === n}
               onClick={() => setFilter(n)}
-              className={`min-h-10 shrink-0 rounded-full px-4 text-sm font-medium ${filter === n ? "bg-brand text-white dark:bg-[linear-gradient(90deg,#1463f3,#853bff)] dark:text-white dark:shadow-[0_0_22px_-4px_rgba(23,107,255,0.7)]" : "border border-line bg-surface text-ink"}`}
+              className={`min-h-10 shrink-0 rounded-full px-4 text-sm font-medium ${filter === n ? "bg-brand text-white dark:bg-accent dark:text-brand" : "border border-line bg-surface text-ink"}`}
             >
               {n === "all" ? g.all : NETWORK_NAMES[n]}
             </button>
@@ -136,7 +136,7 @@ export function AgentScreen({ store, t, language, onSwitchToPersonal, voice, spe
               key={kind}
               type="button"
               onClick={() => (setPrefill(null), setSheet(kind))}
-              className="flex min-h-16 items-center gap-3 rounded-2xl bg-brand px-4 text-left text-white dark:bg-[linear-gradient(90deg,#1463f3,#853bff)] dark:text-white dark:shadow-[0_0_22px_-4px_rgba(23,107,255,0.7)]"
+              className="flex min-h-16 items-center gap-3 rounded-2xl bg-brand px-4 text-left text-white dark:bg-accent dark:text-brand"
             >
               {kind === "cash_in" ? <ArrowDownLeft {...ICON} size={22} /> : <ArrowUpRight {...ICON} size={22} />}
               <span>

@@ -26,7 +26,7 @@ export function CheckNow({ store, t, ruleId, sourceName, onOpenPayment }: Props)
 
   if (!open) {
     return (
-      <button type="button" onClick={() => setOpen(true)} className="min-h-10 rounded-lg bg-brand px-3 text-sm font-medium text-white dark:bg-[linear-gradient(90deg,#1463f3,#853bff)] dark:text-white dark:shadow-[0_0_22px_-4px_rgba(23,107,255,0.7)]">
+      <button type="button" onClick={() => setOpen(true)} className="min-h-10 rounded-lg bg-brand px-3 text-sm font-medium text-white dark:bg-accent dark:text-brand">
         {c.button}
       </button>
     );
@@ -65,7 +65,7 @@ export function CheckNow({ store, t, ruleId, sourceName, onOpenPayment }: Props)
             <>
               <p>{outcome.alreadyWaiting || outcome.amount === null ? c.waiting : c.prepared(formatCedis(outcome.amount))}</p>
               {onOpenPayment && (
-                <button type="button" onClick={() => onOpenPayment(outcome.transactionId!)} className="mt-2 min-h-10 w-full rounded-lg bg-brand px-3 font-medium text-white dark:bg-[linear-gradient(90deg,#1463f3,#853bff)] dark:text-white dark:shadow-[0_0_22px_-4px_rgba(23,107,255,0.7)]">
+                <button type="button" onClick={() => onOpenPayment(outcome.transactionId!)} className="mt-2 min-h-10 w-full rounded-lg bg-brand px-3 font-medium text-white dark:bg-accent dark:text-brand">
                   {c.review}
                 </button>
               )}
@@ -76,7 +76,7 @@ export function CheckNow({ store, t, ruleId, sourceName, onOpenPayment }: Props)
         </div>
       )}
       <div className="mt-2 flex gap-2">
-        <button type="submit" disabled={!parsed.ok || busy} className="min-h-10 flex-1 rounded-lg bg-brand px-3 font-medium text-white disabled:opacity-50 dark:bg-[linear-gradient(90deg,#1463f3,#853bff)] dark:text-white dark:shadow-[0_0_22px_-4px_rgba(23,107,255,0.7)]">
+        <button type="submit" disabled={!parsed.ok || busy} className="min-h-10 flex-1 rounded-lg bg-brand px-3 font-medium text-white disabled:opacity-50 dark:bg-accent dark:text-brand">
           {c.submit}
         </button>
         <button type="button" onClick={() => (setOpen(false), setOutcome(null), setValue(""))} className="min-h-10 rounded-lg border border-line bg-surface px-3 font-medium">

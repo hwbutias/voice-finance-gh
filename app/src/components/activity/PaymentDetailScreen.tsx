@@ -77,7 +77,7 @@ export function PaymentDetailScreen({ store, id, t, hidden, onBack }: Props) {
                 type="button"
                 disabled={state.checking}
                 onClick={() => void store.checkStatus(p.id)}
-                className="mt-3 flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-brand px-4 font-medium text-white disabled:opacity-50 dark:bg-[linear-gradient(90deg,#1463f3,#853bff)] dark:text-white dark:shadow-[0_0_22px_-4px_rgba(23,107,255,0.7)]"
+                className="mt-3 flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-brand px-4 font-medium text-white disabled:opacity-50 dark:bg-accent dark:text-brand"
               >
                 <RefreshCw {...ICON} size={18} />
                 {a.checkStatus}

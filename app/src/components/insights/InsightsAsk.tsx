@@ -92,7 +92,7 @@ export function InsightsAsk({ store, t, language, hidden, voice, onAction, speec
             <Mic {...ICON} size={18} />
           </button>
         )}
-        <button type="submit" aria-label={a.send} disabled={busy} className="grid size-11 shrink-0 place-items-center rounded-full bg-brand text-white disabled:opacity-50 dark:bg-[linear-gradient(90deg,#1463f3,#853bff)] dark:text-white dark:shadow-[0_0_22px_-4px_rgba(23,107,255,0.7)]">
+        <button type="submit" aria-label={a.send} disabled={busy} className="grid size-11 shrink-0 place-items-center rounded-full bg-brand text-white disabled:opacity-50 dark:bg-accent dark:text-brand">
           <SendHorizontal {...ICON} size={18} />
         </button>
       </form>
