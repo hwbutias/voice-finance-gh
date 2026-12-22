@@ -41,6 +41,8 @@ type Props = {
   onOpenInsights?: (question: string) => void;
   /** FRAUD-001: the Safety screen (report: start at the report form). */
   onOpenSafety?: (report: boolean) => void;
+  /** Real mode: the Networks screen (MTN, Telecel, AT), offered among the starters. */
+  onOpenNetworks?: () => void;
   onOpenRule?: (rule: NonNullable<VoiceState["ruleHandoff"]>) => void;
   /** A rule that exists: the Automation screen asks the user to confirm the change. */
   onOpenRuleControl?: (control: NonNullable<VoiceState["ruleControl"]>) => void;
@@ -48,7 +50,7 @@ type Props = {
   home?: { onNewChat: () => void; listenNow: boolean; onListened: () => void };
 };
 
-export function VoiceScreen({ session, t, language, onClose, startTyping = false, voiceOut, hideBalances = false, onOpenBills, onOpenCash, onOpenRule, onOpenRuleControl, onOpenInsights, onOpenSafety, home }: Props) {
+export function VoiceScreen({ session, t, language, onClose, startTyping = false, voiceOut, hideBalances = false, onOpenBills, onOpenCash, onOpenRule, onOpenRuleControl, onOpenInsights, onOpenSafety, onOpenNetworks, home }: Props) {
   const state = useSyncExternalStore(session.subscribe, session.getState);
   const { phase } = state;
   const scroller = useRef<HTMLDivElement>(null);
@@ -291,6 +293,7 @@ export function VoiceScreen({ session, t, language, onClose, startTyping = false
         // Real mode sends through MTN's menu, so there's nothing to add up here yet: airtime instead.
         LIVE ? { label: c.airtime, onClick: () => suggest(c.airtime) } : { label: c.spent, onClick: () => suggest(c.spent) },
         { label: c.help, onClick: () => suggest(c.help) },
+        ...(onOpenNetworks ? [{ label: t.networks.open, onClick: onOpenNetworks }] : []),
       ]
     : [];
   const dossier = dossierOpen ? (state.dispute ? { ok: true as const, dossier: state.dispute.dossier } : session.buildDossier()) : null;
@@ -422,7 +425,7 @@ export function VoiceScreen({ session, t, language, onClose, startTyping = false
             <div className="flex items-start gap-3">
               <span className="companion mt-1 size-9 shrink-0 rounded-full" aria-hidden="true" />
               <div className="max-w-[85%] rounded-2xl rounded-tl-md glass px-4 py-3 leading-[1.45]">
-                <p className="font-semibold">{t.voice.homeAsk}</p>
+                <p className="font-semibold">{session.userName() ? t.voice.homeAskNamed(session.userName()!) : t.voice.homeAsk}</p>
                 <p className="mt-1 text-sm text-muted">{c.intro}</p>
               </div>
             </div>

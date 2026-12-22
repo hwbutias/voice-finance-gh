@@ -271,6 +271,11 @@ const en = {
     voiceConsentOff: "Off: you'll be asked before the microphone is used",
     spokenReplies: "Read replies aloud",
     tapSounds: "Tap sounds",
+    nameLabel: "What the assistant calls you",
+    namePlaceholder: "Your first name",
+    nameSave: "Save",
+    nameSaved: "Saved.",
+    nameInvalid: "Please use letters only (up to 40).",
     tapSoundsHelp: "A soft click and a light buzz when you tap a button. In the Android app it follows your phone's touch sound and vibration settings.",
     spokenRepliesHelp: "With natural Ghanaian voices when the server has them on (Abena AI for English and Twi, Khaya AI for Twi), otherwise this phone's own voice. Balances are never read aloud while hidden.",
     contacts: "Match names to my contacts",
@@ -568,6 +573,10 @@ const en = {
     resend: "Send a new code",
     verify: "Verify",
     modeTitle: "How will you use the app?",
+    nameTitle: "What should I call you?",
+    nameHelp: "Your first name or a nickname, so I can greet you. Optional, and you can change it in Profile.",
+    namePlaceholder: "e.g. Ama",
+    nameInvalid: "Please use letters only (up to 40).",
     modes: {
       individual: ["Personal", "Send, receive and manage your own money."],
       agent: ["Mobile Money agent", "Cash-in, cash-out, float and reconciliation."],
@@ -1324,6 +1333,24 @@ const en = {
     skip: "Skip",
     waiting: (n: number) => (n === 1 ? "1 more request from your message" : `${n} more requests from your message`),
   },
+  networks: {
+    title: "Networks",
+    intro: "Choose MTN, Telecel or AT to see what its mobile money menu does. Your network is the one the assistant uses; change it any time here or by saying “My network is Telecel”.",
+    yours: "Your network",
+    use: (name: string) => `Use ${name}`,
+    services: { send: "Send money", balance: "MoMo balance", airtime: "Airtime balance", data: "Buy data", bills: "Pay bills", loan: "Loans", cash: "Cash with an agent" },
+    followMenu: (name: string) => `${name} doesn't publish the steps: open the code and follow the menu.`,
+    notPublished: (name: string) => `${name} doesn't publish this on its own site, so it isn't offered.`,
+    source: {
+      official: (name: string) => `From ${name}'s own site.`,
+      owner: (name: string) => `Given by the app's owner (a ${name} customer); not on ${name}'s site.`,
+      menu: (name: string) => `${name}'s code; the steps aren't published.`,
+    },
+    ask: "Do it in the chat",
+    pin: "Your PIN only goes into the network's own screen. This app never sees it.",
+    open: "Networks",
+    openHelp: "MTN, Telecel or AT: everything each one does, and which is yours",
+  },
   voice: {
     title: "Assistant",
     close: "Close assistant",
@@ -1414,6 +1441,7 @@ const en = {
     aiOn: "AI assistant on: say it your own way, in English, Twi or both.",
     noPhoneVoice: "Your phone has no voice for spoken replies. Install or update “Speech Services by Google” from the Play Store, then reopen the app.",
     homeAsk: "How can I help you today?",
+    homeAskNamed: (name: string) => `Hi ${name}, how can I help you today?`,
     chat: {
       intro: "I'm your money assistant. Type or speak, in English or Twi, and I'll get it ready. Nothing moves until you approve it on your phone.",
       suggestions: "Try",
@@ -1876,6 +1904,11 @@ const tw: Strings = {
     voiceConsentOff: "Ɛdum: yɛbɛbisa wo ansa na yɛde microphone no adi dwuma",
     spokenReplies: "Kenkan mmuaeɛ no dennen",
     tapSounds: "Mia nne",
+    nameLabel: "Din a boafoɔ no de frɛ wo",
+    namePlaceholder: "Wo din",
+    nameSave: "Kora",
+    nameSaved: "Yɛakora.",
+    nameInvalid: "Yɛ sɛ fa nkyerɛwdeɛ nko ara (kosi 40).",
     tapSoundsHelp: "Nne kakra ne wosow kakra berɛ a wobɛmia button. Android app no mu de, ɛdi wo fon touch nne ne vibration settings akyi.",
     spokenRepliesHelp: "Ghana nne a ɛyɛ nokware sɛ server no abue so a (Abena AI ma Borɔfo ne Twi, Khaya AI ma Twi), anyɛ saa a fon yi ankasa nne. Sɛ sika no ahinta a, yɛnkenkan.",
     contacts: "Hwehwɛ din wɔ me contacts mu",
@@ -2172,6 +2205,10 @@ const tw: Strings = {
     resend: "Soma code foforɔ",
     verify: "Hwɛ mu",
     modeTitle: "Ɛdeɛn na wode app no bɛyɛ?",
+    nameTitle: "Ɛdeɛn na menfrɛ wo?",
+    nameHelp: "Wo din anaa wo din a wɔde frɛ wo, na mede akyia wo. Ɛnhia sɛ wode ma, na wobɛtumi asesa wɔ Profile mu.",
+    namePlaceholder: "sɛ nhwɛsoɔ: Ama",
+    nameInvalid: "Yɛ sɛ fa nkyerɛwdeɛ nko ara (kosi 40).",
     modes: {
       individual: ["Wo ankasa", "Soma, gye, na hwɛ wo ankasa sika so."],
       agent: ["Mobile Money agent", "Cash-in, cash-out, float ne akontaabu."],
@@ -2924,6 +2961,24 @@ const tw: Strings = {
     skip: "Twa mu",
     waiting: (n: number) => `Biribi ${n} aka wɔ wo nkra no mu`,
   },
+  networks: {
+    title: "Networks",
+    intro: "Paw MTN, Telecel anaa AT na hwɛ deɛ ne mobile money menu yɛ. Wo network ne deɛ boafoɔ no de di dwuma; sesa no berɛ biara wɔ ha anaa ka “Me network ne Telecel”.",
+    yours: "Wo network",
+    use: (name: string) => `Fa ${name}`,
+    services: { send: "Soma sika", balance: "MoMo sika", airtime: "Credit dodoɔ", data: "Tɔ data", bills: "Tua ka", loan: "Loans", cash: "Sika ne agent" },
+    followMenu: (name: string) => `${name} mfaa anammɔn no nto dwa: bue code no na di menu no akyi.`,
+    notPublished: (name: string) => `${name} mfaa yei nto ne website so, enti yɛmmfa mma.`,
+    source: {
+      official: (name: string) => `Firi ${name} ankasa website.`,
+      owner: (name: string) => `App wura (${name} customer) na ɔde maeɛ; ɛnni ${name} website so.`,
+      menu: (name: string) => `${name} code; wɔmfaa anammɔn no nto dwa.`,
+    },
+    ask: "Yɛ no wɔ chat no mu",
+    pin: "Wo PIN kɔ network no ankasa screen so nko ara. App yi nhu da.",
+    open: "Networks",
+    openHelp: "MTN, Telecel anaa AT: deɛ biara yɛ, ne deɛ ɛyɛ wo dea",
+  },
   voice: {
     title: "Ɔboafoɔ",
     close: "To ɔboafoɔ no mu",
@@ -3014,6 +3069,7 @@ const tw: Strings = {
     aiOn: "AI boafoɔ no abue: ka no wo ara kwan so, Borɔfo, Twi anaa ne mmienu.",
     noPhoneVoice: "Wo fon nni nne a ɛkenkan mmuaeɛ. Fa “Speech Services by Google” firi Play Store anaa yɛ no foforɔ, na bue app no bio.",
     homeAsk: "Wo pɛ sɛ meboa wo dɛn?",
+    homeAskNamed: (name: string) => `Agoo ${name}, ɛdeɛn na menyɛ mma wo ɛnnɛ?`,
     chat: {
       intro: "Mene wo sika ho boafoɔ. Kyerɛw anaa kasa, Borɔfo anaa Twi mu, na mɛsiesie ama wo. Biribiara nkɔ kosi sɛ wobɛpene so wɔ wo fon so.",
       suggestions: "Sɔ hwɛ",
@@ -3397,8 +3453,13 @@ function replyText(message: AssistantMessage, language: Language, n: number): st
       return en
         ? "By typing, I can send money, buy airtime and data, pay bills, withdraw or deposit cash at an agent, draft an automatic rule, and check balances for now. Other tasks are on the Home screen."
         : "Seesei de, sɛ wokyerɛw a, metumi asoma sika, atɔ airtime ne data, atua ka, ayi anaa de sika agu mu wɔ agent hɔ, yɛ mmara a ɛyɛ ne ho adwuma ho draft, na mahwɛ wo sika dodoɔ. Nneɛma foforɔ wɔ Home so.";
-    case "small_talk":
-      return smallTalkText(message.topic, en, vary);
+    case "small_talk": {
+      const text = smallTalkText(message.topic, en, vary);
+      if (!message.name) return text;
+      // "Hello! …" → "Hello, Ama! …"; "You're welcome! …" → "You're welcome, Ama! …"
+      const named = text.replace(/^([^!.?]+)([!.?])/, `$1, ${message.name}$2`);
+      return named;
+    }
     case "plan":
       return en
         ? `I'll do these one at a time, and you'll approve each one on its own: ${message.items.map((item, i) => `${i + 1}. ${requestText(item, true)}`).join(" ")}`

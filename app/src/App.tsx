@@ -42,6 +42,7 @@ import { shortcutRequest } from "./voice/guided";
 import { canFindPhoneContacts, findPhoneContacts } from "./native/bridge";
 import { savedNetwork } from "./voice/ussd";
 import { savedBank } from "./voice/banks";
+import { NetworksScreen } from "./components/networks/NetworksScreen";
 import { ApiReminders } from "./voice/reminders";
 
 const apiReminders = new ApiReminders();
@@ -66,7 +67,7 @@ import { LocalAccountsStore, type AccountsBackend } from "./accounts/store";
 import { ApiAccountsStore } from "./accounts/api-store";
 import { ApiActivityStore, LocalActivityStore, type ActivityBackend } from "./activity/store";
 import { ActivityScreen } from "./components/activity/ActivityScreen";
-import { clearProfile, deleteLocalData, loadProfile, updateProfile, type Profile } from "./onboarding/flow";
+import { cleanName, clearProfile, deleteLocalData, loadProfile, updateProfile, type Profile } from "./onboarding/flow";
 import { clearSession, LocalSignIn, ServerSignIn, sessionToken } from "./onboarding/sign-in";
 import { featureAreas } from "./usage";
 
@@ -185,6 +186,7 @@ export function App() {
   const [recipientBook] = useState(() => new RecipientBook());
   const [localGateway] = useState(() => new LocalGateway(localSafety));
   const [showRecipients, setShowRecipients] = useState(() => fromQuery("screen", ["recipients"] as const) !== null);
+  const [showNetworks, setShowNetworks] = useState(() => fromQuery("screen", ["networks"] as const) !== null);
   // The voice conversation stays open (with any requests still to do) while Bills finishes one.
   const [voiceAway, setVoiceAway] = useState(false);
   /** A rule the assistant drafted, waiting for the user to review it on the Rules tab. */
@@ -208,7 +210,7 @@ export function App() {
     const defaultAccountId = accountsStore.getState().accounts.find((a) => a.isDefault && a.status === "connected")?.id ?? null;
     return new VoiceSession(
       data === "api"
-        ? { gateway: withConnectivity(apiGateway, isOnline), assistant: apiAssistant, speech: language === "tw" && twiSpeechOn ? twiSpeech : speech, contactsAllowed, defaultAccountId, ownPhone, recipients: recipientBook, insights: answerInsight, askReference: LIVE, ussd: LIVE, ...(canFindPhoneContacts() ? { phoneContacts: findPhoneContacts } : {}), ...(LIVE ? { momoNetwork: savedNetwork, myBank: savedBank, reminders: apiReminders } : {}), ...(LIVE ? { unavailable: ["bills", "cash", "rules", "bank"] as const } : {}) }
+        ? { gateway: withConnectivity(apiGateway, isOnline), assistant: apiAssistant, speech: language === "tw" && twiSpeechOn ? twiSpeech : speech, contactsAllowed, defaultAccountId, ownPhone, recipients: recipientBook, insights: answerInsight, askReference: LIVE, ussd: LIVE, ...(canFindPhoneContacts() ? { phoneContacts: findPhoneContacts } : {}), ...(LIVE ? { momoNetwork: savedNetwork, myBank: savedBank, reminders: apiReminders } : {}), userName: () => cleanName(loadProfile()?.name ?? ""), ...(LIVE ? { unavailable: ["bills", "cash", "rules", "bank"] as const } : {}) }
         : { gateway: withConnectivity(localGateway, isOnline), contactsAllowed, defaultAccountId, ownPhone, recipients: recipientBook },
     );
   };
@@ -645,6 +647,17 @@ export function App() {
                   },
                 })}
           />
+        ) : showNetworks ? (
+          <NetworksScreen
+            t={t}
+            language={language}
+            onBack={() => setShowNetworks(false)}
+            onAsk={(words) => {
+              // Started in the chat, with its usual checks and confirmation.
+              setShowNetworks(false);
+              setShortcut(words);
+            }}
+          />
         ) : voice && !voiceAway && (!chatHome || tab === "home") ? (
           <>
           <div className="min-h-0 flex-1">
@@ -685,6 +698,7 @@ export function App() {
               setVoiceAway(true);
               setTab("automation");
             }}
+            {...(LIVE ? { onOpenNetworks: () => setShowNetworks(true) } : {})}
             onOpenSafety={(report) => {
               setVoiceAway(true);
               setShowSafety(report ? "report" : "screen");
@@ -854,8 +868,10 @@ export function App() {
                   setSpokenReplies(on);
                 }}
                 onContacts={(on) => setProfile(updateProfile({ contactsAllowed: on }) ?? profile)}
+                onName={(name) => setProfile(updateProfile({ name }) ?? profile)}
                 onManageAccounts={() => setShowAccounts(true)}
                 onRecipients={() => setShowRecipients(true)}
+                onNetworks={LIVE ? () => setShowNetworks(true) : undefined}
                 onSafety={() => setShowSafety("screen")}
                 devices={devices}
                 onSignOutDevice={(id) => void new ApiClient().call("DELETE", `/auth/sessions/${id}`).then(loadDevices)}
