@@ -39,8 +39,8 @@ const UNDER_WAY: readonly TransactionStatus[] = ["submitted", "processing", "pen
  */
 export function menuMovements(db: Database, userId: string): Movement[] {
   const rows = db
-    .prepare("SELECT id, kind, provider, amount_minor, counterparty, reference, status, created_at FROM menu_activity WHERE user_id = ? AND amount_minor IS NOT NULL ORDER BY created_at")
-    .all(userId) as Array<{ id: string; kind: string; provider: string; amount_minor: number; counterparty: string | null; reference: string | null; status: string; created_at: string }>;
+    .prepare("SELECT id, kind, provider, amount_minor, counterparty, reference, status, created_at FROM menu_activity WHERE user_id = ? AND amount_minor IS NOT NULL AND id NOT IN (SELECT menu_activity_id FROM wallet_matches WHERE user_id = ?) ORDER BY created_at")
+    .all(userId, userId) as Array<{ id: string; kind: string; provider: string; amount_minor: number; counterparty: string | null; reference: string | null; status: string; created_at: string }>;
   const KIND: Record<string, Movement["kind"] | undefined> = { send: "send", bill: "bill", bank_send: "bank_transfer", data: "airtime_data", airtime: "airtime_data", cash_out: "cash_out", cash_in: "cash_in" };
   return rows.flatMap((r): Movement[] => {
     const kind = KIND[r.kind];
@@ -65,6 +65,32 @@ export function menuMovements(db: Database, userId: string): Movement[] {
       },
     ];
   });
+}
+
+/**
+ * The person's own MoMo messages (wallet linked for free, src/server/wallet.ts): the network's
+ * record of each payment. A menu payment the network's message confirmed is counted once, here.
+ */
+export function walletMovements(db: Database, userId: string): Movement[] {
+  const rows = db
+    .prepare("SELECT id, network, direction, kind, amount_minor, fee_minor, counterparty, reference, message_at FROM wallet_messages WHERE user_id = ? ORDER BY message_at")
+    .all(userId) as Array<{ id: string; network: string | null; direction: "in" | "out"; kind: string; amount_minor: number; fee_minor: number | null; counterparty: string | null; reference: string | null; message_at: string }>;
+  const NAME: Record<string, string> = { mtn: "MTN MoMo", telecel: "Telecel Cash", at: "AT Money" };
+  return rows.map((r) => ({
+    id: `wallet-${r.id}`,
+    at: r.message_at,
+    direction: r.direction,
+    amount: pesewas(r.amount_minor),
+    fee: pesewas(r.fee_minor ?? 0),
+    accountId: `wallet-${r.network ?? "mtn"}`,
+    accountName: NAME[r.network ?? "mtn"]!,
+    counterparty: r.counterparty,
+    kind: r.kind === "received" ? "received" : r.kind === "cash_in" ? "cash_in" : r.kind === "cash_out" ? "cash_out" : r.kind === "airtime" ? "airtime_data" : r.kind === "bill" ? "bill" : "send",
+    billCategory: null,
+    status: "done",
+    suggested: r.direction === "out" ? referenceCategory(r.reference) : null,
+    demo: false,
+  }));
 }
 
 /** What a payment's reference says it was for, or null (left to the usual rules). */
@@ -160,7 +186,7 @@ export function createInsightsApi(deps: InsightsDeps): Handler {
   const now = deps.now ?? (() => new Date());
   const repo = new InsightsRepository(deps.db);
   const signed = signedIn(deps.authenticate);
-  const movementsOf = (userId: string) => [...repo.statementLines(userId), ...paymentMovements(deps.db, userId, now()), ...menuMovements(deps.db, userId)].sort((a, b) => a.at.localeCompare(b.at) || a.id.localeCompare(b.id));
+  const movementsOf = (userId: string) => [...repo.statementLines(userId), ...paymentMovements(deps.db, userId, now()), ...menuMovements(deps.db, userId), ...walletMovements(deps.db, userId)].sort((a, b) => a.at.localeCompare(b.at) || a.id.localeCompare(b.id));
   const periodOf = (query: Record<string, string | undefined>) => INSIGHT_PERIODS.find((p) => p === (query.period ?? "month")) ?? null;
 
   const router = new Router();

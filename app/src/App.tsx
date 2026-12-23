@@ -52,11 +52,15 @@ import { ApiSpendLimits } from "./voice/limits";
 import { ApiSavingsGoals } from "./voice/savings";
 import { GoalsCard } from "./components/savings/GoalsCard";
 import { SpendCard } from "./components/insights/SpendCard";
+import { WalletCard } from "./components/wallet/WalletCard";
+import { ApiWallet, followPhoneMessages } from "./wallet/wallet";
+import { momoSmsStatus } from "./native/bridge";
 
 const apiReminders = new ApiReminders();
 const apiMenuActivity = new ApiMenuActivity();
 const apiSpendLimits = new ApiSpendLimits();
 const apiSavingsGoals = new ApiSavingsGoals();
+const apiWallet = new ApiWallet();
 import { NotLiveYet } from "./components/NotLiveYet";
 import { VoiceScreen } from "./components/voice/VoiceScreen";
 import type { MockOutcome } from "../../src/provider/mock.js";
@@ -245,7 +249,7 @@ export function App() {
     const defaultAccountId = accountsStore.getState().accounts.find((a) => a.isDefault && a.status === "connected")?.id ?? null;
     return new VoiceSession(
       data === "api"
-        ? { gateway: withConnectivity(apiGateway, isOnline), assistant: apiAssistant, speech: chatSpeech, contactsAllowed, defaultAccountId, ownPhone, recipients: recipientBook, insights: answerInsight, askReference: LIVE, ussd: LIVE, ...(canFindPhoneContacts() ? { phoneContacts: findPhoneContacts } : {}), ...(LIVE ? { momoNetwork: savedNetwork, myBank: savedBank, reminders: apiReminders, menuActivity: apiMenuActivity, spendLimits: apiSpendLimits, savingsGoals: apiSavingsGoals } : {}), userName: () => cleanName(loadProfile()?.name ?? ""), ...(LIVE ? { unavailable: ["bills", "cash", "rules", "bank"] as const } : {}) }
+        ? { gateway: withConnectivity(apiGateway, isOnline), assistant: apiAssistant, speech: chatSpeech, contactsAllowed, defaultAccountId, ownPhone, recipients: recipientBook, insights: answerInsight, askReference: LIVE, ussd: LIVE, ...(canFindPhoneContacts() ? { phoneContacts: findPhoneContacts } : {}), ...(LIVE ? { momoNetwork: savedNetwork, myBank: savedBank, reminders: apiReminders, menuActivity: apiMenuActivity, spendLimits: apiSpendLimits, savingsGoals: apiSavingsGoals, wallet: apiWallet } : {}), userName: () => cleanName(loadProfile()?.name ?? ""), ...(LIVE ? { unavailable: ["bills", "cash", "rules", "bank"] as const } : {}) }
         : { gateway: withConnectivity(localGateway, isOnline), contactsAllowed, defaultAccountId, ownPhone, recipients: recipientBook },
     );
   };
@@ -275,6 +279,15 @@ export function App() {
   const [apiBusiness] = useState(() => new ApiBusiness());
   // Real mode has no smart rules yet (no wallet balances or standing approvals from the provider).
   const [tab, setTab] = useState<"home" | "activity" | "automation" | "profile" | "money">(() => fromQuery("screen", LIVE ? (["activity", "profile", "money"] as const) : (["automation", "activity", "profile"] as const)) ?? "home");
+  // The MoMo wallet linked from the phone's MoMo messages: new ones are read as they arrive (only once
+  // the person turned it on in the wallet card; the phone sends nothing otherwise).
+  const [walletVersion, setWalletVersion] = useState(0);
+  const [walletFollow, setWalletFollow] = useState(0);
+  useEffect(() => {
+    // Only once signed in on the server, so no message is read before it can be kept.
+    if (!LIVE || apiStatus !== "connected" || !profile || momoSmsStatus() !== "on") return;
+    return followPhoneMessages(apiWallet, () => setWalletVersion((n) => n + 1));
+  }, [walletFollow, apiStatus, profile]);
   /** Real mode: the conversation is home (type or speak, like a chat); the money overview is its own tab. */
   const chatHome = LIVE;
   /** The bar's mic was tapped: the chat listens once it's on screen. */
@@ -1019,7 +1032,7 @@ export function App() {
                 {...(LIVE ? {} : { onScan: () => setShowScan(true) })}
                 simple={simpleMode}
                 onSpeak={barMic}
-                {...(LIVE ? { goals: (<><SpendCard t={t} hidden={hidden} onOpen={() => setShowInsights(true)} refreshKey={tab} /><GoalsCard t={t} backend={apiSavingsGoals} hidden={hidden} onAsk={chatTyping} refreshKey={tab} /></>) } : {})}
+                {...(LIVE ? { goals: (<><WalletCard t={t} backend={apiWallet} hidden={hidden} onPaste={chatTyping} refreshKey={`${tab}-${walletVersion}`} onLinked={() => setWalletFollow((n) => n + 1)} /><SpendCard t={t} hidden={hidden} onOpen={() => setShowInsights(true)} refreshKey={tab} /><GoalsCard t={t} backend={apiSavingsGoals} hidden={hidden} onAsk={chatTyping} refreshKey={tab} /></>) } : {})}
               />
             </main>
             <BottomNav active={chatHome ? "money" : "home"} t={t} onVoice={barMic} onTab={changeTab} simple={simpleMode} noRules={LIVE} chatHome={chatHome} />

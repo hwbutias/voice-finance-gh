@@ -496,6 +496,67 @@ test("duplicate protection: the same send again within minutes is flagged on the
   await expect(page.locator("li").last()).toContainText("Careful: you started this same payment");
 });
 
+test("wallet linked for free on the website: a pasted MoMo message gives the balance, Activity and spending", async ({ page }) => {
+  await signInLive(page, THIRD_PHONE);
+  const box = page.locator("#assistant-text");
+  await page.getByRole("button", { name: "Money", exact: true }).click();
+  await expect(page.getByTestId("wallet-paste")).toBeVisible();
+  await page.getByTestId("wallet-paste").click();
+  await box.fill("Payment made for GHS 20.00 to KOFI BOATENG. Fee charged: GHS 0.20. Current Balance: GHS 100.30. Reference: Food. Transaction ID: 51234567891.");
+  await box.press("Enter");
+  await expect(page.locator("li").last()).toContainText("GH₵20.00 out to KOFI BOATENG. Your MTN MoMo balance after it: GH₵100.30");
+  // The same message again isn't counted twice.
+  await box.fill("Payment made for GHS 20.00 to KOFI BOATENG. Fee charged: GHS 0.20. Current Balance: GHS 100.30. Reference: Food. Transaction ID: 51234567891.");
+  await box.press("Enter");
+  await expect(page.locator("li").last()).toContainText("already have that message");
+  // The balance answer uses it, with its time.
+  await box.fill("Show my balance");
+  await box.press("Enter");
+  await expect(page.locator("li").last()).toContainText("MTN MoMo: GH₵100.30, from its message at");
+  await page.getByRole("button", { name: "Money", exact: true }).click();
+  await expect(page.getByTestId("wallet-balance")).toContainText("GH₵100.30");
+  await expect(page.getByTestId("wallet-recent")).toContainText("To KOFI BOATENG");
+});
+
+test.describe("inside the Android app: wallet from MoMo messages", () => {
+  test.use({ userAgent: "Mozilla/5.0 (Linux; Android 14; Pixel 7; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/131.0.0.0 Mobile Safari/537.36 VoiceFinanceApp/0.4.7" });
+  test("turned on by the person: the last 30 days are read, and new messages update the balance", async ({ page }) => {
+    await page.addInitScript(fakeAndroidApp(), { phrases: [], mtnSays: "" });
+    await page.addInitScript(() => {
+      const w = window as unknown as Record<string, any>;
+      let on = false;
+      const emit = (e: object) => setTimeout(() => w.__vfNative?.emit(JSON.stringify(e)), 20);
+      const install = (): void => {
+        if (!w.VFNative) {
+          setTimeout(install, 5);
+          return;
+        }
+        w.VFNative.momoSmsStatus = () => (on ? "on" : "off");
+        w.VFNative.momoSmsStart = (id: string) => {
+          on = true;
+          emit({ type: "momo_sms_status", id, status: "on" });
+        };
+        w.VFNative.momoSmsStop = () => (on = false);
+        w.VFNative.momoSmsReady = () => {};
+        w.VFNative.momoHistory = (id: string) =>
+          emit({ type: "momo_sms_history", id, status: "ok", messages: [{ sender: "MobileMoney", body: "Payment received for GHS 50.00 from AMA MENSAH. Current Balance: GHS 70.00. Transaction ID: 61234567890.", at: Date.now() - 3_600_000 }] });
+        w.__newMomo = () => emit({ type: "momo_sms", id: "momo1", sender: "MobileMoney", body: "Payment made for GHS 15.00 to JOE STORES. Current Balance: GHS 55.00. Transaction ID: 61234567891.", at: Date.now() });
+      };
+      install();
+    });
+    await signInLive(page, THIRD_PHONE);
+    await page.getByRole("button", { name: "Money", exact: true }).click();
+    const card = page.getByTestId("wallet-card");
+    // Unlink anything from an earlier test first, so this starts unlinked.
+    if (await card.getByText("Unlink and delete what was read").isVisible()) await card.getByText("Unlink and delete what was read").click();
+    await card.getByTestId("wallet-link").click();
+    await expect(page.getByTestId("wallet-balance")).toContainText("GH₵70.00");
+    await page.evaluate(() => (window as unknown as { __newMomo: () => void }).__newMomo());
+    await expect(page.getByTestId("wallet-balance")).toContainText("GH₵55.00");
+    await expect(page.getByTestId("wallet-recent")).toContainText("To JOE STORES");
+  });
+});
+
 test("calling by voice: the dialer link is ready with the number; nothing is dialled by itself on a computer", async ({ page }) => {
   await signInLive(page, THIRD_PHONE);
   const box = page.locator("#assistant-text");
