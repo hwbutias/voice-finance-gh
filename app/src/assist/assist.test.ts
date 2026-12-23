@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ChatAnswer, TextAnswer, TextAssistant } from "../voice/assistant";
-import { draftSummary, handleWords } from "./assist";
+import { asksToOpenApp, draftSummary, handleWords } from "./assist";
 
 class Fake implements TextAssistant {
   interpreted: string[] = [];
@@ -60,5 +60,18 @@ describe("pop-up assistant", () => {
   it("summarises a draft", () => {
     expect(draftSummary({ amount_minor: 550, recipient: { national: "024 412 3456" } })).toBe("GH₵5.50 to 024 412 3456");
     expect(draftSummary({ amount_minor: null, recipient: null })).toBeNull();
+  });
+});
+
+describe("'open the app' in the pop-up", () => {
+  it("opens the full app for the bare ask, in English, Pidgin and Twi", () => {
+    for (const w of ["Open the app", "open the main app please", "Can you open Voice Finance", "take me to the app", "Abeg open the app", "Bue app no", "bue Voice Finance ma me"]) {
+      expect(asksToOpenApp(w), w).toBe(true);
+    }
+  });
+  it("leaves real requests alone", () => {
+    for (const w of ["Open the app and send Ama 20 cedis", "Send 20 cedis to Ama", "What can the app do?", "open my MoMo menu"]) {
+      expect(asksToOpenApp(w), w).toBe(false);
+    }
   });
 });

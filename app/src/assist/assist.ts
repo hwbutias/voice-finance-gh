@@ -15,7 +15,19 @@ export type AssistOutcome =
   /** Money or a phone menu: finished in the full app. */
   | { kind: "handoff"; words: string; summary: string | null; language: "en" | "tw" }
   /** "Bye", "that's all": the pop-up closes. */
-  | { kind: "close" };
+  | { kind: "close" }
+  /** "Open the app": the full app opens straight away. */
+  | { kind: "open" };
+
+/**
+ * "Open the app", "open Voice Finance", "take me to the main app", "show my balance in the app"
+ * would be money; this is only the bare ask to open it. Twi: "bue app no", "bue Voice Finance".
+ */
+export function asksToOpenApp(words: string): boolean {
+  const w = words.toLowerCase().replace(/[.,!?]/g, " ").replace(/\s+/g, " ").trim().replace(/^(?:please |abeg |hey |okay |ok )+/, "").replace(/ please$/, "");
+  return /^(?:(?:can you |could you |i want (?:you )?to |i wan |make you )?(?:open|launch|start|go to|take me to|show me|carry me go)) (?:the |my |your )?(?:main |full |voice finance )?(?:app|application|voice finance)(?: for me)?(?: now)?$/.test(w) ||
+    /^(?:bue|bue me|bue ma me) (?:app|voice finance)(?: no)?(?: ma me)?$/.test(w);
+}
 
 const NOT_MONEY = new Set(["help_request"]);
 
@@ -44,6 +56,7 @@ export async function handleWords(words: string, assistant: TextAssistant, histo
   const tw = soundsTwi(text);
   const language: "en" | "tw" = tw ? "tw" : "en";
   if (mentionsSecret(text)) return { kind: "answer", text: SECRET[language], language };
+  if (asksToOpenApp(text)) return { kind: "open" };
   if (smallTalk(text) === "goodbye") return { kind: "close" };
 
   const chat = async (): Promise<AssistOutcome> => {

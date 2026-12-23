@@ -92,6 +92,8 @@ export function AssistPopup() {
     const name = cleanName(loadProfile()?.name ?? "") || null;
     const out = await handleWords(result.text, assistant, history.current, name);
     if (out.kind === "close") return close();
+    // "Open the app": straight into the full app, nothing to tap.
+    if (out.kind === "open") return void (stopAll(), openApp());
     setOutcome(out);
     setShown(out.language);
     setPhase("done");
