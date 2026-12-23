@@ -435,6 +435,8 @@ test("your name: set in Profile, used in the greeting", async ({ page }) => {
   const logo = page.getByRole("img", { name: "IntegraFlow Systems Group logo" });
   await expect(logo).toBeVisible();
   expect(await logo.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+  await expect(page.getByRole("img", { name: "HerSpace logo" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Visit HerSpace" })).toHaveAttribute("href", /herspace/);
   await page.getByTestId("about").screenshot({ path: "test-results/about.png" });
   await expect(page.getByRole("link", { name: "Contact us on Snapchat: @integraflow" })).toHaveAttribute("href", "https://www.snapchat.com/add/integraflow");
   await page.getByRole("navigation").getByRole("button", { name: "Chat" }).click();
