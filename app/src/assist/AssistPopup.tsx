@@ -38,7 +38,10 @@ const WORDS = {
 };
 
 export function AssistPopup() {
-  const lang: "en" | "tw" = localStorage.getItem("lang") === "tw" ? "tw" : "en";
+  // Which language it listens in: the app's (EN or TWI), switchable here too (saved for the app).
+  const [lang, setLang] = useState<"en" | "tw">(() => (localStorage.getItem("lang") === "tw" ? "tw" : "en"));
+  const langRef = useRef(lang);
+  langRef.current = lang;
   const [shown, setShown] = useState<"en" | "tw">(lang);
   const w = WORDS[shown];
   // The real app needs its sign-in; the demo build has none.
@@ -115,7 +118,7 @@ export function AssistPopup() {
     if (!echo && !auto) setHeard("");
     setPhase("listening");
     // Twi listening (Khaya, through our server) when the app is set to Twi; the phone's otherwise.
-    const input = lang === "tw" && twi.current ? twi.current : english.current;
+    const input = langRef.current === "tw" && twi.current ? twi.current : english.current;
     let cut = false;
     const result = await input.listen((partial) => {
       if (echo && isEcho(partial, echo)) return;
@@ -136,7 +139,7 @@ export function AssistPopup() {
     if (!result.ok) {
       setPhase("idle");
       // Listening again by itself after an answer and nothing came: just stop (the mic is a tap away).
-      if (result.error !== "aborted" && !auto) setNote(WORDS[lang].noHear);
+      if (result.error !== "aborted" && !auto) setNote(WORDS[langRef.current].noHear);
       return;
     }
     setOutcome(null);
@@ -158,7 +161,7 @@ export function AssistPopup() {
         speakingNow.current = null;
         if (!listening.current) void listen(null, true);
       });
-      if (lang === "en" && out.language === "en" && localStorage.getItem("voiceReplies") !== "muted") void listen(out.text);
+      if (langRef.current === "en" && out.language === "en" && localStorage.getItem("voiceReplies") !== "muted") void listen(out.text);
     } else {
       say(WORDS[out.language].money, out.language);
     }
@@ -202,7 +205,33 @@ export function AssistPopup() {
         <header className="flex items-center gap-2.5 text-[11px] tracking-[0.2em] text-[rgba(244,242,236,0.6)] uppercase">
           <span aria-hidden className={`h-1.5 w-1.5 rounded-full bg-[#8ff0cf] ${live ? "shadow-[0_0_8px_#8ff0cf]" : "opacity-50"}`} />
           <span className="min-w-0 truncate">Voice Finance{status ? ` · ${status}` : ""}</span>
-          {christmasSeason() && <span className="ml-auto shrink-0 text-[#f3d38f]">✦</span>}
+          <span className="ml-auto flex shrink-0 items-center gap-2">
+            {christmasSeason() && <span className="text-[#f3d38f]">✦</span>}
+            <span role="group" aria-label="Language" className="lux-chip flex rounded-full p-0.5 text-[11px] tracking-[0.08em]">
+              {(["en", "tw"] as const).map((l) => (
+                <button
+                  key={l}
+                  type="button"
+                  aria-pressed={lang === l}
+                  data-testid={`popup-lang-${l}`}
+                  className={`min-h-8 rounded-full px-2.5 ${lang === l ? "lux-main font-semibold" : ""}`}
+                  onClick={() => {
+                    if (lang === l) return;
+                    localStorage.setItem("lang", l);
+                    langRef.current = l;
+                    setLang(l);
+                    setShown(l);
+                    // Listen again, now in that language.
+                    stopAll();
+                    listening.current = false;
+                    setTimeout(() => void listen(), 150);
+                  }}
+                >
+                  {l === "en" ? "EN" : "TWI"}
+                </button>
+              ))}
+            </span>
+          </span>
         </header>
 
         {!signedIn || !consent ? (

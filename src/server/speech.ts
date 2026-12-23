@@ -65,6 +65,10 @@ export function createSpeechApi(deps: { authenticate: Authenticate; transcriber:
         if (request.body.length === 0) return problem(422, "no_speech", "The recording was empty.");
         if (!allowListen(userId)) return problem(429, "too_many_requests", "Too many voice requests. Wait a minute, or type instead.");
         const heard = await transcriber.transcribe(request.body, type, language);
+        // Whether speech arrived and how it went, never the words (privacy).
+        console.log(
+          `Speech (${language}): ${Math.round(request.body.length / 1024)} KB, ${heard.ok ? `${heard.text ? heard.text.split(/\s+/).length : 0} word(s)` : `error ${heard.error}`}`,
+        );
         if (heard.ok) return heard.text ? json(200, { text: heard.text }) : problem(422, "no_speech", "No speech was heard.");
         switch (heard.error) {
           case "bad_audio":

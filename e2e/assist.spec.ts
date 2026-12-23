@@ -98,3 +98,13 @@ test("the pop-up's new look while listening", async ({ page }) => {
   await expect(page.getByText("How can I")).toBeVisible();
   await page.screenshot({ path: "test-results/popup-lux-listening.png" });
 });
+
+test("the pop-up switches between English and Twi, and the app keeps the choice", async ({ page }) => {
+  await hearing(page, []);
+  await page.goto("/assist.html");
+  await expect(page.getByTestId("popup-lang-en")).toHaveAttribute("aria-pressed", "true");
+  await page.getByTestId("popup-lang-tw").click();
+  await expect(page.getByTestId("popup-lang-tw")).toHaveAttribute("aria-pressed", "true");
+  expect(await page.evaluate(() => localStorage.getItem("lang"))).toBe("tw");
+  await expect(page.getByText("Meretie").or(page.getByText("Mia mic no na kasa")).first()).toBeVisible();
+});
