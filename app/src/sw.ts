@@ -52,7 +52,7 @@ sw.addEventListener("push", (e) => {
       const windows = await sw.clients.matchAll({ type: "window", includeUncontrolled: true });
       if (windows.some((w) => w.visibilityState === "visible")) return;
       const text = noticeText(noticeFrom(p), p.language !== "tw", p.hide_amounts);
-      await sw.registration.showNotification(text.title, { body: text.body, tag: p.id, data: { url: openUrl(p) } });
+      await sw.registration.showNotification(text.title, { body: text.body, tag: p.id, icon: "/icon-192.png", data: { url: openUrl(p) } });
     })(),
   );
 });
