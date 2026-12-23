@@ -82,6 +82,10 @@ describe("AppVoice", () => {
     override speakIn(text: string, language: "en" | "tw") { if (language !== "en") return false; this.said.push(`en:${text}`); return true; }
     override stop() {}
   }
+  /** A phone with no English voice listed (the server's English voice is used; the phone is the last try). */
+  class NoEnglishPhone extends EnglishPhone {
+    override canSpeak() { return false; }
+  }
 
   it("speaks Twi with Khaya's voice only when the server has it on, never with an English voice", async () => {
     const f = fakes();
@@ -98,10 +102,21 @@ describe("AppVoice", () => {
     expect(phone.said).toEqual(["en:Welcome"]);
   });
 
-  it("speaks English with the Ghanaian English voice when the server has it on", async () => {
-    const twi = fakes();
+  it("speaks English with the phone's own voice, even when the server's English voice is on", async () => {
     const english = fakes({ audio: "UklG", type: "audio/wav" });
     const phone = new EnglishPhone();
+    const voice = new AppVoice(phone, new TwiVoice(fakes().say, fakes().play), new TwiVoice(english.say, english.play, "eng"));
+    voice.englishOn = true;
+    expect(voice.speakIn("Welcome", "en")).toBe(true);
+    await tick();
+    expect(phone.said).toEqual(["en:Welcome"]);
+    expect(english.asked).toEqual([]);
+  });
+
+  it("uses the Ghanaian English voice only on a phone with no English voice", async () => {
+    const twi = fakes();
+    const english = fakes({ audio: "UklG", type: "audio/wav" });
+    const phone = new NoEnglishPhone();
     const voice = new AppVoice(phone, new TwiVoice(twi.say, twi.play), new TwiVoice(english.say, english.play, "eng"));
     voice.englishOn = true;
     expect(voice.speakIn("You have 1,250 cedis.", "en")).toBe(true);
@@ -115,7 +130,7 @@ describe("AppVoice", () => {
 
   it("falls back to the phone's voice when the Ghanaian English voice fails", async () => {
     const english = fakes(null);
-    const phone = new EnglishPhone();
+    const phone = new NoEnglishPhone();
     const voice = new AppVoice(phone, new TwiVoice(fakes().say, fakes().play), new TwiVoice(english.say, english.play, "eng"));
     voice.englishOn = true;
     voice.speak("Welcome");
@@ -127,7 +142,7 @@ describe("AppVoice", () => {
   it("doesn't fall back for a sentence that was replaced by a newer one", async () => {
     const english = fakes(null);
     english.holdNext();
-    const phone = new EnglishPhone();
+    const phone = new NoEnglishPhone();
     const voice = new AppVoice(phone, new TwiVoice(fakes().say, fakes().play), new TwiVoice(english.say, english.play, "eng"));
     voice.englishOn = true;
     voice.speak("First");

@@ -138,11 +138,14 @@ export class AppVoice implements SpeechOutput {
     return this.browser.available || this.twiOn || this.englishOn;
   }
 
-  /** English replies: the Ghanaian English voice when on, else (or if it fails) the phone's. */
+  /**
+   * English replies: the phone's own English voice. The server's Ghanaian English voice only when
+   * the phone has none (people found it odd to hear English in the Twi voice's accent).
+   */
   speak(text: string, onEnd?: () => void): void {
     this.twi.stop();
     this.browser.stop();
-    if (this.englishOn) return this.english.speak(text, () => this.browser.speak(text, onEnd), onEnd);
+    if (this.englishOn && !this.browser.canSpeak("en")) return this.english.speak(text, () => this.browser.speak(text, onEnd), onEnd);
     this.english.stop();
     this.browser.speak(text, onEnd);
   }
@@ -158,7 +161,7 @@ export class AppVoice implements SpeechOutput {
       this.twi.speak(text, undefined, onEnd);
       return true;
     }
-    if (language === "en" && this.englishOn) {
+    if (language === "en" && (this.englishOn || this.browser.canSpeak("en"))) {
       this.speak(text, onEnd);
       return true;
     }

@@ -1,3 +1,4 @@
+import type { SpeechInput } from "./voice/speech";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
   AutomationScreen,
@@ -142,6 +143,24 @@ export function App() {
   const [voiceOut] = useState(() => new AppVoice());
   // In Twi, the Insights, Business and Agent screens listen through Khaya too (when it's on).
   const twiListen = language === "tw" && twiSpeechOn ? twiSpeech : null;
+  // The chat's microphone, chosen at each listen (not when the chat opened): Twi through Khaya once
+  // the person picks TWI and the server has it on, else the phone's own recogniser.
+  const listenIn = useRef({ tw: false });
+  listenIn.current.tw = language === "tw" && twiSpeechOn;
+  const [chatSpeech] = useState<SpeechInput>(() => ({
+    get available() {
+      return listenIn.current.tw ? twiSpeech.available : speech.available;
+    },
+    // Only "twi" is read (listensInTwi); the phone's own recogniser reports "eng".
+    get language(): "twi" | "eng" {
+      return listenIn.current.tw ? "twi" : "eng";
+    },
+    listen: (onPartial: (text: string) => void) => (listenIn.current.tw ? twiSpeech : speech).listen(onPartial),
+    stop: () => {
+      twiSpeech.stop();
+      speech.stop();
+    },
+  }));
   const [, setTwiVoiceOn] = useState(false);
   const [hidden, setHidden] = useState(false);
   // Phase 5: text size and simplified mode (?text=large&simple=1 for screenshots).
@@ -218,7 +237,7 @@ export function App() {
     const defaultAccountId = accountsStore.getState().accounts.find((a) => a.isDefault && a.status === "connected")?.id ?? null;
     return new VoiceSession(
       data === "api"
-        ? { gateway: withConnectivity(apiGateway, isOnline), assistant: apiAssistant, speech: language === "tw" && twiSpeechOn ? twiSpeech : speech, contactsAllowed, defaultAccountId, ownPhone, recipients: recipientBook, insights: answerInsight, askReference: LIVE, ussd: LIVE, ...(canFindPhoneContacts() ? { phoneContacts: findPhoneContacts } : {}), ...(LIVE ? { momoNetwork: savedNetwork, myBank: savedBank, reminders: apiReminders, menuActivity: apiMenuActivity, spendLimits: apiSpendLimits, savingsGoals: apiSavingsGoals } : {}), userName: () => cleanName(loadProfile()?.name ?? ""), ...(LIVE ? { unavailable: ["bills", "cash", "rules", "bank"] as const } : {}) }
+        ? { gateway: withConnectivity(apiGateway, isOnline), assistant: apiAssistant, speech: chatSpeech, contactsAllowed, defaultAccountId, ownPhone, recipients: recipientBook, insights: answerInsight, askReference: LIVE, ussd: LIVE, ...(canFindPhoneContacts() ? { phoneContacts: findPhoneContacts } : {}), ...(LIVE ? { momoNetwork: savedNetwork, myBank: savedBank, reminders: apiReminders, menuActivity: apiMenuActivity, spendLimits: apiSpendLimits, savingsGoals: apiSavingsGoals } : {}), userName: () => cleanName(loadProfile()?.name ?? ""), ...(LIVE ? { unavailable: ["bills", "cash", "rules", "bank"] as const } : {}) }
         : { gateway: withConnectivity(localGateway, isOnline), contactsAllowed, defaultAccountId, ownPhone, recipients: recipientBook },
     );
   };
