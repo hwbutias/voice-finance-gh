@@ -14,7 +14,7 @@ export function UssdConfirm({ handoff, t, onSend, onCancel }: { handoff: UssdHan
   const spaced = `${send.national.slice(0, 3)} ${send.national.slice(3, 6)} ${send.national.slice(6)}`;
   return (
     <section aria-label={u.confirm.title} data-testid="ussd-confirm" className="rounded-2xl border border-accent/40 bg-surface p-4">
-      <h2 className="font-semibold">{u.confirm.title}</h2>
+      <h2 className="text-2xl">{u.confirm.title}</h2>
       <dl className="mt-3 space-y-2 text-sm">
         <div className="flex justify-between gap-3">
           <dt className="text-muted">{u.number}</dt>
@@ -22,7 +22,7 @@ export function UssdConfirm({ handoff, t, onSend, onCancel }: { handoff: UssdHan
         </div>
         <div className="flex justify-between gap-3">
           <dt className="text-muted">{u.amount}</dt>
-          <dd className="money text-lg font-semibold">{formatCedis(send.amount)}</dd>
+          <dd className="money font-display text-[1.75rem] leading-none">{formatCedis(send.amount)}</dd>
         </div>
         {send.reference && (
           <div className="flex justify-between gap-3">
@@ -53,7 +53,7 @@ function BillConfirm({ handoff, bill, t, onSend, onCancel }: { handoff: UssdHand
   const u = t.voice.ussd;
   return (
     <section aria-label={u.confirm.title} data-testid="ussd-confirm" className="rounded-2xl border border-accent/40 bg-surface p-4">
-      <h2 className="font-semibold">{u.confirm.title}</h2>
+      <h2 className="text-2xl">{u.confirm.title}</h2>
       <p className="mt-1 text-sm text-muted">{u.confirm.checkBill}</p>
       <dl className="mt-3 space-y-2 text-sm">
         <div className="flex justify-between gap-3">
@@ -69,7 +69,7 @@ function BillConfirm({ handoff, bill, t, onSend, onCancel }: { handoff: UssdHand
         {bill.amount !== null && (
           <div className="flex justify-between gap-3">
             <dt className="text-muted">{u.amount}</dt>
-            <dd className="money text-lg font-semibold">{formatCedis(bill.amount)}</dd>
+            <dd className="money font-display text-[1.75rem] leading-none">{formatCedis(bill.amount)}</dd>
           </div>
         )}
       </dl>
@@ -97,7 +97,7 @@ function AirtimeConfirm({ handoff, airtime, t, onSend, onCancel }: { handoff: Us
   const n = airtime.national;
   return (
     <section aria-label={u.confirm.title} data-testid="ussd-confirm" className="rounded-2xl border border-accent/40 bg-surface p-4">
-      <h2 className="font-semibold">{u.confirm.title}</h2>
+      <h2 className="text-2xl">{u.confirm.title}</h2>
       <dl className="mt-3 space-y-2 text-sm">
         <div className="flex justify-between gap-3">
           <dt className="text-muted">{u.airtimeFor}</dt>
@@ -105,7 +105,7 @@ function AirtimeConfirm({ handoff, airtime, t, onSend, onCancel }: { handoff: Us
         </div>
         <div className="flex justify-between gap-3">
           <dt className="text-muted">{u.amount}</dt>
-          <dd className="money text-lg font-semibold">{formatCedis(airtime.amount)}</dd>
+          <dd className="money font-display text-[1.75rem] leading-none">{formatCedis(airtime.amount)}</dd>
         </div>
       </dl>
       <Checks handoff={handoff} t={t} />

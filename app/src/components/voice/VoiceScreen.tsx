@@ -427,7 +427,7 @@ export function VoiceScreen({ session, t, language, onClose, startTyping = false
             <X {...ICON} size={22} />
           </button>
         )}
-        <h1 className="flex-1 text-center text-base font-semibold">{home ? c.title : t.voice.title}</h1>
+        <h1 className="flex-1 text-center text-[1.375rem] font-semibold">{home ? c.title : t.voice.title}</h1>
         {home && state.messages.length > 0 && idle && (
           <button
             type="button"
@@ -545,7 +545,7 @@ export function VoiceScreen({ session, t, language, onClose, startTyping = false
         <ul className="space-y-3" aria-live="polite">
           {state.messages.map((m, i) =>
             m.from === "user" ? (
-              <li key={i} className="ml-auto max-w-[80%] rounded-2xl rounded-br-md bg-brand px-4 py-2.5 text-hero-text">
+              <li key={i} className="ml-auto max-w-[80%] rounded-[1.375rem] rounded-br-md bg-brand px-4 py-3 text-hero-text dark:bg-[#eceef8] dark:text-[#0d1030]">
                 <span className="sr-only">{t.voice.you}: </span>
                 {m.text}
               </li>
@@ -553,7 +553,7 @@ export function VoiceScreen({ session, t, language, onClose, startTyping = false
               <li
                 key={i}
                 ref={i === state.messages.length - 1 ? lastMessage : undefined}
-                className="max-w-[85%] rounded-2xl rounded-bl-md border border-line bg-surface px-4 py-2.5 leading-[1.45]"
+                className="max-w-[85%] rounded-[1.375rem] rounded-bl-md border border-line bg-surface px-4 py-3 leading-[1.5] dark:border-white/[0.08] dark:bg-white/[0.05]"
               >
                 {assistantText(m.message, m.lang ?? language, m.n)}
               </li>

@@ -36,7 +36,7 @@ export function CashScreen({ flow, t, hidden, onBack }: Props) {
         <button type="button" onClick={back} aria-label={t.accounts.back} className="grid size-12 place-items-center rounded-full hover:bg-line/60 focus-visible:outline-2 focus-visible:outline-accent">
           <ArrowLeft {...ICON} size={22} />
         </button>
-        <h1 className="flex-1 text-base font-semibold">{c.title}</h1>
+        <h1 className="flex-1 text-[1.375rem] font-semibold">{c.title}</h1>
       </header>
       <main className="flex-1 overflow-y-auto px-5 pb-8">
         <p className="rounded-xl border border-dashed border-line p-3 text-xs text-muted">{c.demo}</p>

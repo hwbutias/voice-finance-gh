@@ -43,7 +43,7 @@ export function PaymentDetailScreen({ store, id, t, hidden, onBack }: Props) {
         >
           <ArrowLeft {...ICON} size={22} />
         </button>
-        <h1 className="flex-1 text-base font-semibold">{a.detailTitle}</h1>
+        <h1 className="flex-1 text-[1.375rem] font-semibold">{a.detailTitle}</h1>
       </header>
       <main className="flex-1 overflow-y-auto px-5 pb-8">
         {!p ? (

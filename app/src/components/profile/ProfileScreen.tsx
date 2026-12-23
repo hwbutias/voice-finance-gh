@@ -140,7 +140,7 @@ export function ProfileScreen(props: Props) {
   return (
     <div className="flex h-full flex-col bg-canvas">
       <header className="flex items-center gap-2 px-5 pt-5 pb-2">
-        <h1 className="flex-1 text-xl font-semibold">{p.title}</h1>
+        <h1 className="flex-1 text-[1.75rem] font-semibold">{p.title}</h1>
         <DemoBadge label={t.demoMode} />
       </header>
       <main className="flex-1 overflow-y-auto px-5 pb-8">

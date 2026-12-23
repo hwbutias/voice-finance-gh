@@ -45,7 +45,7 @@ export function AutomationScreen({ store, t, drafted = null, onDraftDone, contro
   return (
     <div className="flex h-full flex-col">{/* not relative: the editor sheet covers the whole phone, nav included */}
       <main className="flex-1 overflow-y-auto px-5 pt-5 pb-6">
-        <h1 className="text-2xl font-semibold">{a.title}</h1>
+        <h1 className="text-[1.875rem] font-semibold">{a.title}</h1>
         <p className="mt-1 text-sm text-muted">{a.intro}</p>
 
         <div className="mt-4 flex gap-2">

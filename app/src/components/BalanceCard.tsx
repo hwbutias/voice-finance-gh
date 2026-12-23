@@ -18,7 +18,7 @@ export function BalanceCard({ summary, accounts, hidden, t }: Props) {
   return (
     <section aria-label={t.totalBalance} className="hero-card @container mx-5 rounded-3xl p-5 text-hero-text">
       <div className="flex items-center justify-between gap-2">
-        <p className="text-sm text-hero-muted">{t.totalBalance}</p>
+        <p className="text-[0.6875rem] font-semibold tracking-[0.16em] text-hero-muted uppercase">{t.totalBalance}</p>
         {LIVE ? (
           // Real mode: mint on Indigo (well above 4.5:1).
           <span className="flex items-center gap-1.5 rounded-full border border-accent/50 px-2 py-0.5 text-[0.6875rem] font-semibold tracking-wide text-accent uppercase" data-testid="live-badge">
@@ -34,7 +34,7 @@ export function BalanceCard({ summary, accounts, hidden, t }: Props) {
       </div>
 
       {/* Never wider than the card: with large text the amount is capped by the card's width. */}
-      <p className="mt-2 text-[min(2.25rem,13cqi)] leading-tight font-bold tracking-[-0.02em] whitespace-nowrap">
+      <p className="mt-4 font-display text-[min(3rem,15cqi)] leading-none tracking-[-0.01em] whitespace-nowrap">
         {accounts.length > 0 && notShared.length === accounts.length ? <span className="text-[min(1.5rem,9cqi)]">{t.balanceNotShared}</span> : <Money amount={summary.total} hidden={hidden} />}
       </p>
 

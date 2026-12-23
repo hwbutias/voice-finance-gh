@@ -146,7 +146,7 @@ function SignIn({ api, onSignedIn }: { api: AdminApi; onSignedIn: (me: Me) => vo
 
   return (
     <main className="mx-auto max-w-md px-6 py-12">
-      <h1 className="text-xl font-semibold">Staff sign-in</h1>
+      <h1 className="text-[1.75rem] font-semibold">Staff sign-in</h1>
       <p className="mt-2 text-sm text-muted">
         For authorised staff only. Staff accounts are separate from customer accounts. Everything you open or decide here is recorded in the audit log.
       </p>

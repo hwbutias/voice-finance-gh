@@ -62,7 +62,7 @@ export function AgentScreen({ store, t, language, onSwitchToPersonal, voice, spe
             {g.switchToPersonal}
           </button>
         </div>
-        <h1 className="mt-3 text-2xl font-semibold">{g.title}</h1>
+        <h1 className="mt-3 text-[1.875rem] font-semibold">{g.title}</h1>
         <label className="mt-3 flex cursor-pointer items-start gap-3 rounded-2xl bg-white/10 p-3">
           <Headphones {...ICON} size={20} className="mt-0.5 shrink-0" />
           <span className="flex-1">

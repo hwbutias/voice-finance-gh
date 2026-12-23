@@ -16,7 +16,7 @@ export function NotLiveYet({ t, feature, onBack }: { t: Strings; feature: "bills
         <div className="flex size-14 items-center justify-center rounded-2xl bg-surface text-ink">
           <Clock {...ICON} size={26} aria-hidden="true" />
         </div>
-        <h1 className="mt-5 text-xl font-semibold">{n.title}</h1>
+        <h1 className="mt-5 text-[1.75rem] font-semibold">{n.title}</h1>
         <p className="mt-2 text-muted">{n[feature]}</p>
       </div>
     </div>

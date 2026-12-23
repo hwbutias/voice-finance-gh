@@ -73,7 +73,7 @@ export function BusinessScreen({ store, t, language, onSwitchToPersonal, account
       {profile && (
         <div className="mt-3 flex items-start gap-2">
           <div className="min-w-0 flex-1">
-            <h1 className="text-2xl font-semibold">{profile.name}</h1>
+            <h1 className="text-[1.875rem] font-semibold">{profile.name}</h1>
             {profile.trade && <p className="text-sm text-hero-muted">{profile.trade}</p>}
             {self && <p className="mt-1 text-sm font-medium">{g.clerk.signedInAs(self.name, g.staff.roles[self.role])}</p>}
           </div>

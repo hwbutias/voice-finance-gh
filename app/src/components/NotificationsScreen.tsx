@@ -97,7 +97,7 @@ export function NotificationsScreen({ store, t, en, hidden, onBack, onOpenPaymen
         <button type="button" onClick={onBack} aria-label={t.accounts.back} className="grid size-12 place-items-center rounded-full hover:bg-line/60 focus-visible:outline-2 focus-visible:outline-accent">
           <ArrowLeft {...ICON} size={22} />
         </button>
-        <h1 className="flex-1 text-base font-semibold">{t.notifications}</h1>
+        <h1 className="flex-1 text-[1.375rem] font-semibold">{t.notifications}</h1>
         <button type="button" onClick={() => void store.markAllRead()} disabled={state.unread === 0} className="min-h-11 rounded-xl px-3 text-sm font-medium text-brand disabled:opacity-40 dark:text-accent">
           {n.markAll}
         </button>

@@ -999,3 +999,13 @@ Still to do before real users: publish on Google Play (Play Protect and app-inte
 - **Light mode** keeps the same look on off-white, much fainter.
 - **Kept calm on purpose** (the owner said "not too bright"): the strong glow is only on the microphone, the main button and the balance card; text stays plain and readable.
 - **Result:** docs/previews/glow-applied.png.
+
+## The luxury look (approved from docs/previews/luxury.png)
+
+- **Type:** titles and money figures in an elegant serif (Instrument Serif, self-hosted). Small labels are in spaced capitals ("GOOD MORNING", "TOTAL ACCESSIBLE BALANCE").
+- **The balance card** is a premium night-indigo "black card", with a light sheen and a mint glint.
+- **Colour:** quiet night-blue canvas with a fine grain and a faint mint light. Hairline cards. Polished mint buttons with deep ink text.
+- **Chat:** your messages show on ivory, the assistant's on frosted glass.
+- **Menu bar:** a slim bar with a dot under the screen you're on.
+- **Light mode** uses warm ivory with the same type.
+- **Result:** docs/previews/luxury-applied.png.
