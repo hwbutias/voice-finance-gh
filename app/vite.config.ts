@@ -88,8 +88,22 @@ const ocrFiles: Plugin = {
   },
 };
 
+/**
+ * Each build's id, in the app (__BUILD__) and in /version.json, so an app left open (Android
+ * keeps it in the background) can tell when a newer version is live and offer to refresh.
+ */
+const BUILD = process.env.VF_BUILD_ID ?? new Date().toISOString();
+const buildId: Plugin = {
+  name: "build-id",
+  apply: "build",
+  generateBundle() {
+    this.emitFile({ type: "asset", fileName: "version.json", source: JSON.stringify({ build: BUILD }) });
+  },
+};
+
 export default defineConfig({
-  plugins: [react(), tailwindcss(), contentSecurityPolicy, liveTitle, ocrFiles],
+  define: { __BUILD__: JSON.stringify(BUILD) },
+  plugins: [react(), tailwindcss(), contentSecurityPolicy, liveTitle, ocrFiles, buildId],
   server: { port: 5173, proxy: api },
   // Two pages: the customer app, and the separate staff admin portal (ADMIN-001).
   // Plus the push service worker, at a fixed address (/sw.js) so a phone's subscription survives new builds.
