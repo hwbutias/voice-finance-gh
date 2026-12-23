@@ -1131,4 +1131,33 @@ export const MIGRATIONS: readonly string[] = [
   ) STRICT;
   CREATE INDEX savings_entries_goal ON savings_entries(goal_id);
   `,
+  // 41: the person's MoMo wallet, linked for free from the networks' own transaction messages
+  // (read on their phone with consent, or pasted). Only the fields read are kept, never the text;
+  // body_hash only stops the same message being counted twice.
+  `
+  CREATE TABLE wallet_messages (
+    id            TEXT PRIMARY KEY,
+    user_id       TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    network       TEXT CHECK (network IS NULL OR network IN ('mtn', 'telecel', 'at')),
+    direction     TEXT NOT NULL CHECK (direction IN ('in', 'out')),
+    kind          TEXT NOT NULL CHECK (kind IN ('received', 'sent', 'payment', 'cash_out', 'cash_in', 'airtime', 'bill', 'other')),
+    amount_minor  INTEGER NOT NULL CHECK (amount_minor > 0),
+    fee_minor     INTEGER CHECK (fee_minor IS NULL OR fee_minor >= 0),
+    balance_minor INTEGER CHECK (balance_minor IS NULL OR balance_minor >= 0),
+    counterparty  TEXT CHECK (counterparty IS NULL OR length(counterparty) <= 60),
+    txn_id        TEXT CHECK (txn_id IS NULL OR length(txn_id) <= 40),
+    reference     TEXT CHECK (reference IS NULL OR length(reference) <= 40),
+    source        TEXT NOT NULL CHECK (source IN ('phone', 'pasted')),
+    body_hash     TEXT NOT NULL,
+    message_at    TEXT NOT NULL,
+    created_at    TEXT NOT NULL,
+    UNIQUE (user_id, body_hash)
+  ) STRICT;
+  CREATE INDEX wallet_messages_user ON wallet_messages(user_id, message_at);
+  CREATE TABLE wallet_matches (
+    menu_activity_id  TEXT PRIMARY KEY REFERENCES menu_activity(id) ON DELETE CASCADE,
+    wallet_message_id TEXT NOT NULL REFERENCES wallet_messages(id) ON DELETE CASCADE,
+    user_id           TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE
+  ) STRICT;
+  `,
 ];

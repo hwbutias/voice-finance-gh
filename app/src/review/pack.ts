@@ -52,6 +52,12 @@ export const ASSISTANT_SAMPLES: { [K in AssistantMessage["kind"]]: Array<Extract
   only_transfers: [{ kind: "only_transfers" }, { kind: "only_transfers", limited: true }],
   limit_set: [{ kind: "limit_set", period: "day", max: pesewas(50000) }],
   call: [{ kind: "call", name: "Ama Mensah", national: "0241234567" }, { kind: "call", name: null, national: "0201234567" }],
+  wallet_recorded: [
+    { kind: "wallet_recorded", network: "mtn", direction: "in", amount: pesewas(5000), counterparty: "AMA MENSAH", balance: pesewas(12050) },
+    { kind: "wallet_recorded", network: "telecel", direction: "out", amount: pesewas(2000), counterparty: null, balance: null },
+  ],
+  wallet_not_read: [{ kind: "wallet_not_read", reason: "duplicate" }, { kind: "wallet_not_read", reason: "unclear" }, { kind: "wallet_not_read", reason: "unreachable" }],
+  wallet_balance: [{ kind: "wallet_balance", items: [{ network: "mtn", balance: pesewas(10030), asOf: "2026-12-23T10:00:00Z" }] }],
   call_need_number: [{ kind: "call_need_number", name: "my mum" }],
   call_choose: [{ kind: "call_choose", name: "Ama", people: ["Ama Mensah", "Ama Owusu"] }],
   goal_set: [

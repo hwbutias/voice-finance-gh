@@ -1355,6 +1355,25 @@ const en = {
     status: { started: "Started: did it go through?", successful: "Went through", failed: "Didn't go through", unknown: "Not sure: check your approvals before trying again" },
     by: { network: "the network's message", person: "you said" },
   },
+  wallet: {
+    title: "My MoMo wallet",
+    explainPhone: "Link it for free: the app reads your network's MoMo messages (amount, who, new balance) on this phone. Your balance and history then stay up to date by themselves.",
+    explainWeb: "Link it for free: paste one of your network's MoMo messages (the one with your new balance) in the chat. In the Android app it's automatic.",
+    link: "Link my MoMo wallet (free)",
+    linking: "Linking…",
+    paste: "Paste a MoMo message",
+    privacy: "Only messages from MTN MoMo, Telecel Cash and AT Money are read, never other texts, never a PIN or code. Turn it off any time.",
+    asOf: (when: string) => `From the network's message at ${when}`,
+    from: (who: string | null) => (who ? `From ${who}` : "Money in"),
+    to: (who: string | null) => (who ? `To ${who}` : "Money out"),
+    linkedPhone: "Linked: new MoMo messages on this phone are read as they arrive.",
+    linkedPasted: "Linked from the messages you pasted. In the Android app it's automatic.",
+    unlink: "Unlink and delete what was read",
+    noPermission: "The phone didn't allow reading messages. You can allow it in Settings → Apps → Voice Finance → Permissions → SMS.",
+    historyDenied: "Linked for new messages. To also read the last 30 days, allow reading messages in the phone's settings.",
+    unavailable: "This app version can't read messages yet. Update the Android app.",
+    unreachable: "Couldn't reach the server just now; new messages will still be read.",
+  },
   spendCard: { title: "This month", count: (n: number) => `${n} payment${n === 1 ? "" : "s"} out through your menus and the app` },
   goals: {
     title: "Savings goals",
@@ -3042,6 +3061,25 @@ const tw: Strings = {
     status: { started: "Wɔafiti aseɛ: ɛkɔeɛ anaa?", successful: "Ɛkɔeɛ", failed: "Ɛankɔ", unknown: "Yɛnnim: hwɛ wo approvals ansa na woasan ayɛ bio" },
     by: { network: "network no nkra", person: "wo na wokaeɛ" },
   },
+  wallet: {
+    title: "Me MoMo wallet",
+    explainPhone: "Fa bata kwa: app no bɛkenkan wo network MoMo nkra (sika dodoɔ, hwan, sika a aka) wɔ fon yi so. Wo sika ne wo nsɛm a atwam bɛyɛ foforɔ ankasa.",
+    explainWeb: "Fa bata kwa: fa wo network MoMo nkra baako (deɛ ɛwɔ sika a aka) to chat no mu. Android app no mu deɛ, ɛyɛ ne ho.",
+    link: "Fa me MoMo wallet bata (kwa)",
+    linking: "Ɛrebata…",
+    paste: "Fa MoMo nkra to mu",
+    privacy: "MTN MoMo, Telecel Cash ne AT Money nkra nko ara na ɛkenkan, ɛnkenkan nkra foforɔ, ɛnkenkan PIN anaa code da. Wobɛtumi adum no berɛ biara.",
+    asOf: (when: string) => `Firi network no nkra a ɛbaa ${when}`,
+    from: (who: string | null) => (who ? `Firi ${who}` : "Sika baeɛ"),
+    to: (who: string | null) => (who ? `Kɔɔ ${who}` : "Sika kɔeɛ"),
+    linkedPhone: "Abata: MoMo nkra foforɔ a ɛba fon yi so no, ɛkenkan no ntɛm ara.",
+    linkedPasted: "Abata firi nkra a wode too mu no. Android app no mu deɛ, ɛyɛ ne ho.",
+    unlink: "Yi bata no na pepa deɛ wɔakenkan",
+    noPermission: "Fon no amma kwan ankenkan nkra. Wobɛtumi ama kwan wɔ Settings → Apps → Voice Finance → Permissions → SMS.",
+    historyDenied: "Abata ama nkra foforɔ. Sɛ wopɛ nnafua 30 a atwam nso a, ma kwan wɔ fon no settings mu.",
+    unavailable: "App yi version ntumi nkenkan nkra nnya. Yɛ Android app no foforɔ.",
+    unreachable: "Yɛantumi anka server no seesei; nkra foforɔ deɛ ɛbɛkenkan.",
+  },
   spendCard: { title: "Ɔsram yi", count: (n: number) => `tua ${n} a afiri wo menu ne app no mu` },
   goals: {
     title: "Botaeɛ a wokora sika ma",
@@ -3802,6 +3840,22 @@ function replyText(message: AssistantMessage, language: Language, n: number): st
       const who = message.name ? `${message.name} (${number})` : number;
       return en ? `Calling ${who}: your phone's dialer is open with the number. Press call when you're ready.` : `Merefrɛ ${who}: wo fon dialer abue a nɔma no wɔ so. Mia call berɛ a woasiesie wo ho.`;
     }
+    case "wallet_recorded": {
+      const net = message.network ? networkName(message.network, true) : "MoMo";
+      const what = message.direction === "in" ? (en ? `received ${formatCedis(message.amount)}${message.counterparty ? ` from ${message.counterparty}` : ""}` : `wonya ${formatCedis(message.amount)}${message.counterparty ? ` firi ${message.counterparty}` : ""}`) : en ? `${formatCedis(message.amount)} out${message.counterparty ? ` to ${message.counterparty}` : ""}` : `${formatCedis(message.amount)} kɔeɛ${message.counterparty ? ` kɔɔ ${message.counterparty}` : ""}`;
+      const bal = message.balance !== null ? (en ? ` Your ${net} balance after it: ${formatCedis(message.balance)}.` : ` Wo ${net} sika a aka: ${formatCedis(message.balance)}.`) : "";
+      return en ? `Got it from ${net}'s message: ${what}.${bal} It's in Activity and your spending.` : `Mafa afiri ${net} nkra no mu: ${what}.${bal} Ɛwɔ Activity ne wo sika a woasɛe mu.`;
+    }
+    case "wallet_not_read":
+      return message.reason === "duplicate"
+        ? en ? "I already have that message, so I didn't count it twice." : "Mewɔ nkra no dada, enti mankan no mprenu."
+        : message.reason === "unclear"
+          ? en ? "I couldn't tell from that message whether money came in or went out, so I didn't record it." : "Mantumi anhu sɛ sika baeɛ anaa ɛkɔeɛ wɔ nkra no mu, enti manhyɛ no nsow."
+          : en ? "I couldn't reach the server to record that. Please try again in a moment." : "Mantumi anyɛ saa seesei. Yɛ sɛ san sɔ bio.";
+    case "wallet_balance":
+      return en
+        ? `${message.items.map((i) => `${networkName(i.network, true)}: ${formatCedis(i.balance)}, from its message at ${new Date(i.asOf).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "UTC" })}`).join("; ")}. Money that moved after that message isn't counted yet. To check live, say “check my balance with MTN”.`
+        : `${message.items.map((i) => `${networkName(i.network, true)}: ${formatCedis(i.balance)}, firi ne nkra a ɛbaa ${new Date(i.asOf).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "UTC" })}`).join("; ")}. Sɛ wopɛ sɛ wohwɛ seesei ara a, ka “hwɛ me sika wɔ MTN so”.`;
     case "call_need_number":
       return en
         ? `I don't have a number for ${message.name}. Say it, like “Call 024 123 4567”, or save them as a recipient first.`

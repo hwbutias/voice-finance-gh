@@ -32,7 +32,11 @@ export function spentSince(db: Database, userId: string, since: Date): number {
   const row = db
     .prepare("SELECT COALESCE(SUM(amount_minor), 0) AS n FROM menu_activity WHERE user_id = ? AND created_at >= ? AND amount_minor IS NOT NULL AND status IN ('successful', 'started', 'unknown') AND kind NOT IN ('cash_in', 'loan')")
     .get(userId, since.toISOString()) as { n: number };
-  return row.n;
+  // Money out the network's own messages show (wallet linked), unless it's a menu payment already counted.
+  const wallet = db
+    .prepare("SELECT COALESCE(SUM(amount_minor), 0) AS n FROM wallet_messages WHERE user_id = ? AND direction = 'out' AND message_at >= ? AND id NOT IN (SELECT wallet_message_id FROM wallet_matches WHERE user_id = ?)")
+    .get(userId, since.toISOString(), userId) as { n: number };
+  return row.n + wallet.n;
 }
 
 export type LimitCheck = { period: LimitPeriod; max_minor: number; spent_minor: number } | null;

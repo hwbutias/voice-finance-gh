@@ -54,6 +54,7 @@ Done since the first audit (all real, all tested end to end):
 | Confirmation card (brief §2) | Recipient, network, amount, where the fee is shown (the network prints it before the PIN), limit check, PIN stop. |
 | §7.5 duplicate protection | The same send/airtime to the same number and amount within 15 minutes is flagged on the card and in the spoken confirm. |
 | Savings goals (Lebe-style habits) | "Save 500 for school fees by March", "I saved 50…", progress and a weekly amount; the money stays where the person keeps it. |
+| Wallet linking (free) | From the networks' own MoMo messages: read on the phone with consent (Android) or pasted (web). Real balance with its time, automatic Activity and spending. |
 | Calling by voice (Abena AI) | "Call Mum / 024…" opens the dialer with the number; never dials by itself. |
 | Brand | Deep Indigo, Mint, Off-white, Inter, in the glowing night style the owner chose. |
 

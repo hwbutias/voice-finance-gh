@@ -168,3 +168,19 @@ Hubtel and the lawyer confirm the money flow.
 - It ends with the network's own message when the Android app reads it ("Payment … successful"),
   or with the person tapping "It went through" / "It didn't" (on the card and in Activity). The
   network's answer can't be overwritten by a tap. Balances and browsing aren't kept. Never a PIN.
+
+## Wallet linked for free from MoMo messages (23 Dec 2026)
+
+No payment partner is needed to link a MoMo wallet. The networks already text every transaction
+(amount, who, transaction ID, new balance):
+
+- **Android app (0.4.7+)**: Money tab → "Link my MoMo wallet (free)". The phone asks for SMS
+  permission; only messages from the MoMo senders are forwarded (allowlist in
+  `android/.../sms/MomoSms.kt`, to confirm against the owner's phone), never other texts, and any
+  PIN/OTP/code text is dropped on the phone and again on the server. The last 30 days are read once,
+  then new messages as they arrive. "Unlink" stops it and deletes everything read.
+- **Website**: paste a MoMo message in the chat.
+- **Server** (`src/server/wallet.ts`, migration 41): re-reads every message (`src/momo-sms.ts`,
+  labelled fields only) and keeps only the facts, never the text. The balance shown is always the
+  network's own figure with the time of its message. A message confirming a payment started in the
+  app marks it as gone through (by the network) and it is counted once in spending and limits.

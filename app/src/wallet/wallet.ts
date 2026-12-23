@@ -1,0 +1,66 @@
+/**
+ * The person's MoMo wallet, linked for free from the networks' own transaction messages
+ * (src/server/wallet.ts): read on the phone with their consent (Android app), or pasted in the chat.
+ */
+import { ApiClient } from "../api/client.js";
+import { momoSmsHistory, onMomoSms, type MomoMessage } from "../native/bridge";
+
+export type WalletNetwork = { network: "mtn" | "telecel" | "at"; balance_minor: number | null; as_of: string | null; count: number };
+export type WalletEntry = { id: string; network: "mtn" | "telecel" | "at" | null; direction: "in" | "out"; kind: string; amount_minor: number; fee_minor: number | null; balance_minor: number | null; counterparty: string | null; txn_id: string | null; reference: string | null; message_at: string };
+export type WalletView = { linked: boolean; networks: WalletNetwork[]; recent: WalletEntry[] };
+export type WalletAdded = { added: number; duplicate: number; ignored: number; messages: WalletEntry[] };
+
+export interface WalletBackend {
+  get(): Promise<WalletView | null>;
+  add(messages: Array<{ body: string; sender?: string | null; at?: string | null; source: "phone" | "pasted"; network?: "mtn" | "telecel" | "at" | null }>): Promise<WalletAdded | null>;
+  unlink(): Promise<boolean>;
+}
+
+export class ApiWallet implements WalletBackend {
+  constructor(private readonly client: ApiClient = new ApiClient()) {}
+  async get() {
+    try {
+      const r = await this.client.call<WalletView>("GET", "/wallet");
+      return r.ok ? r.body : null;
+    } catch {
+      return null;
+    }
+  }
+  async add(messages: Array<{ body: string; sender?: string | null; at?: string | null; source: "phone" | "pasted"; network?: "mtn" | "telecel" | "at" | null }>) {
+    try {
+      let total: WalletAdded = { added: 0, duplicate: 0, ignored: 0, messages: [] };
+      for (let i = 0; i < messages.length; i += 200) {
+        const r = await this.client.call<WalletAdded>("POST", "/wallet/messages", { messages: messages.slice(i, i + 200) });
+        if (!r.ok) return null;
+        total = { added: total.added + r.body.added, duplicate: total.duplicate + r.body.duplicate, ignored: total.ignored + r.body.ignored, messages: [...total.messages, ...r.body.messages] };
+      }
+      return total;
+    } catch {
+      return null;
+    }
+  }
+  async unlink() {
+    try {
+      return (await this.client.call("DELETE", "/wallet")).ok;
+    } catch {
+      return false;
+    }
+  }
+}
+
+const fromPhone = (m: MomoMessage) => ({ body: m.body, sender: m.sender, at: new Date(m.at).toISOString(), source: "phone" as const });
+
+/** The last 30 days of MoMo messages on the phone, sent to be read (once, when linking). */
+export async function importPhoneHistory(wallet: WalletBackend): Promise<"ok" | "no_permission" | "unavailable" | "unreachable"> {
+  const h = await momoSmsHistory();
+  if (h.status !== "ok") return h.status;
+  if (h.messages.length === 0) return "ok";
+  return (await wallet.add(h.messages.map(fromPhone))) ? "ok" : "unreachable";
+}
+
+/** New MoMo messages as they arrive (only after the person turned it on); returns a stop function. */
+export function followPhoneMessages(wallet: WalletBackend, onAdded: () => void): () => void {
+  return onMomoSms((m) => {
+    void wallet.add([fromPhone(m)]).then((r) => r && r.added > 0 && onAdded());
+  });
+}

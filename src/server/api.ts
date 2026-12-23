@@ -24,6 +24,7 @@ import { createRemindersApi } from "./money-reminders.js";
 import { createMenuActivityApi } from "./menu-activity.js";
 import { createSpendLimitsApi } from "./spend-limits.js";
 import { createSavingsGoalsApi } from "./savings-goals.js";
+import { createWalletApi } from "./wallet.js";
 import { createSpeechApi } from "./speech.js";
 import type { Synthesizer, Transcriber } from "../speech/khaya.js";
 import { onNewNotification } from "../db/index.js";
@@ -68,6 +69,7 @@ export function createApi(deps: ApiDeps) {
   const push = createPushApi({ db: deps.db, authenticate: deps.authenticate, ...(deps.now ? { now: deps.now } : {}), ...(deps.pushSender ? { sender: deps.pushSender } : {}), ...(deps.env ? { env: deps.env } : {}) });
   onNewNotification(deps.db, (userId, notice) => void push.notify(userId, notice));
   const spendLimits = createSpendLimitsApi({ db: deps.db, authenticate: deps.authenticate, ...(deps.now ? { now: deps.now } : {}) });
+  const wallet = createWalletApi({ db: deps.db, authenticate: deps.authenticate, ...(deps.now ? { now: deps.now } : {}) });
   const savingsGoals = createSavingsGoalsApi({ db: deps.db, authenticate: deps.authenticate, ...(deps.now ? { now: deps.now } : {}) });
   const menuActivity = createMenuActivityApi({ db: deps.db, authenticate: deps.authenticate, ...(deps.now ? { now: deps.now } : {}) });
   const reminders = createRemindersApi({ db: deps.db, authenticate: deps.authenticate, notify: push.notify, ...(deps.now ? { now: deps.now } : {}) });
@@ -117,6 +119,8 @@ export function createApi(deps: ApiDeps) {
         ? spendLimits(request)
       : request.path === "/savings-goals" || request.path.startsWith("/savings-goals/")
         ? savingsGoals(request)
+      : request.path === "/wallet" || request.path.startsWith("/wallet/")
+        ? wallet(request)
       : request.path === "/usage"
         ? usage(request)
       : request.path === "/notifications" || request.path.startsWith("/notifications/")

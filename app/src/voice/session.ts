@@ -29,6 +29,8 @@ import { asksForReminders, stopsReminder, type RemindersBackend, type SavedRemin
 import type { MenuActivityBackend, MenuStatus } from "../activity/menu";
 import { limitIn, type LimitPeriod, type SpendLimitsBackend } from "./limits";
 import { callIn } from "./calls";
+import { looksLikeMomoSms } from "../../../src/momo-sms.js";
+import type { WalletBackend } from "../wallet/wallet";
 import { findGoal, goalIn, perWeek, type GoalError, type SavingsGoalsBackend } from "./savings";
 import { bundleChoice, networkIn, ussdAvailable, ussdCode, ussdShortcut, type MomoNetwork, type UssdHandoff, type UssdPurpose } from "./ussd";
 import { smallTalk, soundsTwi, type SmallTalkTopic } from "./smalltalk";
@@ -120,6 +122,9 @@ export type AssistantMessage =
   /** Spending limits (PRD balance protection). */
   | { kind: "limit_set"; period: LimitPeriod; max: Pesewas }
   | { kind: "call"; name: string | null; national: string }
+  | { kind: "wallet_recorded"; network: "mtn" | "telecel" | "at" | null; direction: "in" | "out"; amount: Pesewas; counterparty: string | null; balance: Pesewas | null }
+  | { kind: "wallet_not_read"; reason: "duplicate" | "unclear" | "unreachable" }
+  | { kind: "wallet_balance"; items: Array<{ network: "mtn" | "telecel" | "at"; balance: Pesewas; asOf: string }> }
   | { kind: "call_need_number"; name: string }
   | { kind: "call_choose"; name: string; people: string[] }
   | { kind: "goal_set"; name: string; target: Pesewas; dueOn: string | null; perWeek: Pesewas | null; updated: boolean }
@@ -378,6 +383,8 @@ export type SessionOptions = {
   menuActivity?: MenuActivityBackend;
   /** Spending limits the person set: every payment is checked before it is confirmed. */
   spendLimits?: SpendLimitsBackend;
+  /** The MoMo wallet linked from the networks' own messages (pasted or read on the phone). */
+  wallet?: WalletBackend;
   /** Savings goals the person keeps (counts only; the money stays where they keep it). */
   savingsGoals?: SavingsGoalsBackend;
   /** ACC-04: pay from this account when the user doesn't name one (they chose it in Accounts). Absent: ask each time. */
@@ -511,6 +518,7 @@ export class VoiceSession {
   private readonly menuActivity: MenuActivityBackend | null;
   private readonly spendLimits: SpendLimitsBackend | null;
   private readonly savingsGoals: SavingsGoalsBackend | null;
+  private readonly wallet: WalletBackend | null;
   /** The Activity record for each menu hand-off, once the server has made it. */
   private readonly records = new WeakMap<UssdHandoff, Promise<string | null>>();
   /** What to do once the person says which bank they send from. */
@@ -554,6 +562,7 @@ export class VoiceSession {
     this.menuActivity = options.menuActivity ?? null;
     this.spendLimits = options.spendLimits ?? null;
     this.savingsGoals = options.savingsGoals ?? null;
+    this.wallet = options.wallet ?? null;
     this.defaultAccountId = options.defaultAccountId ?? null;
     this.ownPhone = options.ownPhone ?? null;
     this.recipients = options.recipients ?? new RecipientBook();
@@ -794,6 +803,8 @@ export class VoiceSession {
       this.momoNetwork.set(named);
       return this.speak(run, { kind: "network_set", network: named }, "ready");
     }
+    // A MoMo message pasted in ("Payment received for GHS 50.00 … Current Balance …"): read and kept.
+    if (this.wallet && looksLikeMomoSms(words)) return this.walletPasted(run, words);
     // Calling: "call Mum", "call 024 123 4567". The dialer opens with the number; nothing is dialled by itself.
     const call = callIn(words);
     if (call) return this.callWords(run, call);
@@ -1033,6 +1044,9 @@ export class VoiceSession {
       // "My GCB balance": the bank's own menu. Otherwise the mobile money menu.
       const bank = this.myBank && this.ussd ? bankIn(this.lastWords) : null;
       if (bank) return this.offerBank(run, bank, null);
+      // Wallet linked: the balance from the network's latest message, with its time. "…live", "…with MTN"
+      // or "…right now" asks the network's own menu instead.
+      if (!/\b(?:live|right\s+now|menu|with\s+(?:mtn|telecel|at))\b/i.test(this.lastWords) && (await this.walletBalance(run))) return;
       return this.ussd ? this.offerUssd(run, "balance", null) : this.speak(run, { kind: "no_accounts" }, "ready");
     }
     const known = lines.flatMap((l) => (l.available === null ? [] : [l.available]));
@@ -1269,6 +1283,27 @@ export class VoiceSession {
       matches.push(...found.matches);
     }
     return { status, matches: uniqueContacts(matches) };
+  }
+
+  private async walletPasted(run: number, words: string): Promise<void> {
+    await this.enter(run, "processing");
+    const r = await this.wallet!.add([{ body: words, source: "pasted", network: this.momoNetwork?.get() ?? null }]);
+    this.check(run);
+    if (!r) return this.speak(run, { kind: "wallet_not_read", reason: "unreachable" }, "ready");
+    const m = r.messages[0];
+    if (!m) return this.speak(run, { kind: "wallet_not_read", reason: r.duplicate ? "duplicate" : "unclear" }, "ready");
+    return this.speak(run, { kind: "wallet_recorded", network: m.network, direction: m.direction, amount: pesewas(m.amount_minor), counterparty: m.counterparty, balance: m.balance_minor === null ? null : pesewas(m.balance_minor) }, "ready");
+  }
+
+  /** The balance from the network's latest message, when the wallet is linked (said with its time). */
+  private async walletBalance(run: number): Promise<boolean> {
+    if (!this.wallet) return false;
+    const w = await this.wallet.get();
+    this.check(run);
+    const items = (w?.networks ?? []).flatMap((n) => (n.balance_minor !== null && n.as_of ? [{ network: n.network, balance: pesewas(n.balance_minor), asOf: n.as_of }] : []));
+    if (items.length === 0) return false;
+    await this.speak(run, { kind: "wallet_balance", items }, "ready");
+    return true;
   }
 
   /** Someone to call: a number said, a saved recipient, or one of the phone's contacts (Android app). */
