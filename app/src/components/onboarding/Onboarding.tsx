@@ -196,7 +196,7 @@ export function Onboarding({ t, language, onLanguageChange, onDone, signIn: give
         )}
         {step === "welcome" && (
           <>
-            <h1 className="mt-2 text-3xl font-semibold tracking-[-0.02em]">{o.welcomeTitle}</h1>
+            <h1 className="mt-2 text-[2.5rem] font-semibold tracking-[-0.02em]">{o.welcomeTitle}</h1>
             {voice &&
               (canSpeak ? (
                 <button
@@ -240,7 +240,7 @@ export function Onboarding({ t, language, onLanguageChange, onDone, signIn: give
 
         {step === "language" && (
           <>
-            <h1 className="text-2xl font-semibold">{o.languageTitle}</h1>
+            <h1 className="text-[1.875rem] font-semibold">{o.languageTitle}</h1>
             {listen}
             <p className="mt-2 text-muted">{o.languageBody}</p>
             <div className="mt-6 grid gap-3" role="radiogroup" aria-label={o.languageTitle}>
@@ -276,7 +276,7 @@ export function Onboarding({ t, language, onLanguageChange, onDone, signIn: give
               void sendCode();
             }}
           >
-            <h1 className="text-2xl font-semibold">{o.phoneTitle}</h1>
+            <h1 className="text-[1.875rem] font-semibold">{o.phoneTitle}</h1>
             {listen}
             <p className="mt-2 text-muted">{o.phoneBody}</p>
             <label htmlFor="onboarding-phone" className="mt-6 block text-sm font-medium">
@@ -320,7 +320,7 @@ export function Onboarding({ t, language, onLanguageChange, onDone, signIn: give
               void verify();
             }}
           >
-            <h1 className="text-2xl font-semibold">{o.codeTitle}</h1>
+            <h1 className="text-[1.875rem] font-semibold">{o.codeTitle}</h1>
             {listen}
             <p className="mt-2 text-muted">{LIVE && pending.code !== null ? o.codeShownBody : o.codeBody(formatPhone(phone))}</p>
             {pending.code !== null && (
@@ -417,7 +417,7 @@ export function Onboarding({ t, language, onLanguageChange, onDone, signIn: give
 
         {step === "privacy" && (
           <>
-            <h1 className="text-2xl font-semibold">{o.privacyTitle}</h1>
+            <h1 className="text-[1.875rem] font-semibold">{o.privacyTitle}</h1>
             {listen}
             <ul className="mt-4 space-y-3">
               {o.privacyPoints.map((point) => (
@@ -442,7 +442,7 @@ export function Onboarding({ t, language, onLanguageChange, onDone, signIn: give
 
         {step === "permissions" && (
           <>
-            <h1 className="text-2xl font-semibold">{o.permissionsTitle}</h1>
+            <h1 className="text-[1.875rem] font-semibold">{o.permissionsTitle}</h1>
             {listen}
             <p className="mt-2 text-muted">{o.permissionsBody}</p>
             <Permission
@@ -469,7 +469,7 @@ export function Onboarding({ t, language, onLanguageChange, onDone, signIn: give
         {step === "done" && profile && (
           <>
             <CircleCheck {...ICON} size={48} className="mt-10 text-success" />
-            <h1 className="mt-4 text-2xl font-semibold">{o.doneTitle}</h1>
+            <h1 className="mt-4 text-[1.875rem] font-semibold">{o.doneTitle}</h1>
             {listen}
             <p className="mt-2 text-muted">{LIVE ? o.doneBodyLive : o.doneBody}</p>
             {onLook && (

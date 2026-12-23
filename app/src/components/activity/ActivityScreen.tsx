@@ -59,7 +59,7 @@ export function ActivityScreen({ store, t, hidden, onOpen, openable, load, onRef
   return (
     <div className="flex h-full flex-col bg-canvas">
       <header className="flex items-center gap-2 px-5 pt-5 pb-2">
-        <h1 className="flex-1 text-xl font-semibold">{a.title}</h1>
+        <h1 className="flex-1 text-[1.75rem] font-semibold">{a.title}</h1>
         {state.source === "demo" && (
           <DemoBadge label={t.demoMode} />
         )}

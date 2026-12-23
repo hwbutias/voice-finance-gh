@@ -21,7 +21,7 @@ export function Header({ name, t, language, onLanguageChange, hidden, onToggleHi
   return (
     <header className="flex items-center gap-3 px-5 pt-4 pb-2">
       <div
-        className="grid size-11 shrink-0 place-items-center rounded-full bg-brand text-sm font-semibold text-hero-text"
+        className="grid size-11 shrink-0 place-items-center rounded-full bg-[linear-gradient(145deg,#232a63,#141842)] font-display text-xl text-hero-text ring-1 ring-accent/40"
         aria-hidden="true"
       >
         {name ? name.slice(0, 1) : <UserRound {...ICON} size={20} />}
@@ -29,11 +29,11 @@ export function Header({ name, t, language, onLanguageChange, hidden, onToggleHi
       <div className="min-w-0 flex-1">
         {name ? (
           <>
-            <p className="truncate text-sm text-muted">{t.greeting[partOfDay(now)]},</p>
-            <h1 className="truncate text-lg font-semibold tracking-[-0.02em]">{name}</h1>
+            <p className="eyebrow truncate">{t.greeting[partOfDay(now)]}</p>
+            <h1 className="truncate text-[1.625rem] leading-tight">{name}</h1>
           </>
         ) : (
-          <h1 className="text-base leading-tight font-semibold tracking-[-0.02em]">{t.greeting[partOfDay(now)]}</h1>
+          <h1 className="eyebrow !font-sans leading-tight">{t.greeting[partOfDay(now)]}</h1>
         )}
       </div>
 

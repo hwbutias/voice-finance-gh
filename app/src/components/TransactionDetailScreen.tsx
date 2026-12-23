@@ -44,7 +44,7 @@ export function TransactionDetailScreen({ item, t, onBack }: Props) {
         >
           <ArrowLeft {...ICON} size={22} />
         </button>
-        <h1 className="flex-1 text-base font-semibold">{t.dispute.detailsTitle}</h1>
+        <h1 className="flex-1 text-[1.375rem] font-semibold">{t.dispute.detailsTitle}</h1>
         <DemoBadge label={t.demoMode} className="mr-2" />
       </header>
       <main className="flex-1 overflow-y-auto px-5 pt-2 pb-6">

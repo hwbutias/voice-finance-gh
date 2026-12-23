@@ -12,7 +12,7 @@ export function BottomNav({ active, t, onVoice, onTab, simple = false, noRules =
       onClick={() => onTab?.(tab)}
       aria-current={active === tab ? "page" : undefined}
       className={`flex min-h-14 flex-1 flex-col items-center justify-center gap-1 text-[0.6875rem] font-medium ${
-        active === tab ? "text-ink [&>svg]:text-ink after:mt-0.5 after:h-0.5 after:w-6 after:rounded-full after:bg-accent" : "text-muted hover:text-ink"
+        active === tab ? "text-ink [&>svg]:text-ink after:mt-0.5 after:size-1 after:rounded-full after:bg-accent" : "text-muted hover:text-ink"
       }`}
     >
       <Icon {...ICON} size={22} />
@@ -21,7 +21,7 @@ export function BottomNav({ active, t, onVoice, onTab, simple = false, noRules =
   );
 
   return (
-    <nav aria-label="Main" className="sticky bottom-0 z-10 mx-3 mb-2 rounded-3xl border border-line bg-surface px-2 pb-[max(env(safe-area-inset-bottom),4px)] shadow-[0_-2px_12px_rgba(23,28,70,0.06)]">
+    <nav aria-label="Main" className="sticky bottom-0 z-10 border-t border-line bg-surface/90 px-2 pb-[max(env(safe-area-inset-bottom),4px)] backdrop-blur-md dark:border-white/[0.06] dark:bg-[#07091a]/90">
       <div className="flex items-end">
         {chatHome ? side("home", MessageCircle, t.nav.chat) : side("home", House)}
         {side("activity", ListOrdered)}

@@ -40,7 +40,7 @@ export function AccountsScreen({ store, t, onBack }: Props) {
         >
           <ArrowLeft {...ICON} size={22} />
         </button>
-        <h1 className="flex-1 text-base font-semibold">{a.title}</h1>
+        <h1 className="flex-1 text-[1.375rem] font-semibold">{a.title}</h1>
         <DemoBadge label={t.demoMode} className="mr-2" />
       </header>
 

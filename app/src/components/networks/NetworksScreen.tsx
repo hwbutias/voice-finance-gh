@@ -25,7 +25,7 @@ export function NetworksScreen({ t, language, onBack, onAsk }: { t: Strings; lan
         <button type="button" onClick={onBack} aria-label={t.accounts.back} className="grid size-12 place-items-center rounded-full hover:bg-line/60 focus-visible:outline-2 focus-visible:outline-accent">
           <ArrowLeft {...ICON} size={22} />
         </button>
-        <h1 className="flex-1 text-base font-semibold">{n.title}</h1>
+        <h1 className="flex-1 text-[1.375rem] font-semibold">{n.title}</h1>
       </header>
       <main className="flex-1 overflow-y-auto px-5 pb-8">
         <p className="text-sm text-muted">{n.intro}</p>
