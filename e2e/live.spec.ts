@@ -408,6 +408,9 @@ test("your name: set in Profile, used in the greeting", async ({ page }) => {
   await page.locator("#profile-name-input").fill("Ama");
   await page.locator("#profile-name-input").press("Enter");
   await expect(page.getByTestId("profile-name")).toHaveText("Ama");
+  // Who made the app, and the thank-you to Her Space.
+  await expect(page.getByTestId("about")).toContainText("Made in Ghana by Integral Flow Systems Group.");
+  await expect(page.getByTestId("about")).toContainText("Her Space");
   await page.getByRole("navigation").getByRole("button", { name: "Chat" }).click();
   const box = page.locator("#assistant-text");
   await box.fill("hello");

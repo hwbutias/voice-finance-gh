@@ -130,6 +130,7 @@ h2:where(.text-sm):not(.uppercase) { letter-spacing: 0; }
 }
 /* Small spaced capitals for labels ("GOOD EVENING", "THIS MONTH"). */
 .eyebrow {
+  font-family: var(--font-sans);
   font-size: 0.6875rem;
   font-weight: 600;
   letter-spacing: 0.16em;

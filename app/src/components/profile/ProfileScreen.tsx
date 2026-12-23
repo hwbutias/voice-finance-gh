@@ -355,6 +355,17 @@ export function ProfileScreen(props: Props) {
         </Section>
         )}
 
+        {/* Who made the app (helps tell it from copies), and a thank-you to a teammate's own work. */}
+        <section aria-labelledby="about-title" className="glass mt-6 rounded-2xl p-4" data-testid="about">
+          <h2 id="about-title" className="eyebrow">{p.about.title}</h2>
+          <p className="mt-2 font-display text-[1.375rem] leading-snug">{p.about.madeBy}</p>
+          <p className="mt-1 text-sm text-muted">{p.about.official}</p>
+          <div className="mt-4 border-t border-line pt-3">
+            <p className="text-sm font-semibold">{p.about.friendTitle}</p>
+            <p className="mt-1 text-sm text-muted">{p.about.friend}</p>
+          </div>
+        </section>
+
         <div className="mt-6 flex flex-col gap-3">
           <button
             type="button"
