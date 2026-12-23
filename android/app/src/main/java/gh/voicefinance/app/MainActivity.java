@@ -575,6 +575,8 @@ public class MainActivity extends Activity implements UssdSession.Listener {
                     guideListening = false;
                     ArrayList<String> heard = b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
                     String said = heard == null || heard.isEmpty() ? "" : heard.get(0);
+                    // Only how much was heard, never the words (the Test log is shared for fixing).
+                    UssdLog.i("Voice", "menu choice heard: " + (said.isEmpty() ? 0 : said.trim().split("\\s+").length) + " word(s)" + (speaking != null ? " while speaking" : ""));
                     // Only the voice coming back through the speaker (while it still talks): keep listening.
                     String now = speaking;
                     if (now != null && !said.isEmpty() && BargeIn.recentEcho(said, now, spokenAt)) {
@@ -583,10 +585,13 @@ public class MainActivity extends Activity implements UssdSession.Listener {
                     }
                     // "Read them", "what are the options", "repeat": the options aloud, then listen again.
                     if (guideScreen != null && READ_THEM.matcher(said).find()) { guideChoice(guideScreen, false, true); return; }
-                    afterChoice(UssdService.choose(said));
+                    String outcome = UssdService.choose(said);
+                    UssdLog.i("Voice", "menu choice outcome: " + outcome);
+                    afterChoice(outcome);
                 }
                 @Override public void onError(int error) {
                     guideListening = false;
+                    UssdLog.i("Voice", "menu choice error " + error + (speaking != null ? " while speaking" : ""));
                     // Timed out while the prompt was still playing: listen again instead of saying "sorry".
                     if (speaking != null) { listenForChoice(); return; }
                     if (error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY) { main.postDelayed(MainActivity.this::listenForChoice, 300); return; }
@@ -602,7 +607,9 @@ public class MainActivity extends Activity implements UssdSession.Listener {
         try {
             guideListening = true;
             guideRecognizer.startListening(i);
+            UssdLog.i("Voice", "menu choice: listening");
         } catch (RuntimeException e) {
+            UssdLog.i("Voice", "menu choice: could not listen (" + e.getClass().getSimpleName() + ")");
             afterChoice(UssdService.choose(""));
         }
     }

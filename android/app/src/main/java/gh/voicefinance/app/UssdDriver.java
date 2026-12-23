@@ -71,6 +71,10 @@ public final class UssdDriver {
     }
 
     private static final Pattern OPTION = Pattern.compile("^\\s*(\\d{1,2})\\s*[).:\\-]\\s*(.+?)\\s*$");
+    /** "1 Airtime" (no mark after the number), on its own line. */
+    private static final Pattern BARE_OPTION = Pattern.compile("^\\s*(\\d{1,2})\\s+([A-Za-z].*?)\\s*$");
+    /** Options run together on one line: "1)Airtime 2)Bundles". */
+    private static final Pattern INLINE_OPTION = Pattern.compile("(?:^|\\s)(\\d{1,2})\\s*[).:]\\s*([A-Za-z][^\\d]*?)(?=\\s+\\d{1,2}\\s*[).:]|$)");
     /**
      * The fail-closed PIN stop: any of these in the question (not in a menu option) hands over to
      * the person. "MM #" and "MM PIN" are MTN's words; secret/passcode/password cover other menus.
@@ -189,9 +193,21 @@ public final class UssdDriver {
         for (String line : (screen == null ? "" : screen).split("\\r?\\n")) {
             Matcher m = OPTION.matcher(line);
             if (m.matches()) out.add(new String[] {m.group(1), m.group(2)});
+            else {
+                Matcher bare = BARE_OPTION.matcher(line);
+                if (bare.matches()) out.add(new String[] {bare.group(1), bare.group(2)});
+            }
+        }
+        // Some phones join the menu into one line ("1)Airtime 2)Bundles 3)Back"): split it there.
+        if (out.size() < 2) {
+            List<String[]> inline = new ArrayList<>();
+            Matcher m = INLINE_OPTION.matcher(screen == null ? "" : screen.replace('\n', ' '));
+            while (m.find()) inline.add(new String[] {m.group(1), m.group(2).trim()});
+            if (inline.size() >= 2) return inline;
         }
         return out;
     }
+
 
     /**
      * What to type for what the person said, on this screen, or null when it's unclear (ask again).

@@ -198,4 +198,10 @@ public class UssdDriverTest {
         org.junit.Assert.assertEquals("1", UssdDriver.choiceFor("airtime", menu));
         org.junit.Assert.assertEquals("2", UssdDriver.choiceFor("tap internet bundles now", menu));
     }
+
+    @Test public void menusOnOneLineOrWithoutMarksStillHaveOptions() {
+        org.junit.Assert.assertEquals("2", UssdDriver.choiceFor("bundles", "Airtime & Bundles 1)Airtime 2)Internet Bundles 3)Back"));
+        org.junit.Assert.assertEquals("1", UssdDriver.choiceFor("airtime", "Choose\n1 Airtime\n2 Bundles"));
+    }
+
 }

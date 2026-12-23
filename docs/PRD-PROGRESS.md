@@ -1026,3 +1026,12 @@ Still to do before real users: publish on Google Play (Play Protect and app-inte
 
 - **Bug fixed:** while a reply was read aloud, the app listened for you, but silence counted as a mic problem. It then said "I didn't hear anything", which cut off its own reply and stopped listening. Now silence or mumbling while it speaks is ignored, and it keeps listening until the reply ends. Your words stop the reply at once.
 - **Menu choices:** more everyday wording works ("abeg enter 1", "tap internet bundles now", "go to number one").
+
+## 0.4.5: menu voice made tougher, with a record of what happened
+
+- Menus that some phones show on one line ("1)Airtime 2)Bundles") or without marks ("1 Airtime") are now read as options. Before, the app saw no options there and answered "I didn't get that".
+- The Test log now records each listen during a menu:
+  - whether the mic notice started;
+  - the error code;
+  - how many words were heard (never the words themselves);
+  - what the app did with them.

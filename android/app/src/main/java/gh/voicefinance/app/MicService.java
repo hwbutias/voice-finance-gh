@@ -52,6 +52,7 @@ public class MicService extends Service {
             stopSelf();
             return START_NOT_STICKY;
         }
+        UssdLog.i("Mic", "menu voice notice on");
         started = System.currentTimeMillis();
         main.removeCallbacksAndMessages(null);
         main.postDelayed(this::check, 2000);
