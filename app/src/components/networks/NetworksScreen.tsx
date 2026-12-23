@@ -16,6 +16,8 @@ export function NetworksScreen({ t, language, onBack, onAsk }: { t: Strings; lan
   const [mine, setMine] = useState<MomoNetwork | null>(() => savedNetwork.get());
   const [tab, setTab] = useState<MomoNetwork>(() => savedNetwork.get() ?? "mtn");
   const [open, setOpen] = useState<string | null>(null);
+  // Once the person's network is linked, only it is shown; the others are one tap away.
+  const [showOthers, setShowOthers] = useState(false);
   const services = servicesFor(tab);
   const lang = language === "tw" ? "tw" : "en";
 
@@ -30,6 +32,11 @@ export function NetworksScreen({ t, language, onBack, onAsk }: { t: Strings; lan
       <main className="flex-1 overflow-y-auto px-5 pb-8">
         <p className="text-sm text-muted">{n.intro}</p>
 
+        {mine && !showOthers ? (
+          <button type="button" data-testid="network-others" onClick={() => setShowOthers(true)} className="mt-3 text-sm font-medium text-muted underline underline-offset-4 hover:text-ink">
+            {n.others}
+          </button>
+        ) : (
         <div role="tablist" aria-label={n.title} className="mt-4 grid grid-cols-3 gap-1 rounded-full border border-line bg-surface p-1">
           {MOMO_NETWORKS.map((k) => (
             <button
@@ -50,6 +57,7 @@ export function NetworksScreen({ t, language, onBack, onAsk }: { t: Strings; lan
             </button>
           ))}
         </div>
+        )}
 
         <div className="mt-4 flex items-center justify-between gap-3">
           <p className="font-semibold">{networkName(tab, true)}</p>

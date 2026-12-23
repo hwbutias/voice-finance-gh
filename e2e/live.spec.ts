@@ -333,6 +333,24 @@ test("chatting: hello, 'send money', then just 'Ama 20', and starters to tap aft
   await expect(page.getByTestId("reply-suggestions").getByRole("button", { name: "Check my airtime" })).toBeVisible();
 });
 
+test("link your MoMo: the sign-in number's network is suggested, confirmed once, then remembered", async ({ page }) => {
+  await page.addInitScript(() => {
+    sessionStorage.setItem("askNetwork", "1");
+    if (!sessionStorage.getItem("linked")) localStorage.removeItem("momoNetwork");
+  });
+  await signInLive(page, THIRD_PHONE);
+  const card = page.getByTestId("link-momo");
+  await expect(card).toContainText("024 ••• 1260 looks like MTN MoMo. Is that right?");
+  await page.getByTestId("link-momo-yes").click();
+  await expect(card).toHaveCount(0);
+  await expect(page.locator("li").last()).toContainText("Linked: MTN MoMo.");
+  expect(await page.evaluate(() => localStorage.getItem("momoNetwork"))).toBe("mtn");
+  await page.evaluate(() => sessionStorage.setItem("linked", "1"));
+  await page.reload();
+  await expect(page.locator("#assistant-text")).toBeVisible();
+  await expect(page.getByTestId("link-momo")).toHaveCount(0);
+});
+
 test("other networks: asked once, then Telecel's own menu and steps", async ({ page }) => {
   await page.addInitScript(() => {
     sessionStorage.setItem("askNetwork", "1");
@@ -389,6 +407,9 @@ test("Networks screen: MTN, Telecel and AT side by side; switch network; start a
   await page.getByTestId("open-networks").click();
   await expect(page.getByRole("heading", { name: "Networks" })).toBeVisible();
   await expect(page.getByTestId("network-mine")).toBeVisible(); // MTN, chosen before (test setup)
+  // Only your network is shown; the others are one tap away.
+  await expect(page.getByTestId("network-tab-telecel")).toHaveCount(0);
+  await page.getByTestId("network-others").click();
   await page.getByTestId("network-tab-telecel").click();
   await page.getByRole("button", { name: /Send money/ }).click();
   await expect(page.getByTestId("network-services")).toContainText("Telecel Cash User");

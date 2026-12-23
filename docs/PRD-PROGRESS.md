@@ -1035,3 +1035,10 @@ Still to do before real users: publish on Google Play (Play Protect and app-inte
   - the error code;
   - how many words were heard (never the words themselves);
   - what the app did with them.
+
+## Link your MoMo number (Lebe-style "connect your wallet", free route)
+
+- **The card:** on the chat home, real mode, until a network is linked. It shows the sign-in number masked ("024 ••• 1260"), suggests its network from the prefix, and asks "Is that right?". A number moved to another network keeps its old prefix, so the person always confirms, or picks another network.
+- **The suggestion is for the person's own number only.** It is never used for anyone they pay.
+- **After linking:** the choice is remembered on the phone. The Networks screen shows only that network's services, with "Other networks" one tap away. The chat uses that network's menus.
+- **Safety:** nothing is dialled and no PIN is asked for. Money stays in the wallet, and every payment is confirmed in the app, then the PIN is typed on the network's own screen.

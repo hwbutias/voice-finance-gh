@@ -1,4 +1,7 @@
 import { LIVE } from "../../live";
+import { LinkMomo } from "./LinkMomo";
+import { loadProfile } from "../../onboarding/flow";
+import { normalizeGhanaPhone } from "../../../../src/phone.js";
 import { DemoBadge } from "../DemoBadge";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { AudioLines, MessageCirclePlus, Phone, SendHorizontal, Volume2, VolumeX, X } from "lucide-react";
@@ -19,7 +22,7 @@ import { ResultCard } from "./ResultCard";
 import { UssdCard } from "./UssdCard";
 import { VoiceMode, type VoiceModeStatus } from "./VoiceMode";
 import { UssdConfirm } from "./UssdConfirm";
-import { MOMO_NETWORKS, networkName, onAndroid, stringsForNetwork, telLink, type UssdHandoff } from "../../voice/ussd";
+import { MOMO_NETWORKS, networkName, onAndroid, savedNetwork, stringsForNetwork, telLink, type UssdHandoff } from "../../voice/ussd";
 import { COMMON_BANKS, bankById } from "../../voice/banks";
 import { canScanBill, inNativeApp, noPhoneVoice, onNoPhoneVoice, runNativeUssd, scanBillPhoto, type UssdUpdate } from "../../native/bridge";
 import { billRequest, readBill, readPayment } from "../../bills/photo/read-bill";
@@ -118,6 +121,12 @@ export function VoiceScreen({ session, t, language, onClose, startTyping = false
    * heard, or has to tap something (MTN's menu, an approval).
    */
   const [talking, setTalking] = useState(false);
+  /** The person's MoMo network, once linked (asked once on the chat home in real mode). */
+  const [linkedNetwork, setLinkedNetwork] = useState(() => savedNetwork.get());
+  const [ownNational] = useState(() => {
+    const own = normalizeGhanaPhone(loadProfile()?.phone ?? "");
+    return own.ok ? own.phone.national : null;
+  });
   const talkingRef = useRef(false);
   talkingRef.current = talking;
   const stateRef = useRef(state);
@@ -565,6 +574,11 @@ export function VoiceScreen({ session, t, language, onClose, startTyping = false
               </div>
             )}
           </section>
+        )}
+
+        {/* Real mode: link the sign-in number's MoMo once (network confirmed by the person). */}
+        {LIVE && home !== undefined && !(linkedNetwork ?? savedNetwork.get()) && ownNational && (
+          <LinkMomo t={t} phone={ownNational} onLinked={(n) => (setLinkedNetwork(n), void session.say(t.networks.link.done(networkName(n, true))))} />
         )}
 
         <ul className="space-y-3" aria-live="polite">
