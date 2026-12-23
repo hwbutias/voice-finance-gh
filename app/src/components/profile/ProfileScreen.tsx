@@ -360,6 +360,14 @@ export function ProfileScreen(props: Props) {
           <h2 id="about-title" className="eyebrow">{p.about.title}</h2>
           <p className="mt-2 font-display text-[1.375rem] leading-snug">{p.about.madeBy}</p>
           <p className="mt-1 text-sm text-muted">{p.about.official}</p>
+          <a
+            href="https://www.snapchat.com/add/integraflow"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="mt-3 inline-flex min-h-11 items-center rounded-full border border-line px-4 text-sm font-medium hover:border-accent focus-visible:outline-2 focus-visible:outline-accent"
+          >
+            {p.about.contact}
+          </a>
           <div className="mt-4 border-t border-line pt-3">
             <p className="text-sm font-semibold">{p.about.friendTitle}</p>
             <p className="mt-1 text-sm text-muted">{p.about.friend}</p>
