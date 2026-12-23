@@ -27,6 +27,7 @@ import { COMMON_BANKS, bankById } from "../../voice/banks";
 import { canScanBill, inNativeApp, noPhoneVoice, onNoPhoneVoice, runNativeUssd, scanBillPhoto, type UssdUpdate } from "../../native/bridge";
 import { billRequest, readBill, readPayment } from "../../bills/photo/read-bill";
 import { talkOverOn } from "../../voice/barge-in";
+import { looksEnglish } from "../../voice/smalltalk";
 import { callLink } from "../../voice/calls";
 
 /** "0241234567" → "024 123 4567". */
@@ -175,7 +176,9 @@ export function VoiceScreen({ session, t, language, onClose, startTyping = false
       setSaying(null);
       relistenRef.current();
     };
-    if (say === "en") voiceOut?.speak(text, after);
+    // English words (an AI answer, a name, an untranslated line) are never read in the Twi voice's
+    // accent: the phone's English voice reads them.
+    if (say === "en" || looksEnglish(text)) voiceOut?.speak(text, after);
     else voiceOut?.speakIn?.(text, say, after);
   }, [latest, canSpeak, muted, language, hideBalances, voiceOut]);
   // A reply that can't be spoken (muted, no voice) ends the conversation: it needs the voice.
@@ -255,7 +258,10 @@ export function VoiceScreen({ session, t, language, onClose, startTyping = false
   useEffect(() => {
     if (phase !== "listening") overTalk.current = false;
     const echo = sayingAloud.current;
-    if (!talking || !echo || !talkOverOn() || conversationOver(state)) return;
+    // Not in Twi: Twi is recorded and sent whole to Khaya, which writes the app's own Twi voice down
+    // a little differently, so it can't be told apart and would be taken as the person's words.
+    // In Twi the mic opens when the reply ends.
+    if (!talking || !echo || !talkOverOn() || conversationOver(state) || session.listensInTwi) return;
     // Listen over the reply (again, if a listen ended while it's still talking), after a breath.
     const t = setTimeout(() => {
       if (sayingAloud.current !== echo || !talkingRef.current) return;

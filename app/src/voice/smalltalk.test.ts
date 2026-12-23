@@ -204,3 +204,14 @@ describe("Twi in, Twi out", () => {
     expect(voice.getState().messages.at(-1)).not.toHaveProperty("lang");
   });
 });
+
+describe("looksEnglish", () => {
+  it("knows an English answer from a Twi reply, even one with no ɛ or ɔ", async () => {
+    const { looksEnglish } = await import("./smalltalk");
+    expect(looksEnglish("The capital of Ghana is Accra, and it is on the coast.")).toBe(true);
+    expect(looksEnglish("I can't answer that right now. Tap Open the app and ask me there.")).toBe(true);
+    expect(looksEnglish("Wo sika: AT Money: sidi 12. MTN MoMo: sidi 40. Ne nyinaa: sidi 52.")).toBe(false);
+    expect(looksEnglish("Akawnt bɛn mu na memfi mfa sidi 50?")).toBe(false);
+    expect(looksEnglish("Medaase")).toBe(false);
+  });
+});

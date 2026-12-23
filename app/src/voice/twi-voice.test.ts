@@ -78,13 +78,13 @@ describe("AppVoice", () => {
     said: string[] = [];
     override get available() { return true; }
     override speak(text: string) { this.said.push(`en:${text}`); }
-    override canSpeak(language: "en" | "tw") { return language === "en"; }
+    override canSpeak(language: "en" | "tw"): boolean { return language === "en"; }
     override speakIn(text: string, language: "en" | "tw") { if (language !== "en") return false; this.said.push(`en:${text}`); return true; }
     override stop() {}
   }
   /** A phone with no English voice listed (the server's English voice is used; the phone is the last try). */
   class NoEnglishPhone extends EnglishPhone {
-    override canSpeak() { return false; }
+    override canSpeak(): boolean { return false; }
   }
 
   it("speaks Twi with Khaya's voice only when the server has it on, never with an English voice", async () => {

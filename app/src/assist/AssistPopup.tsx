@@ -10,6 +10,8 @@ import { BrowserRecorder, ServerSpeech, serverTranscribe } from "../voice/server
 import { AppVoice } from "../voice/twi-voice";
 import { cleanName, loadProfile } from "../onboarding/flow";
 import { handleWords, type AssistOutcome } from "./assist";
+import { isEcho } from "../voice/session";
+import { looksEnglish } from "../voice/smalltalk";
 import { LIVE } from "../live";
 
 type Native = { openApp?(ask: string): void; closeAssist?(): void };
@@ -48,45 +50,75 @@ export function AssistPopup() {
   const english = useRef<SpeechInput>(new BrowserSpeech());
   const twi = useRef<SpeechInput | null>(null);
   const started = useRef(false);
+  const listening = useRef(false);
+  /** The answer being read aloud (null when quiet). */
+  const speakingNow = useRef<string | null>(null);
 
   useEffect(() => {
     document.documentElement.style.background = "transparent";
     document.body.style.background = "transparent";
-    void new ApiClient().call<{ twi?: boolean; twiVoice?: boolean; englishVoice?: boolean }>("GET", "/speech/status").then((a) => {
+    const status = new ApiClient().call<{ twi?: boolean; twiVoice?: boolean; englishVoice?: boolean }>("GET", "/speech/status").then((a) => {
       if (!a.ok) return;
       voice.twiOn = a.body.twiVoice === true;
       voice.englishOn = a.body.englishVoice === true;
       if (a.body.twi === true) twi.current = new ServerSpeech(new BrowserRecorder(), serverTranscribe());
-    });
-    // Once per opening (React's development mode runs this twice).
+    }, () => {});
+    // Once per opening (React's development mode runs this twice). In Twi, wait (briefly) to know
+    // whether Twi listening is on, or the first words would go to the English recogniser.
     if (signedIn && consent && !started.current) {
       started.current = true;
-      void listen();
+      if (lang === "tw") void Promise.race([status, new Promise((r) => setTimeout(r, 3000))]).then(() => listen());
+      else void listen();
     }
     return () => voice.stop();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const say = (text: string, language: "en" | "tw", then?: () => void) => {
     if (localStorage.getItem("voiceReplies") === "muted") return then?.();
-    if (language === "tw") {
+    if (language === "tw" && !looksEnglish(text)) {
       if (!voice.speakIn(text, "tw", then)) then?.();
     } else voice.speak(text, then);
   };
 
-  async function listen() {
-    voice.stop();
+  /**
+   * Listen for one request. `echo`: the reply being read aloud right now (talking over it): its own
+   * words heard back are ignored, real words stop the voice at once, and silence just waits for
+   * the reply to end (then it listens again by itself).
+   */
+  async function listen(echo: string | null = null, auto = false) {
+    if (listening.current) return;
+    listening.current = true;
+    if (!echo) voice.stop();
     setNote(null);
-    setOutcome(null);
-    setHeard("");
+    // The last words stay on screen until new ones are heard.
+    if (!echo && !auto) setHeard("");
     setPhase("listening");
     // Twi listening (Khaya, through our server) when the app is set to Twi; the phone's otherwise.
     const input = lang === "tw" && twi.current ? twi.current : english.current;
-    const result = await input.listen((partial) => setHeard(partial));
-    if (!result.ok) {
-      setPhase("idle");
-      if (result.error !== "aborted") setNote(WORDS[lang].noHear);
+    let cut = false;
+    const result = await input.listen((partial) => {
+      if (echo && isEcho(partial, echo)) return;
+      if (echo && !cut) {
+        cut = true;
+        speakingNow.current = null;
+        voice.stop();
+      }
+      setHeard(partial);
+    });
+    listening.current = false;
+    if (echo && (!result.ok || isEcho(result.text, echo))) {
+      // Nothing (or only its own voice) while it talked: listen again when the reply ends.
+      setPhase("done");
+      if (speakingNow.current === null && !cut) void listen(null, true);
       return;
     }
+    if (!result.ok) {
+      setPhase("idle");
+      // Listening again by itself after an answer and nothing came: just stop (the mic is a tap away).
+      if (result.error !== "aborted" && !auto) setNote(WORDS[lang].noHear);
+      return;
+    }
+    setOutcome(null);
     setHeard(result.text);
     setPhase("thinking");
     const name = cleanName(loadProfile()?.name ?? "") || null;
@@ -99,13 +131,20 @@ export function AssistPopup() {
     setPhase("done");
     if (out.kind === "answer") {
       history.current = [...history.current, { from: "user" as const, text: result.text }, { from: "assistant" as const, text: out.text }].slice(-6);
-      say(out.text, out.language);
+      // Hands-free: the mic stays on while it answers (English: talk over it), and after.
+      speakingNow.current = out.text;
+      say(out.text, out.language, () => {
+        speakingNow.current = null;
+        if (!listening.current) void listen(null, true);
+      });
+      if (lang === "en" && out.language === "en" && localStorage.getItem("voiceReplies") !== "muted") void listen(out.text);
     } else {
       say(WORDS[out.language].money, out.language);
     }
   }
 
   const stopAll = () => {
+    speakingNow.current = null;
     english.current.stop();
     twi.current?.stop();
     voice.stop();

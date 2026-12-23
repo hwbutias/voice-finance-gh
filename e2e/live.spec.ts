@@ -432,6 +432,10 @@ test("your name: set in Profile, used in the greeting", async ({ page }) => {
   // Who made the app, and the thank-you to HerSpace.
   await expect(page.getByTestId("about")).toContainText("Made in Ghana by IntegraFlow Systems Group.");
   await expect(page.getByTestId("about")).toContainText("HerSpace");
+  const logo = page.getByRole("img", { name: "IntegraFlow Systems Group logo" });
+  await expect(logo).toBeVisible();
+  expect(await logo.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+  await page.getByTestId("about").screenshot({ path: "test-results/about.png" });
   await expect(page.getByRole("link", { name: "Contact us on Snapchat: @integraflow" })).toHaveAttribute("href", "https://www.snapchat.com/add/integraflow");
   await page.getByRole("navigation").getByRole("button", { name: "Chat" }).click();
   const box = page.locator("#assistant-text");

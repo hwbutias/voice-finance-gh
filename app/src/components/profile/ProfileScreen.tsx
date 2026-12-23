@@ -358,6 +358,13 @@ export function ProfileScreen(props: Props) {
         {/* Who made the app (helps tell it from copies), and a thank-you to a teammate's own work. */}
         <section aria-labelledby="about-title" className="glass mt-6 rounded-2xl p-4" data-testid="about">
           <h2 id="about-title" className="eyebrow">{p.about.title}</h2>
+          <img
+            src="/brand/integraflow.webp"
+            alt="IntegraFlow Systems Group logo"
+            width={480}
+            height={466}
+            className="mt-3 h-auto w-40 rounded-xl bg-white p-2"
+          />
           <p className="mt-2 font-display text-[1.375rem] leading-snug">{p.about.madeBy}</p>
           <p className="mt-1 text-sm text-muted">{p.about.official}</p>
           <a

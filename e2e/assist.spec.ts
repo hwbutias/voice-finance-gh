@@ -51,3 +51,11 @@ test("a question is answered in the pop-up", async ({ page }) => {
   await expect(page.getByText(/can't answer that right now|Accra/)).toBeVisible();
   await page.screenshot({ path: "test-results/assist-answer.png" });
 });
+
+test("hands-free: after answering, it listens again by itself (no tap)", async ({ page }) => {
+  await hearing(page, ["What is the capital of Ghana?", "Send 20 cedis to 024 412 3456"]);
+  await page.goto("/assist.html");
+  await expect(page.getByText(/can't answer that right now|Accra/)).toBeVisible();
+  // The next request is heard with no tap on the mic.
+  await expect(page.getByText("GH₵20.00 to 0244123456")).toBeVisible({ timeout: 15_000 });
+});

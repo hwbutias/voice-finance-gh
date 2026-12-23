@@ -36,3 +36,18 @@ export function smallTalk(text: string): SmallTalkTopic | null {
 export function soundsTwi(text: string): boolean {
   return /[ɛɔ]|\b(maakye|maaha|maadwo|akwaaba|agoo|medaase|meda|nante|yie|wo ho|te sen|din de|boa me|nte ase|yoo)\b/i.test(text);
 }
+
+const ENGLISH = new Set(
+  "the a an is are was were be been am i you he she it we they my your his her its our their this that these those of to in on at for with from by and or but not no yes do does did have has had can will would should could what which who when where why how there here all any some more most very just about into over than then so if as up out me him them us please thank thanks sorry okay ok".split(" "),
+);
+
+/**
+ * Clearly English (an AI answer, an untranslated line): at least a third of the words are
+ * common English words. Twi replies, even ones with no ɛ or ɔ, aren't.
+ */
+export function looksEnglish(text: string): boolean {
+  if (/[ɛɔƐƆ]/.test(text)) return false;
+  const words = text.toLowerCase().match(/[a-z']+/g) ?? [];
+  if (words.length < 3) return false;
+  return words.filter((w) => ENGLISH.has(w)).length / words.length >= 1 / 3;
+}
