@@ -11,11 +11,11 @@ export function christmasSeason(now: Date = new Date()): boolean {
 }
 
 /** The app's own opening plays once a day (the pop-up plays it each time the power button opens it). */
-export function openingDueToday(now: Date = new Date(), store: Pick<Storage, "getItem" | "setItem"> = localStorage): boolean {
+export function openingDueToday(now: Date = new Date(), store: Pick<Storage, "getItem" | "setItem"> = localStorage, key = "christmasOpening"): boolean {
   if (!christmasSeason(now)) return false;
   const today = `${now.getFullYear()}-${now.getMonth() + 1}-${now.getDate()}`;
-  if (store.getItem("christmasOpening") === today) return false;
-  store.setItem("christmasOpening", today);
+  if (store.getItem(key) === today) return false;
+  store.setItem(key, today);
   return true;
 }
 

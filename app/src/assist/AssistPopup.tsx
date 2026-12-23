@@ -13,7 +13,7 @@ import { handleWords, type AssistOutcome } from "./assist";
 import { isEcho } from "../voice/session";
 import { looksEnglish } from "../voice/smalltalk";
 import { LIVE } from "../live";
-import { christmasSeason, festiveWanted } from "../festive/christmas";
+import { christmasSeason, festiveWanted, openingDueToday } from "../festive/christmas";
 import { ChristmasOpening } from "../festive/ChristmasOpening";
 import { CardSparkles, Glow } from "./Glow";
 import { playSparkle } from "./sparkle";
@@ -41,6 +41,8 @@ export function AssistPopup() {
   // Which language it listens in: the app's (EN or TWI), switchable here too (saved for the app).
   const [lang, setLang] = useState<"en" | "tw">(() => (localStorage.getItem("lang") === "tw" ? "tw" : "en"));
   const langRef = useRef(lang);
+  const turn = useRef(0);
+  const pending = useRef<Promise<unknown> | null>(null);
   langRef.current = lang;
   const [shown, setShown] = useState<"en" | "tw">(lang);
   const w = WORDS[shown];
@@ -61,8 +63,15 @@ export function AssistPopup() {
   /** The answer being read aloud (null when quiet). */
   const speakingNow = useRef<string | null>(null);
   const [speaking, setSpeaking] = useState(false);
-  /** Christmas: the opening plays each time the power button opens the pop-up; the mic waits for it. */
-  const [opening, setOpening] = useState(() => festiveWanted() && (christmasSeason() || new URLSearchParams(location.search).get("festive") === "1"));
+  /**
+   * Christmas: the opening plays the first time the power button opens the pop-up each day; every
+   * other time the mic opens at once (the carol before each request kept people from talking).
+   */
+  const [opening, setOpening] = useState(() => {
+    if (!festiveWanted()) return false;
+    const asked = new URLSearchParams(location.search).get("festive") === "1";
+    return asked || openingDueToday(new Date(), localStorage, "christmasOpeningPopup");
+  });
   const begin = useRef<() => void>(() => {});
   /** The card appears with its sparkle (and, out of the Christmas opening, a soft chord); then the mic opens. */
   const appear = (afterOpening = false) => {
@@ -84,7 +93,7 @@ export function AssistPopup() {
     if (signedIn && consent && !started.current) {
       started.current = true;
       begin.current = () => {
-        if (lang === "tw") void Promise.race([status, new Promise((r) => setTimeout(r, 3000))]).then(() => listen());
+        if (langRef.current === "tw") void Promise.race([status, new Promise((r) => setTimeout(r, 3000))]).then(() => listen());
         else void listen();
       };
       if (!opening) appear();
@@ -112,6 +121,8 @@ export function AssistPopup() {
   async function listen(echo: string | null = null, auto = false) {
     if (listening.current) return;
     listening.current = true;
+    // A newer listen (e.g. after switching EN | TWI) makes this one's late answer stale.
+    const mine = ++turn.current;
     if (!echo) voice.stop();
     setNote(null);
     // The last words stay on screen until new ones are heard.
@@ -120,7 +131,8 @@ export function AssistPopup() {
     // Twi listening (Khaya, through our server) when the app is set to Twi; the phone's otherwise.
     const input = langRef.current === "tw" && twi.current ? twi.current : english.current;
     let cut = false;
-    const result = await input.listen((partial) => {
+    const heardNow = input.listen((partial) => {
+      if (mine !== turn.current) return;
       if (echo && isEcho(partial, echo)) return;
       if (echo && !cut) {
         cut = true;
@@ -129,6 +141,9 @@ export function AssistPopup() {
       }
       setHeard(partial);
     });
+    pending.current = heardNow;
+    const result = await heardNow;
+    if (mine !== turn.current) return;
     listening.current = false;
     if (echo && (!result.ok || isEcho(result.text, echo))) {
       // Nothing (or only its own voice) while it talked: listen again when the reply ends.
@@ -222,9 +237,16 @@ export function AssistPopup() {
                     setLang(l);
                     setShown(l);
                     // Listen again, now in that language.
+                    // Stop the old language's listening, wait until it has let go of the mic, then
+                    // listen in the new one. Its late answer is ignored (turn).
+                    const old = pending.current;
                     stopAll();
+                    turn.current++;
                     listening.current = false;
-                    setTimeout(() => void listen(), 150);
+                    setPhase("idle");
+                    void Promise.race([old ?? Promise.resolve(), new Promise((r) => setTimeout(r, 1500))])
+                      .then(() => new Promise((r) => setTimeout(r, 200)))
+                      .then(() => void listen());
                   }}
                 >
                   {l === "en" ? "EN" : "TWI"}

@@ -1059,3 +1059,8 @@ Still to do before real users: publish on Google Play (Play Protect and app-inte
 - Bridge (app/src/native/bridge.ts): canReadMomoSms, momoSmsStatus, startMomoSms, stopMomoSms, onMomoSms, momoSmsHistory. Page events: momo_sms {id, sender, body, at}, momo_sms_status, momo_sms_history {id, status, messages}.
 - The wallet card, parsing (labelled fields only), Activity and the on/off switch are built by the other session (web/server).
 - App icon: owner's choice B (ivory V with a mint dot), from the other session.
+
+## Pop-up: talk after switching EN | TWI; carol once a day (23 Dec 2026)
+
+- Switching language while the pop-up listened: the old listening still held the mic, so Android refused the new one ("doesn't let me talk"), and its late "stopped" could switch the new one off. Now it waits for the old one to let go (at most 1.5 s), then listens in the new language; a late answer from the old one is ignored. e2e test with a recogniser that refuses while busy (fails without the fix).
+- The Christmas opening played the whole carol (~20 s) every time the power button opened the pop-up, so the mic waited each time. Now once a day in the pop-up (its own day mark); every other time it listens at once.

@@ -108,3 +108,58 @@ test("the pop-up switches between English and Twi, and the app keeps the choice"
   expect(await page.evaluate(() => localStorage.getItem("lang"))).toBe("tw");
   await expect(page.getByText("Meretie").or(page.getByText("Mia mic no na kasa")).first()).toBeVisible();
 });
+
+test("switching language while it listens: it listens again in the new one and hears you", async ({ page }) => {
+  // A phone recogniser that lets go of the mic slowly after being stopped (like Android's).
+  await page.addInitScript(() => {
+    localStorage.setItem("voiceConsent", "2026-12-22T00:00:00Z");
+    let n = 0;
+    let busy = false;
+    class SlowRecognition {
+      lang = "";
+      interimResults = false;
+      continuous = false;
+      maxAlternatives = 1;
+      onresult: ((e: unknown) => void) | null = null;
+      onerror: ((e: unknown) => void) | null = null;
+      onend: (() => void) | null = null;
+      first = n++ === 0;
+      start() {
+        // Android refuses a second listen while the first still holds the mic.
+        if (busy) {
+          setTimeout(() => {
+            this.onerror?.({ error: "network" });
+            this.onend?.();
+          }, 20);
+          return;
+        }
+        busy = true;
+        if (this.first) return; // waits for words that never come, until stopped
+        setTimeout(() => {
+          busy = false;
+          this.onresult?.({ results: [Object.assign([{ transcript: "hello there", confidence: 0.9 }], { isFinal: true })] });
+          this.onend?.();
+        }, 300);
+      }
+      abort() {
+        setTimeout(() => {
+          busy = false;
+          this.onerror?.({ error: "aborted" });
+          this.onend?.();
+        }, 700);
+      }
+      stop() {
+        this.abort();
+      }
+    }
+    (window as unknown as Record<string, unknown>).SpeechRecognition = SlowRecognition;
+  });
+  // Twi speech off on this server, so both languages use the stand-in recogniser above.
+  await page.route("**/speech/status", (r) => r.fulfill({ json: { twi: false, twiVoice: false, englishVoice: false } }));
+  await page.goto("/assist.html");
+  await expect(page.getByTestId("popup-lang-en")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByText("Listening")).toBeVisible(); // listening in English
+  await page.getByTestId("popup-lang-tw").click();
+  // The old listening's late "stopped" must not switch the new one off.
+  await expect(page.getByText("hello there").first()).toBeVisible({ timeout: 5000 });
+});
