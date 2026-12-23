@@ -1124,8 +1124,20 @@ export class VoiceSession {
   private async ussdAirtime(run: number, intent: ValidatedIntent): Promise<void> {
     if (intent.amountMinor === null) return this.speak(run, { kind: "need_details", missing: ["amount"] }, "ready");
     const r = intent.recipient;
-    if (r?.type === "contact_name") return this.speak(run, { kind: "ussd_need_number" }, "ready");
-    const national = r?.type === "phone_number" ? r.national : null;
+    let national = r?.type === "phone_number" ? r.national : null;
+    // "Buy 5 cedis airtime for Ama": a saved recipient, else the phone's contacts (and SIM).
+    if (r?.type === "contact_name") {
+      const saved = this.recipients.byNickname(r.name) ?? this.recipients.saved().find((s) => s.registeredName.toLowerCase() === r.name.trim().toLowerCase()) ?? null;
+      national = saved?.national ?? null;
+      if (national === null) {
+        const found = await this.searchContacts(r.name);
+        this.check(run);
+        if (found?.status === "no_permission") return this.speak(run, { kind: "contacts_denied", name: r.name }, "ready");
+        if (found?.matches.length === 1) national = found.matches[0]!.national;
+        else if (found?.status === "ok" && found.matches.length === 0) return this.speak(run, { kind: "contact_not_found", name: r.name }, "ready");
+      }
+      if (national === null) return this.speak(run, { kind: "ussd_need_number" }, "ready");
+    }
     if (await this.overLimit(run, intent.amountMinor)) return;
     const airtime = { amount: intent.amountMinor, national };
     const repeatOf = await this.sameRecently("airtime", national, intent.amountMinor);
@@ -1235,6 +1247,26 @@ export class VoiceSession {
     return true;
   }
 
+  /**
+   * The phone's contacts (and SIM) for a name. Family words are searched the way people save them:
+   * "mum" also finds "Mummy", "Mother" or "Maame". Undefined when there's no phone book here.
+   */
+  private async searchContacts(name: string): Promise<{ status: "ok" | "no_permission" | "unavailable"; matches: PhoneContactMatch[] } | undefined> {
+    if (!this.phoneContacts) return undefined;
+    const bare = name.trim().toLowerCase().replace(/^(?:my|me|wo)\s+/, "").replace(/'s$/, "");
+    const asSaid = name.trim().replace(/^(?:my|me|wo)\s+/i, "");
+    const words = isRelation(bare) ? (RELATION_NAMES.find((g) => g.includes(bare)) ?? [bare]) : [asSaid];
+    const matches: PhoneContactMatch[] = [];
+    let status: "ok" | "no_permission" | "unavailable" = "unavailable";
+    for (const w of words) {
+      const found = await this.phoneContacts(w);
+      if (found.status === "no_permission") return { status: "no_permission", matches: [] };
+      if (found.status === "ok") status = "ok";
+      matches.push(...found.matches);
+    }
+    return { status, matches: uniqueContacts(matches) };
+  }
+
   /** Someone to call: a number said, a saved recipient, or one of the phone's contacts (Android app). */
   private async callWords(run: number, call: NonNullable<ReturnType<typeof callIn>>): Promise<void> {
     if ("national" in call) return this.speak(run, { kind: "call", name: null, national: call.national }, "ready", { call: { national: call.national, name: null } });
@@ -1242,8 +1274,8 @@ export class VoiceSession {
     const bare = words.replace(/^(?:my|me|wo)\s+/, "");
     const saved = this.recipients.byNickname(call.name) ?? this.recipients.byNickname(bare) ?? this.recipients.saved().find((s) => s.registeredName.toLowerCase() === bare) ?? null;
     if (saved) return this.speak(run, { kind: "call", name: saved.nickname ?? saved.registeredName, national: saved.national }, "ready", { call: { national: saved.national, name: saved.nickname ?? saved.registeredName } });
-    if (this.phoneContacts && !isRelation(words)) {
-      const found = await this.phoneContacts(bare);
+    if (this.phoneContacts) {
+      const found = (await this.searchContacts(bare))!;
       this.check(run);
       if (found.status === "no_permission") return this.speak(run, { kind: "contacts_denied", name: call.name }, "ready");
       if (found.status === "ok") {
@@ -1380,13 +1412,20 @@ export class VoiceSession {
       national = saved?.national ?? null;
       // "my sister", "my landlord": nobody is saved under that word in a phone book, so ask who,
       // and let the next short answer ("Ama", "024 123 4567") complete this same send.
+      // "Send 20 to Mum": the phone book first (people save "Mummy", "Dad"); ask who only if it isn't there.
+      if (national === null && isRelation(words) && this.phoneContacts && intent.amountMinor !== null) {
+        const found = (await this.searchContacts(words))!;
+        this.check(run);
+        if (found.matches.length === 1) national = found.matches[0]!.national;
+        else if (found.matches.length > 1) return this.pickForUssd(run, r.name, found.matches, { amount: intent.amountMinor, reference: noteFrom(intent.reference) });
+      }
       if (national === null && isRelation(words)) {
         this.followUp = { words: withoutRelation(this.lastWords, words), missing: intent.amountMinor === null ? ["amount", "recipient"] : ["recipient"] };
         return this.speak(run, { kind: "who_is", relation: words }, "ready");
       }
       // Not saved here: the phone's own contacts (Android app), searched on the phone.
       if (national === null && this.phoneContacts && intent.amountMinor !== null) {
-        const found = await this.phoneContacts(r.name);
+        const found = (await this.searchContacts(r.name))!;
         this.check(run);
         if (found.status === "no_permission") return this.speak(run, { kind: "contacts_denied", name: r.name }, "ready");
         if (found.status === "ok") {
@@ -2216,6 +2255,18 @@ const RELATIONS = new Set([
   "wife", "husband", "son", "daughter", "auntie", "aunty", "aunt", "uncle", "cousin", "nephew", "niece", "grandma", "grandmother", "grandpa", "grandfather", "nana",
   "landlord", "landlady", "friend", "boss", "pastor", "girlfriend", "boyfriend", "babe", "baby", "fiancee", "fiance", "nuabaa", "nuabarima", "wofa", "sewaa",
 ]);
+
+/** How people save family in their phone book: "mum" is also searched as "Mummy", "Mother", "Maame"… */
+const RELATION_NAMES: string[][] = [
+  ["mum", "mom", "mummy", "mommy", "mother", "mama", "maame"],
+  ["dad", "daddy", "father", "papa", "dada"],
+  ["sister", "sis", "sista"],
+  ["brother", "bro"],
+  ["wife", "husband", "babe", "baby"],
+  ["auntie", "aunty", "aunt"],
+  ["grandma", "grandmother", "nana"],
+  ["grandpa", "grandfather"],
+];
 
 /** A word for who someone is to you ("sister", "landlord"), not their name. */
 export function isRelation(words: string): boolean {

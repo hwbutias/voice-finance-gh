@@ -57,6 +57,12 @@ type Props = {
   home?: { onNewChat: () => void; listenNow: boolean; onListened: () => void };
 };
 
+/**
+ * Replies read aloud, menus dialled and calls opened, kept outside the screen: going to Activity or
+ * Home and back to the chat shows them again but never repeats them (a balance check runs only when asked).
+ */
+const done = new WeakSet<object>();
+
 export function VoiceScreen({ session, t, language, onClose, startTyping = false, voiceOut, hideBalances = false, onOpenBills, onOpenCash, onOpenRule, onOpenRuleControl, onOpenInsights, onOpenSafety, onOpenNetworks, home }: Props) {
   const state = useSyncExternalStore(session.subscribe, session.getState);
   const { phase } = state;
@@ -144,7 +150,10 @@ export function VoiceScreen({ session, t, language, onClose, startTyping = false
     relistenRef.current();
   }, [phase]);
   useEffect(() => {
-    if (!canSpeak || muted || latest?.from !== "assistant" || spoken.current === latest) return;
+    if (!latest || done.has(latest)) return;
+    // Seen now: coming back to the chat later never reads it again.
+    done.add(latest);
+    if (!canSpeak || muted || latest.from !== "assistant" || spoken.current === latest) return;
     spoken.current = latest;
     // Said in Twi when the person used Twi and there's a Twi voice; otherwise in the app's language.
     const say = latest.lang === "tw" && voiceOut?.canSpeak?.("tw") ? "tw" : language;
@@ -176,8 +185,9 @@ export function VoiceScreen({ session, t, language, onClose, startTyping = false
   const [nativeRun, setNativeRun] = useState<{ handoff: UssdHandoff; update: UssdUpdate } | null>(null);
   useEffect(() => {
     const h = state.ussd;
-    if (!h || opened.current === h) return;
+    if (!h || opened.current === h || done.has(h)) return;
     opened.current = h;
+    done.add(h);
     // Cash happens with an agent: nothing is dialled by itself (the card's button opens the menu if needed).
     if (h.purpose === "cash_out" || h.purpose === "cash_in") return;
     const speakOut = canSpeak && !muted;
@@ -214,8 +224,9 @@ export function VoiceScreen({ session, t, language, onClose, startTyping = false
   const calledFor = useRef<unknown>(null);
   useEffect(() => {
     const c = state.call;
-    if (!c || calledFor.current === c) return;
+    if (!c || calledFor.current === c || done.has(c)) return;
     calledFor.current = c;
+    done.add(c);
     if (!onAndroid()) return;
     const activation = (navigator as Navigator & { userActivation?: { isActive: boolean } }).userActivation;
     if (!inNativeApp() && activation && !activation.isActive) return;
@@ -360,6 +371,9 @@ export function VoiceScreen({ session, t, language, onClose, startTyping = false
       const amount = payment.amountMinor !== null ? ` ${formatCedis(pesewas(payment.amountMinor))}` : "";
       return void session.payFromPhoto(payment, payment.to === "number" ? c.photoPay(payment.national, amount) : c.photoMerchant(payment.merchant, amount));
     }
+    // A shop or restaurant receipt (Melcom, a chop bar): a total, but no biller, account, MoMo number
+    // or merchant ID. Say what was read and ask who to pay, never guess a payee.
+    if (!bill.biller && !bill.account && bill.amountMinor !== null) return void session.say(c.scanNoPayee(formatCedis(pesewas(bill.amountMinor))));
     const request = billRequest(bill);
     if (request) void session.ask(request);
     else void session.say(c.scanUnreadable);

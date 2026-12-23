@@ -625,6 +625,15 @@ test.describe("inside the Android app", () => {
     await expect(page.getByTestId("ussd-computer")).toHaveCount(0);
     await expect(page.getByText(/some iPhones/)).toHaveCount(0);
     await expect(page.getByTestId("get-android-app")).toHaveCount(0);
+    // Going to Activity and back to the chat shows the answer again, but never dials or reads it again.
+    const saidBefore = phone.said.length;
+    await page.getByRole("button", { name: "Activity", exact: true }).first().click();
+    await page.getByRole("button", { name: "Chat", exact: true }).first().click();
+    await expect(page.getByText("Checking your airtime with MTN…")).toBeVisible();
+    await page.waitForTimeout(600);
+    const after = await page.evaluate(() => (window as unknown as { __phone: { said: string[]; asked: string[] } }).__phone);
+    expect(after.asked).toEqual(["*124#"]);
+    expect(after.said.length).toBe(saidBefore);
   });
 });
 
@@ -738,6 +747,14 @@ test("on the website, a photo of a shop receipt with a MoMo number becomes a sen
   await check.getByRole("button", { name: "Cancel" }).click();
   await page.getByTestId("bill-photo-input").setInputFiles(join(dirname(fileURLToPath(import.meta.url)), "fixtures/ecg-bill.png"));
   await expect(page.getByTestId("ussd-confirm")).toContainText("01234567890", { timeout: 90_000 });
+});
+
+test("on the website, a supermarket receipt with only a total says the total and asks who to pay (no payee guessed)", async ({ page }) => {
+  test.setTimeout(120_000);
+  await signInLive(page, THIRD_PHONE);
+  await page.getByTestId("bill-photo-input").setInputFiles(join(dirname(fileURLToPath(import.meta.url)), "fixtures/shop-total-only.png"));
+  await expect(page.getByText(/I can see a total of GH₵164\.00, but not who to pay/)).toBeVisible({ timeout: 90_000 });
+  await expect(page.getByTestId("ussd-confirm")).toHaveCount(0);
 });
 
 test.describe("on an Android phone", () => {

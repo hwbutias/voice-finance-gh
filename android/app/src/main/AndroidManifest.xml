@@ -10,6 +10,9 @@
     <uses-permission android:name="android.permission.READ_PHONE_STATE" />
     <!-- Hear the person (the phone's own speech recognition). -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- The mic keeps working while a network's menu covers the app (a notice shows meanwhile). -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <!-- "Send Ama 20 cedis": the spoken name is searched in the phone's contacts, on the phone. -->
     <uses-permission android:name="android.permission.READ_CONTACTS" />
     <!-- PIN privacy (ScreenGuard): hide other apps' pop-ups over ours, and know when the screen is being recorded. No prompts. -->
@@ -93,6 +96,11 @@
                 <action android:name="android.service.quicksettings.action.QS_TILE" />
             </intent-filter>
         </service>
+
+        <service
+            android:name=".MicService"
+            android:exported="false"
+            android:foregroundServiceType="microphone" />
 
         <service
             android:name=".UssdService"

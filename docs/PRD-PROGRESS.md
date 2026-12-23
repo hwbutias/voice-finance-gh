@@ -1009,3 +1009,15 @@ Still to do before real users: publish on Google Play (Play Protect and app-inte
 - **Menu bar:** a slim bar with a dot under the screen you're on.
 - **Light mode** uses warm ivory with the same type.
 - **Result:** docs/previews/luxury-applied.png.
+
+## 0.4.3: talk over the menus, contacts, no repeats
+
+- **Talk over the menu:** the phone listens while it reads a network menu's options aloud, so you can cut in with your choice. Words it has just said are ignored as its own echo.
+- **Mic over the menu:** Android mutes the mic of an app hidden behind a network's menu, which caused the "I didn't get that" loop. During a guided menu, a "Listening for your menu choice" notice now keeps the mic on. It stops when the menu ends, or after 5 minutes at most.
+- **Contacts:**
+  - SIM card contacts are searched too.
+  - Full names match in either order ("Kofi Boateng", "Boateng Kofi").
+  - "Send to Mum" first searches the names people save family under (Mummy, Mother, Maame…), and asks "who is your mum?" only if none is found.
+  - "Buy airtime for Ama" finds Ama's number in contacts.
+- **No repeats:** going to another screen and back to the chat never re-runs a menu (for example an airtime check), and never reads a reply aloud again.
+- **Shop receipts with only a total** (supermarket, restaurant): the app says the total and asks whom to pay. It never guesses a payee.

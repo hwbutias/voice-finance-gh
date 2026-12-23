@@ -168,12 +168,24 @@ public class MainActivity extends Activity implements UssdSession.Listener {
             if (ttsReady) emit(event("voices"));
         });
         tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
-            @Override public void onStart(String id) {}
+            @Override public void onStart(String id) { spokenAt = 0; }
+            /** Where the voice is in the text: words heard that it has only just said are its own echo. */
+            @Override public void onRangeStart(String id, int start, int end, int frame) { spokenAt = end; }
             @Override public void onDone(String id) {
-                if (GUIDE.equals(id)) { main.post(MainActivity.this::listenForChoice); return; }
+                main.post(() -> speaking = null);
+                if (GUIDE.equals(id)) { main.post(() -> { if (!guideListening) listenForChoice(); }); return; }
                 emit(event("tts").putSafe("id", id).putSafe("event", "end"));
             }
-            @Override public void onError(String id) { emit(event("tts").putSafe("id", id).putSafe("event", "end")); }
+            @Override public void onError(String id) {
+                main.post(() -> speaking = null);
+                emit(event("tts").putSafe("id", id).putSafe("event", "end"));
+            }
+            /** Stopped early (talked over, or the page stopped it): the page's reply is over. */
+            @Override public void onStop(String id, boolean interrupted) {
+                main.post(() -> speaking = null);
+                if (GUIDE.equals(id)) { main.post(() -> { if (!guideListening) listenForChoice(); }); return; }
+                emit(event("tts").putSafe("id", id).putSafe("event", "end").putSafe("error", "interrupted"));
+            }
         });
         if (!assist) UssdSession.setListener(this);
 
@@ -494,6 +506,10 @@ public class MainActivity extends Activity implements UssdSession.Listener {
     // ---- guided USSD steps: read the options out, listen for the choice --------------------------
 
     private static final String GUIDE = "guide";
+    /** The guided prompt being read right now (null when quiet), and how far the voice has got in it. */
+    private volatile String speaking;
+    private volatile int spokenAt;
+    private boolean guideListening;
     private static final java.util.regex.Pattern READ_THEM = java.util.regex.Pattern.compile(
         "\\b(read|options|choices|repeat|what are|kenkan|san ka)\\b", java.util.regex.Pattern.CASE_INSENSITIVE);
     private SpeechRecognizer guideRecognizer;
@@ -518,7 +534,13 @@ public class MainActivity extends Activity implements UssdSession.Listener {
             : UssdDriver.withoutPinQuestion(screen) + ". " + s.words.answer;
         if (s.speak && ttsReady) {
             tts.setLanguage(Locale.UK);
-            tts.speak(SpokenMoney.say(say), TextToSpeech.QUEUE_FLUSH, null, GUIDE);
+            // Listen while it speaks, so the person can answer or cut in at once (even in the middle of
+            // the options). What the voice has only just said is its own echo and is never the answer.
+            String text = SpokenMoney.say(say);
+            speaking = text;
+            spokenAt = 0;
+            tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, GUIDE);
+            listenForChoice();
         } else {
             listenForChoice();
         }
@@ -541,22 +563,44 @@ public class MainActivity extends Activity implements UssdSession.Listener {
                 @Override public void onBufferReceived(byte[] b) {}
                 @Override public void onEndOfSpeech() {}
                 @Override public void onEvent(int t, Bundle b) {}
-                @Override public void onPartialResults(Bundle b) {}
+                @Override public void onPartialResults(Bundle b) {
+                    ArrayList<String> heard = b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+                    String now = speaking;
+                    if (now != null && heard != null && !heard.isEmpty() && !BargeIn.recentEcho(heard.get(0), now, spokenAt)) {
+                        speaking = null;
+                        tts.stop();
+                    }
+                }
                 @Override public void onResults(Bundle b) {
+                    guideListening = false;
                     ArrayList<String> heard = b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
                     String said = heard == null || heard.isEmpty() ? "" : heard.get(0);
+                    // Only the voice coming back through the speaker (while it still talks): keep listening.
+                    String now = speaking;
+                    if (now != null && !said.isEmpty() && BargeIn.recentEcho(said, now, spokenAt)) {
+                        listenForChoice();
+                        return;
+                    }
                     // "Read them", "what are the options", "repeat": the options aloud, then listen again.
                     if (guideScreen != null && READ_THEM.matcher(said).find()) { guideChoice(guideScreen, false, true); return; }
                     afterChoice(UssdService.choose(said));
                 }
-                @Override public void onError(int error) { afterChoice(UssdService.choose("")); }
+                @Override public void onError(int error) {
+                    guideListening = false;
+                    // Timed out while the prompt was still playing: listen again instead of saying "sorry".
+                    if (speaking != null) { listenForChoice(); return; }
+                    if (error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY) { main.postDelayed(MainActivity.this::listenForChoice, 300); return; }
+                    afterChoice(UssdService.choose(""));
+                }
             });
         }
         Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
         i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
         i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en-GH");
         i.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
+        i.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
         try {
+            guideListening = true;
             guideRecognizer.startListening(i);
         } catch (RuntimeException e) {
             afterChoice(UssdService.choose(""));
@@ -744,6 +788,8 @@ public class MainActivity extends Activity implements UssdSession.Listener {
                     withCall(() -> {
                         UssdSession started = UssdSession.start(id, plan, words, speak, speakResult, readOnly, runner);
                         started.guided = runner == null && !readOnly && guided;
+                        // Spoken choices over the menu: keep the mic on while the menu covers the app.
+                        if (started.guided && granted(Manifest.permission.RECORD_AUDIO)) MicService.start(MainActivity.this);
                         Map<String, String> detail = new HashMap<>();
                         if (runner != null) detail.put("clientTxnId", runner.getIntent().getClientTxnId());
                         call(code, () -> onUssdDetail(id, "filling", null, detail), () -> {

@@ -25,6 +25,13 @@ class PhoneContactsTest {
         assertTrue(PhoneContacts.nameMatches("Ama Mensah", "ama"))
         assertTrue(PhoneContacts.nameMatches("Auntie Ama", "Ama"))
         assertTrue(PhoneContacts.nameMatches("Mensah, Ama (work)", "ama"))
+        // A full name, in either order, or with a short surname.
+        assertTrue(PhoneContacts.nameMatches("Kofi Boateng", "Kofi Boateng"))
+        assertTrue(PhoneContacts.nameMatches("Kofi Boateng", "boateng kofi"))
+        assertTrue(PhoneContacts.nameMatches("Kofi Boateng", "kofi b"))
+        assertFalse(PhoneContacts.nameMatches("Kofi Mensah", "kofi boateng"))
+        // Names people save family under.
+        assertTrue(PhoneContacts.nameMatches("Mummy ❤", "mum"))
         assertFalse(PhoneContacts.nameMatches("Kwame Boateng", "ama"))
         assertFalse(PhoneContacts.nameMatches("Ama Mensah", " "))
     }

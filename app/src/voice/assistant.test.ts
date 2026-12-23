@@ -680,6 +680,23 @@ describe("no payment partner: the person's own MTN menu (USSD)", () => {
       expect(last(denied.voice)).toEqual({ kind: "contacts_denied", name: "Ama" });
     });
 
+    it("'send to Mum': the phone book is searched the way people save family (Mummy, Mother…) before asking who", async () => {
+      const asked: string[] = [];
+      const fn: PhoneContactLookup = async (name) => (asked.push(name), name === "mummy" ? { status: "ok", matches: [{ name: "Mummy ❤", national: "0244111222" }] } : { status: "ok", matches: [] });
+      const { voice } = make({ ok: true, draft: draft({ source_account_id: null, recipient: { type: "contact_name", name: "my mum" } }) }, { phoneContacts: fn });
+      await voice.ask("Send 20 cedis to my mum");
+      expect(asked).toContain("mum");
+      expect(asked).toContain("mummy");
+      expect(last(voice)).toMatchObject({ kind: "ussd_confirm", handoff: { send: { national: "0244111222", amount: 2000 } } });
+    });
+
+    it("'buy airtime for Ama': her number comes from the phone's contacts, then the usual confirm", async () => {
+      const { fn } = lookup({ status: "ok", matches: [{ name: "Ama Mensah", national: "0558800487" }] });
+      const { voice } = make({ ok: true, draft: draft({ intent: "airtime_purchase", amount_minor: 500, source_account_id: null, recipient: { type: "contact_name", name: "Ama" } }) }, { phoneContacts: fn });
+      await voice.ask("Buy 5 cedis airtime for Ama");
+      expect(last(voice)).toMatchObject({ kind: "ussd_confirm", handoff: { purpose: "airtime", airtime: { national: "0558800487", amount: 500 } } });
+    });
+
     it("an app without contact search falls back to asking for the number", async () => {
       const { voice } = make(ama, { phoneContacts: lookup({ status: "unavailable", matches: [] }).fn });
       await voice.ask("Send Ama 20 cedis");

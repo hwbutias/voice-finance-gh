@@ -6,4 +6,6 @@
     <string name="talk_short">Talk</string>
     <string name="talk_long">Talk to Voice Finance</string>
     <string name="talk_tile">Voice Finance</string>
+    <string name="menu_voice_channel">Voice over network menus</string>
+    <string name="menu_voice_notice">Listening for your menu choice</string>
 </resources>

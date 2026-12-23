@@ -23,13 +23,20 @@ object PhoneContacts {
         return if (d.length == 10 && d[0] == '0' && (d[1] == '2' || d[1] == '5')) d else null
     }
 
-    /** "ama" matches "Ama Mensah" and "Auntie Ama" (a word starts with it), not "Kwame". */
+    private val WORD = Regex("[\\s.,'\\-()_/]+")
+
+    /**
+     * "ama" matches "Ama Mensah" and "Auntie Ama" (a word starts with it), not "Kwame". Several words
+     * ("Kofi Boateng", "Boateng Kofi") match when each one starts a word of the saved name.
+     */
     @JvmStatic
     fun nameMatches(displayName: String, spoken: String): Boolean {
         val q = spoken.trim().lowercase(Locale.ROOT)
         if (q.isEmpty()) return false
         val name = displayName.lowercase(Locale.ROOT)
-        return name == q || name.split(Regex("[\\s.,'\\-()]+")).any { it.isNotEmpty() && it.startsWith(q) }
+        if (name == q) return true
+        val words = name.split(WORD).filter { it.isNotEmpty() }
+        return q.split(WORD).filter { it.isNotEmpty() }.all { part -> words.any { it.startsWith(part) } }
     }
 
     /** Keeps Ghana mobile numbers, one per name and number, at most [MAX]. */
@@ -49,10 +56,39 @@ object PhoneContacts {
     private fun likeArg(spoken: String): String =
         "%" + spoken.trim().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
 
-    /** Queries the phone's contacts (needs READ_CONTACTS). Call off the main thread. */
+    /**
+     * Queries the phone's contacts, then the SIM card's own phone book if the phone has nothing
+     * (needs READ_CONTACTS). Call off the main thread.
+     */
     @JvmStatic
     fun search(resolver: ContentResolver, spoken: String): List<Pair<String, String>> {
         if (spoken.isBlank()) return emptyList()
+        val found = pick(phoneRows(resolver, spoken), spoken)
+        return found.ifEmpty { pick(simRows(resolver), spoken) }
+    }
+
+    /** The SIM card's phone book (contacts saved on the SIM, not in the phone). Empty where the phone doesn't offer it. */
+    private fun simRows(resolver: ContentResolver): List<Pair<String, String>> {
+        val rows = ArrayList<Pair<String, String>>()
+        for (uri in listOf("content://icc/adn", "content://icc/adn/subId/1", "content://icc/adn/subId/2")) {
+            try {
+                resolver.query(android.net.Uri.parse(uri), null, null, null, null)?.use { c ->
+                    val nameCol = c.getColumnIndex("name")
+                    val numberCol = c.getColumnIndex("number")
+                    while (c.moveToNext() && rows.size < 500) {
+                        val name = if (nameCol >= 0) c.getString(nameCol) else null
+                        val number = if (numberCol >= 0) c.getString(numberCol) else null
+                        if (!name.isNullOrBlank() && !number.isNullOrBlank()) rows.add(name to number)
+                    }
+                }
+            } catch (e: Exception) {
+                // No SIM, or this phone keeps the SIM book elsewhere: nothing from it.
+            }
+        }
+        return rows
+    }
+
+    private fun phoneRows(resolver: ContentResolver, spoken: String): List<Pair<String, String>> {
         val rows = ArrayList<Pair<String, String>>()
         val projection = arrayOf(
             ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
@@ -62,7 +98,7 @@ object PhoneContacts {
             ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
             projection,
             "${ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME} LIKE ? ESCAPE '\\'",
-            arrayOf(likeArg(spoken)),
+            arrayOf(likeArg(spoken.trim().split(WORD).firstOrNull { it.isNotEmpty() } ?: spoken)),
             "${ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME} ASC",
         )?.use { c ->
             val nameCol = c.getColumnIndex(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME)
@@ -74,6 +110,6 @@ object PhoneContacts {
                 if (name != null && number != null) rows.add(name to number)
             }
         }
-        return pick(rows, spoken)
+        return rows
     }
 }
