@@ -15,6 +15,10 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <!-- "Send Ama 20 cedis": the spoken name is searched in the phone's contacts, on the phone. -->
     <uses-permission android:name="android.permission.READ_CONTACTS" />
+    <!-- Wallet linking (only after the person turns it on in the app): new MoMo messages, and on
+         request the last 30 days. Only MoMo senders are taken; every other SMS is ignored. -->
+    <uses-permission android:name="android.permission.RECEIVE_SMS" />
+    <uses-permission android:name="android.permission.READ_SMS" />
     <!-- PIN privacy (ScreenGuard): hide other apps' pop-ups over ours, and know when the screen is being recorded. No prompts. -->
     <uses-permission android:name="android.permission.HIDE_OVERLAY_WINDOWS" />
     <uses-permission android:name="android.permission.DETECT_SCREEN_RECORDING" />
@@ -114,5 +118,14 @@
                 android:name="android.accessibilityservice"
                 android:resource="@xml/ussd_service" />
         </service>
+        <!-- New SMS: passes on MoMo messages only, and only while turned on (sms/MomoSmsReceiver.kt). -->
+        <receiver
+            android:name=".sms.MomoSmsReceiver"
+            android:exported="true"
+            android:permission="android.permission.BROADCAST_SMS">
+            <intent-filter>
+                <action android:name="android.provider.Telephony.SMS_RECEIVED" />
+            </intent-filter>
+        </receiver>
     </application>
 </manifest>

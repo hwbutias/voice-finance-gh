@@ -1,6 +1,6 @@
 /** The Android app bridge: Web Speech on top of the phone, and USSD hand-offs, with a stand-in phone. */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { canFindPhoneContacts, cedisForMenu, findPhoneContacts, installNative, runNativeUssd, type NativeApi, type UssdUpdate } from "./bridge";
+import { canFindPhoneContacts, canReadMomoSms, momoSmsHistory, momoSmsStatus, onMomoSms, startMomoSms, stopMomoSms, cedisForMenu, findPhoneContacts, installNative, runNativeUssd, type NativeApi, type UssdUpdate } from "./bridge";
 import type { UssdHandoff } from "../voice/ussd";
 import { pesewas } from "../../../src/money.js";
 
@@ -257,5 +257,49 @@ describe("the phone's contacts", () => {
     const { w } = fakePhone();
     w.VFNative.findContacts = () => {};
     expect(await findPhoneContacts("Ama", 20)).toEqual({ status: "unavailable", matches: [] });
+  });
+});
+
+describe("MoMo messages (wallet linking)", () => {
+  it("turned on in the app; new messages, and the last 30 days on request", async () => {
+    const { w, calls, emit } = fakePhone();
+    w.VFNative.momoSmsStatus = () => "off";
+    w.VFNative.momoSmsStart = (id: string) => void calls.push(["momoSmsStart", id]);
+    w.VFNative.momoSmsReady = () => void calls.push(["momoSmsReady"]);
+    w.VFNative.momoSmsStop = () => void calls.push(["momoSmsStop"]);
+    w.VFNative.momoHistory = (id: string) => void calls.push(["momoHistory", id]);
+    expect(canReadMomoSms()).toBe(true);
+    expect(momoSmsStatus()).toBe("off");
+
+    const on = startMomoSms();
+    emit({ type: "momo_sms_status", id: calls.find((c) => c[0] === "momoSmsStart")![1], status: "on" });
+    expect(await on).toBe("on");
+
+    const got: unknown[] = [];
+    const off = onMomoSms((m) => got.push(m));
+    expect(calls.some((c) => c[0] === "momoSmsReady")).toBe(true);
+    emit({ type: "momo_sms", id: "momo1", sender: "MobileMoney", body: "Payment made for GHS 20.00", at: 1766480000000 });
+    expect(got).toEqual([{ id: "momo1", sender: "MobileMoney", body: "Payment made for GHS 20.00", at: 1766480000000 }]);
+    off();
+
+    const history = momoSmsHistory();
+    emit({ type: "momo_sms_history", id: calls.find((c) => c[0] === "momoHistory")![1], status: "ok", messages: [{ sender: "MobileMoney", body: "Cash In GHS 50.00", at: 1 }, { bad: true }] });
+    expect(await history).toEqual({ status: "ok", messages: [{ sender: "MobileMoney", body: "Cash In GHS 50.00", at: 1 }] });
+
+    stopMomoSms();
+    expect(calls.some((c) => c[0] === "momoSmsStop")).toBe(true);
+  });
+
+  it("permission refused, or an older app: never a hang", async () => {
+    const { w, calls, emit } = fakePhone();
+    w.VFNative.momoSmsStart = (id: string) => void calls.push(["momoSmsStart", id]);
+    const on = startMomoSms();
+    emit({ type: "momo_sms_status", id: calls.find((c) => c[0] === "momoSmsStart")![1], status: "no_permission" });
+    expect(await on).toBe("no_permission");
+    fakePhone();
+    expect(canReadMomoSms()).toBe(false);
+    expect(momoSmsStatus()).toBe("unavailable");
+    expect(await startMomoSms()).toBe("unavailable");
+    expect(await momoSmsHistory()).toEqual({ status: "unavailable", messages: [] });
   });
 });

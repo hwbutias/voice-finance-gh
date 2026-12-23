@@ -1051,3 +1051,11 @@ Still to do before real users: publish on Google Play (Play Protect and app-inte
 - Profile > About: IntegraFlow Systems Group logo; HerSpace logo (from her site) and a Visit HerSpace link as a credit.
 - Twi: no listening over the app's own Twi voice; clearly English replies use the phone's English voice.
 - 0.4.6 (versionCode 19): new app icon, the pop-up's orb of light on deep navy (docs/previews/app-icon-orb.png). The Christmas opening now lasts the whole first verse of "Joy to the World" on bells (about 20 s; a tap skips it, "Tap to talk now").
+
+## 0.4.7: wallet linking from MoMo messages (phone side) (23 Dec 2026)
+
+- Owner approved reading MoMo transaction SMS (free wallet linking). Android: RECEIVE_SMS (new messages) and READ_SMS (last 30 days, on request), asked for only when the person turns it on in the app.
+- Only MoMo senders are passed on (one allowlist in sms/MomoSms.kt: MobileMoney, Telecel Cash/T-Cash/Vodafone Cash, AT Money/AirtelTigo Money; to be checked against the owner's real messages). Any message mentioning a PIN, OTP or verification code is dropped, even from a MoMo sender. Other SMS never leave Android. Messages that arrive while the app is closed wait on the phone (at most 50) until it opens; turning it off forgets them.
+- Bridge (app/src/native/bridge.ts): canReadMomoSms, momoSmsStatus, startMomoSms, stopMomoSms, onMomoSms, momoSmsHistory. Page events: momo_sms {id, sender, body, at}, momo_sms_status, momo_sms_history {id, status, messages}.
+- The wallet card, parsing (labelled fields only), Activity and the on/off switch are built by the other session (web/server).
+- App icon: owner's choice B (ivory V with a mint dot), from the other session.

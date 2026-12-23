@@ -55,11 +55,12 @@ public class MainActivity extends Activity implements UssdSession.Listener {
     private static final int ASK_CALL = 1;
     private static final int ASK_MIC = 2;
     private static final int ASK_CONTACTS = 3;
+    private static final int ASK_SMS = 4;
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private WebView web;
     private Uri home;
-    private Runnable afterCall, callRefused, afterMic, micRefused, afterContacts, contactsRefused;
+    private Runnable afterCall, callRefused, afterMic, micRefused, afterContacts, contactsRefused, afterSms, smsRefused;
 
     private gh.voicefinance.app.sms.SmsConsent smsConsent;
     private BillScan billScan;
@@ -221,7 +222,10 @@ public class MainActivity extends Activity implements UssdSession.Listener {
             super.onDestroy();
             return;
         }
-        if (!isAssist()) UssdSession.setListener(null);
+        if (!isAssist()) {
+            UssdSession.setListener(null);
+            gh.voicefinance.app.sms.MomoSmsReceiver.Companion.setDeliver(null);
+        }
         smsConsent.release();
         if (recognizer != null) recognizer.destroy();
         if (guideRecognizer != null) guideRecognizer.destroy();
@@ -343,11 +347,38 @@ public class MainActivity extends Activity implements UssdSession.Listener {
         requestPermissions(new String[] {Manifest.permission.READ_CONTACTS}, ASK_CONTACTS);
     }
 
+    /** One SMS permission (RECEIVE_SMS for new MoMo messages, READ_SMS for the last 30 days), asked for when the person turns it on. */
+    private void withSms(String permission, Runnable then, Runnable refused) {
+        if (granted(permission)) { then.run(); return; }
+        afterSms = then;
+        smsRefused = refused;
+        requestPermissions(new String[] {permission}, ASK_SMS);
+    }
+
+    /** A MoMo message, to the page (gh.voicefinance.app.sms.MomoSms decided it may go). */
+    private void emitMomo(String sender, String body, long at) {
+        if (!onOurPage()) return;
+        emit(event("momo_sms").putSafe("id", "momo" + at + "-" + Integer.toHexString((sender + body).hashCode()))
+            .putSafe("sender", sender).putSafe("body", body).putSafe("at", at));
+    }
+
+    /** While the page is open, new MoMo messages go straight to it; those that came while it was closed go now. */
+    private void momoLive() {
+        gh.voicefinance.app.sms.MomoSmsReceiver.Companion.setDeliver((sender, body, at) -> {
+            main.post(() -> emitMomo(sender, body, at));
+            return kotlin.Unit.INSTANCE;
+        });
+        for (kotlin.Triple<String, String, Long> m : gh.voicefinance.app.sms.MomoSms.INSTANCE.takeWaiting(this)) emitMomo(m.getFirst(), m.getSecond(), m.getThird());
+    }
+
     @Override
     public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
         boolean ok = results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED;
         Runnable next;
-        if (code == ASK_CONTACTS) {
+        if (code == ASK_SMS) {
+            next = ok ? afterSms : smsRefused;
+            afterSms = smsRefused = null;
+        } else if (code == ASK_CONTACTS) {
             next = ok ? afterContacts : contactsRefused;
             afterContacts = contactsRefused = null;
         } else {
@@ -817,6 +848,76 @@ public class MainActivity extends Activity implements UssdSession.Listener {
         @JavascriptInterface
         public void smsStop() {
             main.post(() -> smsConsent.stop());
+        }
+
+        // ---- MoMo messages (wallet linking): only after the in-app switch; only MoMo senders ----
+
+        private boolean momoId(String id) { return id != null && id.matches("[A-Za-z0-9_-]{1,40}"); }
+
+        /** "on", "off", or "no_permission" (turned on, but Android's SMS permission was taken away). */
+        @JavascriptInterface
+        public String momoSmsStatus() {
+            if (!gh.voicefinance.app.sms.MomoSms.INSTANCE.isOn(MainActivity.this)) return "off";
+            return granted(Manifest.permission.RECEIVE_SMS) ? "on" : "no_permission";
+        }
+
+        /** The person turned MoMo messages on: Android asks for SMS permission, then new MoMo messages come in. */
+        @JavascriptInterface
+        public void momoSmsStart(String id) {
+            main.post(() -> {
+                if (!onOurPage() || !momoId(id) || isAssist()) return;
+                withSms(Manifest.permission.RECEIVE_SMS, () -> {
+                    gh.voicefinance.app.sms.MomoSms.INSTANCE.setOn(MainActivity.this, true);
+                    UssdLog.i("MoMo SMS", "turned on");
+                    emit(event("momo_sms_status").putSafe("id", id).putSafe("status", "on"));
+                    momoLive();
+                }, () -> emit(event("momo_sms_status").putSafe("id", id).putSafe("status", "no_permission")));
+            });
+        }
+
+        /** Turned off: nothing more is read, and any waiting messages are forgotten. */
+        @JavascriptInterface
+        public void momoSmsStop() {
+            main.post(() -> {
+                if (!onOurPage()) return;
+                gh.voicefinance.app.sms.MomoSms.INSTANCE.setOn(MainActivity.this, false);
+                gh.voicefinance.app.sms.MomoSmsReceiver.Companion.setDeliver(null);
+                UssdLog.i("MoMo SMS", "turned off");
+            });
+        }
+
+        /** The page is ready for MoMo messages: those that came while the app was closed, then new ones live. */
+        @JavascriptInterface
+        public void momoSmsReady() {
+            main.post(() -> {
+                if (!onOurPage() || isAssist() || !gh.voicefinance.app.sms.MomoSms.INSTANCE.isOn(MainActivity.this)) return;
+                momoLive();
+            });
+        }
+
+        /** On request: the last 30 days of MoMo messages (Android asks for READ_SMS first). Only MoMo senders. */
+        @JavascriptInterface
+        public void momoHistory(String id) {
+            main.post(() -> {
+                if (!onOurPage() || !momoId(id) || isAssist() || !gh.voicefinance.app.sms.MomoSms.INSTANCE.isOn(MainActivity.this)) return;
+                withSms(Manifest.permission.READ_SMS, () -> new Thread(() -> {
+                    JSONArray messages = new JSONArray();
+                    try {
+                        for (kotlin.Triple<String, String, Long> m : gh.voicefinance.app.sms.MomoSmsReceiver.Companion.history(getContentResolver(), System.currentTimeMillis())) {
+                            messages.put(new JSONObject().put("sender", m.getFirst()).put("body", m.getSecond()).put("at", m.getThird()));
+                        }
+                    } catch (SecurityException | JSONException e) {
+                        // Permission withdrawn meanwhile: answer with what we have.
+                    }
+                    Event e = event("momo_sms_history").putSafe("id", id).putSafe("status", "ok");
+                    try {
+                        e.put("messages", messages);
+                    } catch (JSONException ignored) {
+                    }
+                    UssdLog.i("MoMo SMS", "history: " + messages.length() + " MoMo message(s)");
+                    emit(e);
+                }).start(), () -> emit(event("momo_sms_history").putSafe("id", id).putSafe("status", "no_permission").putSafe("messages", new JSONArray())));
+            });
         }
 
         /** Opens the code in the phone app without going through the menu. */

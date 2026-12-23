@@ -27,6 +27,15 @@ export type NativeApi = {
   scanBill?(id: string): void;
   /** 0.3.8 and later: open Android's "Digital assistant app" setting. */
   openAssistantSettings?(): void;
+  /** 0.4.7 and later, wallet linking from MoMo messages: "on" | "off" | "no_permission". */
+  momoSmsStatus?(): string;
+  /** Turn MoMo messages on (Android asks for SMS permission): answers with a "momo_sms_status" event. */
+  momoSmsStart?(id: string): void;
+  momoSmsStop?(): void;
+  /** The page is ready: messages that came while the app was closed, then new ones, as "momo_sms" events. */
+  momoSmsReady?(): void;
+  /** The last 30 days (Android asks for READ_SMS): a "momo_sms_history" event. */
+  momoHistory?(id: string): void;
 };
 
 export type UssdStatus =
@@ -61,7 +70,13 @@ type NativeEvent =
   | { type: "level"; level: number }
   | { type: "ussd"; id: string; status: UssdStatus; text: string | null; detail?: UssdDetail }
   | { type: "contacts"; id: string; status: "ok" | "no_permission"; matches?: { name: string; national: string }[] }
-  | { type: "scan"; id: string; text: string | null; error: string | null };
+  | { type: "scan"; id: string; text: string | null; error: string | null }
+  | { type: "momo_sms"; id: string; sender: string; body: string; at: number }
+  | { type: "momo_sms_status"; id: string; status: "on" | "no_permission" }
+  | { type: "momo_sms_history"; id: string; status: "ok" | "no_permission"; messages: MomoMessage[] };
+
+/** A MoMo network's own transaction message, from the phone (only MoMo senders; never a PIN or code). */
+export type MomoMessage = { sender: string; body: string; at: number };
 
 type NativeWindow = { VFNative?: NativeApi; __vfNative?: { emit(json: string): void } };
 
@@ -449,5 +464,68 @@ export function scanBillPhoto(): Promise<{ ok: true; text: string } | { ok: fals
       off();
       resolve({ ok: false, error: "unavailable" });
     }
+  });
+}
+
+// ---- Wallet linking from MoMo messages (Android 0.4.7+) ----
+// The phone passes on only messages from MoMo senders, never one that mentions a PIN or a code,
+// and only after the person turns it on here. Reading the fields is the app's job (labelled only).
+
+/** Whether this app can read MoMo messages. */
+export const canReadMomoSms = () => typeof nativeApi()?.momoSmsStart === "function";
+
+export function momoSmsStatus(): "on" | "off" | "no_permission" | "unavailable" {
+  const status = nativeApi()?.momoSmsStatus?.();
+  return status === "on" || status === "off" || status === "no_permission" ? status : "unavailable";
+}
+
+/** Turn it on: Android asks for SMS permission. Answers "unavailable" with no answer in 60 s. */
+export function startMomoSms(timeoutMs = 60_000): Promise<"on" | "no_permission" | "unavailable"> {
+  const api = nativeApi();
+  if (!api?.momoSmsStart) return Promise.resolve("unavailable");
+  const id = nextId("m");
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => (off(), resolve("unavailable")), timeoutMs);
+    const off = onNative((e) => {
+      if (e.type !== "momo_sms_status" || e.id !== id) return;
+      clearTimeout(timer);
+      off();
+      resolve(e.status === "on" ? "on" : "no_permission");
+    });
+    api.momoSmsStart!(id);
+  });
+}
+
+export function stopMomoSms(): void {
+  nativeApi()?.momoSmsStop?.();
+}
+
+/** New MoMo messages (and, once, those that came while the app was closed). Returns "stop listening". */
+export function onMomoSms(fn: (m: MomoMessage & { id: string }) => void): () => void {
+  const off = onNative((e) => {
+    if (e.type !== "momo_sms" || typeof e.body !== "string" || typeof e.sender !== "string") return;
+    fn({ id: e.id, sender: e.sender, body: e.body, at: Number(e.at) });
+  });
+  nativeApi()?.momoSmsReady?.();
+  return off;
+}
+
+/** The last 30 days of MoMo messages (Android asks for permission to read them first). */
+export function momoSmsHistory(timeoutMs = 60_000): Promise<{ status: "ok" | "no_permission" | "unavailable"; messages: MomoMessage[] }> {
+  const api = nativeApi();
+  if (!api?.momoHistory) return Promise.resolve({ status: "unavailable", messages: [] });
+  const id = nextId("h");
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => (off(), resolve({ status: "unavailable", messages: [] })), timeoutMs);
+    const off = onNative((e) => {
+      if (e.type !== "momo_sms_history" || e.id !== id) return;
+      clearTimeout(timer);
+      off();
+      const messages = Array.isArray(e.messages)
+        ? e.messages.filter((m) => typeof m?.sender === "string" && typeof m?.body === "string").map((m) => ({ sender: m.sender, body: m.body, at: Number(m.at) }))
+        : [];
+      resolve({ status: e.status === "no_permission" ? "no_permission" : "ok", messages });
+    });
+    api.momoHistory!(id);
   });
 }
