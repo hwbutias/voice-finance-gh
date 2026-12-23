@@ -385,25 +385,75 @@ html[data-low-data] h2 {
   background: linear-gradient(135deg, #c9fbe9, #7de3c0 55%, #5cc9a6);
   box-shadow: 0 6px 18px rgba(125, 227, 192, 0.3);
 }
-.gem { position: relative; flex: none; }
-.gem::before {
+/* The orb of light: rainbow "fire" like a diamond's, a bright core, twinkles. */
+.glow { position: relative; flex: none; border-radius: 50%; }
+.glow::before {
   content: "";
   position: absolute;
-  inset: -30%;
+  inset: -35%;
   border-radius: 50%;
-  background: radial-gradient(circle, rgba(143, 240, 207, 0.35), transparent 65%);
-  transition: opacity 0.4s;
+  background: radial-gradient(circle, rgba(170, 245, 225, 0.45), rgba(170, 200, 255, 0.12) 45%, transparent 68%);
 }
-.gem svg { position: relative; width: 100%; height: 100%; filter: drop-shadow(0 0 10px rgba(143, 240, 207, 0.55)); }
-.gem-live::before { animation: gem-breathe 1.6s ease-in-out infinite alternate; }
-.gem-live svg { animation: gem-shimmer 2.4s ease-in-out infinite; }
-@keyframes gem-breathe {
-  from { opacity: 0.55; transform: scale(0.92); }
-  to { opacity: 1; transform: scale(1.08); }
+.glow-fire {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: conic-gradient(from 0deg, #a8ffe6, #9fd4ff, #d6b8ff, #ffe2a6, #ffffff, #a8ffe6);
+  filter: blur(1px) saturate(1.2);
+  box-shadow: 0 0 18px rgba(168, 255, 230, 0.6), inset 0 0 12px rgba(255, 255, 255, 0.6);
 }
-@keyframes gem-shimmer {
-  0%, 100% { filter: drop-shadow(0 0 8px rgba(143, 240, 207, 0.45)) brightness(1); }
-  50% { filter: drop-shadow(0 0 16px rgba(143, 240, 207, 0.85)) brightness(1.15); }
+.glow-core {
+  position: absolute;
+  inset: 16%;
+  border-radius: 50%;
+  background: radial-gradient(circle at 38% 34%, #ffffff, rgba(255, 255, 255, 0.85) 25%, rgba(220, 255, 246, 0.35) 60%, transparent 75%);
+}
+.glow-twinkle { position: absolute; opacity: 0; filter: drop-shadow(0 0 4px rgba(255, 255, 255, 0.95)); animation: twinkle 2.8s ease-in-out infinite; }
+@keyframes twinkle {
+  0%, 60%, 100% { opacity: 0; transform: scale(0.3) rotate(0deg); }
+  72% { opacity: 1; transform: scale(1) rotate(45deg); }
+  84% { opacity: 0; transform: scale(0.4) rotate(90deg); }
+}
+.glow-live::before { animation: glow-breathe 1.4s ease-in-out infinite alternate; }
+.glow-live .glow-fire { animation: glow-turn 3s linear infinite; }
+.glow-live .glow-twinkle { animation-duration: 1.6s; }
+@keyframes glow-breathe {
+  from { opacity: 0.6; transform: scale(0.9); }
+  to { opacity: 1; transform: scale(1.12); }
+}
+@keyframes glow-turn {
+  to { transform: rotate(360deg); }
+}
+/* The card shines: a light sweeps across it, and its edge's shine travels round. */
+@property --lux-angle {
+  syntax: "<angle>";
+  initial-value: 0deg;
+  inherits: false;
+}
+.lux-card::before {
+  background: conic-gradient(from var(--lux-angle), rgba(160, 255, 225, 0.85), rgba(255, 255, 255, 0.06) 25%, rgba(243, 211, 143, 0.7) 50%, rgba(255, 255, 255, 0.06) 75%, rgba(160, 255, 225, 0.85));
+  animation: lux-edge 6s linear infinite;
+}
+@keyframes lux-edge {
+  to { --lux-angle: 360deg; }
+}
+.lux-card::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(115deg, transparent 38%, rgba(255, 255, 255, 0.13) 48%, rgba(200, 255, 240, 0.08) 52%, transparent 62%);
+  background-size: 260% 100%;
+  animation: lux-sheen 4.5s ease-in-out infinite;
+}
+@keyframes lux-sheen {
+  0% { background-position: 130% 0; }
+  45%, 100% { background-position: -30% 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .glow-live::before, .glow-live .glow-fire, .glow-twinkle, .lux-card::before, .lux-card::after { animation: none; }
+  .glow-twinkle { opacity: 0.8; }
 }
 .lux-wave i { display: block; width: 3px; border-radius: 3px; background: linear-gradient(180deg, #bff7e6, #5fd6b0); animation: lux-wave 0.9s ease-in-out infinite alternate; }
 @keyframes lux-wave {
@@ -411,7 +461,7 @@ html[data-low-data] h2 {
   to { transform: scaleY(1); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .gem-live::before, .gem-live svg, .lux-wave i { animation: none; }
+  .lux-wave i { animation: none; }
 }
 .lux-rise { animation: lux-rise 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
 @keyframes lux-rise {

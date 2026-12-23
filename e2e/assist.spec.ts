@@ -72,7 +72,7 @@ test("Christmas: the opening plays first (star, 'Christ is born'), then the pop-
   await expect(page.getByText("“What is the capital of Ghana?”")).toHaveCount(0);
   await expect(opening).toHaveCount(0, { timeout: 5_000 });
   await expect(page.getByText("“What is the capital of Ghana?”")).toBeVisible();
-  await expect(page.getByTestId("gem")).toBeVisible();
+  await expect(page.getByTestId("glow")).toBeVisible();
   await page.screenshot({ path: "test-results/popup-lux-answer.png" });
 });
 

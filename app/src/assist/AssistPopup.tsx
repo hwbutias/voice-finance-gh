@@ -15,7 +15,8 @@ import { looksEnglish } from "../voice/smalltalk";
 import { LIVE } from "../live";
 import { christmasSeason, festiveWanted } from "../festive/christmas";
 import { ChristmasOpening } from "../festive/ChristmasOpening";
-import { Gem } from "./Gem";
+import { CardSparkles, Glow } from "./Glow";
+import { playSparkle } from "./sparkle";
 
 type Native = { openApp?(ask: string): void; closeAssist?(): void };
 const native = () => (window as unknown as { VFNative?: Native }).VFNative;
@@ -60,6 +61,11 @@ export function AssistPopup() {
   /** Christmas: the opening plays each time the power button opens the pop-up; the mic waits for it. */
   const [opening, setOpening] = useState(() => festiveWanted() && (christmasSeason() || new URLSearchParams(location.search).get("festive") === "1"));
   const begin = useRef<() => void>(() => {});
+  /** The card appears with its sparkle (and, out of the Christmas opening, a soft chord); then the mic opens. */
+  const appear = (afterOpening = false) => {
+    const wait = playSparkle(!afterOpening);
+    setTimeout(() => begin.current(), wait);
+  };
 
   useEffect(() => {
     document.documentElement.style.background = "transparent";
@@ -78,7 +84,7 @@ export function AssistPopup() {
         if (lang === "tw") void Promise.race([status, new Promise((r) => setTimeout(r, 3000))]).then(() => listen());
         else void listen();
       };
-      if (!opening) begin.current();
+      if (!opening) appear();
     }
     return () => voice.stop();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -181,7 +187,7 @@ export function AssistPopup() {
           language={lang}
           onDone={() => {
             setOpening(false);
-            begin.current();
+            appear(true);
           }}
         />
       )}
@@ -192,6 +198,7 @@ export function AssistPopup() {
         className="lux-card lux-rise m-2.5 mb-3.5 w-full max-w-md rounded-[30px] p-5 pb-4"
         onClick={(e) => e.stopPropagation()}
       >
+        <CardSparkles />
         <header className="flex items-center gap-2.5 text-[11px] tracking-[0.2em] text-[rgba(244,242,236,0.6)] uppercase">
           <span aria-hidden className={`h-1.5 w-1.5 rounded-full bg-[#8ff0cf] ${live ? "shadow-[0_0_8px_#8ff0cf]" : "opacity-50"}`} />
           <span className="min-w-0 truncate">Voice Finance{status ? ` · ${status}` : ""}</span>
@@ -201,7 +208,7 @@ export function AssistPopup() {
         {!signedIn || !consent ? (
           <>
             <div className="mt-4 flex items-center gap-4">
-              <Gem size={56} live={false} />
+              <Glow size={52} live={false} />
               <p className="text-[15px] leading-snug text-[rgba(244,242,236,0.85)]">{!signedIn ? w.signIn : w.consent}</p>
             </div>
             <button type="button" className="lux-main mt-4 min-h-11 rounded-full px-5 text-[14px] font-semibold" onClick={() => openApp()}>
@@ -211,7 +218,7 @@ export function AssistPopup() {
         ) : (
           <>
             <div className="mt-4 flex items-center gap-4">
-              <Gem size={heard || outcome ? 56 : 80} live={live} />
+              <Glow size={heard || outcome ? 48 : 68} live={live} />
               <div className="min-w-0">
                 {heard ? (
                   <p className="font-display text-[22px] leading-snug italic">“{heard}”</p>

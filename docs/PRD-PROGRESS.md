@@ -1045,7 +1045,7 @@ Still to do before real users: publish on Google Play (Play Protect and app-inte
 
 ## Luxury pop-up, Christmas opening, update bar (23 Dec 2026)
 
-- Power-button pop-up redesigned (docs/previews/popup-luxury-festive.png → built: popup-luxury-built.png): dark glass card with a mint-to-gold edge, a faceted diamond that breathes and shimmers while listening or speaking, serif type. Listens again by itself after each answer.
+- Power-button pop-up redesigned (docs/previews/popup-luxury-festive.png → built: popup-luxury-built.png): dark glass card with a mint-to-gold edge, an orb of light with diamond-like rainbow fire and twinkles, a light sweeping across the card and a shine travelling round its edge, a sparkle sound and a soft chord on opening (the mic waits), serif type. Listens again by itself after each answer.
 - Christmas opening (20 Dec – 6 Jan): night sky, light snow, the Star of Bethlehem, "Merry Christmas · Christ is born" and Isaiah 9:6, soft bells (opening of "Joy to the World", public domain, made on the phone), a gentle shake. About 2.6 s; a tap skips it. Each time the pop-up opens (the mic waits for it), and once a day in the app/website. Still glow with reduced motion; no bells when voice replies are muted.
 - "Update ready · Tap to refresh" when a newer version is live (Android keeps the app open in the background). Never reloads by itself.
 - Profile > About: IntegraFlow Systems Group logo; HerSpace logo (from her site) and a Visit HerSpace link as a credit.
