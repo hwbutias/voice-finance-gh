@@ -247,8 +247,13 @@ export function VoiceScreen({ session, t, language, onClose, startTyping = false
     if (phase !== "listening") overTalk.current = false;
     const echo = sayingAloud.current;
     if (!talking || !echo || !talkOverOn() || conversationOver(state)) return;
-    overTalk.current = true;
-    void session.listen(echo);
+    // Listen over the reply (again, if a listen ended while it's still talking), after a breath.
+    const t = setTimeout(() => {
+      if (sayingAloud.current !== echo || !talkingRef.current) return;
+      overTalk.current = true;
+      void session.listen(echo);
+    }, overTalk.current ? 250 : 0);
+    return () => clearTimeout(t);
   }, [phase, saying, talking]);
   useEffect(() => () => voiceOut?.stop(), [voiceOut]);
   const toggleMute = () => {

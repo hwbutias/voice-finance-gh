@@ -180,7 +180,8 @@ public final class UssdDriver {
         {"10", "ten", "tenth", "du"}, {"0", "zero", "back"}, {"00", "next", "more"},
     };
     private static final java.util.Set<String> FILLER = new java.util.HashSet<>(java.util.Arrays.asList(
-        "the", "a", "an", "to", "my", "i", "want", "option", "number", "choose", "select", "pick", "please", "and", "for", "of", "me", "go", "press", "on"));
+        "the", "a", "an", "to", "my", "i", "want", "option", "number", "choose", "select", "pick", "please", "and", "for", "of", "me", "go", "press", "on",
+        "enter", "type", "tap", "click", "now", "just", "abeg", "ok", "okay", "can", "you", "let", "lets", "it", "that", "kɔ", "fa"));
 
     /** The menu options on a screen, in order (number and words). Empty for a question with no menu. */
     public static List<String[]> options(String screen) {

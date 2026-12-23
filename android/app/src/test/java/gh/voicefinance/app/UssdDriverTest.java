@@ -190,4 +190,12 @@ public class UssdDriverTest {
         plan.menu.set(0, "2GB");
         assertEquals("3", new UssdDriver(plan).next(screen).reply);
     }
+
+    @Test public void everydayWaysOfSayingAChoice() {
+        String menu = "Airtime & Bundles\n1) Airtime\n2) Internet Bundles\n3) Fixed Broadband";
+        org.junit.Assert.assertEquals("1", UssdDriver.choiceFor("go to number one", menu));
+        org.junit.Assert.assertEquals("1", UssdDriver.choiceFor("abeg enter 1", menu));
+        org.junit.Assert.assertEquals("1", UssdDriver.choiceFor("airtime", menu));
+        org.junit.Assert.assertEquals("2", UssdDriver.choiceFor("tap internet bundles now", menu));
+    }
 }

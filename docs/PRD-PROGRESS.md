@@ -1021,3 +1021,8 @@ Still to do before real users: publish on Google Play (Play Protect and app-inte
   - "Buy airtime for Ama" finds Ama's number in contacts.
 - **No repeats:** going to another screen and back to the chat never re-runs a menu (for example an airtime check), and never reads a reply aloud again.
 - **Shop receipts with only a total** (supermarket, restaurant): the app says the total and asks whom to pay. It never guesses a payee.
+
+## 0.4.4: talking over the main assistant
+
+- **Bug fixed:** while a reply was read aloud, the app listened for you, but silence counted as a mic problem. It then said "I didn't hear anything", which cut off its own reply and stopped listening. Now silence or mumbling while it speaks is ignored, and it keeps listening until the reply ends. Your words stop the reply at once.
+- **Menu choices:** more everyday wording works ("abeg enter 1", "tap internet bundles now", "go to number one").

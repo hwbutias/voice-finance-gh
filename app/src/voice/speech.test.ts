@@ -87,6 +87,19 @@ describe("VoiceSession.listen()", () => {
     expect(voice.getState().phase).toBe("ready");
   });
 
+  it("talking over a reply: silence or mumbling while it speaks says nothing (the reply isn't cut off)", async () => {
+    const saying = "Your MTN airtime is 3 Ghana cedis 20 pesewas. Anything else?";
+    const { voice, assistant } = make([{ ok: false, error: "no_speech" }, { ok: true, text: "uh", confidence: 0.2 }, "send Kofi 20 cedis"]);
+    const before = voice.getState().messages.length;
+    await voice.listen(saying);
+    await voice.listen(saying);
+    expect(voice.getState().messages.length).toBe(before);
+    expect(voice.getState().phase).toBe("ready");
+    // Real words while it talks are taken at once.
+    await voice.listen(saying);
+    expect(assistant.asked).toEqual(["send Kofi 20 cedis"]);
+  });
+
   it("never passes on a PIN, spoken or typed", async () => {
     const { voice, assistant } = make(["my PIN is 1234 send Kofi 20"]);
     await voice.listen();

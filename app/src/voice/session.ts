@@ -708,6 +708,9 @@ export class VoiceSession {
       });
       this.check(run);
       if (heard.ok && echo && isEcho(heard.text, echo)) return this.enter(run, "ready", { transcript: "" });
+      // Listening over the reply and nothing (or only noise) was said: carry on quietly. Saying
+      // "I didn't hear anything" would cut off the reply being read and stop the listening.
+      if (echo && (!heard.ok ? heard.error !== "not_allowed" && heard.error !== "unsupported" : heard.confidence !== null && heard.confidence < MIN_CONFIDENCE)) return this.enter(run, "ready", { transcript: "" });
       if (!heard.ok) {
         if (heard.error === "aborted") return this.enter(run, "ready", { transcript: "" });
         return this.speak(run, { kind: "mic_problem", problem: heard.error }, "ready", { transcript: "" });
@@ -732,6 +735,7 @@ export class VoiceSession {
         this.check(run);
         this.set({ transcript: "" });
         if (heard.ok && echo && isEcho(heard.text, echo)) return this.enter(run, "prepared");
+        if (echo && (!heard.ok ? heard.error !== "not_allowed" && heard.error !== "unsupported" : heard.confidence !== null && heard.confidence < MIN_CONFIDENCE)) return this.enter(run, "prepared");
         if (!heard.ok) {
           if (heard.error === "aborted") return this.enter(run, "prepared");
           return this.speak(run, { kind: "mic_problem", problem: heard.error }, "prepared");
