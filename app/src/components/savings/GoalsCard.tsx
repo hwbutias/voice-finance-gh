@@ -49,7 +49,7 @@ export function GoalsCard({ t, backend, hidden, onAsk, refreshKey }: { t: String
                 <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-line" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} aria-label={goal.name}>
                   <div className="h-full rounded-full bg-accent" style={{ width: `${pct}%` }} />
                 </div>
-                {goal.due_on && <p className="mt-1 text-xs text-muted">{g.by(goal.due_on)}</p>}
+                {goal.due_on && <p className="mt-1 text-xs text-muted">{g.by(new Date(`${goal.due_on}T12:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }))}</p>}
               </li>
             );
           })}

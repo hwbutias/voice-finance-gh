@@ -497,6 +497,7 @@ test("savings goals: set and added to in the chat, with progress on the Money ta
   await expect(goal).toContainText("School fees");
   await expect(goal).toContainText("GH₵50.00 / GH₵500.00");
   await expect(goal.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "10");
+  await expect(goal).toContainText(/By 31 March 20\d\d/);
 });
 
 test("spending limit: set by voice, and a payment over it is stopped before confirming", async ({ page }) => {
@@ -733,6 +734,10 @@ test("on the website, a photo of a shop receipt with a MoMo number becomes a sen
   await expect(check).toContainText("GH₵85.50");
   await expect(check).toContainText("INV-1043");
   await expect(page.getByText("From the photo: pay GH₵85.50 to 0241234567")).toBeVisible();
+  // Cancel, then straight away a photo of a bill: read too, never dropped while the reply finishes.
+  await check.getByRole("button", { name: "Cancel" }).click();
+  await page.getByTestId("bill-photo-input").setInputFiles(join(dirname(fileURLToPath(import.meta.url)), "fixtures/ecg-bill.png"));
+  await expect(page.getByTestId("ussd-confirm")).toContainText("01234567890", { timeout: 90_000 });
 });
 
 test.describe("on an Android phone", () => {

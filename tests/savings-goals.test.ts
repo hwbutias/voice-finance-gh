@@ -63,3 +63,7 @@ describe("savings goals", () => {
     expect(perWeek({ target_minor: 50000, saved_minor: 50000, due_on: "2027-01-19" }, NOW)).toBeNull();
   });
 });
+
+describe("goals in Twi", () => {
+  it("'Me botaeɛ' lists them", () => expect(goalIn("Me botaeɛ")).toEqual({ list: true }));
+});

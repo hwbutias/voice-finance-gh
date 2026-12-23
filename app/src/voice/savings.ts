@@ -102,7 +102,7 @@ export type GoalAsk =
 /** What some words ask about savings goals, or null. */
 export function goalIn(words: string, now: Date = new Date()): GoalAsk | null {
   const w = words.trim();
-  if (/^(?:show\s+|what\s+are\s+|see\s+)?(?:my\s+)?(?:savings?\s+)?goals\??$|^my\s+savings\??$|^how\s+much\s+have\s+i\s+saved\??$|^how\s+are\s+my\s+(?:savings?\s+)?goals\??$/i.test(w)) return { list: true };
+  if (/^(?:show\s+|what\s+are\s+|see\s+)?(?:my\s+)?(?:savings?\s+)?goals\??$|^my\s+savings\??$|^how\s+much\s+have\s+i\s+saved\??$|^how\s+are\s+my\s+(?:savings?\s+)?goals\??$|^me\s+botae[ɛe]\??$/i.test(w)) return { list: true };
   const del = /^(?:please\s+)?(?:delete|remove|cancel|stop|close)\s+(.+?)\s+(?:savings?\s+)?goal\.?$/i.exec(w);
   if (del && amountIn(del[1]!) === null) {
     const name = goalName(del[1]!);

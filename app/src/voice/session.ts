@@ -624,8 +624,10 @@ export class VoiceSession {
    * draft; it is checked again here and the user confirms on the usual card.
    * Ignored while a payment is in progress, or when there is no assistant.
    */
-  ask(text: string): Promise<void> {
+  async ask(text: string): Promise<void> {
     const words = text.trim();
+    // Asked while the last reply is still on its short pause: end the pause, never drop the request.
+    if (words !== "" && this.state.phase === "speaking") await this.hurry();
     if (words !== "" && this.pendingNote && this.state.phase === "ready") {
       return this.guarded(async (run) => {
         this.set({ messages: [...this.state.messages, { from: "user", text: words }] });
