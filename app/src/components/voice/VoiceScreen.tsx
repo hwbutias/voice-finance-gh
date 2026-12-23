@@ -25,6 +25,9 @@ import { canScanBill, inNativeApp, noPhoneVoice, onNoPhoneVoice, runNativeUssd, 
 import { billRequest, readBill, readPayment } from "../../bills/photo/read-bill";
 import { talkOverOn } from "../../voice/barge-in";
 import { callLink } from "../../voice/calls";
+
+/** "0241234567" → "024 123 4567". */
+const spacedNumber = (n: string) => `${n.slice(0, 3)} ${n.slice(3, 6)} ${n.slice(6)}`;
 import { outcomeOf } from "../../activity/menu";
 import { endsConversation } from "../../voice/conversation";
 
@@ -747,8 +750,8 @@ export function VoiceScreen({ session, t, language, onClose, startTyping = false
         {phase === "ready" && state.call && (
           <section data-testid="call-card" className="glass rounded-2xl p-4">
             <p className="text-sm text-muted">{t.voice.call.title}</p>
-            <p className="mt-1 text-lg font-semibold">{state.call.name ?? state.call.national}</p>
-            {state.call.name && <p className="text-sm text-muted tabular-nums">{state.call.national}</p>}
+            <p className="mt-1 text-lg font-semibold tabular-nums">{state.call.name ?? spacedNumber(state.call.national)}</p>
+            {state.call.name && <p className="text-sm text-muted tabular-nums">{spacedNumber(state.call.national)}</p>}
             <a
               href={callLink(state.call.national)}
               className="glow-button mt-3 flex min-h-12 items-center justify-center gap-2 rounded-2xl font-medium"
