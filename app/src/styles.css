@@ -280,3 +280,144 @@ html[data-low-data] h2 {
 .vm-swirl { animation: spin 9s linear infinite; }
 @keyframes vm-halo { 0%, 100% { opacity: 0.85; } 50% { opacity: 1; } }
 .vm-halo { animation: vm-halo 3s ease-in-out infinite; }
+
+/* ---------- Christmas opening (festive/ChristmasOpening.tsx) ---------- */
+.xmas-opening {
+  background:
+    radial-gradient(120% 70% at 50% 22%, rgba(255, 236, 190, 0.2), transparent 60%),
+    linear-gradient(180deg, rgba(6, 8, 28, 0.9), rgba(6, 8, 28, 0.96));
+  animation: xmas-in-out linear both;
+  cursor: pointer;
+}
+.xmas-shake { animation-name: xmas-in-out-shake; }
+@keyframes xmas-in-out {
+  0% { opacity: 0; }
+  12% { opacity: 1; }
+  85% { opacity: 1; }
+  100% { opacity: 0; }
+}
+@keyframes xmas-in-out-shake {
+  0% { opacity: 0; transform: none; }
+  12% { opacity: 1; }
+  18% { transform: translateX(-3px) rotate(-0.3deg); }
+  22% { transform: translateX(3px) rotate(0.3deg); }
+  26% { transform: translateX(-2px); }
+  30% { transform: translateX(1px); }
+  34% { transform: none; }
+  85% { opacity: 1; }
+  100% { opacity: 0; transform: none; }
+}
+.xmas-streak, .xmas-flake { position: absolute; display: block; animation: xmas-fall linear infinite both; }
+.xmas-streak {
+  width: 1.5px;
+  border-radius: 2px;
+  background: linear-gradient(180deg, transparent, rgba(255, 255, 255, 0.95), transparent);
+  filter: drop-shadow(0 0 4px rgba(200, 230, 255, 0.9));
+}
+.xmas-flake { border-radius: 50%; background: #fff; box-shadow: 0 0 8px 2px rgba(220, 240, 255, 0.8); }
+@keyframes xmas-fall {
+  from { transform: translate3d(0, 0, 0) rotate(10deg); }
+  to { transform: translate3d(-30px, 120vh, 0) rotate(10deg); }
+}
+.xmas-star {
+  position: absolute;
+  left: 50%;
+  top: 22%;
+  width: 120px;
+  height: 120px;
+  transform: translate(-50%, -50%);
+  animation: xmas-twinkle 1.3s ease-in-out infinite alternate;
+}
+.xmas-star::before {
+  content: "";
+  position: absolute;
+  inset: -70px;
+  background: radial-gradient(circle, rgba(255, 225, 150, 0.55), rgba(255, 225, 150, 0.12) 40%, transparent 65%);
+}
+.xmas-star svg { position: relative; width: 100%; height: 100%; filter: drop-shadow(0 0 14px rgba(255, 220, 140, 0.95)); }
+@keyframes xmas-twinkle {
+  from { transform: translate(-50%, -50%) scale(0.94); }
+  to { transform: translate(-50%, -50%) scale(1.06); }
+}
+.xmas-beam {
+  position: absolute;
+  left: 50%;
+  top: calc(22% + 50px);
+  width: 2px;
+  height: 34%;
+  transform: translateX(-50%);
+  background: linear-gradient(180deg, rgba(255, 226, 160, 0.9), transparent);
+}
+.xmas-words { position: absolute; left: 0; right: 0; top: 44%; padding: 0 24px; text-align: center; color: #fff6e4; }
+.xmas-eyebrow { font-size: 11px; letter-spacing: 0.28em; text-transform: uppercase; color: #f3d38f; }
+.xmas-title { margin-top: 10px; font-size: 44px; line-height: 1.05; text-shadow: 0 0 24px rgba(255, 220, 150, 0.45); }
+.xmas-verse { margin-top: 12px; font-size: 17px; font-style: italic; color: rgba(255, 246, 228, 0.8); }
+@media (prefers-reduced-motion: reduce) {
+  .xmas-star { animation: none; }
+}
+
+/* ---------- Pop-up: dark glass card, diamond (assist/AssistPopup.tsx) ---------- */
+.lux-card {
+  position: relative;
+  color: #f4f2ec;
+  background: linear-gradient(160deg, rgba(22, 26, 64, 0.94), rgba(9, 11, 34, 0.97));
+  box-shadow: 0 -10px 40px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+.lux-card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  pointer-events: none;
+  background: linear-gradient(120deg, rgba(160, 255, 225, 0.75), rgba(255, 255, 255, 0.08) 30%, rgba(255, 255, 255, 0.04) 60%, rgba(243, 211, 143, 0.6));
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+}
+.lux-chip {
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.04);
+  color: rgba(244, 242, 236, 0.88);
+}
+.lux-main {
+  color: #0b1033;
+  background: linear-gradient(135deg, #c9fbe9, #7de3c0 55%, #5cc9a6);
+  box-shadow: 0 6px 18px rgba(125, 227, 192, 0.3);
+}
+.gem { position: relative; flex: none; }
+.gem::before {
+  content: "";
+  position: absolute;
+  inset: -30%;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(143, 240, 207, 0.35), transparent 65%);
+  transition: opacity 0.4s;
+}
+.gem svg { position: relative; width: 100%; height: 100%; filter: drop-shadow(0 0 10px rgba(143, 240, 207, 0.55)); }
+.gem-live::before { animation: gem-breathe 1.6s ease-in-out infinite alternate; }
+.gem-live svg { animation: gem-shimmer 2.4s ease-in-out infinite; }
+@keyframes gem-breathe {
+  from { opacity: 0.55; transform: scale(0.92); }
+  to { opacity: 1; transform: scale(1.08); }
+}
+@keyframes gem-shimmer {
+  0%, 100% { filter: drop-shadow(0 0 8px rgba(143, 240, 207, 0.45)) brightness(1); }
+  50% { filter: drop-shadow(0 0 16px rgba(143, 240, 207, 0.85)) brightness(1.15); }
+}
+.lux-wave i { display: block; width: 3px; border-radius: 3px; background: linear-gradient(180deg, #bff7e6, #5fd6b0); animation: lux-wave 0.9s ease-in-out infinite alternate; }
+@keyframes lux-wave {
+  from { transform: scaleY(0.4); }
+  to { transform: scaleY(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .gem-live::before, .gem-live svg, .lux-wave i { animation: none; }
+}
+.lux-rise { animation: lux-rise 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+@keyframes lux-rise {
+  from { opacity: 0; transform: translateY(24px); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lux-rise { animation: none; }
+}

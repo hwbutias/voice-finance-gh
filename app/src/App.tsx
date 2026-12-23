@@ -1,4 +1,6 @@
 import type { SpeechInput } from "./voice/speech";
+import { christmasSeason, festiveWanted, openingDueToday } from "./festive/christmas";
+import { ChristmasOpening } from "./festive/ChristmasOpening";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
   AutomationScreen,
@@ -110,6 +112,10 @@ function fromQuery<T extends string>(key: string, allowed: readonly T[]): T | nu
   return allowed.includes(value as T) ? (value as T) : null;
 }
 
+/** Worked out once per page load (React may run a state's start-up twice). */
+const CHRISTMAS_ON_LOAD =
+  festiveWanted() && (new URLSearchParams(window.location.search).get("festive") === "1" ? true : openingDueToday());
+
 export function App() {
   const [theme, setTheme] = useState<Theme>(
     () => fromQuery("theme", ["light", "dark"] as const) ?? stored("brandTheme", ["light", "dark"] as const, "dark"),
@@ -118,6 +124,8 @@ export function App() {
     () => fromQuery("lang", ["en", "tw"] as const) ?? stored("lang", ["en", "tw"] as const, "en"),
   );
   const t = STRINGS[language];
+  // Christmas: the opening (star, light snow, bells) once a day when the app opens. ?festive=0 skips it.
+  const [christmas, setChristmas] = useState(CHRISTMAS_ON_LOAD);
   const [data, setData] = useState<DataSource>(
     // Real mode: always the real server; the in-browser demo isn't there.
     () => (LIVE ? "api" : (fromQuery("data", ["local", "api"] as const) ?? stored("data", ["local", "api"] as const, DEFAULT_DATA))),
@@ -583,6 +591,7 @@ export function App() {
   }, []);
   return (
     <div className="flex h-full flex-col items-center sm:h-auto sm:min-h-full sm:py-6">
+      {christmas && <ChristmasOpening language={language} onDone={() => setChristmas(false)} />}
       {/* Prototype controls: outside the "phone", not part of the product. None in real mode. */}
       {!LIVE && (
       <>

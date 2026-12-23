@@ -13,6 +13,9 @@ import { handleWords, type AssistOutcome } from "./assist";
 import { isEcho } from "../voice/session";
 import { looksEnglish } from "../voice/smalltalk";
 import { LIVE } from "../live";
+import { christmasSeason, festiveWanted } from "../festive/christmas";
+import { ChristmasOpening } from "../festive/ChristmasOpening";
+import { Gem } from "./Gem";
 
 type Native = { openApp?(ask: string): void; closeAssist?(): void };
 const native = () => (window as unknown as { VFNative?: Native }).VFNative;
@@ -29,8 +32,8 @@ function close(): void {
 
 type Phase = "listening" | "thinking" | "done" | "idle";
 const WORDS = {
-  en: { listening: "Listening (English or Twi)", thinking: "Thinking…", tap: "Tap the mic and talk", open: "Open the app", cont: "Continue in the app", money: "I'll open the app so you can check it and finish. You type your PIN on your network's own screen.", signIn: "Open the app once to sign in, then hold the power button to talk to me.", consent: "Open the app once to turn on voice, then hold the power button to talk to me.", noHear: "I didn't hear anything. Tap the mic and try again." },
-  tw: { listening: "Mete (Borɔfo anaa Twi)", thinking: "Merete ase…", tap: "Mia mic no na kasa", open: "Bue app no", cont: "Kɔ so wɔ app no mu", money: "Mɛbue app no ma woahwɛ na woawie. Wobɛkyerɛw wo PIN wɔ wo network screen no so.", signIn: "Bue app no prɛko na kɔ mu, na afei mia power button no kasa kyerɛ me.", consent: "Bue app no prɛko na ma kasa ho kwan, na afei mia power button no kasa kyerɛ me.", noHear: "Mante hwee. Mia mic no na san kasa." },
+  en: { listening: "Listening", speaking: "Speaking", help: ["How can I ", "help"], thinking: "Thinking…", tap: "Tap the mic and talk", open: "Open the app", cont: "Continue in the app", money: "I'll open the app so you can check it and finish. You type your PIN on your network's own screen.", signIn: "Open the app once to sign in, then hold the power button to talk to me.", consent: "Open the app once to turn on voice, then hold the power button to talk to me.", noHear: "I didn't hear anything. Tap the mic and try again." },
+  tw: { listening: "Meretie", speaking: "Merekasa", help: ["Mɛboa wo ", "dɛn"], thinking: "Merete ase…", tap: "Mia mic no na kasa", open: "Bue app no", cont: "Kɔ so wɔ app no mu", money: "Mɛbue app no ma woahwɛ na woawie. Wobɛkyerɛw wo PIN wɔ wo network screen no so.", signIn: "Bue app no prɛko na kɔ mu, na afei mia power button no kasa kyerɛ me.", consent: "Bue app no prɛko na ma kasa ho kwan, na afei mia power button no kasa kyerɛ me.", noHear: "Mante hwee. Mia mic no na san kasa." },
 };
 
 export function AssistPopup() {
@@ -53,6 +56,10 @@ export function AssistPopup() {
   const listening = useRef(false);
   /** The answer being read aloud (null when quiet). */
   const speakingNow = useRef<string | null>(null);
+  const [speaking, setSpeaking] = useState(false);
+  /** Christmas: the opening plays each time the power button opens the pop-up; the mic waits for it. */
+  const [opening, setOpening] = useState(() => festiveWanted() && (christmasSeason() || new URLSearchParams(location.search).get("festive") === "1"));
+  const begin = useRef<() => void>(() => {});
 
   useEffect(() => {
     document.documentElement.style.background = "transparent";
@@ -67,17 +74,25 @@ export function AssistPopup() {
     // whether Twi listening is on, or the first words would go to the English recogniser.
     if (signedIn && consent && !started.current) {
       started.current = true;
-      if (lang === "tw") void Promise.race([status, new Promise((r) => setTimeout(r, 3000))]).then(() => listen());
-      else void listen();
+      begin.current = () => {
+        if (lang === "tw") void Promise.race([status, new Promise((r) => setTimeout(r, 3000))]).then(() => listen());
+        else void listen();
+      };
+      if (!opening) begin.current();
     }
     return () => voice.stop();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const say = (text: string, language: "en" | "tw", then?: () => void) => {
     if (localStorage.getItem("voiceReplies") === "muted") return then?.();
+    setSpeaking(true);
+    const after = () => {
+      setSpeaking(false);
+      then?.();
+    };
     if (language === "tw" && !looksEnglish(text)) {
-      if (!voice.speakIn(text, "tw", then)) then?.();
-    } else voice.speak(text, then);
+      if (!voice.speakIn(text, "tw", after)) after();
+    } else voice.speak(text, after);
   };
 
   /**
@@ -145,66 +160,95 @@ export function AssistPopup() {
 
   const stopAll = () => {
     speakingNow.current = null;
+    setSpeaking(false);
     english.current.stop();
     twi.current?.stop();
     voice.stop();
   };
 
+  const status = phase === "listening" ? w.listening : phase === "thinking" ? w.thinking : speaking ? w.speaking : null;
+  const live = phase === "listening" || phase === "thinking" || speaking;
+  const quick = (en: string, tw: string, ask: { en: string; tw: string }) => (
+    <button type="button" className="lux-chip min-h-10 rounded-full px-3.5 text-[13px]" onClick={() => (stopAll(), openApp(shown === "tw" ? ask.tw : ask.en))}>
+      {shown === "tw" ? tw : en}
+    </button>
+  );
+
   return (
-    <div className="fixed inset-0 flex items-end justify-center" onClick={() => (stopAll(), close())}>
+    <div className="fixed inset-0 flex items-end justify-center bg-gradient-to-b from-transparent to-[rgba(5,7,24,0.45)]" onClick={() => (stopAll(), close())}>
+      {opening && (
+        <ChristmasOpening
+          language={lang}
+          onDone={() => {
+            setOpening(false);
+            begin.current();
+          }}
+        />
+      )}
       <section
         role="dialog"
         aria-label="Voice Finance"
-        className="m-2.5 mb-3.5 w-full max-w-md rounded-[28px] bg-white p-[18px] pb-4 text-slate-900 shadow-[0_-6px_24px_rgba(0,0,0,0.15)]"
+        hidden={opening}
+        className="lux-card lux-rise m-2.5 mb-3.5 w-full max-w-md rounded-[30px] p-5 pb-4"
         onClick={(e) => e.stopPropagation()}
       >
-        <header className="flex items-center gap-2.5 text-[13px] text-slate-600">
-          <span aria-hidden className="h-[26px] w-[26px] rounded-full bg-gradient-to-br from-teal-700 to-amber-500" />
-          <span>Voice Finance{phase === "listening" ? ` · ${w.listening}` : phase === "thinking" ? ` · ${w.thinking}` : ""}</span>
+        <header className="flex items-center gap-2.5 text-[11px] tracking-[0.2em] text-[rgba(244,242,236,0.6)] uppercase">
+          <span aria-hidden className={`h-1.5 w-1.5 rounded-full bg-[#8ff0cf] ${live ? "shadow-[0_0_8px_#8ff0cf]" : "opacity-50"}`} />
+          <span className="min-w-0 truncate">Voice Finance{status ? ` · ${status}` : ""}</span>
+          {christmasSeason() && <span className="ml-auto shrink-0 text-[#f3d38f]">✦</span>}
         </header>
 
         {!signedIn || !consent ? (
           <>
-            <p className="mt-3.5 text-[16px] leading-snug text-slate-700">{!signedIn ? w.signIn : w.consent}</p>
-            <button type="button" className="mt-3 rounded-full bg-teal-700 px-4 py-2.5 text-[14px] font-medium text-white" onClick={() => openApp()}>
+            <div className="mt-4 flex items-center gap-4">
+              <Gem size={56} live={false} />
+              <p className="text-[15px] leading-snug text-[rgba(244,242,236,0.85)]">{!signedIn ? w.signIn : w.consent}</p>
+            </div>
+            <button type="button" className="lux-main mt-4 min-h-11 rounded-full px-5 text-[14px] font-semibold" onClick={() => openApp()}>
               {w.open}
             </button>
           </>
         ) : (
           <>
-            {phase === "listening" && (
-              <div aria-hidden className="mt-3 flex h-[34px] items-center gap-[5px]">
-                {[10, 24, 32, 18, 28, 12, 22].map((h, i) => (
-                  <i key={i} className="block w-1.5 animate-pulse rounded-full bg-teal-700" style={{ height: h, animationDelay: `${i * 90}ms` }} />
-                ))}
+            <div className="mt-4 flex items-center gap-4">
+              <Gem size={heard || outcome ? 56 : 80} live={live} />
+              <div className="min-w-0">
+                {heard ? (
+                  <p className="font-display text-[22px] leading-snug italic">“{heard}”</p>
+                ) : (
+                  <p className="font-display text-[28px] leading-tight">
+                    {phase === "idle" ? w.tap : <>{w.help[0]}<em className="text-[#8ff0cf]">{w.help[1]}</em>?</>}
+                  </p>
+                )}
+                {phase === "listening" && (
+                  <div aria-hidden className="lux-wave mt-2 flex h-[22px] items-center gap-1">
+                    {[8, 16, 22, 12, 20, 9, 18, 14, 6].map((h, i) => (
+                      <i key={i} style={{ height: h, animationDelay: `${i * 80}ms` }} />
+                    ))}
+                  </div>
+                )}
               </div>
-            )}
-            {heard && <p className="mt-3.5 mb-1.5 text-[19px] leading-snug">“{heard}”</p>}
-            {outcome?.kind === "answer" && <p className="text-[16px] leading-relaxed text-slate-700" aria-live="polite">{outcome.text}</p>}
+            </div>
+            {outcome?.kind === "answer" && <p className="mt-3 text-[15px] leading-relaxed text-[rgba(244,242,236,0.78)]" aria-live="polite">{outcome.text}</p>}
             {outcome?.kind === "handoff" && (
-              <div className="mt-3 rounded-2xl border border-slate-200 p-3 text-[14px]">
-                {outcome.summary && <b className="my-1 block text-[20px]">{outcome.summary}</b>}
-                <p className="text-slate-700">{WORDS[outcome.language].money}</p>
-                <button type="button" className="mt-2.5 rounded-full bg-teal-700 px-4 py-2.5 text-[14px] font-medium text-white" onClick={() => (stopAll(), openApp(outcome.words))}>
+              <div className="mt-3">
+                {outcome.summary && <b className="font-display block text-[30px] leading-tight font-normal">{outcome.summary}</b>}
+                <p className="mt-1.5 text-[14.5px] leading-relaxed text-[rgba(244,242,236,0.72)]">{WORDS[outcome.language].money}</p>
+                <button type="button" className="lux-main mt-3 min-h-11 rounded-full px-5 text-[14px] font-semibold" onClick={() => (stopAll(), openApp(outcome.words))}>
                   {WORDS[outcome.language].cont}
                 </button>
               </div>
             )}
-            {note && <p className="mt-3 text-[15px] text-slate-600">{note}</p>}
-            {phase === "idle" && !note && !heard && <p className="mt-3 text-[15px] text-slate-600">{w.tap}</p>}
-            <div className="mt-3 flex items-center justify-between gap-2">
-              <div className="flex gap-2">
-                <button type="button" className="rounded-2xl bg-slate-100 px-3 py-2 text-[13px] text-slate-700" onClick={() => (stopAll(), openApp(shown === "tw" ? "Mepɛ sɛ mesoma sika" : "Send money"))}>
-                  {shown === "tw" ? "Soma sika" : "Send money"}
-                </button>
-                <button type="button" className="rounded-2xl bg-slate-100 px-3 py-2 text-[13px] text-slate-700" onClick={() => (stopAll(), openApp(shown === "tw" ? "Tɔ data" : "Buy data"))}>
-                  {shown === "tw" ? "Tɔ data" : "Buy data"}
-                </button>
+            {note && <p className="mt-3 text-[14.5px] text-[rgba(244,242,236,0.72)]">{note}</p>}
+            <div className="mt-4 flex items-center justify-between gap-2">
+              <div className="flex flex-wrap gap-2">
+                {quick("Send money", "Soma sika", { en: "Send money", tw: "Mepɛ sɛ mesoma sika" })}
+                {quick("Buy data", "Tɔ data", { en: "Buy data", tw: "Tɔ data" })}
               </div>
               <button
                 type="button"
                 aria-label={phase === "listening" ? "Stop" : w.tap}
-                className={`flex h-[52px] w-[52px] items-center justify-center rounded-full text-white ${phase === "listening" ? "bg-red-600" : "bg-teal-700"}`}
+                className={`flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-full ${phase === "listening" ? "bg-[#e5484d] text-white" : "lux-main"}`}
                 onClick={() => (phase === "listening" ? (stopAll(), setPhase("idle")) : void listen())}
               >
                 <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden fill="currentColor">

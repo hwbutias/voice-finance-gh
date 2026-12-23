@@ -1042,3 +1042,11 @@ Still to do before real users: publish on Google Play (Play Protect and app-inte
 - **The suggestion is for the person's own number only.** It is never used for anyone they pay.
 - **After linking:** the choice is remembered on the phone. The Networks screen shows only that network's services, with "Other networks" one tap away. The chat uses that network's menus.
 - **Safety:** nothing is dialled and no PIN is asked for. Money stays in the wallet, and every payment is confirmed in the app, then the PIN is typed on the network's own screen.
+
+## Luxury pop-up, Christmas opening, update bar (23 Dec 2026)
+
+- Power-button pop-up redesigned (docs/previews/popup-luxury-festive.png → built: popup-luxury-built.png): dark glass card with a mint-to-gold edge, a faceted diamond that breathes and shimmers while listening or speaking, serif type. Listens again by itself after each answer.
+- Christmas opening (20 Dec – 6 Jan): night sky, light snow, the Star of Bethlehem, "Merry Christmas · Christ is born" and Isaiah 9:6, soft bells (opening of "Joy to the World", public domain, made on the phone), a gentle shake. About 2.6 s; a tap skips it. Each time the pop-up opens (the mic waits for it), and once a day in the app/website. Still glow with reduced motion; no bells when voice replies are muted.
+- "Update ready · Tap to refresh" when a newer version is live (Android keeps the app open in the background). Never reloads by itself.
+- Profile > About: IntegraFlow Systems Group logo; HerSpace logo (from her site) and a Visit HerSpace link as a credit.
+- Twi: no listening over the app's own Twi voice; clearly English replies use the phone's English voice.

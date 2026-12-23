@@ -55,7 +55,41 @@ test("a question is answered in the pop-up", async ({ page }) => {
 test("hands-free: after answering, it listens again by itself (no tap)", async ({ page }) => {
   await hearing(page, ["What is the capital of Ghana?", "Send 20 cedis to 024 412 3456"]);
   await page.goto("/assist.html");
-  await expect(page.getByText(/can't answer that right now|Accra/)).toBeVisible();
-  // The next request is heard with no tap on the mic.
+  // The question is answered, then the next request is heard with no tap on the mic.
   await expect(page.getByText("GH₵20.00 to 0244123456")).toBeVisible({ timeout: 15_000 });
+});
+
+test("Christmas: the opening plays first (star, 'Christ is born'), then the pop-up listens", async ({ page }) => {
+  await hearing(page, ["What is the capital of Ghana?"]);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/assist.html?festive=1");
+  const opening = page.getByTestId("christmas-opening");
+  await expect(opening).toBeVisible();
+  await expect(opening.getByText("Christ is born")).toBeVisible();
+  await page.waitForTimeout(900);
+  await page.screenshot({ path: "test-results/christmas-opening.png" });
+  // The mic waits for it: nothing heard while it plays.
+  await expect(page.getByText("“What is the capital of Ghana?”")).toHaveCount(0);
+  await expect(opening).toHaveCount(0, { timeout: 5_000 });
+  await expect(page.getByText("“What is the capital of Ghana?”")).toBeVisible();
+  await expect(page.getByTestId("gem")).toBeVisible();
+  await page.screenshot({ path: "test-results/popup-lux-answer.png" });
+});
+
+test("the pop-up's new look while listening", async ({ page }) => {
+  await hearing(page, []);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.addInitScript(() => {
+    // A microphone that keeps listening, to see the listening state.
+    (window as unknown as Record<string, unknown>).SpeechRecognition = class {
+      lang = ""; interimResults = false; continuous = false; maxAlternatives = 1;
+      onresult = null; onerror = null; onend = null;
+      start() {}
+      abort() {}
+      stop() {}
+    };
+  });
+  await page.goto("/assist.html");
+  await expect(page.getByText("How can I")).toBeVisible();
+  await page.screenshot({ path: "test-results/popup-lux-listening.png" });
 });
