@@ -1,18 +1,44 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- The pop-up's orb of light: a soft halo, rainbow "fire" like a diamond's, a bright core, a twinkle. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp" android:height="108dp"
     android:viewportWidth="108" android:viewportHeight="108">
-    <!-- The glowing orb from the app's start screen. -->
-    <path android:pathData="M54,54m-22,0a22,22 0,1 1,44 0a22,22 0,1 1,-44 0">
-        <aapt:attr xmlns:aapt="http://schemas.android.com/aapt" name="android:fillColor">
-            <gradient android:type="radial" android:centerX="46" android:centerY="44"
-                android:gradientRadius="30">
-                <item android:offset="0" android:color="#FFFFFFFF" />
-                <item android:offset="0.12" android:color="#FF9BE8FF" />
-                <item android:offset="0.4" android:color="#FF2F8CFF" />
-                <item android:offset="0.75" android:color="#FF1A2FB8" />
-                <item android:offset="1" android:color="#FF0B0F3A" />
+    <!-- Halo -->
+    <path android:pathData="M54,54m-34,0a34,34 0,1 1,68 0a34,34 0,1 1,-68 0">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="radial" android:centerX="54" android:centerY="54" android:gradientRadius="34">
+                <item android:offset="0.5" android:color="#88B4FFEA" />
+                <item android:offset="0.75" android:color="#2E9FD4FF" />
+                <item android:offset="1" android:color="#009FD4FF" />
             </gradient>
         </aapt:attr>
     </path>
+    <!-- Rainbow fire -->
+    <path android:pathData="M54,54m-21,0a21,21 0,1 1,42 0a21,21 0,1 1,-42 0">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="sweep" android:centerX="54" android:centerY="54">
+                <item android:offset="0" android:color="#FFA8FFE6" />
+                <item android:offset="0.2" android:color="#FF9FD4FF" />
+                <item android:offset="0.4" android:color="#FFD6B8FF" />
+                <item android:offset="0.6" android:color="#FFFFE2A6" />
+                <item android:offset="0.8" android:color="#FFFFFFFF" />
+                <item android:offset="1" android:color="#FFA8FFE6" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- Bright core -->
+    <path android:pathData="M51,51m-13,0a13,13 0,1 1,26 0a13,13 0,1 1,-26 0">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="radial" android:centerX="49" android:centerY="48" android:gradientRadius="14">
+                <item android:offset="0" android:color="#FFFFFFFF" />
+                <item android:offset="0.35" android:color="#E6FFFFFF" />
+                <item android:offset="0.8" android:color="#40DCFFF6" />
+                <item android:offset="1" android:color="#00DCFFF6" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- Twinkle -->
+    <path android:fillColor="#FFFFFFFF"
+        android:pathData="M77,27 L78.4,33.6 L85,35 L78.4,36.4 L77,43 L75.6,36.4 L69,35 L75.6,33.6 Z" />
 </vector>

@@ -1,32 +1,41 @@
 /**
  * The Christmas opening: the screen dims to a night sky, light snow falls, the Star of Bethlehem
  * glows, "Merry Christmas · Christ is born" with Isaiah 9:6, soft bells, a gentle shake; then it
- * fades and the app (or the pop-up) carries on. About 2.6 seconds; a tap skips it. With reduced
+ * fades and the app (or the pop-up) carries on. It lasts as long as the carol (about 20 seconds;
+ * 3 when voice replies are muted); a tap skips it. With reduced
  * motion on, a still glow (no falling snow, no shake).
  */
-import { useEffect, useMemo, useRef } from "react";
-import { reducedMotion, ringBells } from "./christmas";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { CAROL_MS, reducedMotion, ringBells } from "./christmas";
 
 const WORDS = {
-  en: { eyebrow: "Merry Christmas", title: "Christ is born", verse: "“For unto us a child is born.” Isaiah 9:6" },
-  tw: { eyebrow: "Bronya pa", title: "Wɔawo Kristo", verse: "“Wɔawo abofra ama yɛn.” Yesaia 9:6" },
+  en: { eyebrow: "Merry Christmas", title: "Christ is born", verse: "“For unto us a child is born.” Isaiah 9:6", skip: "Tap to talk now" },
+  tw: { eyebrow: "Bronya pa", title: "Wɔawo Kristo", verse: "“Wɔawo abofra ama yɛn.” Yesaia 9:6", skip: "Mia na kasa seesei" },
 };
 
-export const OPENING_MS = 2600;
+/** With the carol: until it ends; without sound: a short glow. */
+const openingMs = () => (localStorage.getItem("voiceReplies") === "muted" ? 3000 : CAROL_MS + 1200);
 
 export function ChristmasOpening({ language, onDone }: { language: "en" | "tw"; onDone: () => void }) {
   const w = WORDS[language];
   const still = useMemo(reducedMotion, []);
   const done = useRef(false);
+  const stopBells = useRef<() => void>(() => {});
+  const [leaving, setLeaving] = useState(false);
   const finish = () => {
     if (done.current) return;
     done.current = true;
-    onDone();
+    stopBells.current();
+    setLeaving(true);
+    setTimeout(onDone, 450);
   };
   useEffect(() => {
-    ringBells();
-    const t = setTimeout(finish, OPENING_MS);
-    return () => clearTimeout(t);
+    stopBells.current = ringBells();
+    const t = setTimeout(finish, openingMs());
+    return () => {
+      clearTimeout(t);
+      stopBells.current();
+    };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   // Fixed "random" places, so every opening looks the same.
   const lights = useMemo(() => {
@@ -44,12 +53,11 @@ export function ChristmasOpening({ language, onDone }: { language: "en" | "tw"; 
   }, []);
   return (
     <div
-      className={`xmas-opening fixed inset-0 z-[200] overflow-hidden ${still ? "" : "xmas-shake"}`}
+      className={`xmas-opening fixed inset-0 z-[200] overflow-hidden ${still ? "" : "xmas-shake"} ${leaving ? "xmas-leave" : ""}`}
       data-testid="christmas-opening"
       role="img"
       aria-label={`${w.eyebrow}. ${w.title}.`}
       onClick={finish}
-      style={{ animationDuration: `${OPENING_MS}ms` }}
     >
       {!still &&
         lights.map((l, i) => (
@@ -79,6 +87,7 @@ export function ChristmasOpening({ language, onDone }: { language: "en" | "tw"; 
         <p className="font-display xmas-title">{w.title}</p>
         <p className="font-display xmas-verse">{w.verse}</p>
       </div>
+      <p className="xmas-skip">{w.skip}</p>
     </div>
   );
 }

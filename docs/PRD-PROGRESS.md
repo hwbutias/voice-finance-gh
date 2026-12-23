@@ -1050,3 +1050,4 @@ Still to do before real users: publish on Google Play (Play Protect and app-inte
 - "Update ready · Tap to refresh" when a newer version is live (Android keeps the app open in the background). Never reloads by itself.
 - Profile > About: IntegraFlow Systems Group logo; HerSpace logo (from her site) and a Visit HerSpace link as a credit.
 - Twi: no listening over the app's own Twi voice; clearly English replies use the phone's English voice.
+- 0.4.6 (versionCode 19): new app icon, the pop-up's orb of light on deep navy (docs/previews/app-icon-orb.png). The Christmas opening now lasts the whole first verse of "Joy to the World" on bells (about 20 s; a tap skips it, "Tap to talk now").

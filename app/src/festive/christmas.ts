@@ -36,25 +36,48 @@ export function reducedMotion(): boolean {
 }
 
 /**
- * Soft bells: a falling scale, the opening of the carol "Joy to the World" (Lowell Mason, 1839,
- * public domain), made here on the phone (no sound file). About 1.9 seconds. Quiet when voice
- * replies are muted.
+ * The carol "Joy to the World" (tune "Antioch", Lowell Mason 1839: public domain), its first
+ * verse, on soft bells made here on the phone (no sound file). [note, beats].
  */
-export function ringBells(): void {
-  if (localStorage.getItem("voiceReplies") === "muted") return;
+const N: Record<string, number> = { D4: 293.66, E4: 329.63, "F#4": 369.99, G4: 392, A4: 440, B4: 493.88, "C#5": 554.37, D5: 587.33 };
+const CAROL: Array<[string, number]> = [
+  // Joy to the world, the Lord is come
+  ["D5", 1.5], ["C#5", 0.5], ["B4", 0.75], ["A4", 0.25], ["G4", 1.5], ["F#4", 0.5], ["E4", 1], ["D4", 1.5],
+  // Let earth receive her King
+  ["A4", 0.5], ["B4", 1.5], ["B4", 0.5], ["C#5", 1.5], ["C#5", 0.5], ["D5", 2.5],
+  // Let every heart prepare Him room
+  ["D5", 0.5], ["D5", 0.5], ["C#5", 0.5], ["B4", 0.5], ["A4", 0.5], ["A4", 0.75], ["G4", 0.25], ["F#4", 0.5],
+  ["D5", 0.5], ["D5", 0.5], ["C#5", 0.5], ["B4", 0.5], ["A4", 0.5], ["A4", 0.75], ["G4", 0.25], ["F#4", 0.5],
+  // And heaven and nature sing, and heaven and nature sing
+  ["F#4", 0.5], ["F#4", 0.5], ["F#4", 0.5], ["F#4", 0.5], ["F#4", 0.25], ["G4", 0.25], ["A4", 1.5],
+  ["G4", 0.25], ["F#4", 0.25], ["E4", 0.5], ["E4", 0.5], ["E4", 0.5], ["E4", 0.25], ["F#4", 0.25], ["G4", 1.5],
+  // And heaven, and heaven and nature sing
+  ["F#4", 0.25], ["E4", 0.25], ["D4", 0.5], ["D5", 1], ["B4", 0.5], ["A4", 0.75], ["G4", 0.25], ["F#4", 0.5], ["G4", 0.5],
+  ["F#4", 1], ["E4", 1], ["D4", 2.5],
+];
+const BEAT = 0.5;
+/** How long the carol plays, in milliseconds. */
+export const CAROL_MS = Math.round(CAROL.reduce((sum, [, beats]) => sum + beats, 0) * BEAT * 1000);
+
+/**
+ * Plays the carol on bells (an octave up, soft). Quiet when voice replies are muted. Returns a
+ * stop function (a tap on the opening stops it at once).
+ */
+export function ringBells(): () => void {
+  if (localStorage.getItem("voiceReplies") === "muted") return () => {};
   const Ctx = (window as unknown as { AudioContext?: typeof AudioContext; webkitAudioContext?: typeof AudioContext }).AudioContext
     ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-  if (!Ctx) return;
+  if (!Ctx) return () => {};
   try {
     const ctx = new Ctx();
-    const notes = [1046.5, 987.77, 880, 783.99, 698.46, 659.25, 587.33, 523.25]; // C6 B5 A5 G5 F5 E5 D5 C5
-    const beats = [0, 0.3, 0.45, 0.6, 0.9, 1.05, 1.2, 1.35];
-    notes.forEach((f, i) => {
-      const t = ctx.currentTime + 0.05 + beats[i]!;
+    let t = ctx.currentTime + 0.1;
+    for (const [note, beats] of CAROL) {
+      const f = N[note]! * 2;
       // A bell: the note plus a bright partial, each fading out.
-      for (const [mult, level] of [
-        [1, 0.16],
-        [2.76, 0.05],
+      for (const [mult, level, ring] of [
+        [1, 0.13, 1.4],
+        [2.76, 0.035, 0.6],
+        [5.4, 0.012, 0.3],
       ] as const) {
         const osc = ctx.createOscillator();
         const gain = ctx.createGain();
@@ -62,14 +85,23 @@ export function ringBells(): void {
         osc.frequency.value = f * mult;
         gain.gain.setValueAtTime(0.0001, t);
         gain.gain.exponentialRampToValueAtTime(level, t + 0.01);
-        gain.gain.exponentialRampToValueAtTime(0.0001, t + (i === notes.length - 1 ? 1.1 : 0.6));
+        gain.gain.exponentialRampToValueAtTime(0.0001, t + ring);
         osc.connect(gain).connect(ctx.destination);
         osc.start(t);
-        osc.stop(t + 1.2);
+        osc.stop(t + ring + 0.05);
       }
-    });
-    setTimeout(() => void ctx.close(), 3200);
+      t += beats * BEAT;
+    }
+    let closed = false;
+    const close = () => {
+      if (closed) return;
+      closed = true;
+      clearTimeout(closeLater);
+      ctx.close().catch(() => {});
+    };
+    const closeLater = setTimeout(close, CAROL_MS + 2500);
+    return close;
   } catch {
-    // No sound: the opening still shows.
+    return () => {};
   }
 }

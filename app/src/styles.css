@@ -286,26 +286,32 @@ html[data-low-data] h2 {
   background:
     radial-gradient(120% 70% at 50% 22%, rgba(255, 236, 190, 0.2), transparent 60%),
     linear-gradient(180deg, rgba(6, 8, 28, 0.9), rgba(6, 8, 28, 0.96));
-  animation: xmas-in-out linear both;
+  animation: xmas-in 0.6s ease-out both;
+  transition: opacity 0.45s ease-in;
   cursor: pointer;
 }
-.xmas-shake { animation-name: xmas-in-out-shake; }
-@keyframes xmas-in-out {
-  0% { opacity: 0; }
-  12% { opacity: 1; }
-  85% { opacity: 1; }
-  100% { opacity: 0; }
+.xmas-shake { animation: xmas-in 0.6s ease-out both, xmas-shake 0.9s ease-in-out 0.5s both; }
+.xmas-leave { opacity: 0; }
+@keyframes xmas-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
-@keyframes xmas-in-out-shake {
-  0% { opacity: 0; transform: none; }
-  12% { opacity: 1; }
-  18% { transform: translateX(-3px) rotate(-0.3deg); }
-  22% { transform: translateX(3px) rotate(0.3deg); }
-  26% { transform: translateX(-2px); }
-  30% { transform: translateX(1px); }
-  34% { transform: none; }
-  85% { opacity: 1; }
-  100% { opacity: 0; transform: none; }
+@keyframes xmas-shake {
+  0%, 100% { transform: none; }
+  15% { transform: translateX(-3px) rotate(-0.3deg); }
+  30% { transform: translateX(3px) rotate(0.3deg); }
+  45% { transform: translateX(-2px); }
+  60% { transform: translateX(1px); }
+}
+.xmas-skip {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: max(28px, env(safe-area-inset-bottom));
+  text-align: center;
+  font-size: 13px;
+  letter-spacing: 0.04em;
+  color: rgba(255, 246, 228, 0.6);
 }
 .xmas-streak, .xmas-flake { position: absolute; display: block; animation: xmas-fall linear infinite both; }
 .xmas-streak {

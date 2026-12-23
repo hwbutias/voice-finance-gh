@@ -22,5 +22,6 @@ test("a newer version live: 'Update ready' appears on coming back, and tapping i
 test("Christmas: the app's opening plays once a day", async ({ page }) => {
   await page.goto("/?festive=1");
   await expect(page.getByTestId("christmas-opening")).toBeVisible();
-  await expect(page.getByTestId("christmas-opening")).toHaveCount(0, { timeout: 5_000 });
+  await page.getByTestId("christmas-opening").click();
+  await expect(page.getByTestId("christmas-opening")).toHaveCount(0, { timeout: 3_000 });
 });
