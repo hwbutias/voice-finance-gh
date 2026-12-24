@@ -70,6 +70,14 @@ export function noticeText(n: Notice, en: boolean, hideAmounts = false): NoticeT
       return en
         ? { title: "New sign-in", body: `Your account was signed in on ${d.device ?? "another phone"}. If that wasn't you, sign that phone out in Profile and pause sending in Safety.` }
         : { title: "Obi awura wo akawnt mu foforɔ", body: `Wɔde ${d.device ?? "fon foforɔ"} awura wo akawnt mu. Sɛ ɛnyɛ wo a, yi saa fon no fi mu wɔ Profile na sisi sika soma wɔ Safety.` };
+    case "low_balance": {
+      const bal = d.amount_minor !== undefined && !hideAmounts ? formatCedis(pesewas(d.amount_minor)) : null;
+      const min = d.min_minor !== undefined && !hideAmounts ? formatCedis(pesewas(d.min_minor)) : null;
+      const net = d.account_name ?? "MoMo";
+      return en
+        ? { title: "Low balance", body: `${net}${bal ? ` is at ${bal}` : " is low"}${min ? `, below your alert of ${min}` : ""}. From the network's own message.` }
+        : { title: "Wo sika so ate", body: `${net}${bal ? ` wɔ ${bal}` : " so ate"}${min ? `, ɛboro wo alert ${min} ase` : ""}. Firi network no nkra mu.` };
+    }
     case "money_reminder":
       // With amounts hidden the server leaves out the words (they hold the amount).
       return en

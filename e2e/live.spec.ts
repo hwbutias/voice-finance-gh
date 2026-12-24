@@ -511,6 +511,13 @@ test("wallet linked for free on the website: a pasted MoMo message gives the bal
   await box.fill("Payment made for GHS 20.00 to KOFI BOATENG. Fee charged: GHS 0.20. Current Balance: GHS 100.30. Reference: Food. Transaction ID: 51234567891.");
   await box.press("Enter");
   await expect(page.locator("li").last()).toContainText("already have that message");
+  // A low-balance alert on the linked wallet.
+  await box.fill("Tell me when my balance is below 20 cedis");
+  await box.press("Enter");
+  await expect(page.locator("li").last()).toContainText("I'll tell you when your MoMo balance goes below GH₵20.00");
+  await box.fill("my balance alert");
+  await box.press("Enter");
+  await expect(page.locator("li").last()).toContainText("below GH₵20.00");
   // The balance answer uses it, with its time.
   await box.fill("Show my balance");
   await box.press("Enter");

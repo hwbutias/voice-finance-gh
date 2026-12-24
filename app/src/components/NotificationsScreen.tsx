@@ -1,5 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { ArrowDownLeft, ArrowLeft, BellRing, Volume2, CalendarClock, CircleCheck, CircleX, Clock, Megaphone, Repeat, ShieldAlert, Smartphone, Undo2 } from "lucide-react";
+import { ArrowDownLeft, ArrowLeft, BellRing, Volume2, CalendarClock, CircleCheck, CircleX, Clock, Megaphone, Repeat, ShieldAlert, Smartphone, TriangleAlert, Undo2 } from "lucide-react";
 import type { NotificationKind } from "../../../src/notifications.js";
 import type { Strings } from "../i18n";
 import { deviceAlertsOn, deviceAlertsSupported, turnOffDeviceAlerts, turnOnDeviceAlerts } from "../notifications/device";
@@ -43,6 +43,7 @@ const ICONS: Record<NotificationKind, { icon: typeof CircleCheck; tone: string }
   security_sign_in: { icon: Smartphone, tone: "text-warning" },
   security_paused: { icon: ShieldAlert, tone: "text-error" },
   money_reminder: { icon: BellRing, tone: "text-brand" },
+  low_balance: { icon: TriangleAlert, tone: "text-warning" },
 };
 
 const when = (iso: string) => new Date(iso).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });

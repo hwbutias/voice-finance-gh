@@ -14,6 +14,9 @@ export interface WalletBackend {
   get(): Promise<WalletView | null>;
   add(messages: Array<{ body: string; sender?: string | null; at?: string | null; source: "phone" | "pasted"; network?: "mtn" | "telecel" | "at" | null }>): Promise<WalletAdded | null>;
   unlink(): Promise<boolean>;
+  setAlert?(minMinor: number): Promise<{ linked: boolean } | null>;
+  removeAlert?(): Promise<boolean>;
+  alert?(): Promise<number | null | undefined>;
 }
 
 export class ApiWallet implements WalletBackend {
@@ -37,6 +40,30 @@ export class ApiWallet implements WalletBackend {
       return total;
     } catch {
       return null;
+    }
+  }
+  async setAlert(minMinor: number) {
+    try {
+      const r = await this.client.call<{ linked: boolean }>("PUT", "/wallet/alert", { min_minor: minMinor });
+      return r.ok ? { linked: r.body.linked } : null;
+    } catch {
+      return null;
+    }
+  }
+  async removeAlert() {
+    try {
+      return (await this.client.call("DELETE", "/wallet/alert")).ok;
+    } catch {
+      return false;
+    }
+  }
+  /** The alert level, null for none, undefined when the server can't be reached. */
+  async alert() {
+    try {
+      const r = await this.client.call<{ alert: { min_minor: number } | null }>("GET", "/wallet/alert");
+      return r.ok ? (r.body.alert?.min_minor ?? null) : undefined;
+    } catch {
+      return undefined;
     }
   }
   async unlink() {
@@ -63,4 +90,14 @@ export function followPhoneMessages(wallet: WalletBackend, onAdded: () => void):
   return onMomoSms((m) => {
     void wallet.add([fromPhone(m)]).then((r) => r && r.added > 0 && onAdded());
   });
+}
+
+/** "Tell me when my balance is below 20 cedis", "my balance alert", "remove my balance alert". */
+export function balanceAlertIn(words: string): { set: number } | { remove: true } | { show: true } | null {
+  const w = words.trim();
+  if (/\b(?:remove|delete|stop|cancel|turn\s+off|clear)\b.*\b(?:balance\s+alert|low[-\s]balance)/i.test(w)) return { remove: true };
+  if (/^(?:show\s+|what\s+is\s+)?my\s+(?:low[-\s])?balance\s+alert\??$/i.test(w)) return { show: true };
+  const set = /\b(?:tell|alert|warn|notify|remind|let)\b.*\bbalance\b.*\b(?:below|under|less\s+than|lower\s+than|drops?\s+(?:below|under)|goes\s+(?:below|under)|falls?\s+(?:below|under))\s*(?:gh₵|ghs|₵)?\s*(\d{1,7}(?:\.\d{1,2})?)|\blow[-\s]balance\s+alert\s+(?:of\s+|at\s+)?(?:gh₵|ghs|₵)?\s*(\d{1,7}(?:\.\d{1,2})?)/i.exec(w);
+  const n = set ? Number(set[1] ?? set[2]) : NaN;
+  return Number.isFinite(n) && n > 0 ? { set: Math.round(n * 100) } : null;
 }

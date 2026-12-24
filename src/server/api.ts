@@ -69,7 +69,7 @@ export function createApi(deps: ApiDeps) {
   const push = createPushApi({ db: deps.db, authenticate: deps.authenticate, ...(deps.now ? { now: deps.now } : {}), ...(deps.pushSender ? { sender: deps.pushSender } : {}), ...(deps.env ? { env: deps.env } : {}) });
   onNewNotification(deps.db, (userId, notice) => void push.notify(userId, notice));
   const spendLimits = createSpendLimitsApi({ db: deps.db, authenticate: deps.authenticate, ...(deps.now ? { now: deps.now } : {}) });
-  const wallet = createWalletApi({ db: deps.db, authenticate: deps.authenticate, ...(deps.now ? { now: deps.now } : {}) });
+  const wallet = createWalletApi({ db: deps.db, authenticate: deps.authenticate, notify: push.notify, ...(deps.now ? { now: deps.now } : {}) });
   const savingsGoals = createSavingsGoalsApi({ db: deps.db, authenticate: deps.authenticate, ...(deps.now ? { now: deps.now } : {}) });
   const menuActivity = createMenuActivityApi({ db: deps.db, authenticate: deps.authenticate, ...(deps.now ? { now: deps.now } : {}) });
   const reminders = createRemindersApi({ db: deps.db, authenticate: deps.authenticate, notify: push.notify, ...(deps.now ? { now: deps.now } : {}) });

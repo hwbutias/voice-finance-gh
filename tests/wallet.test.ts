@@ -43,3 +43,38 @@ describe("wallet linked from MoMo messages", () => {
     expect((await call("GET", "/wallet")).body.linked).toBe(false);
   });
 });
+
+import { balanceAlertIn } from "../app/src/wallet/wallet.js";
+describe("low-balance alert", () => {
+  it("notifies once when the network's balance drops below it, again only after it went back above", async () => {
+    const db = openDatabase();
+    db.prepare("INSERT INTO users (id, display_name, created_at) VALUES ('u1', 'A', '2026-12-01T00:00:00Z')").run();
+    const sent: Array<{ kind: string; data: Record<string, unknown> }> = [];
+    let t = Date.parse("2026-12-23T12:00:00Z");
+    const api = createWalletApi({ db, authenticate: () => "u1", now: () => new Date((t += 60_000)), notify: async (_u, n) => (sent.push(n), 1) });
+    const call = async (method: string, path: string, body?: unknown) => (await api({ method, path, query: {}, headers: {}, body } as ApiRequest)) as { status: number; body: any };
+    const msg = (n: number, bal: string) => ({ body: `Payment made for GHS 1.00 to SHOP. Current Balance: GHS ${bal}. Transaction ID: 9000000${n}.`, sender: "MobileMoney", at: new Date(t).toISOString(), source: "phone" });
+    expect((await call("PUT", "/wallet/alert", { min_minor: 2000 })).body).toEqual({ min_minor: 2000, linked: false });
+    await call("POST", "/wallet/messages", { messages: [msg(1, "25.00")] });
+    expect(sent).toHaveLength(0);
+    await call("POST", "/wallet/messages", { messages: [msg(2, "15.00")] });
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatchObject({ kind: "low_balance", data: { amount_minor: 1500, min_minor: 2000, account_name: "MTN MoMo" } });
+    await call("POST", "/wallet/messages", { messages: [msg(3, "10.00")] });
+    expect(sent).toHaveLength(1);
+    await call("POST", "/wallet/messages", { messages: [msg(4, "40.00")] });
+    await call("POST", "/wallet/messages", { messages: [msg(5, "19.00")] });
+    expect(sent).toHaveLength(2);
+    expect((await call("GET", "/wallet/alert")).body.alert).toEqual({ min_minor: 2000 });
+    expect((await call("DELETE", "/wallet/alert")).status).toBe(200);
+    expect((await call("GET", "/wallet/alert")).body.alert).toBeNull();
+  });
+  it("understands it said plainly", () => {
+    expect(balanceAlertIn("Tell me when my balance is below 20 cedis")).toEqual({ set: 2000 });
+    expect(balanceAlertIn("alert me if my MoMo balance goes under GHS 50.50")).toEqual({ set: 5050 });
+    expect(balanceAlertIn("low balance alert of 30")).toEqual({ set: 3000 });
+    expect(balanceAlertIn("my balance alert")).toEqual({ show: true });
+    expect(balanceAlertIn("remove my balance alert")).toEqual({ remove: true });
+    expect(balanceAlertIn("show my balance")).toBeNull();
+  });
+});

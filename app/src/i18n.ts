@@ -3860,6 +3860,16 @@ function replyText(message: AssistantMessage, language: Language, n: number): st
         : message.reason === "unclear"
           ? en ? "I couldn't tell from that message whether money came in or went out, so I didn't record it." : "Mantumi anhu sɛ sika baeɛ anaa ɛkɔeɛ wɔ nkra no mu, enti manhyɛ no nsow."
           : en ? "I couldn't reach the server to record that. Please try again in a moment." : "Mantumi anyɛ saa seesei. Yɛ sɛ san sɔ bio.";
+    case "balance_alert_set":
+      return en
+        ? `Done: I'll tell you when your MoMo balance goes below ${formatCedis(message.min)}, from your network's own messages.${message.linked ? "" : " Link your wallet first (Money tab) so I can see the balance."} Turn on alerts in Profile so it reaches this phone.`
+        : `Ɛyɛ: mɛka akyerɛ wo sɛ wo MoMo sika so te kɔ ${formatCedis(message.min)} ase a, firi wo network nkra mu.${message.linked ? "" : " Fa wo wallet bata kane (Money tab) na mahu wo sika."} Bue alerts wɔ Profile mu.`;
+    case "balance_alert_removed":
+      return message.found ? (en ? "Removed your balance alert." : "Mayi wo balance alert no.") : en ? "You had no balance alert." : "Wonni balance alert biara.";
+    case "balance_alert_show":
+      return message.min === null
+        ? en ? "You have no balance alert. Try “Tell me when my balance is below 20 cedis”." : "Wonni balance alert biara. Sɔ “Ka kyerɛ me sɛ me sika so te kɔ sidi 20 ase a”."
+        : en ? `I'll tell you when your MoMo balance goes below ${formatCedis(message.min)}.` : `Mɛka akyerɛ wo sɛ wo MoMo sika so te kɔ ${formatCedis(message.min)} ase a.`;
     case "wallet_balance":
       return en
         ? `${message.items.map((i) => `${networkName(i.network, true)}: ${formatCedis(i.balance)}, from its message at ${new Date(i.asOf).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "UTC" })}`).join("; ")}. Money that moved after that message isn't counted yet. To check live, say “check my balance with MTN”.`

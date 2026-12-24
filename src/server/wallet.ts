@@ -13,7 +13,8 @@ import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
 import type { Database } from "../db/index.js";
 import { isSecretMessage, parseMomoSms } from "../momo-sms.js";
-import { badRequest, json, Router, signedIn, type Authenticate, type Handler } from "./http.js";
+import type { StoredNotification } from "../notifications.js";
+import { badRequest, json, problem, Router, signedIn, type Authenticate, type Handler } from "./http.js";
 
 export type WalletRow = {
   id: string;
@@ -58,7 +59,26 @@ function confirmMenuPayment(db: Database, userId: string, row: WalletRow, at: Da
   db.prepare("INSERT OR IGNORE INTO wallet_matches (menu_activity_id, wallet_message_id, user_id) VALUES (?, ?, ?)").run(menu.id, row.id, userId);
 }
 
-export function createWalletApi(deps: { db: Database; authenticate: Authenticate; now?: () => Date }): Handler {
+const NET_NAME: Record<string, string> = { mtn: "MTN MoMo", telecel: "Telecel Cash", at: "AT Money" };
+
+/**
+ * After new messages: if the newest balance went below the person's alert, notify once (until
+ * it's back above). Only the network's own balance figure is used.
+ */
+async function checkBalanceAlert(db: Database, userId: string, at: Date, notify?: (userId: string, n: StoredNotification) => Promise<number>): Promise<void> {
+  const alert = db.prepare("SELECT min_minor, below FROM balance_alerts WHERE user_id = ?").get(userId) as { min_minor: number; below: number } | undefined;
+  if (!alert) return;
+  const last = db.prepare("SELECT network, balance_minor, message_at FROM wallet_messages WHERE user_id = ? AND balance_minor IS NOT NULL ORDER BY message_at DESC LIMIT 1").get(userId) as { network: string | null; balance_minor: number; message_at: string } | undefined;
+  if (!last) return;
+  const below = last.balance_minor < alert.min_minor;
+  if (below === (alert.below === 1)) return;
+  db.prepare("UPDATE balance_alerts SET below = ?, updated_at = ? WHERE user_id = ?").run(below ? 1 : 0, at.toISOString(), userId);
+  if (!below || !notify) return;
+  const notice: StoredNotification = { id: `low:${userId}:${last.message_at}`, kind: "low_balance", data: { amount_minor: last.balance_minor, min_minor: alert.min_minor, account_name: NET_NAME[last.network ?? "mtn"] ?? "MoMo" }, createdAt: at.toISOString(), readAt: null };
+  await notify(userId, notice).catch(() => 0);
+}
+
+export function createWalletApi(deps: { db: Database; authenticate: Authenticate; now?: () => Date; notify?: (userId: string, n: StoredNotification) => Promise<number> }): Handler {
   const now = deps.now ?? (() => new Date());
   const signed = signedIn(deps.authenticate);
   const router = new Router();
@@ -120,6 +140,7 @@ export function createWalletApi(deps: { db: Database; authenticate: Authenticate
           if (row.direction === "out") confirmMenuPayment(deps.db, userId, row, at);
         } else duplicate++;
       }
+      if (added) await checkBalanceAlert(deps.db, userId, at, deps.notify);
       return json(200, { added, duplicate, ignored, messages: kept });
     }),
   );
@@ -135,6 +156,37 @@ export function createWalletApi(deps: { db: Database; authenticate: Authenticate
         return mine.length ? [{ network, balance_minor: last?.balance_minor ?? null, as_of: last?.message_at ?? null, count: mine.length }] : [];
       });
       return json(200, { linked: rows.length > 0, networks, recent: rows.slice(0, 100) });
+    }),
+  );
+
+  // The low-balance alert: GET / PUT { min_minor } / DELETE.
+  router.add(
+    "GET",
+    "/wallet/alert",
+    signed(async (_r, _p, userId) => json(200, { alert: deps.db.prepare("SELECT min_minor FROM balance_alerts WHERE user_id = ?").get(userId) ?? null })),
+  );
+  router.add(
+    "PUT",
+    "/wallet/alert",
+    signed(async (request, _p, userId) => {
+      const body = z.strictObject({ min_minor: z.number().int().positive().max(100_000_000) }).safeParse(request.body);
+      if (!body.success) return badRequest(body.error.issues);
+      const at = now();
+      deps.db
+        .prepare("INSERT INTO balance_alerts (user_id, min_minor, below, updated_at) VALUES (?, ?, 0, ?) ON CONFLICT (user_id) DO UPDATE SET min_minor = excluded.min_minor, below = 0, updated_at = excluded.updated_at")
+        .run(userId, body.data.min_minor, at.toISOString());
+      // Already below it now: said straight away, and notified.
+      await checkBalanceAlert(deps.db, userId, at, deps.notify);
+      const linked = deps.db.prepare("SELECT 1 FROM wallet_messages WHERE user_id = ? LIMIT 1").get(userId) !== undefined;
+      return json(200, { min_minor: body.data.min_minor, linked });
+    }),
+  );
+  router.add(
+    "DELETE",
+    "/wallet/alert",
+    signed(async (_r, _p, userId) => {
+      const removed = Number(deps.db.prepare("DELETE FROM balance_alerts WHERE user_id = ?").run(userId).changes);
+      return removed ? json(200, { removed: true }) : problem(404, "not_found", "No balance alert.");
     }),
   );
 

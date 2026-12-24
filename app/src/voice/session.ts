@@ -30,7 +30,7 @@ import type { MenuActivityBackend, MenuStatus } from "../activity/menu";
 import { limitIn, type LimitPeriod, type SpendLimitsBackend } from "./limits";
 import { callIn } from "./calls";
 import { looksLikeMomoSms } from "../../../src/momo-sms.js";
-import type { WalletBackend } from "../wallet/wallet";
+import { balanceAlertIn, type WalletBackend } from "../wallet/wallet";
 import { findGoal, goalIn, perWeek, type GoalError, type SavingsGoalsBackend } from "./savings";
 import { bundleChoice, networkIn, ussdAvailable, ussdCode, ussdShortcut, type MomoNetwork, type UssdHandoff, type UssdPurpose } from "./ussd";
 import { smallTalk, soundsTwi, type SmallTalkTopic } from "./smalltalk";
@@ -124,6 +124,9 @@ export type AssistantMessage =
   | { kind: "call"; name: string | null; national: string }
   | { kind: "wallet_recorded"; network: "mtn" | "telecel" | "at" | null; direction: "in" | "out"; amount: Pesewas; counterparty: string | null; balance: Pesewas | null }
   | { kind: "wallet_not_read"; reason: "duplicate" | "unclear" | "unreachable" }
+  | { kind: "balance_alert_set"; min: Pesewas; linked: boolean }
+  | { kind: "balance_alert_removed"; found: boolean }
+  | { kind: "balance_alert_show"; min: Pesewas | null }
   | { kind: "wallet_balance"; items: Array<{ network: "mtn" | "telecel" | "at"; balance: Pesewas; asOf: string }> }
   | { kind: "call_need_number"; name: string }
   | { kind: "call_choose"; name: string; people: string[] }
@@ -807,6 +810,9 @@ export class VoiceSession {
     }
     // A MoMo message pasted in ("Payment received for GHS 50.00 … Current Balance …"): read and kept.
     if (this.wallet && looksLikeMomoSms(words)) return this.walletPasted(run, words);
+    // Low-balance alert: "tell me when my balance is below 20 cedis", "my balance alert".
+    const alertAsk = this.wallet?.setAlert ? balanceAlertIn(words) : null;
+    if (alertAsk) return this.alertWords(run, alertAsk);
     // Calling: "call Mum", "call 024 123 4567". The dialer opens with the number; nothing is dialled by itself.
     const call = callIn(words);
     if (call) return this.callWords(run, call);
@@ -1285,6 +1291,24 @@ export class VoiceSession {
       matches.push(...found.matches);
     }
     return { status, matches: uniqueContacts(matches) };
+  }
+
+  private async alertWords(run: number, ask: NonNullable<ReturnType<typeof balanceAlertIn>>): Promise<void> {
+    const w = this.wallet!;
+    if ("set" in ask) {
+      const r = await w.setAlert!(ask.set);
+      this.check(run);
+      return this.speak(run, r ? { kind: "balance_alert_set", min: pesewas(ask.set), linked: r.linked } : { kind: "wallet_not_read", reason: "unreachable" }, "ready");
+    }
+    if ("remove" in ask) {
+      const ok = await w.removeAlert!();
+      this.check(run);
+      return this.speak(run, { kind: "balance_alert_removed", found: ok }, "ready");
+    }
+    const min = await w.alert!();
+    this.check(run);
+    if (min === undefined) return this.speak(run, { kind: "wallet_not_read", reason: "unreachable" }, "ready");
+    return this.speak(run, { kind: "balance_alert_show", min: min === null ? null : pesewas(min) }, "ready");
   }
 
   private async walletPasted(run: number, words: string): Promise<void> {
