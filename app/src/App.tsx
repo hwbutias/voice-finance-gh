@@ -1032,7 +1032,7 @@ export function App() {
                 {...(LIVE ? {} : { onScan: () => setShowScan(true) })}
                 simple={simpleMode}
                 onSpeak={barMic}
-                {...(LIVE ? { goals: (<><WalletCard t={t} backend={apiWallet} hidden={hidden} onPaste={chatTyping} refreshKey={`${tab}-${walletVersion}`} onLinked={() => setWalletFollow((n) => n + 1)} /><SpendCard t={t} hidden={hidden} onOpen={() => setShowInsights(true)} refreshKey={tab} /><GoalsCard t={t} backend={apiSavingsGoals} hidden={hidden} onAsk={chatTyping} refreshKey={tab} /></>) } : {})}
+                {...(LIVE ? { goals: (<><WalletCard t={t} backend={apiWallet} hidden={hidden} onPaste={chatTyping} refreshKey={`${tab}-${walletVersion}`} onLinked={() => setWalletFollow((n) => n + 1)} /><SpendCard t={t} hidden={hidden} onOpen={() => setShowInsights(true)} refreshKey={`${tab}-${walletVersion}`} /><GoalsCard t={t} backend={apiSavingsGoals} hidden={hidden} onAsk={chatTyping} refreshKey={tab} /></>) } : {})}
               />
             </main>
             <BottomNav active={chatHome ? "money" : "home"} t={t} onVoice={barMic} onTab={changeTab} simple={simpleMode} noRules={LIVE} chatHome={chatHome} />

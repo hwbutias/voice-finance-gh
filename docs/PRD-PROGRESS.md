@@ -1064,3 +1064,9 @@ Still to do before real users: publish on Google Play (Play Protect and app-inte
 
 - Switching language while the pop-up listened: the old listening still held the mic, so Android refused the new one ("doesn't let me talk"), and its late "stopped" could switch the new one off. Now it waits for the old one to let go (at most 1.5 s), then listens in the new language; a late answer from the old one is ignored. e2e test with a recogniser that refuses while busy (fails without the fix).
 - The Christmas opening played the whole carol (~20 s) every time the power button opened the pop-up, so the mic waited each time. Now once a day in the pop-up (its own day mark); every other time it listens at once.
+
+## Wallet: tested end to end; "linked, waiting" state (24 Dec 2026)
+
+- Tested inside the Android app (stand-in phone): SMS refused (the card says where to allow it), then allowed; MTN and Telecel balances side by side; a message with an OTP ignored; unlinking tells the phone to stop and deletes what was read. docs/previews/wallet-linked-two-networks.png.
+- Bug found and fixed: linked with no MoMo message in the last 30 days, the card still said "Link my MoMo wallet", as if it had failed. Now: "Linked on this phone… your balance appears with your next MoMo message", with Turn off. docs/previews/wallet-linked-waiting.png.
+- "This month" now updates when a MoMo message arrives (it waited for a tab change).
