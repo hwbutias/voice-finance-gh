@@ -83,6 +83,14 @@ export function WalletCard({ t, backend, hidden, onPaste, refreshKey, onLinked }
             {w.unlink}
           </button>
         </>
+      ) : phone === "on" ? (
+        // Turned on, but no MoMo message read yet (none in the last 30 days): say so, never look unlinked.
+        <>
+          <p className="mt-2 text-sm" data-testid="wallet-waiting">{w.waiting}</p>
+          <button type="button" onClick={() => void turnOff()} className="mt-2 min-h-11 text-sm font-medium text-muted underline underline-offset-2">
+            {w.turnOff}
+          </button>
+        </>
       ) : (
         <>
           <p className="mt-2 text-sm text-muted">{canReadMomoSms() ? w.explainPhone : w.explainWeb}</p>

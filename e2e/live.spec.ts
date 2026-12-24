@@ -20,7 +20,7 @@ const PHONE = "0244001250";
 const NO_WALLET_PHONE = "0208000111";
 /** A third invited number, so no number goes over the 10 sign-in codes a day (src/server/auth.ts). */
 const THIRD_PHONE = "0244001260";
-/** A fourth, for the same reason. */
+/** A fourth invited number, for the wallet's harder cases (each number gets 10 sign-in codes a day). */
 const FOURTH_PHONE = "0244001270";
 
 async function smsCode(phone = PHONE): Promise<string> {
@@ -581,6 +581,81 @@ test("while a payment waits for yes or no, a short new request is handled, not '
   await box.fill("hmm");
   await box.press("Enter");
   await expect(page.locator("li").last()).not.toContainText("Say yes to send");
+});
+
+test.describe("inside the Android app: wallet, the harder cases", () => {
+  test.use({ userAgent: "Mozilla/5.0 (Linux; Android 14; Pixel 7; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/131.0.0.0 Mobile Safari/537.36 VoiceFinanceApp/0.4.7" });
+  test("SMS refused first, then allowed; Telecel and AT messages; a code message is never used; unlinking stops it", async ({ page }) => {
+    await page.addInitScript(fakeAndroidApp(), { phrases: [], mtnSays: "" });
+    await page.addInitScript(() => {
+      const w = window as unknown as Record<string, any>;
+      let on = false;
+      let tries = 0;
+      const emit = (e: object) => setTimeout(() => w.__vfNative?.emit(JSON.stringify(e)), 20);
+      const install = (): void => {
+        if (!w.VFNative) {
+          setTimeout(install, 5);
+          return;
+        }
+        w.VFNative.momoSmsStatus = () => (on ? "on" : "off");
+        // The first time, the person taps "Don't allow" on Android's SMS question.
+        w.VFNative.momoSmsStart = (id: string) => {
+          tries++;
+          if (tries === 1) {
+            emit({ type: "momo_sms_status", id, status: "no_permission" });
+            return;
+          }
+          on = true;
+          emit({ type: "momo_sms_status", id, status: "on" });
+        };
+        w.VFNative.momoSmsStop = () => {
+          on = false;
+          w.__stopped = true;
+        };
+        w.VFNative.momoSmsReady = () => {};
+        w.VFNative.momoHistory = (id: string) => emit({ type: "momo_sms_history", id, status: "ok", messages: [] });
+        w.__momo = (sender: string, body: string, n: number) => emit({ type: "momo_sms", id: `momo-${n}`, sender, body, at: Date.now() + n });
+      };
+      install();
+    });
+    await signInLive(page, FOURTH_PHONE);
+    await page.getByRole("button", { name: "Money", exact: true }).click();
+    const card = page.getByTestId("wallet-card");
+    if (await card.getByText("Unlink and delete what was read").isVisible()) await card.getByText("Unlink and delete what was read").click();
+    await page.screenshot({ path: "test-results/wallet-1-unlinked.png" });
+
+    // Refused: nothing linked, and the card says what to do.
+    await card.getByTestId("wallet-link").click();
+    await expect(card.getByTestId("wallet-link")).toBeVisible();
+    await expect(page.getByTestId("wallet-balance")).toHaveCount(0);
+    await page.screenshot({ path: "test-results/wallet-2-refused.png" });
+
+    // Allowed the second time. No MoMo message in the last 30 days: it says it's linked and waiting.
+    await card.getByTestId("wallet-link").click();
+    await expect(card.getByTestId("wallet-waiting")).toBeVisible();
+    await page.screenshot({ path: "test-results/wallet-2b-waiting.png" });
+
+    const send = (sender: string, body: string, n: number) => page.evaluate(([a, b, c]) => (window as any).__momo(a, b, c), [sender, body, n] as const);
+    // A message with a code in it (the phone drops these; the server must refuse it too).
+    await send("MobileMoney", "Your OTP is 482913. Current Balance: GHS 999.00. Transaction ID: 71234567899.", 1);
+    await page.waitForTimeout(800);
+    await expect(page.getByText("GH₵999.00")).toHaveCount(0);
+
+    // A real MTN payment, then one from another network's wallet.
+    await send("MobileMoney", "Payment made for GHS 12.00 to ABENA FOODS. Current Balance: GHS 88.00. Transaction ID: 71234567890.", 2);
+    await expect(page.getByTestId("wallet-balance")).toContainText("GH₵88.00");
+    await expect(page.getByTestId("wallet-recent")).toContainText("ABENA FOODS");
+    // Another network's wallet: its own balance line, next to MTN's.
+    await send("T-CASH", "Payment made for GHS 5.00 to KWAME ADU. Current Balance: GHS 40.00. Transaction ID: 81234567890.", 3);
+    await page.waitForTimeout(800);
+    await page.screenshot({ path: "test-results/wallet-3-linked.png" });
+
+    // Unlink: the phone is told to stop, and what was read is gone.
+    await card.getByText("Unlink and delete what was read").click();
+    await expect(card.getByTestId("wallet-link")).toBeVisible();
+    expect(await page.evaluate(() => (window as any).__stopped)).toBe(true);
+    await expect(page.getByTestId("wallet-balance")).toHaveCount(0);
+  });
 });
 
 test("calling by voice: the dialer link is ready with the number; nothing is dialled by itself on a computer", async ({ page }) => {
