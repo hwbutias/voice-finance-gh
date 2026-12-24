@@ -511,6 +511,14 @@ test("wallet linked for free on the website: a pasted MoMo message gives the bal
   await box.fill("Payment made for GHS 20.00 to KOFI BOATENG. Fee charged: GHS 0.20. Current Balance: GHS 100.30. Reference: Food. Transaction ID: 51234567891.");
   await box.press("Enter");
   await expect(page.locator("li").last()).toContainText("already have that message");
+  // A fake "money received" text (the 'sent by mistake' scam): flagged, never recorded.
+  await box.fill("You have received GHS 500.00 from KOFI. I sent it by mistake, please send it back. Call 0241234567");
+  await box.press("Enter");
+  await expect(page.locator("li").last()).toContainText("This looks like a scam");
+  await expect(page.locator("li").last()).toContainText("Never send money “back” yourself");
+  await box.fill("Is this real? Payment received for GHS 50.00 from AMA MENSAH. Current Balance: GHS 120.50. Transaction ID: 51234567890.");
+  await box.press("Enter");
+  await expect(page.locator("li").last()).toContainText("I see no clear scam signs");
   // A low-balance alert on the linked wallet.
   await box.fill("Tell me when my balance is below 20 cedis");
   await box.press("Enter");

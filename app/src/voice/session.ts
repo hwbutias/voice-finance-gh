@@ -30,6 +30,7 @@ import type { MenuActivityBackend, MenuStatus } from "../activity/menu";
 import { limitIn, type LimitPeriod, type SpendLimitsBackend } from "./limits";
 import { callIn } from "./calls";
 import { looksLikeMomoSms } from "../../../src/momo-sms.js";
+import { asksIfReal, looksLikeScam, momoScamSigns, type ScamSign } from "../../../src/momo-scam.js";
 import { balanceAlertIn, type WalletBackend } from "../wallet/wallet";
 import { findGoal, goalIn, perWeek, type GoalError, type SavingsGoalsBackend } from "./savings";
 import { bundleChoice, networkIn, ussdAvailable, ussdCode, ussdShortcut, type MomoNetwork, type UssdHandoff, type UssdPurpose } from "./ussd";
@@ -124,6 +125,7 @@ export type AssistantMessage =
   | { kind: "call"; name: string | null; national: string }
   | { kind: "wallet_recorded"; network: "mtn" | "telecel" | "at" | null; direction: "in" | "out"; amount: Pesewas; counterparty: string | null; balance: Pesewas | null }
   | { kind: "wallet_not_read"; reason: "duplicate" | "unclear" | "unreachable" }
+  | { kind: "momo_scam_check"; likely: boolean; signs: ScamSign[] }
   | { kind: "balance_alert_set"; min: Pesewas; linked: boolean }
   | { kind: "balance_alert_removed"; found: boolean }
   | { kind: "balance_alert_show"; min: Pesewas | null }
@@ -808,6 +810,9 @@ export class VoiceSession {
       this.momoNetwork.set(named);
       return this.speak(run, { kind: "network_set", network: named }, "ready");
     }
+    // "Is this real?" or a pasted "you received…" text with scam signs: checked, never recorded as money in.
+    const signs = momoScamSigns(words);
+    if (asksIfReal(words) || (looksLikeScam(signs) && /\b(?:received|credited)\b/i.test(words))) return this.speak(run, { kind: "momo_scam_check", likely: looksLikeScam(signs), signs }, "ready");
     // A MoMo message pasted in ("Payment received for GHS 50.00 … Current Balance …"): read and kept.
     if (this.wallet && looksLikeMomoSms(words)) return this.walletPasted(run, words);
     // Low-balance alert: "tell me when my balance is below 20 cedis", "my balance alert".

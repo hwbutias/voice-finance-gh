@@ -3860,6 +3860,18 @@ function replyText(message: AssistantMessage, language: Language, n: number): st
         : message.reason === "unclear"
           ? en ? "I couldn't tell from that message whether money came in or went out, so I didn't record it." : "Mantumi anhu sɛ sika baeɛ anaa ɛkɔeɛ wɔ nkra no mu, enti manhyɛ no nsow."
           : en ? "I couldn't reach the server to record that. Please try again in a moment." : "Mantumi anyɛ saa seesei. Yɛ sɛ san sɔ bio.";
+    case "momo_scam_check": {
+      const why = (en
+        ? { asks_send_back: "it asks you to send money back", no_transaction_id: "it has no transaction ID", no_balance: "it doesn't show your new balance", callback_number: "it asks you to call a phone number", urgent: "it rushes you", not_a_momo_message: "it doesn't read like a network message" }
+        : { asks_send_back: "ɛka sɛ fa sika no san ma", no_transaction_id: "transaction ID nni mu", no_balance: "ɛnkyerɛ wo sika a aka", callback_number: "ɛka sɛ frɛ nɔma bi", urgent: "ɛrepere wo", not_a_momo_message: "ɛnte sɛ network nkra" }) as Record<string, string>;
+      const reasons = message.signs.map((s) => why[s]).filter(Boolean).join(en ? ", " : ", ");
+      const safe = en
+        ? "Check your real balance in your MoMo menu (*170# → My Wallet → Check Balance). Never send money “back” yourself: if someone really sent it by mistake, they ask the network to reverse it."
+        : "Hwɛ wo sika ankasa wɔ wo MoMo menu mu (*170# → My Wallet → Check Balance). Mfa sika nsan mma obi wo ara: sɛ obi mfomsoɔ so de sika baeɛ ampa a, ɔnka nkyerɛ network no na wɔsan nnye.";
+      return message.likely
+        ? en ? `This looks like a scam${reasons ? `: ${reasons}` : ""}. ${safe} I didn't record it as money received.` : `Eyi te sɛ nnaadaa${reasons ? `: ${reasons}` : ""}. ${safe} Manhyɛ no nsow sɛ sika baeɛ.`
+        : en ? `I see no clear scam signs${reasons ? ` (but ${reasons})` : ""}. Still: ${safe}` : `Minhu nnaadaa nsɛnkyerɛnne pefee${reasons ? ` (nanso ${reasons})` : ""}. Nanso: ${safe}`;
+    }
     case "balance_alert_set":
       return en
         ? `Done: I'll tell you when your MoMo balance goes below ${formatCedis(message.min)}, from your network's own messages.${message.linked ? "" : " Link your wallet first (Money tab) so I can see the balance."} Turn on alerts in Profile so it reaches this phone.`

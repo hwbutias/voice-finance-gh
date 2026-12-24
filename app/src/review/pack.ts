@@ -57,6 +57,10 @@ export const ASSISTANT_SAMPLES: { [K in AssistantMessage["kind"]]: Array<Extract
     { kind: "wallet_recorded", network: "telecel", direction: "out", amount: pesewas(2000), counterparty: null, balance: null },
   ],
   wallet_not_read: [{ kind: "wallet_not_read", reason: "duplicate" }, { kind: "wallet_not_read", reason: "unclear" }, { kind: "wallet_not_read", reason: "unreachable" }],
+  momo_scam_check: [
+    { kind: "momo_scam_check", likely: true, signs: ["asks_send_back", "no_transaction_id", "callback_number"] },
+    { kind: "momo_scam_check", likely: false, signs: [] },
+  ],
   balance_alert_set: [{ kind: "balance_alert_set", min: pesewas(2000), linked: true }, { kind: "balance_alert_set", min: pesewas(5000), linked: false }],
   balance_alert_removed: [{ kind: "balance_alert_removed", found: true }, { kind: "balance_alert_removed", found: false }],
   balance_alert_show: [{ kind: "balance_alert_show", min: pesewas(2000) }, { kind: "balance_alert_show", min: null }],
