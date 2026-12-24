@@ -496,6 +496,13 @@ test("duplicate protection: the same send again within minutes is flagged on the
   await box.press("Enter");
   await expect(page.getByTestId("repeat-warning")).toContainText("You started this same payment");
   await expect(page.locator("li").last()).toContainText("Careful: you started this same payment");
+  // "Same again": the last send, confirmed as usual (and flagged, since it was just made).
+  await card.getByRole("button", { name: "Cancel" }).click();
+  await box.fill("send the same again");
+  await box.press("Enter");
+  await expect(page.getByTestId("ussd-confirm")).toContainText("020 765 4321");
+  await expect(page.getByTestId("ussd-confirm")).toContainText("GH₵3.00");
+  await expect(page.getByTestId("repeat-warning")).toBeVisible();
 });
 
 test("wallet linked for free on the website: a pasted MoMo message gives the balance, Activity and spending", async ({ page }) => {

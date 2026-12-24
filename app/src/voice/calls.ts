@@ -23,5 +23,17 @@ export function callIn(words: string): CallAsk | null {
   return name.length >= 2 && name.length <= 40 ? { name } : null;
 }
 
+/**
+ * "Same again": "send the same again", "repeat my last payment", "send Ama the same again",
+ * "send the same to 024 123 4567". who: a name or number said, else null (the last send itself).
+ */
+export function repeatIn(words: string): { who: string | null } | null {
+  const w = words.trim().replace(/[.!?]+$/, "");
+  if (!/\bsame\s+again\b|\brepeat\s+(?:my|the)\s+last\b|\bsend\s+(?:\S+\s+){0,3}(?:the\s+)?same\b|\bdo\s+(?:it|that)\s+again\b|\bsane\s+bio\b/i.test(w)) return null;
+  const to = /\bsame\s+(?:again\s+)?to\s+(.+)$/i.exec(w)?.[1] ?? /\bsend\s+(.+?)\s+(?:the\s+)?same\b/i.exec(w)?.[1] ?? null;
+  const who = to?.replace(/^(?:to|my)\s+/i, "").trim() || null;
+  return { who: who && !/^(?:it|that|the|money)$/i.test(who) ? who : null };
+}
+
 /** "tel:0241234567" for the dialer. */
 export const callLink = (national: string) => `tel:${national}`;

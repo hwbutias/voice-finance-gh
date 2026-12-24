@@ -65,6 +65,7 @@ export const ASSISTANT_SAMPLES: { [K in AssistantMessage["kind"]]: Array<Extract
   balance_alert_removed: [{ kind: "balance_alert_removed", found: true }, { kind: "balance_alert_removed", found: false }],
   balance_alert_show: [{ kind: "balance_alert_show", min: pesewas(2000) }, { kind: "balance_alert_show", min: null }],
   wallet_balance: [{ kind: "wallet_balance", items: [{ network: "mtn", balance: pesewas(10030), asOf: "2026-12-23T10:00:00Z" }] }],
+  repeat_none: [{ kind: "repeat_none", who: null }, { kind: "repeat_none", who: "Ama" }],
   call_need_number: [{ kind: "call_need_number", name: "my mum" }],
   call_choose: [{ kind: "call_choose", name: "Ama", people: ["Ama Mensah", "Ama Owusu"] }],
   goal_set: [

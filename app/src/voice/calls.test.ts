@@ -24,3 +24,15 @@ describe("while a payment waits for yes or no", () => {
     for (const w of ["ok", "hmm", "wait", "not sure", "yes please"]) expect(isNewRequest(w)).toBe(false);
   });
 });
+
+import { repeatIn } from "./calls";
+describe("same again", () => {
+  it("hears a repeat, and who it's for", () => {
+    expect(repeatIn("send the same again")).toEqual({ who: null });
+    expect(repeatIn("repeat my last payment")).toEqual({ who: null });
+    expect(repeatIn("Send Ama the same again")).toEqual({ who: "Ama" });
+    expect(repeatIn("send the same to 024 123 4567")).toEqual({ who: "024 123 4567" });
+    expect(repeatIn("Send Ama 20 cedis")).toBeNull();
+    expect(repeatIn("the same thing happened")).toBeNull();
+  });
+});

@@ -3886,6 +3886,10 @@ function replyText(message: AssistantMessage, language: Language, n: number): st
       return en
         ? `${message.items.map((i) => `${networkName(i.network, true)}: ${formatCedis(i.balance)}, from its message at ${new Date(i.asOf).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "UTC" })}`).join("; ")}. Money that moved after that message isn't counted yet. To check live, say “check my balance with MTN”.`
         : `${message.items.map((i) => `${networkName(i.network, true)}: ${formatCedis(i.balance)}, firi ne nkra a ɛbaa ${new Date(i.asOf).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "UTC" })}`).join("; ")}. Sɛ wopɛ sɛ wohwɛ seesei ara a, ka “hwɛ me sika wɔ MTN so”.`;
+    case "repeat_none":
+      return message.who
+        ? en ? `I can't find an earlier send to ${message.who} to repeat. Say it in full, like “Send 20 cedis to 024 123 4567”.` : `Minhu soma a atwam a ɛkɔɔ ${message.who} hɔ. Ka no nyinaa, sɛ “Fa sidi 20 kɔma 024 123 4567”.`
+        : en ? "There's no earlier send to repeat yet. Say it in full, like “Send 20 cedis to 024 123 4567”." : "Soma biara nni hɔ a mɛsan ayɛ. Ka no nyinaa, sɛ “Fa sidi 20 kɔma 024 123 4567”.";
     case "call_need_number":
       return en
         ? `I don't have a number for ${message.name}. Say it, like “Call 024 123 4567”, or save them as a recipient first.`
