@@ -3878,10 +3878,36 @@ function replyText(message: AssistantMessage, language: Language, n: number): st
         : message.reason === "unclear"
           ? en ? "I couldn't tell from that message whether money came in or went out, so I didn't record it." : "Mantumi anhu sɛ sika baeɛ anaa ɛkɔeɛ wɔ nkra no mu, enti manhyɛ no nsow."
           : en ? "I couldn't reach the server to record that. Please try again in a moment." : "Mantumi anyɛ saa seesei. Yɛ sɛ san sɔ bio.";
+    case "momo_scam_check": {
+      const why = (en
+        ? { asks_send_back: "it asks you to send money back", no_transaction_id: "it has no transaction ID", no_balance: "it doesn't show your new balance", callback_number: "it asks you to call a phone number", urgent: "it rushes you", not_a_momo_message: "it doesn't read like a network message" }
+        : { asks_send_back: "ɛka sɛ fa sika no san ma", no_transaction_id: "transaction ID nni mu", no_balance: "ɛnkyerɛ wo sika a aka", callback_number: "ɛka sɛ frɛ nɔma bi", urgent: "ɛrepere wo", not_a_momo_message: "ɛnte sɛ network nkra" }) as Record<string, string>;
+      const reasons = message.signs.map((s) => why[s]).filter(Boolean).join(en ? ", " : ", ");
+      const safe = en
+        ? "Check your real balance in your MoMo menu (*170# → My Wallet → Check Balance). Never send money “back” yourself: if someone really sent it by mistake, they ask the network to reverse it."
+        : "Hwɛ wo sika ankasa wɔ wo MoMo menu mu (*170# → My Wallet → Check Balance). Mfa sika nsan mma obi wo ara: sɛ obi mfomsoɔ so de sika baeɛ ampa a, ɔnka nkyerɛ network no na wɔsan nnye.";
+      return message.likely
+        ? en ? `This looks like a scam${reasons ? `: ${reasons}` : ""}. ${safe} I didn't record it as money received.` : `Eyi te sɛ nnaadaa${reasons ? `: ${reasons}` : ""}. ${safe} Manhyɛ no nsow sɛ sika baeɛ.`
+        : en ? `I see no clear scam signs${reasons ? ` (but ${reasons})` : ""}. Still: ${safe}` : `Minhu nnaadaa nsɛnkyerɛnne pefee${reasons ? ` (nanso ${reasons})` : ""}. Nanso: ${safe}`;
+    }
+    case "balance_alert_set":
+      return en
+        ? `Done: I'll tell you when your MoMo balance goes below ${formatCedis(message.min)}, from your network's own messages.${message.linked ? "" : " Link your wallet first (Money tab) so I can see the balance."} Turn on alerts in Profile so it reaches this phone.`
+        : `Ɛyɛ: mɛka akyerɛ wo sɛ wo MoMo sika so te kɔ ${formatCedis(message.min)} ase a, firi wo network nkra mu.${message.linked ? "" : " Fa wo wallet bata kane (Money tab) na mahu wo sika."} Bue alerts wɔ Profile mu.`;
+    case "balance_alert_removed":
+      return message.found ? (en ? "Removed your balance alert." : "Mayi wo balance alert no.") : en ? "You had no balance alert." : "Wonni balance alert biara.";
+    case "balance_alert_show":
+      return message.min === null
+        ? en ? "You have no balance alert. Try “Tell me when my balance is below 20 cedis”." : "Wonni balance alert biara. Sɔ “Ka kyerɛ me sɛ me sika so te kɔ sidi 20 ase a”."
+        : en ? `I'll tell you when your MoMo balance goes below ${formatCedis(message.min)}.` : `Mɛka akyerɛ wo sɛ wo MoMo sika so te kɔ ${formatCedis(message.min)} ase a.`;
     case "wallet_balance":
       return en
         ? `${message.items.map((i) => `${networkName(i.network, true)}: ${formatCedis(i.balance)}, from its message at ${new Date(i.asOf).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "UTC" })}`).join("; ")}. Money that moved after that message isn't counted yet. To check live, say “check my balance with MTN”.`
         : `${message.items.map((i) => `${networkName(i.network, true)}: ${formatCedis(i.balance)}, firi ne nkra a ɛbaa ${new Date(i.asOf).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "UTC" })}`).join("; ")}. Sɛ wopɛ sɛ wohwɛ seesei ara a, ka “hwɛ me sika wɔ MTN so”.`;
+    case "repeat_none":
+      return message.who
+        ? en ? `I can't find an earlier send to ${message.who} to repeat. Say it in full, like “Send 20 cedis to 024 123 4567”.` : `Minhu soma a atwam a ɛkɔɔ ${message.who} hɔ. Ka no nyinaa, sɛ “Fa sidi 20 kɔma 024 123 4567”.`
+        : en ? "There's no earlier send to repeat yet. Say it in full, like “Send 20 cedis to 024 123 4567”." : "Soma biara nni hɔ a mɛsan ayɛ. Ka no nyinaa, sɛ “Fa sidi 20 kɔma 024 123 4567”.";
     case "call_need_number":
       return en
         ? `I don't have a number for ${message.name}. Say it, like “Call 024 123 4567”, or save them as a recipient first.`

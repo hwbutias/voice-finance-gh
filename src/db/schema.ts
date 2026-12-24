@@ -1184,4 +1184,14 @@ export const MIGRATIONS: readonly string[] = [
   ) STRICT;
   CREATE INDEX debt_payments_debt ON debt_payments(debt_id);
   `,
+  // 42: "tell me when my balance is below GH₵20": checked against the network's own balance in
+  // each MoMo message (wallet linked). below = 1 once alerted, so it alerts once per drop.
+  `
+  CREATE TABLE balance_alerts (
+    user_id    TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    min_minor  INTEGER NOT NULL CHECK (min_minor > 0 AND min_minor <= 100000000),
+    below      INTEGER NOT NULL DEFAULT 0 CHECK (below IN (0, 1)),
+    updated_at TEXT NOT NULL
+  ) STRICT;
+  `,
 ];

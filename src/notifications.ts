@@ -38,6 +38,8 @@ export const NOTIFICATION_KINDS = [
   "security_paused",
   /** The user's own money reminder is due (pushed only; tapping opens the chat with the request). */
   "money_reminder",
+  /** The linked wallet's balance (from the network's own message) went below the person's alert. */
+  "low_balance",
 ] as const;
 
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
@@ -82,6 +84,8 @@ export type NotificationData = {
   /** Money reminders: which one, and the request it opens in the chat. */
   reminder_id?: string;
   request?: string;
+  /** Low balance: the alert level the person set. */
+  min_minor?: number;
 };
 
 export type StoredNotification = {

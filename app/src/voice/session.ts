@@ -28,9 +28,10 @@ import { reminderIn, type ReminderSchedule } from "../../../src/money-reminders.
 import { asksForReminders, stopsReminder, type RemindersBackend, type SavedReminder } from "./reminders";
 import type { MenuActivityBackend, MenuStatus } from "../activity/menu";
 import { limitIn, type LimitPeriod, type SpendLimitsBackend } from "./limits";
-import { callIn } from "./calls";
+import { callIn, repeatIn } from "./calls";
 import { looksLikeMomoSms } from "../../../src/momo-sms.js";
-import type { WalletBackend } from "../wallet/wallet";
+import { asksIfReal, looksLikeScam, momoScamSigns, type ScamSign } from "../../../src/momo-scam.js";
+import { balanceAlertIn, type WalletBackend } from "../wallet/wallet";
 import { findGoal, goalIn, perWeek, type GoalError, type SavingsGoalsBackend } from "./savings";
 import { debtIn, findDebt, type DebtError, type DebtsBackend } from "./debts";
 import { receivedIn, type MoneyCheckBackend } from "../wallet/check";
@@ -124,8 +125,13 @@ export type AssistantMessage =
   /** Spending limits (PRD balance protection). */
   | { kind: "limit_set"; period: LimitPeriod; max: Pesewas }
   | { kind: "call"; name: string | null; national: string }
+  | { kind: "repeat_none"; who: string | null }
   | { kind: "wallet_recorded"; network: "mtn" | "telecel" | "at" | null; direction: "in" | "out"; amount: Pesewas; counterparty: string | null; balance: Pesewas | null }
   | { kind: "wallet_not_read"; reason: "duplicate" | "unclear" | "unreachable" }
+  | { kind: "momo_scam_check"; likely: boolean; signs: ScamSign[] }
+  | { kind: "balance_alert_set"; min: Pesewas; linked: boolean }
+  | { kind: "balance_alert_removed"; found: boolean }
+  | { kind: "balance_alert_show"; min: Pesewas | null }
   | { kind: "wallet_balance"; items: Array<{ network: "mtn" | "telecel" | "at"; balance: Pesewas; asOf: string }> }
   | { kind: "call_need_number"; name: string }
   | { kind: "call_choose"; name: string; people: string[] }
@@ -825,8 +831,17 @@ export class VoiceSession {
       this.momoNetwork.set(named);
       return this.speak(run, { kind: "network_set", network: named }, "ready");
     }
+    // "Is this real?" or a pasted "you received…" text with scam signs: checked, never recorded as money in.
+    const signs = momoScamSigns(words);
+    if (asksIfReal(words) || (looksLikeScam(signs) && /\b(?:received|credited)\b/i.test(words))) return this.speak(run, { kind: "momo_scam_check", likely: looksLikeScam(signs), signs }, "ready");
     // A MoMo message pasted in ("Payment received for GHS 50.00 … Current Balance …"): read and kept.
     if (this.wallet && looksLikeMomoSms(words)) return this.walletPasted(run, words);
+    // Low-balance alert: "tell me when my balance is below 20 cedis", "my balance alert".
+    const alertAsk = this.wallet?.setAlert ? balanceAlertIn(words) : null;
+    if (alertAsk) return this.alertWords(run, alertAsk);
+    // "Same again": the last send from Activity, confirmed as usual.
+    const again = this.menuActivity ? repeatIn(words) : null;
+    if (again) return this.repeatLast(run, again.who);
     // Calling: "call Mum", "call 024 123 4567". The dialer opens with the number; nothing is dialled by itself.
     const call = callIn(words);
     if (call) return this.callWords(run, call);
@@ -1315,6 +1330,43 @@ export class VoiceSession {
       matches.push(...found.matches);
     }
     return { status, matches: uniqueContacts(matches) };
+  }
+
+  private async repeatLast(run: number, who: string | null): Promise<void> {
+    const list = (await this.menuActivity!.list().catch(() => null)) ?? [];
+    this.check(run);
+    let national: string | null = null;
+    if (who) {
+      const digits = who.replace(/[\s-]/g, "");
+      const phone = /^\+?\d{9,13}$/.test(digits) ? normalizeGhanaPhone(digits) : null;
+      const saved = this.recipients.byNickname(who) ?? this.recipients.saved().find((s) => s.registeredName.toLowerCase() === who.toLowerCase()) ?? null;
+      national = phone?.ok ? phone.phone.national : (saved?.national ?? null);
+      if (!national) return this.speak(run, { kind: "repeat_none", who }, "ready");
+    }
+    // Newest first; a send that failed isn't repeated.
+    const last = [...list]
+      .sort((a, b) => b.created_at.localeCompare(a.created_at))
+      .find((m) => m.kind === "send" && m.status !== "failed" && m.amount_minor !== null && m.counterparty !== null && (national === null || m.counterparty === national));
+    if (!last) return this.speak(run, { kind: "repeat_none", who }, "ready");
+    return this.confirmUssdSend(run, { amount: pesewas(last.amount_minor!), national: last.counterparty!, reference: last.reference });
+  }
+
+  private async alertWords(run: number, ask: NonNullable<ReturnType<typeof balanceAlertIn>>): Promise<void> {
+    const w = this.wallet!;
+    if ("set" in ask) {
+      const r = await w.setAlert!(ask.set);
+      this.check(run);
+      return this.speak(run, r ? { kind: "balance_alert_set", min: pesewas(ask.set), linked: r.linked } : { kind: "wallet_not_read", reason: "unreachable" }, "ready");
+    }
+    if ("remove" in ask) {
+      const ok = await w.removeAlert!();
+      this.check(run);
+      return this.speak(run, { kind: "balance_alert_removed", found: ok }, "ready");
+    }
+    const min = await w.alert!();
+    this.check(run);
+    if (min === undefined) return this.speak(run, { kind: "wallet_not_read", reason: "unreachable" }, "ready");
+    return this.speak(run, { kind: "balance_alert_show", min: min === null ? null : pesewas(min) }, "ready");
   }
 
   private async walletPasted(run: number, words: string): Promise<void> {

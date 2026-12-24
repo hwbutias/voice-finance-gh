@@ -14,6 +14,9 @@ export interface WalletBackend {
   get(): Promise<WalletView | null>;
   add(messages: Array<{ body: string; sender?: string | null; at?: string | null; source: "phone" | "pasted"; network?: "mtn" | "telecel" | "at" | null }>): Promise<WalletAdded | null>;
   unlink(): Promise<boolean>;
+  setAlert?(minMinor: number): Promise<{ linked: boolean } | null>;
+  removeAlert?(): Promise<boolean>;
+  alert?(): Promise<number | null | undefined>;
 }
 
 export class ApiWallet implements WalletBackend {
@@ -37,6 +40,30 @@ export class ApiWallet implements WalletBackend {
       return total;
     } catch {
       return null;
+    }
+  }
+  async setAlert(minMinor: number) {
+    try {
+      const r = await this.client.call<{ linked: boolean }>("PUT", "/wallet/alert", { min_minor: minMinor });
+      return r.ok ? { linked: r.body.linked } : null;
+    } catch {
+      return null;
+    }
+  }
+  async removeAlert() {
+    try {
+      return (await this.client.call("DELETE", "/wallet/alert")).ok;
+    } catch {
+      return false;
+    }
+  }
+  /** The alert level, null for none, undefined when the server can't be reached. */
+  async alert() {
+    try {
+      const r = await this.client.call<{ alert: { min_minor: number } | null }>("GET", "/wallet/alert");
+      return r.ok ? (r.body.alert?.min_minor ?? null) : undefined;
+    } catch {
+      return undefined;
     }
   }
   async unlink() {
@@ -64,3 +91,6 @@ export function followPhoneMessages(wallet: WalletBackend, onAdded: () => void):
     void wallet.add([fromPhone(m)]).then((r) => r && r.added > 0 && onAdded());
   });
 }
+
+
+export { balanceAlertIn } from "./alert.js";
