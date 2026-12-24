@@ -499,7 +499,7 @@ test("duplicate protection: the same send again within minutes is flagged on the
 });
 
 test("wallet linked for free on the website: a pasted MoMo message gives the balance, Activity and spending", async ({ page }) => {
-  await signInLive(page, THIRD_PHONE);
+  await signInLive(page, FOURTH_PHONE);
   const box = page.locator("#assistant-text");
   await page.getByRole("button", { name: "Money", exact: true }).click();
   await expect(page.getByTestId("wallet-paste")).toBeVisible();
@@ -518,6 +518,15 @@ test("wallet linked for free on the website: a pasted MoMo message gives the bal
   await page.getByRole("button", { name: "Money", exact: true }).click();
   await expect(page.getByTestId("wallet-balance")).toContainText("GH₵100.30");
   await expect(page.getByTestId("wallet-recent")).toContainText("To KOFI BOATENG");
+  // And in Activity, searchable, marked as done by the network's own message.
+  await page.getByRole("navigation").getByRole("button", { name: "Activity" }).click();
+  const fromMessages = page.getByTestId("wallet-activity");
+  await expect(fromMessages).toContainText("To KOFI BOATENG");
+  await expect(fromMessages).toContainText("51234567891");
+  await page.locator("#activity-search").fill("kofi");
+  await expect(fromMessages).toContainText("GH₵20.00");
+  await page.locator("#activity-search").fill("nobody-like-this");
+  await expect(page.getByTestId("wallet-activity")).toHaveCount(0);
 });
 
 test.describe("inside the Android app: wallet from MoMo messages", () => {
@@ -546,7 +555,7 @@ test.describe("inside the Android app: wallet from MoMo messages", () => {
       };
       install();
     });
-    await signInLive(page, THIRD_PHONE);
+    await signInLive(page, FOURTH_PHONE);
     await page.getByRole("button", { name: "Money", exact: true }).click();
     const card = page.getByTestId("wallet-card");
     // Unlink anything from an earlier test first, so this starts unlinked.
@@ -557,6 +566,21 @@ test.describe("inside the Android app: wallet from MoMo messages", () => {
     await expect(page.getByTestId("wallet-balance")).toContainText("GH₵55.00");
     await expect(page.getByTestId("wallet-recent")).toContainText("To JOE STORES");
   });
+});
+
+test("while a payment waits for yes or no, a short new request is handled, not 'say yes or no'", async ({ page }) => {
+  await signInLive(page, FOURTH_PHONE);
+  const box = page.locator("#assistant-text");
+  await box.fill("Send 4 cedis to 020 765 4321");
+  await box.press("Enter");
+  await expect(page.getByTestId("ussd-confirm")).toBeVisible();
+  await box.fill("Call 024 123 4567");
+  await box.press("Enter");
+  await expect(page.getByTestId("call-card")).toBeVisible();
+  await expect(page.locator("li").last()).not.toContainText("Say yes to send");
+  await box.fill("hmm");
+  await box.press("Enter");
+  await expect(page.locator("li").last()).not.toContainText("Say yes to send");
 });
 
 test.describe("inside the Android app: wallet, the harder cases", () => {
@@ -577,7 +601,10 @@ test.describe("inside the Android app: wallet, the harder cases", () => {
         // The first time, the person taps "Don't allow" on Android's SMS question.
         w.VFNative.momoSmsStart = (id: string) => {
           tries++;
-          if (tries === 1) return emit({ type: "momo_sms_status", id, status: "no_permission" });
+          if (tries === 1) {
+            emit({ type: "momo_sms_status", id, status: "no_permission" });
+            return;
+          }
           on = true;
           emit({ type: "momo_sms_status", id, status: "on" });
         };

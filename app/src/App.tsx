@@ -893,7 +893,7 @@ export function App() {
         ) : tab === "activity" ? (
           <>
             <div className="min-h-0 flex-1">
-              <ActivityScreen store={activity} load={activityReuse.load} onRefresh={lowData ? () => void activityReuse.refresh() : undefined} t={t} hidden={hidden} onOpen={setDetail} openable={canOpenActivity} menu={LIVE ? apiMenuActivity : undefined} />
+              <ActivityScreen store={activity} load={activityReuse.load} onRefresh={lowData ? () => void activityReuse.refresh() : undefined} t={t} hidden={hidden} onOpen={setDetail} openable={canOpenActivity} menu={LIVE ? apiMenuActivity : undefined} wallet={LIVE ? apiWallet : undefined} />
             </div>
             <BottomNav active="activity" t={t} onVoice={barMic} onTab={changeTab} simple={simpleMode} noRules={LIVE} chatHome={chatHome} />
           </>

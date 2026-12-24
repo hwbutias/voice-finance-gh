@@ -16,3 +16,11 @@ describe("calling by voice", () => {
     expect(callIn("call me back")).toBeNull();
   });
 });
+
+import { isNewRequest } from "./session";
+describe("while a payment waits for yes or no", () => {
+  it("a short new request is a request, a short reply is not", () => {
+    for (const w of ["buy 1GB data", "my goals", "Call my mum", "check my balance", "Tɔ credit"]) expect(isNewRequest(w)).toBe(true);
+    for (const w of ["ok", "hmm", "wait", "not sure", "yes please"]) expect(isNewRequest(w)).toBe(false);
+  });
+});

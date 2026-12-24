@@ -148,6 +148,12 @@ export function rulesAreSure(proposal: unknown, accountIds: readonly string[]): 
   });
 }
 
+/** No number and no word about money, paying or the app's services, in English, Twi or Pidgin. */
+export function noMoneyIn(text: string): boolean {
+  if (/\d/.test(text)) return false;
+  return !/\b(?:send|sent|pay|paid|buy|bought|top\s*up|airtime|credit|data|bundle|bill|ecg|water|dstv|gotv|balance|momo|mobile\s+money|cash|cedi|cedis|ghs|money|transfer|withdraw|deposit|loan|owe|debt|dash|give|save|saving|goal|remind|limit|spend|spent|budget|bank|account|wallet|fee|refund|scam|fraud|pin|send\s+back|sika|soma|tua|tɔ|fa\s+ma|kora|ka|bosea|chop\s+money|mama|papa|sister|brother|mum|dad)\b/i.test(text);
+}
+
 /**
  * The keyword rules first; Groq (numbers hidden) only when the rules aren't sure; and the
  * rules' answer again whenever Groq can't answer or answers something that fails the checks.
@@ -161,6 +167,9 @@ export function createGroqInterpreter(options: GroqOptions): Interpreter {
       const ids = input.accounts.map((a) => a.id);
       const fromRules = await rules.interpret(input);
       if (fromRules.ok && rulesAreSure(fromRules.proposal, ids)) return fromRules;
+      // Plain conversation ("hello", "what's the capital of Ghana?"): no figure and no money word,
+      // so it isn't a payment. The rules' answer (help) goes to the chat model, one AI call, not two.
+      if (fromRules.ok && noMoneyIn(input.text)) return fromRules;
       const outcome = await groq.interpret(input);
       // An answer that wouldn't pass the server's checks is no better than none.
       const check = outcome.ok ? checkRequests(outcome.proposal, ids) : null;
