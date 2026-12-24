@@ -134,7 +134,7 @@ export function createWalletApi(deps: { db: Database; authenticate: Authenticate
         const last = mine.find((r) => r.balance_minor !== null);
         return mine.length ? [{ network, balance_minor: last?.balance_minor ?? null, as_of: last?.message_at ?? null, count: mine.length }] : [];
       });
-      return json(200, { linked: rows.length > 0, networks, recent: rows.slice(0, 10) });
+      return json(200, { linked: rows.length > 0, networks, recent: rows.slice(0, 100) });
     }),
   );
 

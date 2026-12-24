@@ -97,3 +97,11 @@ describe("Groq assistant", () => {
     expect(groqInterpreterFromEnv({ GROQ_API_KEY: "gsk_x" })?.kind).toBe("ai");
   });
 });
+
+import { noMoneyIn } from "../src/server/groq-interpreter.js";
+describe("plain conversation skips the payment check (one AI call, not two)", () => {
+  it("knows chat from money talk", () => {
+    for (const t of ["hello", "What is the capital of Ghana?", "how are you today", "tell me a joke"]) expect(noMoneyIn(t)).toBe(true);
+    for (const t of ["send my sister something", "I want to dash Kofi", "buy credit", "fa sika ma Ama", "pay ECG", "my balance", "20"]) expect(noMoneyIn(t)).toBe(false);
+  });
+});

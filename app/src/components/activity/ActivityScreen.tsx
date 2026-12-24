@@ -1,4 +1,6 @@
 import { DemoBadge } from "../DemoBadge";
+import type { WalletBackend, WalletEntry } from "../../wallet/wallet";
+import { networkName } from "../../voice/ussd";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { CircleCheck, Clock } from "lucide-react";
 import type { ActivityBackend } from "../../activity/store";
@@ -23,11 +25,13 @@ type Props = {
   onRefresh?: (() => void) | undefined;
   /** Real mode: payments made in the person's own network or bank menu. */
   menu?: MenuActivityBackend | undefined;
+  /** Real mode, wallet linked: what the network's own MoMo messages showed. */
+  wallet?: WalletBackend | undefined;
   hideAmounts?: boolean;
 };
 
 /** The Activity tab: every payment, with filters, and a check on unfinished ones when it opens. */
-export function ActivityScreen({ store, t, hidden, onOpen, openable, load, onRefresh, menu }: Props) {
+export function ActivityScreen({ store, t, hidden, onOpen, openable, load, onRefresh, menu, wallet }: Props) {
   const state = useSyncExternalStore(store.subscribe, store.getState);
   const [filter, setFilter] = useState<Filter>("all");
   const a = t.activity;
@@ -42,6 +46,15 @@ export function ActivityScreen({ store, t, hidden, onOpen, openable, load, onRef
       live = false;
     };
   }, [menu]);
+  const [walletEntries, setWalletEntries] = useState<WalletEntry[]>([]);
+  useEffect(() => {
+    if (!wallet) return;
+    let live = true;
+    void wallet.get().then((v) => live && setWalletEntries(v?.recent ?? []));
+    return () => {
+      live = false;
+    };
+  }, [wallet]);
   const [query, setQuery] = useState("");
   // Search by who, network or bank, kind, reference or amount ("ama", "ECG", "telecel", "20").
   const q = query.trim().toLowerCase();
@@ -54,6 +67,8 @@ export function ActivityScreen({ store, t, hidden, onOpen, openable, load, onRef
     await menu?.finish(r.id, status, "person");
   };
 
+  // Messages are the network's record of money that already moved: shown under "All" only.
+  const shownWallet = filter === "all" ? walletEntries.filter((r) => matches(r.counterparty, r.reference, r.txn_id, r.network ? networkName(r.network, true) : "MoMo", (r.amount_minor / 100).toFixed(2))) : [];
   const items = state.items.filter((i) => (filter === "all" || i.status === filter) && matches(i.title, i.subtitle, (Math.abs(i.amount) / 100).toFixed(2)));
 
   return (
@@ -156,7 +171,31 @@ export function ActivityScreen({ store, t, hidden, onOpen, openable, load, onRef
           </section>
         )}
 
-        {state.loaded && state.items.length === 0 && (records ?? []).length > 0 ? null : state.loaded && state.items.length === 0 ? (
+        {shownWallet.length > 0 && (
+          <section className="mt-4" aria-label={t.wallet.activityTitle} data-testid="wallet-activity">
+            <h2 className="text-sm font-semibold">{t.wallet.activityTitle}</h2>
+            <ul className="mt-2 space-y-2">
+              {shownWallet.map((r) => (
+                <li key={r.id} className="rounded-2xl border border-line bg-surface p-3">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="font-medium">{r.direction === "in" ? t.wallet.from(r.counterparty) : t.wallet.to(r.counterparty)}</p>
+                      <p className="text-xs text-muted">
+                        {r.network ? networkName(r.network, true) : "MoMo"} · {new Date(r.message_at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}
+                        {r.txn_id ? ` · ${r.txn_id}` : ""}
+                      </p>
+                      {r.reference && <p className="text-xs text-muted">{r.reference}</p>}
+                    </div>
+                    <p className={`shrink-0 font-semibold tabular-nums ${r.direction === "in" ? "text-success" : ""}`}>{hidden ? "••••" : `${r.direction === "in" ? "+" : "−"}${formatCedis(pesewas(r.amount_minor))}`}</p>
+                  </div>
+                  <p className="mt-1 text-sm text-success">{t.wallet.confirmed}</p>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
+        {state.loaded && state.items.length === 0 && ((records ?? []).length > 0 || walletEntries.length > 0) ? null : state.loaded && state.items.length === 0 ? (
           <p className="mt-6 text-center text-sm text-muted">{a.empty}</p>
         ) : (
           <ActivityRows items={items} hidden={hidden} t={t} openable={items.filter((i) => openable(i.id)).map((i) => i.id)} onOpen={onOpen} />

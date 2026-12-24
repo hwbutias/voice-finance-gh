@@ -20,6 +20,8 @@ const PHONE = "0244001250";
 const NO_WALLET_PHONE = "0208000111";
 /** A third invited number, so no number goes over the 10 sign-in codes a day (src/server/auth.ts). */
 const THIRD_PHONE = "0244001260";
+/** A fourth, for the same reason. */
+const FOURTH_PHONE = "0244001270";
 
 async function smsCode(phone = PHONE): Promise<string> {
   const r = (await (await fetch(`${LIVE_SITE}/__test/sms?to=${encodeURIComponent("+233" + phone.slice(1))}`)).json()) as { text: string | null };
@@ -497,7 +499,7 @@ test("duplicate protection: the same send again within minutes is flagged on the
 });
 
 test("wallet linked for free on the website: a pasted MoMo message gives the balance, Activity and spending", async ({ page }) => {
-  await signInLive(page, THIRD_PHONE);
+  await signInLive(page, FOURTH_PHONE);
   const box = page.locator("#assistant-text");
   await page.getByRole("button", { name: "Money", exact: true }).click();
   await expect(page.getByTestId("wallet-paste")).toBeVisible();
@@ -516,6 +518,15 @@ test("wallet linked for free on the website: a pasted MoMo message gives the bal
   await page.getByRole("button", { name: "Money", exact: true }).click();
   await expect(page.getByTestId("wallet-balance")).toContainText("GH₵100.30");
   await expect(page.getByTestId("wallet-recent")).toContainText("To KOFI BOATENG");
+  // And in Activity, searchable, marked as done by the network's own message.
+  await page.getByRole("navigation").getByRole("button", { name: "Activity" }).click();
+  const fromMessages = page.getByTestId("wallet-activity");
+  await expect(fromMessages).toContainText("To KOFI BOATENG");
+  await expect(fromMessages).toContainText("51234567891");
+  await page.locator("#activity-search").fill("kofi");
+  await expect(fromMessages).toContainText("GH₵20.00");
+  await page.locator("#activity-search").fill("nobody-like-this");
+  await expect(page.getByTestId("wallet-activity")).toHaveCount(0);
 });
 
 test.describe("inside the Android app: wallet from MoMo messages", () => {
@@ -544,7 +555,7 @@ test.describe("inside the Android app: wallet from MoMo messages", () => {
       };
       install();
     });
-    await signInLive(page, THIRD_PHONE);
+    await signInLive(page, FOURTH_PHONE);
     await page.getByRole("button", { name: "Money", exact: true }).click();
     const card = page.getByTestId("wallet-card");
     // Unlink anything from an earlier test first, so this starts unlinked.
@@ -555,6 +566,21 @@ test.describe("inside the Android app: wallet from MoMo messages", () => {
     await expect(page.getByTestId("wallet-balance")).toContainText("GH₵55.00");
     await expect(page.getByTestId("wallet-recent")).toContainText("To JOE STORES");
   });
+});
+
+test("while a payment waits for yes or no, a short new request is handled, not 'say yes or no'", async ({ page }) => {
+  await signInLive(page, FOURTH_PHONE);
+  const box = page.locator("#assistant-text");
+  await box.fill("Send 4 cedis to 020 765 4321");
+  await box.press("Enter");
+  await expect(page.getByTestId("ussd-confirm")).toBeVisible();
+  await box.fill("Call 024 123 4567");
+  await box.press("Enter");
+  await expect(page.getByTestId("call-card")).toBeVisible();
+  await expect(page.locator("li").last()).not.toContainText("Say yes to send");
+  await box.fill("hmm");
+  await box.press("Enter");
+  await expect(page.locator("li").last()).not.toContainText("Say yes to send");
 });
 
 test("calling by voice: the dialer link is ready with the number; nothing is dialled by itself on a computer", async ({ page }) => {

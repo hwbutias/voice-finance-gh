@@ -785,7 +785,9 @@ export class VoiceSession {
       const answer = yesOrNo(words);
       if (answer === "yes") return this.startUssdSend(run, pending);
       if (answer === "no") return this.speak(run, { kind: "ussd_cancelled" }, "ready", { ussdConfirm: null });
-      if (words.trim().split(/\s+/).length <= 3) return this.speak(run, { kind: "ussd_confirm_again" }, "ready");
+      // A short reply that isn't a new request ("ok", "hmm", "wait") asks again; "buy 1GB data",
+      // "my goals" or "call Mum" is a new request and replaces the waiting confirmation.
+      if (words.trim().split(/\s+/).length <= 3 && !isNewRequest(words)) return this.speak(run, { kind: "ussd_confirm_again" }, "ready");
       this.set({ ussdConfirm: null });
     }
     // "Which bank?" → "GCB": remembered, and the waiting transfer carries on.
@@ -2358,3 +2360,14 @@ export function isEcho(heard: string, saying: string): boolean {
   return got.filter((w) => said.has(w)).length / got.length >= 0.75;
 }
 const STOP_WORDS = new Set(["stop", "no", "yes", "cancel", "wait", "dabi", "aane", "gyae"]);
+
+/** Words that start a request of their own (not an answer to "say yes or no"). */
+export function isNewRequest(words: string): boolean {
+  const w = words.trim();
+  return (
+    /^(?:please\s+)?(?:buy|send|pay|check|show|call|phone|ring|save|remind|set|remove|delete|cancel\s+my|my|how|what|who|when|where|open|transfer|top\s*up|tɔ|fa|frɛ|kyerɛ|hwɛ|tua|kae)(?=\s|$|[.,!?])/i.test(w) ||
+    callIn(w) !== null ||
+    goalIn(w) !== null ||
+    limitIn(w) !== null
+  );
+}
