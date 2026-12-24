@@ -44,7 +44,7 @@ describe("wallet linked from MoMo messages", () => {
   });
 });
 
-import { balanceAlertIn } from "../app/src/wallet/wallet.js";
+import { balanceAlertIn } from "../app/src/wallet/alert.js";
 describe("low-balance alert", () => {
   it("notifies once when the network's balance drops below it, again only after it went back above", async () => {
     const db = openDatabase();
