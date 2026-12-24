@@ -5,7 +5,7 @@
  * to validate all terminology before any user sees it. Do not ship as-is.
  */
 
-import { formatCedis, type Pesewas } from "../../src/money.js";
+import { formatCedis, pesewas, type Pesewas } from "../../src/money.js";
 import type { AssistantMessage, RequestSummary } from "./voice/session";
 import type { SmallTalkTopic } from "./voice/smalltalk";
 import { forNetwork, networkName, ussdCode } from "./voice/ussd";
@@ -1377,6 +1377,15 @@ const en = {
     unreachable: "Couldn't reach the server just now; new messages will still be read.",
   },
   spendCard: { title: "This month", count: (n: number) => `${n} payment${n === 1 ? "" : "s"} out through your menus and the app` },
+  debts: {
+    title: "Who owes who",
+    empty: "Keep track of money lent and borrowed. Say “Ama owes me 50” or “I owe Kofi 20”. When they pay by MoMo, it's marked paid from the network's message.",
+    start: "Add one in the chat",
+    owedToMe: "Owed to you",
+    iOwe: "You owe",
+    paid: (paid: string, of: string) => `${paid} of ${of} paid`,
+    note: "Your own record: no money moves and nobody is contacted.",
+  },
   goals: {
     title: "Savings goals",
     empty: "No goals yet. Tell me what you're saving for, like “Save 500 cedis for school fees by March”.",
@@ -3085,6 +3094,15 @@ const tw: Strings = {
     unreachable: "Yɛantumi anka server no seesei; nkra foforɔ deɛ ɛbɛkenkan.",
   },
   spendCard: { title: "Ɔsram yi", count: (n: number) => `tua ${n} a afiri wo menu ne app no mu` },
+  debts: {
+    title: "Hwan na ɔde hwan ka",
+    empty: "Hyɛ sika a wode bɔ bosea ne deɛ wobɔ no nsow. Ka “Ama de me ka 50” anaa “Mede Kofi ka 20”. Sɛ wɔtua wɔ MoMo so a, ɛbɛhyɛ no nsow sɛ wɔatua.",
+    start: "Fa bi ka ho wɔ chat no mu",
+    owedToMe: "Wɔde wo ka",
+    iOwe: "Wode ka",
+    paid: (paid: string, of: string) => `Wɔatua ${paid} wɔ ${of} mu`,
+    note: "Wo ankasa wo nkrataa: sika biara nkɔ baabiara, na yɛmfrɛ obiara.",
+  },
   goals: {
     title: "Botaeɛ a wokora sika ma",
     empty: "Wonni botaeɛ biara nnya. Ka kyerɛ me deɛ worekora ama, sɛ “Mekora sidi 500 ama sukuu ka ansa na March aduru”.",
@@ -3900,6 +3918,71 @@ function replyText(message: AssistantMessage, language: Language, n: number): st
         ? en ? "That's more than you've put aside for this goal, so I didn't change it." : "Ɛboro deɛ wode asi hɔ ama botaeɛ yi, enti mansesa no."
         : message.error === "too_many_goals"
           ? en ? "You have 20 goals already. Remove one first, like “delete my rent goal”." : "Wowɔ botaeɛ 20 dada. Yi baako kane."
+          : en ? "I couldn't reach the server to save that. Please try again in a moment." : "Mantumi anyɛ saa seesei. Yɛ sɛ san sɔ bio.";
+    case "received_yes": {
+      const when = (iso: string) => new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "UTC" });
+      const one = (i: (typeof message.items)[number]) =>
+        en
+          ? `${formatCedis(i.amount)}${i.from ? ` from ${i.from}` : ""}, ${i.network ? networkName(i.network, true) : "MoMo"} message at ${when(i.at)}${i.txnId ? ` (transaction ID ${i.txnId})` : ""}${i.pasted ? ", from a message you pasted" : ""}`
+          : `${formatCedis(i.amount)}${i.from ? ` firi ${i.from}` : ""}, ${i.network ? networkName(i.network, true) : "MoMo"} nkra a ɛbaa ${when(i.at)}${i.txnId ? ` (transaction ID ${i.txnId})` : ""}`;
+      const pastedNote = message.items.some((i) => i.pasted) ? (en ? " A pasted message is only as true as what was pasted: for certainty, check your balance in your MoMo menu." : " Sɛ ɛyɛ nkra a wode bɛhyɛɛ mu a, hwɛ wo balance wɔ *170# so.") : "";
+      return en ? `Yes, the network's own message shows it: ${message.items.map(one).join("; ")}.${pastedNote}` : `Aane, network no ankasa nkra kyerɛ sɛ: ${message.items.map(one).join("; ")}.${pastedNote}`;
+    }
+    case "received_no": {
+      const what = `${message.amount ? formatCedis(message.amount) : en ? "money" : "sika"}${message.name ? (en ? ` from ${message.name}` : ` firi ${message.name}`) : ""}`;
+      const warn = message.mistake
+        ? en
+          ? " Someone saying they sent money “by mistake” and asking for it back is a common scam: don't send anything back yourself. If it was a real mistake, the sender can ask their network to reverse it (MTN: call 100)."
+          : " Sɛ obi ka sɛ ɔde sika too wo “mfomsoɔ mu” na ɔpɛ sɛ wode san ma no a, ɛtaa yɛ nnaadaa: mfa hwee nsan mma. Frɛ 100 na hwɛ."
+        : "";
+      if (!message.linked)
+        return en
+          ? `I can't check that yet: your MoMo wallet isn't linked. Check your real balance in your MoMo menu (*170# on MTN). Don't trust a text from an ordinary phone number.${warn} To let me check next time, link your wallet on the Money tab.`
+          : `Mintumi nhwɛ seesei: wo MoMo wallet nnya mfaa ho. Hwɛ wo balance wɔ *170# so. Nnye nkra a efi fon nɔma a ɛnyɛ network no din nni.${warn}`;
+      return en
+        ? `No: I don't see ${what} in your MoMo messages from the last 60 days. Real MoMo texts come from the network's name, never from an ordinary phone number. Check your balance in your MoMo menu (*170# on MTN) before you act on it.${warn}`
+        : `Daabi: minhu ${what} wɔ wo MoMo nkra mu nnafua 60 a atwam mu. MoMo nkra ankasa fi network no din so, ɛmfi fon nɔma. Hwɛ wo balance wɔ *170# so.${warn}`;
+    }
+    case "debt_set": {
+      const total = message.added ? (en ? ` That's ${formatCedis(message.total)} in all.` : ` Ne nyinaa yɛ ${formatCedis(message.total)}.`) : "";
+      return message.owedToMe
+        ? en
+          ? `Noted: ${message.name} owes you ${formatCedis(message.amount)}.${total} When they pay you by MoMo, I'll mark it paid from the network's message. Or tell me, like “${message.name} paid me 20”.`
+          : `Mahyɛ no nsow: ${message.name} de wo ka ${formatCedis(message.amount)}.${total} Sɛ ɔtua wo wɔ MoMo so a, mɛhyɛ no nsow sɛ wɔatua.`
+        : en
+          ? `Noted: you owe ${message.name} ${formatCedis(message.amount)}.${total} When you pay them back, tell me, like “I paid ${message.name} back 10”, or I'll see it in your MoMo message.`
+          : `Mahyɛ no nsow: wode ${message.name} ka ${formatCedis(message.amount)}.${total} Sɛ wotua a, ka kyerɛ me.`;
+    }
+    case "debt_paid":
+      if (message.left <= 0)
+        return message.owedToMe
+          ? en ? `${message.name} has paid you everything back. Cleared.` : `${message.name} atua wo ka no nyinaa. Awie.`
+          : en ? `You've paid ${message.name} everything back. Cleared.` : `Woatua ${message.name} ka no nyinaa. Awie.`;
+      return message.owedToMe
+        ? en ? `Noted: ${message.name} paid you ${formatCedis(message.paid)}. They still owe you ${formatCedis(message.left)}.` : `Mahyɛ no nsow: ${message.name} atua wo ${formatCedis(message.paid)}. Aka ${formatCedis(message.left)}.`
+        : en ? `Noted: you paid ${message.name} ${formatCedis(message.paid)}. You still owe them ${formatCedis(message.left)}.` : `Mahyɛ no nsow: woatua ${message.name} ${formatCedis(message.paid)}. Aka ${formatCedis(message.left)}.`;
+    case "debt_list": {
+      const list = (items: Array<{ name: string; left: Pesewas }>) => items.map((i) => `${i.name} ${formatCedis(i.left)}`).join(", ");
+      const sum = (items: Array<{ left: Pesewas }>) => formatCedis(pesewas(items.reduce((n, i) => n + i.left, 0)));
+      const owed = message.owedToMe.length
+        ? en ? `Owed to you: ${list(message.owedToMe)} (${sum(message.owedToMe)} in all).` : `Wɔde wo ka: ${list(message.owedToMe)} (${sum(message.owedToMe)}).`
+        : en ? "Nobody owes you anything that I know of." : "Obiara mfa wo ka biara.";
+      const owe = message.iOwe.length
+        ? en ? `You owe: ${list(message.iOwe)} (${sum(message.iOwe)} in all).` : `Wode ka: ${list(message.iOwe)} (${sum(message.iOwe)}).`
+        : en ? "You don't owe anyone that I know of." : "Womfa obiara ka biara.";
+      const hint = en ? " To add one, say “Ama owes me 50” or “I owe Kofi 20”." : " Sɛ wopɛ sɛ wode bi ka ho a, ka “Ama de me ka 50”.";
+      const body = message.which === "owed_to_me" ? owed : message.which === "i_owe" ? owe : `${owed} ${owe}`;
+      return message.owedToMe.length + message.iOwe.length === 0 ? body + hint : body;
+    }
+    case "debt_removed":
+      return en ? `Forgotten: nothing about ${message.name} is kept now. No money was moved.` : `Mayi ${message.name} ka no afi hɔ. Sika biara ankɔ baabiara.`;
+    case "debt_unknown":
+      return en ? `I have nothing written down for ${message.name}. Say “who owes me” or “who do I owe” to see the list.` : `Minni hwee wɔ ${message.name} ho. Ka “hwan na ɔde me ka” na woahu.`;
+    case "debt_error":
+      return message.error === "too_many"
+        ? en ? "You have 50 open already. Clear one first, like “forget Ama's debt”." : "Wowɔ 50 dada. Yi baako kane."
+        : message.error === "settled"
+          ? en ? "That one is already paid in full." : "Wɔatua no nyinaa dada."
           : en ? "I couldn't reach the server to save that. Please try again in a moment." : "Mantumi anyɛ saa seesei. Yɛ sɛ san sɔ bio.";
     case "limit_removed":
       return message.count === 0

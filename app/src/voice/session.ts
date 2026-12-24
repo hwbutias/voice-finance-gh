@@ -32,6 +32,8 @@ import { callIn } from "./calls";
 import { looksLikeMomoSms } from "../../../src/momo-sms.js";
 import type { WalletBackend } from "../wallet/wallet";
 import { findGoal, goalIn, perWeek, type GoalError, type SavingsGoalsBackend } from "./savings";
+import { debtIn, findDebt, type DebtError, type DebtsBackend } from "./debts";
+import { receivedIn, type MoneyCheckBackend } from "../wallet/check";
 import { bundleChoice, networkIn, ussdAvailable, ussdCode, ussdShortcut, type MomoNetwork, type UssdHandoff, type UssdPurpose } from "./ussd";
 import { smallTalk, soundsTwi, type SmallTalkTopic } from "./smalltalk";
 import { matchSavedByName, namesAgree, RecipientBook, recencyOf, type SaveError } from "../recipients/book";
@@ -133,6 +135,16 @@ export type AssistantMessage =
   | { kind: "goal_removed"; name: string }
   | { kind: "goal_unknown"; name: string }
   | { kind: "goal_error"; error: GoalError }
+  | { kind: "debt_set"; name: string; owedToMe: boolean; amount: Pesewas; total: Pesewas; added: boolean }
+  | { kind: "debt_paid"; name: string; owedToMe: boolean; paid: Pesewas; left: Pesewas }
+  | { kind: "debt_list"; which: "owed_to_me" | "i_owe" | "all"; owedToMe: Array<{ name: string; left: Pesewas }>; iOwe: Array<{ name: string; left: Pesewas }> }
+  | { kind: "debt_removed"; name: string }
+  | { kind: "debt_unknown"; name: string; owedToMe: boolean | null }
+  | { kind: "debt_error"; error: DebtError }
+  /** "Did Kofi send me 200?": yes, from the network's own MoMo message(s). */
+  | { kind: "received_yes"; items: Array<{ network: "mtn" | "telecel" | "at" | null; amount: Pesewas; from: string | null; at: string; txnId: string | null; pasted: boolean }>; mistake: boolean }
+  /** No MoMo message shows it (linked false: no wallet linked, so nothing to check against). */
+  | { kind: "received_no"; name: string | null; amount: Pesewas | null; linked: boolean; mistake: boolean }
   | { kind: "limit_removed"; count: number }
   | { kind: "limit_list"; items: Array<{ period: LimitPeriod; max: Pesewas; spent: Pesewas }> }
   /** A payment stopped because it would go over a limit the person set. */
@@ -387,6 +399,10 @@ export type SessionOptions = {
   wallet?: WalletBackend;
   /** Savings goals the person keeps (counts only; the money stays where they keep it). */
   savingsGoals?: SavingsGoalsBackend;
+  /** Who owes the person money and whom they owe (their own record; no money moves). */
+  debts?: DebtsBackend;
+  /** "Did Kofi send me 200?", checked against the linked MoMo messages only. */
+  moneyCheck?: MoneyCheckBackend;
   /** ACC-04: pay from this account when the user doesn't name one (they chose it in Accounts). Absent: ask each time. */
   defaultAccountId?: string | null;
   /** The user's own number, for "buy me airtime". */
@@ -518,6 +534,8 @@ export class VoiceSession {
   private readonly menuActivity: MenuActivityBackend | null;
   private readonly spendLimits: SpendLimitsBackend | null;
   private readonly savingsGoals: SavingsGoalsBackend | null;
+  private readonly debts: DebtsBackend | null;
+  private readonly moneyCheck: MoneyCheckBackend | null;
   private readonly wallet: WalletBackend | null;
   /** The Activity record for each menu hand-off, once the server has made it. */
   private readonly records = new WeakMap<UssdHandoff, Promise<string | null>>();
@@ -562,6 +580,8 @@ export class VoiceSession {
     this.menuActivity = options.menuActivity ?? null;
     this.spendLimits = options.spendLimits ?? null;
     this.savingsGoals = options.savingsGoals ?? null;
+    this.debts = options.debts ?? null;
+    this.moneyCheck = options.moneyCheck ?? null;
     this.wallet = options.wallet ?? null;
     this.defaultAccountId = options.defaultAccountId ?? null;
     this.ownPhone = options.ownPhone ?? null;
@@ -808,6 +828,16 @@ export class VoiceSession {
     // Calling: "call Mum", "call 024 123 4567". The dialer opens with the number; nothing is dialled by itself.
     const call = callIn(words);
     if (call) return this.callWords(run, call);
+    // "Did Kofi send me 200?": only the network's own MoMo messages count (fake texts never do).
+    if (this.moneyCheck) {
+      const asked = receivedIn(words);
+      if (asked) return this.receivedWords(run, asked);
+    }
+    // Debts: "Ama owes me 50", "I owe Kofi 20", "Ama paid me back", "who owes me".
+    if (this.debts) {
+      const asked = debtIn(words);
+      if (asked && (await this.debtWords(run, asked))) return;
+    }
     // Savings goals: "save 500 for school fees by March", "I saved 50 for school fees", "my goals".
     if (this.savingsGoals) {
       const asked = goalIn(words);
@@ -1364,6 +1394,60 @@ export class VoiceSession {
     if ("error" in r) return this.speak(run, { kind: "goal_error", error: r.error }, "ready").then(() => true);
     const week = perWeek(r.goal, now);
     await this.speak(run, { kind: "goal_progress", name: r.goal.name, change: pesewas(asked.add.amountMinor), saved: pesewas(r.goal.saved_minor), target: pesewas(r.goal.target_minor), perWeek: week === null ? null : pesewas(week) }, "ready");
+    return true;
+  }
+
+  private async receivedWords(run: number, asked: NonNullable<ReturnType<typeof receivedIn>>): Promise<void> {
+    const r = await this.moneyCheck!.received(asked.name, asked.amountMinor);
+    this.check(run);
+    if (r === null) return this.speak(run, { kind: "debt_error", error: "unreachable" }, "ready");
+    if (r.matches.length > 0)
+      return this.speak(
+        run,
+        { kind: "received_yes", mistake: asked.mistake, items: r.matches.slice(0, 3).map((m) => ({ network: m.network, amount: pesewas(m.amount_minor), from: m.counterparty, at: m.message_at, txnId: m.txn_id, pasted: m.source === "pasted" })) },
+        "ready",
+      );
+    return this.speak(run, { kind: "received_no", name: asked.name, amount: asked.amountMinor === null ? null : pesewas(asked.amountMinor), linked: r.linked, mistake: asked.mistake }, "ready");
+  }
+
+  /** Debts. False: a "Ama paid me 20" with no record for Ama (handled as an ordinary request). */
+  private async debtWords(run: number, asked: NonNullable<ReturnType<typeof debtIn>>): Promise<boolean> {
+    const backend = this.debts!;
+    const left = (d: { amount_minor: number; paid_minor: number }) => pesewas(d.amount_minor - d.paid_minor);
+    if ("create" in asked) {
+      const r = await backend.create(asked.create.name, asked.create.direction, asked.create.amountMinor);
+      this.check(run);
+      if ("error" in r) return this.speak(run, { kind: "debt_error", error: r.error }, "ready").then(() => true);
+      await this.speak(run, { kind: "debt_set", name: r.debt.name, owedToMe: r.debt.direction === "owed_to_me", amount: pesewas(asked.create.amountMinor), total: left(r.debt), added: r.added }, "ready");
+      return true;
+    }
+    const all = await backend.list();
+    this.check(run);
+    if (all === null) return this.speak(run, { kind: "debt_error", error: "unreachable" }, "ready").then(() => true);
+    if ("list" in asked) {
+      const of = (dir: "owed_to_me" | "i_owe") => all.open.filter((d) => d.direction === dir).map((d) => ({ name: d.name, left: left(d) }));
+      await this.speak(run, { kind: "debt_list", which: asked.list, owedToMe: of("owed_to_me"), iOwe: of("i_owe") }, "ready");
+      return true;
+    }
+    const name = "remove" in asked ? asked.remove : asked.pay.name;
+    const direction = "pay" in asked ? asked.pay.direction : undefined;
+    const debt = findDebt(all.open, name, direction);
+    if (!debt) {
+      // "Ama paid me 20" with nothing written down for Ama: not about a debt (a sale, a gift...).
+      if ("pay" in asked) return false;
+      await this.speak(run, { kind: "debt_unknown", name, owedToMe: null }, "ready");
+      return true;
+    }
+    if ("remove" in asked) {
+      const ok = await backend.remove(debt.id);
+      this.check(run);
+      await this.speak(run, ok ? { kind: "debt_removed", name: debt.name } : { kind: "debt_error", error: "unreachable" }, "ready");
+      return true;
+    }
+    const r = await backend.pay(debt.id, asked.pay.amountMinor ?? debt.amount_minor - debt.paid_minor);
+    this.check(run);
+    if ("error" in r) return this.speak(run, { kind: "debt_error", error: r.error }, "ready").then(() => true);
+    await this.speak(run, { kind: "debt_paid", name: r.debt.name, owedToMe: r.debt.direction === "owed_to_me", paid: pesewas(r.paid_minor), left: left(r.debt) }, "ready");
     return true;
   }
 

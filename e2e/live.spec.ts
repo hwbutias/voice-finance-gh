@@ -631,6 +631,55 @@ test.describe("inside the Android app: wallet, the harder cases", () => {
   });
 });
 
+test("who owes who: written down in the chat, paid back from a MoMo message, on the Money tab", async ({ page }) => {
+  await signInLive(page, FOURTH_PHONE);
+  const box = page.locator("#assistant-text");
+  const say = async (words: string) => {
+    await box.fill(words);
+    await box.press("Enter");
+  };
+  await say("Efua owes me 50");
+  await expect(page.locator("li").last()).toContainText("Efua owes you GH₵50.00");
+  await say("I owe Kwesi 20");
+  await expect(page.locator("li").last()).toContainText("you owe Kwesi GH₵20.00");
+  // Efua pays 30 by MoMo: the network's message pays it down by itself.
+  await say("Payment received for GHS 30.00 from EFUA ASANTE. Current Balance: GHS 75.00. Transaction ID: 91234567001.");
+  await expect(page.locator("li").last()).toContainText("GH₵30.00");
+  await say("Who owes me?");
+  await expect(page.locator("li").last()).toContainText("Owed to you: Efua GH₵20.00");
+  await say("I paid Kwesi back 20");
+  await expect(page.locator("li").last()).toContainText("You've paid Kwesi everything back");
+  await page.getByRole("button", { name: "Money", exact: true }).click();
+  const card = page.getByTestId("debts-card");
+  await expect(card.getByTestId("debts-owed-to-me")).toContainText("Efua");
+  await expect(card.getByTestId("debts-owed-to-me")).toContainText("GH₵20.00");
+  await expect(card.getByTestId("debts-i-owe")).toHaveCount(0);
+  await card.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: "test-results/debts-card.png" });
+  // Clean up so the test can run again.
+  await page.getByRole("button", { name: "Chat", exact: true }).click();
+  await say("Forget Efua's debt");
+  await expect(page.locator("li").last()).toContainText("Forgotten");
+});
+
+test("did someone really send me money: yes only from a MoMo message; a 'sent by mistake' claim gets a warning", async ({ page }) => {
+  await signInLive(page, FOURTH_PHONE);
+  const box = page.locator("#assistant-text");
+  const say = async (words: string) => {
+    await box.fill(words);
+    await box.press("Enter");
+  };
+  await say("Payment received for GHS 120.00 from YAW DARKO. Current Balance: GHS 195.00. Transaction ID: 91234567050.");
+  await expect(page.locator("li").last()).toContainText("GH₵120.00");
+  await say("Did Yaw send me 120?");
+  await expect(page.locator("li").last()).toContainText("Yes, the network's own message shows it: GH₵120.00 from YAW DARKO");
+  await expect(page.locator("li").last()).toContainText("91234567050");
+  await say("Kojo says he sent me 300 by mistake");
+  await expect(page.locator("li").last()).toContainText("No: I don't see GH₵300.00 from Kojo");
+  await expect(page.locator("li").last()).toContainText("don't send anything back yourself");
+  await page.screenshot({ path: "test-results/money-check.png" });
+});
+
 test("calling by voice: the dialer link is ready with the number; nothing is dialled by itself on a computer", async ({ page }) => {
   await signInLive(page, THIRD_PHONE);
   const box = page.locator("#assistant-text");

@@ -13,6 +13,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
 import type { Database } from "../db/index.js";
 import { isSecretMessage, parseMomoSms } from "../momo-sms.js";
+import { settleFromWallet } from "./debts.js";
 import { badRequest, json, Router, signedIn, type Authenticate, type Handler } from "./http.js";
 
 export type WalletRow = {
@@ -118,6 +119,7 @@ export function createWalletApi(deps: { db: Database; authenticate: Authenticate
           added++;
           kept.push(row);
           if (row.direction === "out") confirmMenuPayment(deps.db, userId, row, at);
+          settleFromWallet(deps.db, userId, row, at);
         } else duplicate++;
       }
       return json(200, { added, duplicate, ignored, messages: kept });

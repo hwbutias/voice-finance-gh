@@ -1159,5 +1159,29 @@ export const MIGRATIONS: readonly string[] = [
     wallet_message_id TEXT NOT NULL REFERENCES wallet_messages(id) ON DELETE CASCADE,
     user_id           TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE
   ) STRICT;
+  `,  // 42: who owes the person money and whom they owe (a record they keep; no money moves). A
+  // payment is typed by them or read from a MoMo message (wallet_message_id, counted once).
+  `
+  CREATE TABLE debts (
+    id           TEXT PRIMARY KEY,
+    user_id      TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    name         TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 40),
+    direction    TEXT NOT NULL CHECK (direction IN ('owed_to_me', 'i_owe')),
+    amount_minor INTEGER NOT NULL CHECK (amount_minor > 0 AND amount_minor <= 100000000),
+    paid_minor   INTEGER NOT NULL DEFAULT 0 CHECK (paid_minor >= 0),
+    created_at   TEXT NOT NULL,
+    updated_at   TEXT NOT NULL,
+    settled_at   TEXT
+  ) STRICT;
+  CREATE INDEX debts_user ON debts(user_id, settled_at);
+  CREATE TABLE debt_payments (
+    id                TEXT PRIMARY KEY,
+    debt_id           TEXT NOT NULL REFERENCES debts(id) ON DELETE CASCADE,
+    user_id           TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    amount_minor      INTEGER NOT NULL CHECK (amount_minor > 0),
+    wallet_message_id TEXT UNIQUE REFERENCES wallet_messages(id) ON DELETE SET NULL,
+    created_at        TEXT NOT NULL
+  ) STRICT;
+  CREATE INDEX debt_payments_debt ON debt_payments(debt_id);
   `,
 ];

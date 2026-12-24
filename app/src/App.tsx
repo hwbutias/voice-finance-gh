@@ -50,7 +50,10 @@ import { ApiReminders } from "./voice/reminders";
 import { ApiMenuActivity } from "./activity/menu";
 import { ApiSpendLimits } from "./voice/limits";
 import { ApiSavingsGoals } from "./voice/savings";
+import { ApiDebts } from "./voice/debts";
+import { ApiMoneyCheck } from "./wallet/check";
 import { GoalsCard } from "./components/savings/GoalsCard";
+import { DebtsCard } from "./components/debts/DebtsCard";
 import { SpendCard } from "./components/insights/SpendCard";
 import { WalletCard } from "./components/wallet/WalletCard";
 import { ApiWallet, followPhoneMessages } from "./wallet/wallet";
@@ -60,6 +63,8 @@ const apiReminders = new ApiReminders();
 const apiMenuActivity = new ApiMenuActivity();
 const apiSpendLimits = new ApiSpendLimits();
 const apiSavingsGoals = new ApiSavingsGoals();
+const apiDebts = new ApiDebts();
+const apiMoneyCheck = new ApiMoneyCheck();
 const apiWallet = new ApiWallet();
 import { NotLiveYet } from "./components/NotLiveYet";
 import { VoiceScreen } from "./components/voice/VoiceScreen";
@@ -249,7 +254,7 @@ export function App() {
     const defaultAccountId = accountsStore.getState().accounts.find((a) => a.isDefault && a.status === "connected")?.id ?? null;
     return new VoiceSession(
       data === "api"
-        ? { gateway: withConnectivity(apiGateway, isOnline), assistant: apiAssistant, speech: chatSpeech, contactsAllowed, defaultAccountId, ownPhone, recipients: recipientBook, insights: answerInsight, askReference: LIVE, ussd: LIVE, ...(canFindPhoneContacts() ? { phoneContacts: findPhoneContacts } : {}), ...(LIVE ? { momoNetwork: savedNetwork, myBank: savedBank, reminders: apiReminders, menuActivity: apiMenuActivity, spendLimits: apiSpendLimits, savingsGoals: apiSavingsGoals, wallet: apiWallet } : {}), userName: () => cleanName(loadProfile()?.name ?? ""), ...(LIVE ? { unavailable: ["bills", "cash", "rules", "bank"] as const } : {}) }
+        ? { gateway: withConnectivity(apiGateway, isOnline), assistant: apiAssistant, speech: chatSpeech, contactsAllowed, defaultAccountId, ownPhone, recipients: recipientBook, insights: answerInsight, askReference: LIVE, ussd: LIVE, ...(canFindPhoneContacts() ? { phoneContacts: findPhoneContacts } : {}), ...(LIVE ? { momoNetwork: savedNetwork, myBank: savedBank, reminders: apiReminders, menuActivity: apiMenuActivity, spendLimits: apiSpendLimits, savingsGoals: apiSavingsGoals, debts: apiDebts, moneyCheck: apiMoneyCheck, wallet: apiWallet } : {}), userName: () => cleanName(loadProfile()?.name ?? ""), ...(LIVE ? { unavailable: ["bills", "cash", "rules", "bank"] as const } : {}) }
         : { gateway: withConnectivity(localGateway, isOnline), contactsAllowed, defaultAccountId, ownPhone, recipients: recipientBook },
     );
   };
@@ -1032,7 +1037,7 @@ export function App() {
                 {...(LIVE ? {} : { onScan: () => setShowScan(true) })}
                 simple={simpleMode}
                 onSpeak={barMic}
-                {...(LIVE ? { goals: (<><WalletCard t={t} backend={apiWallet} hidden={hidden} onPaste={chatTyping} refreshKey={`${tab}-${walletVersion}`} onLinked={() => setWalletFollow((n) => n + 1)} /><SpendCard t={t} hidden={hidden} onOpen={() => setShowInsights(true)} refreshKey={`${tab}-${walletVersion}`} /><GoalsCard t={t} backend={apiSavingsGoals} hidden={hidden} onAsk={chatTyping} refreshKey={tab} /></>) } : {})}
+                {...(LIVE ? { goals: (<><WalletCard t={t} backend={apiWallet} hidden={hidden} onPaste={chatTyping} refreshKey={`${tab}-${walletVersion}`} onLinked={() => setWalletFollow((n) => n + 1)} /><SpendCard t={t} hidden={hidden} onOpen={() => setShowInsights(true)} refreshKey={`${tab}-${walletVersion}`} /><GoalsCard t={t} backend={apiSavingsGoals} hidden={hidden} onAsk={chatTyping} refreshKey={tab} /><DebtsCard t={t} backend={apiDebts} hidden={hidden} onAsk={chatTyping} refreshKey={`${tab}-${walletVersion}`} /></>) } : {})}
               />
             </main>
             <BottomNav active={chatHome ? "money" : "home"} t={t} onVoice={barMic} onTab={changeTab} simple={simpleMode} noRules={LIVE} chatHome={chatHome} />
