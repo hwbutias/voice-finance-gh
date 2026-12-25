@@ -1,0 +1,38 @@
+/**
+ * The network of a SIM, read from the SIM itself (Android: carrier code and name), never guessed
+ * from a phone number. 620-01 is MTN and 620-02 Telecel (formerly Vodafone), as every source
+ * lists; AT only from the SIM's own carrier name ("AT", "AirtelTigo"), because the published
+ * code tables disagree on AT's codes. Anything else: null, and the person chooses.
+ */
+export type SimCard = { slot?: number; carrierName?: string | null; mccmnc?: string | null; number?: string | null; isDefaultVoice?: boolean };
+export type SimNetwork = "mtn" | "telecel" | "at";
+
+export function networkFromSim(sim: SimCard): SimNetwork | null {
+  const code = (sim.mccmnc ?? "").replace(/\D/g, "");
+  if (code === "62001") return "mtn";
+  if (code === "62002") return "telecel";
+  const name = (sim.carrierName ?? "").toLowerCase();
+  if (/\bmtn\b/.test(name)) return "mtn";
+  if (/telecel|vodafone/.test(name)) return "telecel";
+  if (/\bat\b|airteltigo|airtel|tigo/.test(name)) return "at";
+  return null;
+}
+
+/** The SIMs the phone reports (Android app, newer versions); [] elsewhere. */
+export function simCardsFrom(native: unknown): SimCard[] {
+  try {
+    const fn = (native as { simCards?: () => string } | null)?.simCards;
+    if (typeof fn !== "function") return [];
+    const list = JSON.parse(fn.call(native)) as unknown;
+    return Array.isArray(list) ? (list as SimCard[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+/** The MoMo SIM to suggest: the default calling SIM with a known network, else the first one known. */
+export function suggestedSim(sims: readonly SimCard[]): { network: SimNetwork; number: string | null } | null {
+  const known = sims.map((s) => ({ s, network: networkFromSim(s) })).filter((x): x is { s: SimCard; network: SimNetwork } => x.network !== null);
+  const pick = known.find((x) => x.s.isDefaultVoice) ?? known[0];
+  return pick ? { network: pick.network, number: pick.s.number?.trim() || null } : null;
+}

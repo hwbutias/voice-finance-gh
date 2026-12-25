@@ -42,6 +42,8 @@ export type ApiDeps = PaymentsDeps & {
   /** Development only: sign-in codes come back in the response (no SMS provider yet). */
   revealCode?: boolean;
   newCode?: () => string;
+  /** Real mode: a text to one of the person's own numbers (linking a MoMo number); absent: not sent. */
+  sendText?: (e164: string, text: string) => Promise<void>;
   /** Real mode: sign-in codes go by SMS, to invited numbers only (see auth.ts). */
   sendCode?: (e164: string, code: string) => Promise<void>;
   allowPhone?: (e164: string) => boolean;
@@ -72,7 +74,7 @@ export function createApi(deps: ApiDeps) {
   const push = createPushApi({ db: deps.db, authenticate: deps.authenticate, ...(deps.now ? { now: deps.now } : {}), ...(deps.pushSender ? { sender: deps.pushSender } : {}), ...(deps.env ? { env: deps.env } : {}) });
   onNewNotification(deps.db, (userId, notice) => void push.notify(userId, notice));
   const spendLimits = createSpendLimitsApi({ db: deps.db, authenticate: deps.authenticate, ...(deps.now ? { now: deps.now } : {}) });
-  const wallet = createWalletApi({ db: deps.db, authenticate: deps.authenticate, notify: push.notify, ...(deps.now ? { now: deps.now } : {}) });
+  const wallet = createWalletApi({ db: deps.db, authenticate: deps.authenticate, notify: push.notify, ...(deps.now ? { now: deps.now } : {}), ...(deps.sendText ? { sendText: deps.sendText } : {}), revealCode: deps.revealCode === true });
   const savingsGoals = createSavingsGoalsApi({ db: deps.db, authenticate: deps.authenticate, ...(deps.now ? { now: deps.now } : {}) });
   const debts = createDebtsApi({ db: deps.db, authenticate: deps.authenticate, ...(deps.now ? { now: deps.now } : {}) });
   const moneyCheck = createMoneyCheckApi({ db: deps.db, authenticate: deps.authenticate, ...(deps.now ? { now: deps.now } : {}) });

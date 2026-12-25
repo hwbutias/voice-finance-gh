@@ -1254,4 +1254,22 @@ export const MIGRATIONS: readonly string[] = [
   ) STRICT;
   CREATE INDEX IF NOT EXISTS susu_contributions_group ON susu_contributions(group_id);
   `,
+  // The MoMo wallet linked for free: the number (proven the person's: their sign-in number, or a
+  // code texted to it) and its network (from the SIM, or chosen). The balance and history come from
+  // the network's own messages (wallet_messages). code_hash: only while a code is waiting.
+  `
+  CREATE TABLE IF NOT EXISTS wallet_links (
+    user_id         TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    msisdn          TEXT NOT NULL CHECK (msisdn GLOB '+233[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]'),
+    network         TEXT CHECK (network IS NULL OR network IN ('mtn', 'telecel', 'at')),
+    verified_at     TEXT,
+    code_hash       TEXT,
+    code_expires_at TEXT,
+    code_tries      INTEGER NOT NULL DEFAULT 0,
+    codes_day       TEXT,
+    codes_sent      INTEGER NOT NULL DEFAULT 0,
+    created_at      TEXT NOT NULL,
+    updated_at      TEXT NOT NULL
+  ) STRICT;
+  `,
 ];

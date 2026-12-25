@@ -78,3 +78,45 @@ describe("low-balance alert", () => {
     expect(balanceAlertIn("show my balance")).toBeNull();
   });
 });
+
+describe("linking the MoMo wallet's number", () => {
+  function linkSetup(opts: { sendText?: boolean } = {}) {
+    const db = openDatabase();
+    db.prepare("INSERT INTO users (id, display_name, created_at, phone_e164) VALUES ('u1', 'A', '2026-12-01T00:00:00Z', '+233244001250')").run();
+    const texts: Array<{ to: string; text: string }> = [];
+    let t = Date.parse("2026-12-25T10:00:00Z");
+    const api = createWalletApi({ db, authenticate: () => "u1", now: () => new Date(t), ...(opts.sendText !== false ? { sendText: async (to: string, text: string) => void texts.push({ to, text }) } : {}), revealCode: opts.sendText === false });
+    const call = async (method: string, path: string, body?: unknown) => (await api({ method, path, query: {}, headers: {}, body } as ApiRequest)) as { status: number; body: any };
+    return { call, texts, later: (min: number) => (t += min * 60_000) };
+  }
+  it("the number they signed in with is linked straight away", async () => {
+    const { call, texts } = linkSetup();
+    expect((await call("POST", "/wallet/link", { phone: "024 400 1250", network: "mtn" })).body).toMatchObject({ verified: true, link: { national: "0244001250", network: "mtn", verified: true } });
+    expect(texts).toHaveLength(0);
+    expect((await call("GET", "/wallet")).body).toMatchObject({ linked: true, link: { national: "0244001250", verified: true } });
+  });
+  it("another number gets a code by text; wrong codes, expiry and the daily limit are enforced", async () => {
+    const { call, texts, later } = linkSetup();
+    expect((await call("POST", "/wallet/link", { phone: "0201234567", network: "telecel" })).body).toMatchObject({ verified: false, sent: true });
+    expect(texts[0]!.to).toBe("+233201234567");
+    const code = /(\d{6})/.exec(texts[0]!.text)![1]!;
+    expect((await call("GET", "/wallet")).body.link).toEqual({ national: "0201234567", network: "telecel", verified: false });
+    expect((await call("POST", "/wallet/link/verify", { code: code === "000000" ? "111111" : "000000" })).body.error).toBe("wrong_code");
+    expect((await call("POST", "/wallet/link/verify", { code })).body).toMatchObject({ verified: true, link: { verified: true } });
+    // A fresh code expires after 10 minutes.
+    await call("POST", "/wallet/link", { phone: "0201234567" });
+    later(11);
+    expect((await call("POST", "/wallet/link/verify", { code: /(\d{6})/.exec(texts[1]!.text)![1]! })).body.error).toBe("code_expired");
+    await call("POST", "/wallet/link", { phone: "0201234567" });
+    expect((await call("POST", "/wallet/link", { phone: "0201234567" })).body.error).toBe("too_many_codes");
+    // Unlinking removes the number too.
+    await call("DELETE", "/wallet");
+    expect((await call("GET", "/wallet")).body).toMatchObject({ linked: false, link: null });
+  });
+  it("before launch without SMS, the code is shown on screen (like sign-in)", async () => {
+    const { call } = linkSetup({ sendText: false });
+    const r = (await call("POST", "/wallet/link", { phone: "0201234567" })).body;
+    expect(r.code).toMatch(/^\d{6}$/);
+    expect((await call("POST", "/wallet/link/verify", { code: r.code })).body.verified).toBe(true);
+  });
+});

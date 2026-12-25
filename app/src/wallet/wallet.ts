@@ -7,7 +7,9 @@ import { momoSmsHistory, onMomoSms, type MomoMessage } from "../native/bridge";
 
 export type WalletNetwork = { network: "mtn" | "telecel" | "at"; balance_minor: number | null; as_of: string | null; count: number };
 export type WalletEntry = { id: string; network: "mtn" | "telecel" | "at" | null; direction: "in" | "out"; kind: string; amount_minor: number; fee_minor: number | null; balance_minor: number | null; counterparty: string | null; txn_id: string | null; reference: string | null; message_at: string };
-export type WalletView = { linked: boolean; networks: WalletNetwork[]; recent: WalletEntry[] };
+export type WalletLink = { national: string; network: "mtn" | "telecel" | "at" | null; verified: boolean };
+export type WalletView = { linked: boolean; link?: WalletLink | null; networks: WalletNetwork[]; recent: WalletEntry[] };
+export type LinkStart = { verified: true; link: WalletLink } | { verified: false; sent: true; code?: string } | { error: string };
 export type WalletAdded = { added: number; duplicate: number; ignored: number; messages: WalletEntry[] };
 
 export interface WalletBackend {
@@ -15,6 +17,8 @@ export interface WalletBackend {
   add(messages: Array<{ body: string; sender?: string | null; at?: string | null; source: "phone" | "pasted"; network?: "mtn" | "telecel" | "at" | null }>): Promise<WalletAdded | null>;
   unlink(): Promise<boolean>;
   setAlert?(minMinor: number): Promise<{ linked: boolean } | null>;
+  link?(phone: string, network: "mtn" | "telecel" | "at" | null): Promise<LinkStart>;
+  verify?(code: string): Promise<{ verified: true; link: WalletLink } | { error: string }>;
   removeAlert?(): Promise<boolean>;
   alert?(): Promise<number | null | undefined>;
 }
@@ -60,6 +64,22 @@ export class ApiWallet implements WalletBackend {
       return total;
     } catch {
       return null;
+    }
+  }
+  async link(phone: string, network: "mtn" | "telecel" | "at" | null): Promise<LinkStart> {
+    try {
+      const r = await this.client.call<LinkStart & { error?: string }>("POST", "/wallet/link", { phone, network });
+      return r.ok ? r.body : { error: (r.body as { error?: string } | undefined)?.error ?? "unreachable" };
+    } catch {
+      return { error: "unreachable" };
+    }
+  }
+  async verify(code: string): Promise<{ verified: true; link: WalletLink } | { error: string }> {
+    try {
+      const r = await this.client.call<{ verified: true; link: WalletLink }>("POST", "/wallet/link/verify", { code });
+      return r.ok ? r.body : { error: (r.body as { error?: string } | undefined)?.error ?? "unreachable" };
+    } catch {
+      return { error: "unreachable" };
     }
   }
   async setAlert(minMinor: number) {

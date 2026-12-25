@@ -284,6 +284,16 @@ function fakeVoice(phrases: string[]) {
   };
 }
 
+/** Wallet card: "Link my MoMo wallet", then the number (the sign-in number is linked straight away). */
+async function linkNumber(page: Page, phone: string) {
+  const card = page.getByTestId("wallet-card");
+  await card.getByTestId("wallet-start").click();
+  await card.locator("#wallet-number").fill(phone);
+  const chooseMtn = card.getByRole("button", { name: "MTN MoMo", exact: true });
+  if (await chooseMtn.isVisible()) await chooseMtn.click();
+  await card.getByTestId("wallet-link-next").click();
+}
+
 async function signInLive(page: Page, phone = PHONE) {
   await page.goto("/");
   await page.getByRole("button", { name: "Get started" }).click();
@@ -662,7 +672,7 @@ test.describe("inside the Android app: wallet from MoMo messages", () => {
     const card = page.getByTestId("wallet-card");
     // Unlink anything from an earlier test first, so this starts unlinked.
     if (await card.getByText("Unlink and delete what was read").isVisible()) await card.getByText("Unlink and delete what was read").click();
-    await card.getByTestId("wallet-link").click();
+    await linkNumber(page, FOURTH_PHONE);
     await expect(page.getByTestId("wallet-balance")).toContainText("GH₵70.00");
     await expect(card.getByRole("status")).toContainText("Read 90 MoMo messages");
     await page.evaluate(() => (window as unknown as { __newMomo: () => void }).__newMomo());
@@ -728,7 +738,7 @@ test.describe("inside the Android app: wallet, the harder cases", () => {
     await page.screenshot({ path: "test-results/wallet-1-unlinked.png" });
 
     // Refused: nothing linked, and the card says what to do.
-    await card.getByTestId("wallet-link").click();
+    await linkNumber(page, FOURTH_PHONE);
     await expect(card.getByTestId("wallet-link")).toBeVisible();
     await expect(page.getByTestId("wallet-balance")).toHaveCount(0);
     await page.screenshot({ path: "test-results/wallet-2-refused.png" });
@@ -755,7 +765,7 @@ test.describe("inside the Android app: wallet, the harder cases", () => {
 
     // Unlink: the phone is told to stop, and what was read is gone.
     await card.getByText("Unlink and delete what was read").click();
-    await expect(card.getByTestId("wallet-link")).toBeVisible();
+    await expect(card.getByTestId("wallet-start")).toBeVisible();
     expect(await page.evaluate(() => (window as any).__stopped)).toBe(true);
     await expect(page.getByTestId("wallet-balance")).toHaveCount(0);
   });
@@ -808,6 +818,26 @@ test("did someone really send me money: yes only from a MoMo message; a 'sent by
   await expect(page.locator("li").last()).toContainText("No: I don't see GH₵300.00 from Kojo");
   await expect(page.locator("li").last()).toContainText("don't send anything back yourself");
   await page.screenshot({ path: "test-results/money-check.png" });
+});
+
+test("linking another MoMo number: a code is texted to it, then the wallet shows the number as yours", async ({ page }) => {
+  await signInLive(page, FOURTH_PHONE);
+  await page.getByRole("button", { name: "Money", exact: true }).click();
+  const card = page.getByTestId("wallet-card");
+  if (await card.getByText("Unlink and delete what was read").isVisible()) await card.getByText("Unlink and delete what was read").click();
+  await card.getByTestId("wallet-start").click();
+  await card.locator("#wallet-number").fill("020 123 4567");
+  await card.getByRole("button", { name: "Telecel Cash", exact: true }).click();
+  await card.getByTestId("wallet-link-next").click();
+  await expect(card.getByText("We texted a 6-digit code to 020 123 4567")).toBeVisible();
+  const r = (await (await fetch(`${LIVE_SITE}/__test/sms?to=${encodeURIComponent("+233201234567")}`)).json()) as { text: string };
+  await card.locator("#wallet-code").fill("000000" === /(\d{6})/.exec(r.text)![1] ? "111111" : "000000");
+  await card.getByTestId("wallet-link-next").click();
+  await expect(card.getByText("That code isn't right.")).toBeVisible();
+  await card.locator("#wallet-code").fill(/(\d{6})/.exec(r.text)![1]!);
+  await card.getByTestId("wallet-link-next").click();
+  await expect(card.getByTestId("wallet-number")).toContainText("Telecel Cash · 020 123 4567");
+  await expect(card.getByTestId("wallet-paste")).toBeVisible();
 });
 
 test("calling by voice: the dialer link is ready with the number; nothing is dialled by itself on a computer", async ({ page }) => {

@@ -148,6 +148,7 @@ export function createLiveApi(db: Database, authenticate: Authenticate, services
     // Before launch without SMS, the code is shown on screen (the site is behind SITE_PASSWORD).
     revealCode: !sms,
     sendCode: (e164, code) => (sms ? sms.send(e164, signInText(code, options.env.PUBLIC_URL)) : Promise.resolve()),
+    ...(sms ? { sendText: (e164: string, text: string) => sms.send(e164, text) } : {}),
     // Before launch an empty invite list lets any Ghana number in (SITE_PASSWORD guards the site).
     allowPhone: (e164) => phones.has(e164) || (pre && phones.size === 0),
     transferFee: (providerId, amount) => {

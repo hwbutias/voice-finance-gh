@@ -9,7 +9,8 @@
  * The text is read here again (the phone's reading is never trusted) and never stored. A PIN or
  * code message is refused. The balance is only ever the network's own figure, with its time.
  */
-import { createHash, randomUUID } from "node:crypto";
+import { createHash, randomInt, randomUUID } from "node:crypto";
+import { normalizeGhanaPhone } from "../phone.js";
 import { z } from "zod";
 import type { Database } from "../db/index.js";
 import { isSecretMessage, parseMomoSms } from "../momo-sms.js";
@@ -80,7 +81,14 @@ async function checkBalanceAlert(db: Database, userId: string, at: Date, notify?
   await notify(userId, notice).catch(() => 0);
 }
 
-export function createWalletApi(deps: { db: Database; authenticate: Authenticate; now?: () => Date; notify?: (userId: string, n: StoredNotification) => Promise<number> }): Handler {
+type LinkRow = { msisdn: string; network: "mtn" | "telecel" | "at" | null; verified_at: string | null; code_hash: string | null; code_expires_at: string | null; code_tries: number; codes_day: string | null; codes_sent: number };
+const CODES_PER_DAY = 3;
+const CODE_TRIES = 5;
+const CODE_MINUTES = 10;
+const hashCode = (userId: string, code: string) => createHash("sha256").update(`wallet-link\n${userId}\n${code}`).digest("hex");
+const linkView = (l: LinkRow | undefined) => (l ? { national: `0${l.msisdn.slice(4)}`, network: l.network, verified: l.verified_at !== null } : null);
+
+export function createWalletApi(deps: { db: Database; authenticate: Authenticate; now?: () => Date; notify?: (userId: string, n: StoredNotification) => Promise<number>; sendText?: (e164: string, text: string) => Promise<void>; revealCode?: boolean }): Handler {
   const now = deps.now ?? (() => new Date());
   const signed = signedIn(deps.authenticate);
   const router = new Router();
@@ -159,7 +167,75 @@ export function createWalletApi(deps: { db: Database; authenticate: Authenticate
         const last = mine.find((r) => r.balance_minor !== null);
         return mine.length ? [{ network, balance_minor: last?.balance_minor ?? null, as_of: last?.message_at ?? null, count: mine.length }] : [];
       });
-      return json(200, { linked: rows.length > 0, networks, recent: rows.slice(0, 100) });
+      const link = deps.db.prepare("SELECT * FROM wallet_links WHERE user_id = ?").get(userId) as LinkRow | undefined;
+      return json(200, { linked: rows.length > 0 || link?.verified_at != null, link: linkView(link), networks, recent: rows.slice(0, 100) });
+    }),
+  );
+
+  // Linking the wallet's number: the sign-in number is already proven; another gets a texted code.
+  router.add(
+    "POST",
+    "/wallet/link",
+    signed(async (request, _p, userId) => {
+      const body = z.strictObject({ phone: z.string().min(9).max(20), network: z.enum(["mtn", "telecel", "at"]).nullable().optional() }).safeParse(request.body);
+      if (!body.success) return badRequest(body.error.issues);
+      const phone = normalizeGhanaPhone(body.data.phone);
+      if (!phone.ok) return problem(400, "bad_phone", "That isn't a Ghana mobile number.");
+      const at = now();
+      const iso = at.toISOString();
+      const network = body.data.network ?? null;
+      const mine = (deps.db.prepare("SELECT phone_e164 FROM users WHERE id = ?").get(userId) as { phone_e164: string | null } | undefined)?.phone_e164;
+      const old = deps.db.prepare("SELECT * FROM wallet_links WHERE user_id = ?").get(userId) as LinkRow | undefined;
+      const upsert = (verified: string | null, codeHash: string | null, expires: string | null, day: string | null, sent: number) =>
+        deps.db
+          .prepare(
+            "INSERT INTO wallet_links (user_id, msisdn, network, verified_at, code_hash, code_expires_at, code_tries, codes_day, codes_sent, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?) ON CONFLICT (user_id) DO UPDATE SET msisdn = excluded.msisdn, network = excluded.network, verified_at = excluded.verified_at, code_hash = excluded.code_hash, code_expires_at = excluded.code_expires_at, code_tries = 0, codes_day = excluded.codes_day, codes_sent = excluded.codes_sent, updated_at = excluded.updated_at",
+          )
+          .run(userId, phone.phone.e164, network, verified, codeHash, expires, day, sent, iso, iso);
+      // The number they signed in with was proven by its sign-in code.
+      if (mine === phone.phone.e164) {
+        upsert(iso, null, null, old?.codes_day ?? null, old?.codes_sent ?? 0);
+        return json(200, { verified: true, link: linkView(deps.db.prepare("SELECT * FROM wallet_links WHERE user_id = ?").get(userId) as LinkRow) });
+      }
+      const day = iso.slice(0, 10);
+      const sentToday = old?.codes_day === day ? old.codes_sent : 0;
+      if (sentToday >= CODES_PER_DAY) return problem(429, "too_many_codes", "Three codes today already. Try again tomorrow, or link the number you signed in with.");
+      if (!deps.sendText && !deps.revealCode) return problem(503, "sms_unavailable", "Texts can't be sent right now. Link the number you signed in with, or try later.");
+      const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
+      upsert(null, hashCode(userId, code), new Date(at.getTime() + CODE_MINUTES * 60_000).toISOString(), day, sentToday + 1);
+      if (deps.sendText) await deps.sendText(phone.phone.e164, `Voice Finance: ${code} is your code to link this number as your MoMo wallet. Type it only in the app.`);
+      // Before launch without SMS (the site is behind its password), the code is shown, like sign-in.
+      return json(200, { verified: false, sent: true, ...(deps.revealCode && !deps.sendText ? { code } : {}) });
+    }),
+  );
+  router.add(
+    "POST",
+    "/wallet/link/verify",
+    signed(async (request, _p, userId) => {
+      const body = z.strictObject({ code: z.string().regex(/^\d{6}$/) }).safeParse(request.body);
+      if (!body.success) return badRequest(body.error.issues);
+      const link = deps.db.prepare("SELECT * FROM wallet_links WHERE user_id = ?").get(userId) as LinkRow | undefined;
+      const at = now();
+      if (!link?.code_hash || !link.code_expires_at) return problem(409, "no_code", "Ask for a code first.");
+      if (Date.parse(link.code_expires_at) < at.getTime()) return problem(410, "code_expired", "That code has expired. Ask for a new one.");
+      if (link.code_tries >= CODE_TRIES) return problem(429, "too_many_tries", "Too many wrong codes. Ask for a new one.");
+      if (hashCode(userId, body.data.code) !== link.code_hash) {
+        deps.db.prepare("UPDATE wallet_links SET code_tries = code_tries + 1, updated_at = ? WHERE user_id = ?").run(at.toISOString(), userId);
+        return problem(400, "wrong_code", "That code isn't right.");
+      }
+      deps.db.prepare("UPDATE wallet_links SET verified_at = ?, code_hash = NULL, code_expires_at = NULL, code_tries = 0, updated_at = ? WHERE user_id = ?").run(at.toISOString(), at.toISOString(), userId);
+      return json(200, { verified: true, link: linkView(deps.db.prepare("SELECT * FROM wallet_links WHERE user_id = ?").get(userId) as LinkRow) });
+    }),
+  );
+  // The network, e.g. once the phone has read it from the SIM.
+  router.add(
+    "PUT",
+    "/wallet/link/network",
+    signed(async (request, _p, userId) => {
+      const body = z.strictObject({ network: z.enum(["mtn", "telecel", "at"]) }).safeParse(request.body);
+      if (!body.success) return badRequest(body.error.issues);
+      const changed = Number(deps.db.prepare("UPDATE wallet_links SET network = ?, updated_at = ? WHERE user_id = ?").run(body.data.network, now().toISOString(), userId).changes);
+      return changed ? json(200, { network: body.data.network }) : problem(404, "not_found", "Link the wallet's number first.");
     }),
   );
 
@@ -199,6 +275,7 @@ export function createWalletApi(deps: { db: Database; authenticate: Authenticate
     "/wallet",
     signed(async (_r, _p, userId) => {
       const removed = Number(deps.db.prepare("DELETE FROM wallet_messages WHERE user_id = ?").run(userId).changes);
+      deps.db.prepare("DELETE FROM wallet_links WHERE user_id = ?").run(userId);
       return json(200, { removed });
     }),
   );
