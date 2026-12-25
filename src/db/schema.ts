@@ -1219,5 +1219,39 @@ export const MIGRATIONS: readonly string[] = [
     created_at        TEXT NOT NULL
   ) STRICT;
   CREATE INDEX IF NOT EXISTS debt_payments_debt ON debt_payments(debt_id);
+  `,  // 45: monthly budgets per spending category, and susu (group contributions) the person keeps
+  // count of: what they paid in (typed, or read from a MoMo message, counted once) and their payout.
+  `
+  CREATE TABLE IF NOT EXISTS category_budgets (
+    user_id    TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    category   TEXT NOT NULL CHECK (length(category) BETWEEN 1 AND 30),
+    max_minor  INTEGER NOT NULL CHECK (max_minor > 0 AND max_minor <= 100000000),
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (user_id, category)
+  ) STRICT;
+  CREATE TABLE IF NOT EXISTS susu_groups (
+    id           TEXT PRIMARY KEY,
+    user_id      TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    name         TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 40),
+    amount_minor INTEGER NOT NULL CHECK (amount_minor > 0 AND amount_minor <= 100000000),
+    frequency    TEXT NOT NULL CHECK (frequency IN ('daily', 'weekly', 'monthly')),
+    collector    TEXT CHECK (collector IS NULL OR length(collector) <= 40),
+    payout_on    TEXT CHECK (payout_on IS NULL OR payout_on GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
+    paid_out_minor INTEGER CHECK (paid_out_minor IS NULL OR paid_out_minor > 0),
+    paid_out_at  TEXT,
+    created_at   TEXT NOT NULL,
+    updated_at   TEXT NOT NULL
+  ) STRICT;
+  CREATE INDEX IF NOT EXISTS susu_groups_user ON susu_groups(user_id);
+  CREATE TABLE IF NOT EXISTS susu_contributions (
+    id                TEXT PRIMARY KEY,
+    group_id          TEXT NOT NULL REFERENCES susu_groups(id) ON DELETE CASCADE,
+    user_id           TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    amount_minor      INTEGER NOT NULL CHECK (amount_minor > 0),
+    wallet_message_id TEXT UNIQUE REFERENCES wallet_messages(id) ON DELETE SET NULL,
+    created_at        TEXT NOT NULL
+  ) STRICT;
+  CREATE INDEX IF NOT EXISTS susu_contributions_group ON susu_contributions(group_id);
   `,
 ];

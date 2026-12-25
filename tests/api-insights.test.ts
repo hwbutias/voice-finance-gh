@@ -83,3 +83,19 @@ describe("corrections", () => {
     expect(() => db.prepare("DELETE FROM statement_lines").run()).toThrow(/cannot be deleted/);
   });
 });
+
+describe("monthly budgets per category", () => {
+  it("set, shown against this month's spending (same numbers as the summary), changed and removed", async () => {
+    const set = await call("PUT", "/insights/budgets/shopping", { max_minor: cedis(1_000) });
+    expect(set.body.budget).toEqual({ category: "shopping", max_minor: cedis(1_000), spent_minor: cedis(1_035) });
+    await call("PUT", "/insights/budgets/food", { max_minor: cedis(300) });
+    await call("PUT", "/insights/budgets/shopping", { max_minor: cedis(1_500) });
+    const list = (await call("GET", "/insights/budgets")).body.budgets;
+    expect(list.map((b: any) => [b.category, b.max_minor])).toEqual([["food", cedis(300)], ["shopping", cedis(1_500)]]);
+    expect((await call("PUT", "/insights/budgets/income", { max_minor: 100 })).status).toBe(400);
+    expect((await call("PUT", "/insights/budgets/savings", { max_minor: 100 })).status).toBe(400);
+    expect((await call("GET", "/insights/budgets", undefined, {}, "other")).body.budgets).toEqual([]);
+    expect((await call("DELETE", "/insights/budgets/food")).body).toEqual({ removed: true });
+    expect((await call("DELETE", "/insights/budgets/food")).status).toBe(404);
+  });
+});

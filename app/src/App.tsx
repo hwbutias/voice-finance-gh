@@ -51,6 +51,10 @@ import { ApiMenuActivity } from "./activity/menu";
 import { ApiSpendLimits } from "./voice/limits";
 import { ApiSavingsGoals } from "./voice/savings";
 import { ApiDebts } from "./voice/debts";
+import { ApiBudgets } from "./voice/budgets";
+import { ApiSusu } from "./voice/susu";
+import { BudgetsCard } from "./components/budgets/BudgetsCard";
+import { SusuCard } from "./components/susu/SusuCard";
 import { ApiMoneyCheck } from "./wallet/check";
 import { GoalsCard } from "./components/savings/GoalsCard";
 import { DebtsCard } from "./components/debts/DebtsCard";
@@ -64,6 +68,8 @@ const apiMenuActivity = new ApiMenuActivity();
 const apiSpendLimits = new ApiSpendLimits();
 const apiSavingsGoals = new ApiSavingsGoals();
 const apiDebts = new ApiDebts();
+const apiBudgets = new ApiBudgets();
+const apiSusu = new ApiSusu();
 const apiMoneyCheck = new ApiMoneyCheck();
 const apiWallet = new ApiWallet();
 import { NotLiveYet } from "./components/NotLiveYet";
@@ -254,7 +260,7 @@ export function App() {
     const defaultAccountId = accountsStore.getState().accounts.find((a) => a.isDefault && a.status === "connected")?.id ?? null;
     return new VoiceSession(
       data === "api"
-        ? { gateway: withConnectivity(apiGateway, isOnline), assistant: apiAssistant, speech: chatSpeech, contactsAllowed, defaultAccountId, ownPhone, recipients: recipientBook, insights: answerInsight, askReference: LIVE, ussd: LIVE, ...(canFindPhoneContacts() ? { phoneContacts: findPhoneContacts } : {}), ...(LIVE ? { momoNetwork: savedNetwork, myBank: savedBank, reminders: apiReminders, menuActivity: apiMenuActivity, spendLimits: apiSpendLimits, savingsGoals: apiSavingsGoals, debts: apiDebts, moneyCheck: apiMoneyCheck, wallet: apiWallet } : {}), userName: () => cleanName(loadProfile()?.name ?? ""), ...(LIVE ? { unavailable: ["bills", "cash", "rules", "bank"] as const } : {}) }
+        ? { gateway: withConnectivity(apiGateway, isOnline), assistant: apiAssistant, speech: chatSpeech, contactsAllowed, defaultAccountId, ownPhone, recipients: recipientBook, insights: answerInsight, askReference: LIVE, ussd: LIVE, ...(canFindPhoneContacts() ? { phoneContacts: findPhoneContacts } : {}), ...(LIVE ? { momoNetwork: savedNetwork, myBank: savedBank, reminders: apiReminders, menuActivity: apiMenuActivity, spendLimits: apiSpendLimits, savingsGoals: apiSavingsGoals, debts: apiDebts, budgets: apiBudgets, susu: apiSusu, moneyCheck: apiMoneyCheck, wallet: apiWallet } : {}), userName: () => cleanName(loadProfile()?.name ?? ""), ...(LIVE ? { unavailable: ["bills", "cash", "rules", "bank"] as const } : {}) }
         : { gateway: withConnectivity(localGateway, isOnline), contactsAllowed, defaultAccountId, ownPhone, recipients: recipientBook },
     );
   };
@@ -1037,7 +1043,7 @@ export function App() {
                 {...(LIVE ? {} : { onScan: () => setShowScan(true) })}
                 simple={simpleMode}
                 onSpeak={barMic}
-                {...(LIVE ? { goals: (<><WalletCard t={t} backend={apiWallet} hidden={hidden} onPaste={chatTyping} refreshKey={`${tab}-${walletVersion}`} onLinked={() => setWalletFollow((n) => n + 1)} /><SpendCard t={t} hidden={hidden} onOpen={() => setShowInsights(true)} refreshKey={`${tab}-${walletVersion}`} /><GoalsCard t={t} backend={apiSavingsGoals} hidden={hidden} onAsk={chatTyping} refreshKey={tab} /><DebtsCard t={t} backend={apiDebts} hidden={hidden} onAsk={chatTyping} refreshKey={`${tab}-${walletVersion}`} /></>) } : {})}
+                {...(LIVE ? { goals: (<><WalletCard t={t} backend={apiWallet} hidden={hidden} onPaste={chatTyping} refreshKey={`${tab}-${walletVersion}`} onLinked={() => setWalletFollow((n) => n + 1)} /><SpendCard t={t} hidden={hidden} onOpen={() => setShowInsights(true)} refreshKey={`${tab}-${walletVersion}`} /><BudgetsCard t={t} backend={apiBudgets} hidden={hidden} onAsk={chatTyping} refreshKey={`${tab}-${walletVersion}`} /><GoalsCard t={t} backend={apiSavingsGoals} hidden={hidden} onAsk={chatTyping} refreshKey={tab} /><DebtsCard t={t} backend={apiDebts} hidden={hidden} onAsk={chatTyping} refreshKey={`${tab}-${walletVersion}`} /><SusuCard t={t} backend={apiSusu} hidden={hidden} onAsk={chatTyping} refreshKey={`${tab}-${walletVersion}`} /></>) } : {})}
               />
             </main>
             <BottomNav active={chatHome ? "money" : "home"} t={t} onVoice={barMic} onTab={changeTab} simple={simpleMode} noRules={LIVE} chatHome={chatHome} />

@@ -26,6 +26,7 @@ import { createSpendLimitsApi } from "./spend-limits.js";
 import { createSavingsGoalsApi } from "./savings-goals.js";
 import { createDebtsApi } from "./debts.js";
 import { createMoneyCheckApi } from "./money-check.js";
+import { createSusuApi } from "./susu.js";
 import { createWalletApi } from "./wallet.js";
 import { createSpeechApi } from "./speech.js";
 import type { Synthesizer, Transcriber } from "../speech/khaya.js";
@@ -75,6 +76,7 @@ export function createApi(deps: ApiDeps) {
   const savingsGoals = createSavingsGoalsApi({ db: deps.db, authenticate: deps.authenticate, ...(deps.now ? { now: deps.now } : {}) });
   const debts = createDebtsApi({ db: deps.db, authenticate: deps.authenticate, ...(deps.now ? { now: deps.now } : {}) });
   const moneyCheck = createMoneyCheckApi({ db: deps.db, authenticate: deps.authenticate, ...(deps.now ? { now: deps.now } : {}) });
+  const susu = createSusuApi({ db: deps.db, authenticate: deps.authenticate, ...(deps.now ? { now: deps.now } : {}) });
   const menuActivity = createMenuActivityApi({ db: deps.db, authenticate: deps.authenticate, ...(deps.now ? { now: deps.now } : {}) });
   const reminders = createRemindersApi({ db: deps.db, authenticate: deps.authenticate, notify: push.notify, ...(deps.now ? { now: deps.now } : {}) });
   const auth = createAuthApi(
@@ -127,6 +129,8 @@ export function createApi(deps: ApiDeps) {
         ? debts(request)
       : request.path === "/wallet-check"
         ? moneyCheck(request)
+      : request.path === "/susu" || request.path.startsWith("/susu/")
+        ? susu(request)
       : request.path === "/wallet" || request.path.startsWith("/wallet/")
         ? wallet(request)
       : request.path === "/usage"

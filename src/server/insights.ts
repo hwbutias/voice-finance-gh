@@ -20,7 +20,7 @@ import { findBiller, parseBillRecipient } from "../billers.js";
 import { findAgent, parseCashRecipient } from "../cash.js";
 import { dayOf } from "../business.js";
 import { reportRange } from "../business-reports.js";
-import { categoryOf, checkCorrection, INSIGHT_PERIODS, insightSummary, ruleCategory, type InsightSummary, type Movement, type Totals } from "../insights.js";
+import { categoryOf, checkCorrection, INSIGHT_PERIODS, insightSummary, OUT_CATEGORIES, ruleCategory, type InsightSummary, type Movement, type Totals } from "../insights.js";
 import type { TransactionStatus } from "../lifecycle.js";
 import { pesewas } from "../money.js";
 import { AccountRepository, InsightsRepository, TransactionRepository, type Database } from "../db/index.js";
@@ -76,6 +76,8 @@ export function walletMovements(db: Database, userId: string): Movement[] {
     .prepare("SELECT id, network, direction, kind, amount_minor, fee_minor, counterparty, reference, message_at FROM wallet_messages WHERE user_id = ? ORDER BY message_at")
     .all(userId) as Array<{ id: string; network: string | null; direction: "in" | "out"; kind: string; amount_minor: number; fee_minor: number | null; counterparty: string | null; reference: string | null; message_at: string }>;
   const NAME: Record<string, string> = { mtn: "MTN MoMo", telecel: "Telecel Cash", at: "AT Money" };
+  // Payments counted as a susu contribution are saving, not spending.
+  const susu = new Set((db.prepare("SELECT wallet_message_id AS id FROM susu_contributions WHERE user_id = ? AND wallet_message_id IS NOT NULL").all(userId) as Array<{ id: string }>).map((r) => r.id));
   return rows.map((r) => ({
     id: `wallet-${r.id}`,
     at: r.message_at,
@@ -88,9 +90,26 @@ export function walletMovements(db: Database, userId: string): Movement[] {
     kind: r.kind === "received" ? "received" : r.kind === "cash_in" ? "cash_in" : r.kind === "cash_out" ? "cash_out" : r.kind === "airtime" ? "airtime_data" : r.kind === "bill" ? "bill" : "send",
     billCategory: null,
     status: "done",
-    suggested: r.direction === "out" ? referenceCategory(r.reference) : null,
+    suggested: r.direction === "out" ? (susu.has(r.id) ? "savings" : (referenceCategory(r.reference) ?? payeeCategory(r.counterparty))) : null,
     demo: false,
   }));
+}
+
+/**
+ * What a payee's name says the payment was for (well-known Ghanaian billers, shops, rides and
+ * services), or null. Only clear names: a person's name stays "people".
+ */
+export function payeeCategory(name: string | null): Movement["suggested"] {
+  const n = ` ${(name ?? "").toLowerCase().replace(/[^a-z0-9]+/g, " ")} `;
+  if (n.trim() === "") return null;
+  if (/ (?:ecg|electricity company|nedco|gwcl|ghana water|water company|dstv|gotv|multichoice|startimes|surfline|vodafone broadband|telecel broadband|busy internet|mtn fibre|canal) /.test(n)) return "utilities";
+  if (/ (?:bolt|uber|yango|indrive|stc|vip jeoun|vip bus|okada|goil|shell|total ?energies|star oil|puma energy|frimps|zen petroleum|allied oil) /.test(n)) return "transport";
+  if (/ (?:shoprite|melcom|max mart|maxmart|palace mall|game stores|china mall|koala|marina mall|jumia|tonaton|kikuu|citydia|all needs|mega mart) /.test(n)) return "shopping";
+  if (/ (?:kfc|papaye|pizzaman|chickenman|papa s pizza|burger king|starbites|chop bar|glovo|food court|bolt food|jumia food|frankies|barcelos) /.test(n)) return "food";
+  if (/ (?:hospital|clinic|pharmacy|chemist|nhis|polyclinic|medical|diagnostic|laboratory|ernest chemist|mpharma) /.test(n)) return "health";
+  if (/ (?:school|college|university|academy|waec|ges|polytechnic|montessori) /.test(n)) return "education";
+  if (/ (?:church|chapel|ministry|ministries|mosque|assemblies of god|pentecost|methodist|presbyterian|catholic|adventist|icgc|lighthouse) /.test(n)) return "giving";
+  return null;
 }
 
 /** What a payment's reference says it was for, or null (left to the usual rules). */
@@ -252,6 +271,39 @@ export function createInsightsApi(deps: InsightsDeps): Handler {
       repo.setCorrection(userId, id!, checked.category, now());
       const corrections = repo.corrections(userId);
       return json(200, { id, category: categoryOf(movement!, corrections), rule_category: ruleCategory(movement!), corrected: corrections.has(id!) });
+    }),
+  );
+
+  // Monthly budgets per spending category: this month's spending (same numbers as the summary)
+  // against each limit the person set. A budget only warns; nothing is ever blocked by it.
+  const budgets = (userId: string) => {
+    const rows = deps.db.prepare("SELECT category, max_minor FROM category_budgets WHERE user_id = ? ORDER BY category").all(userId) as Array<{ category: string; max_minor: number }>;
+    if (rows.length === 0) return [];
+    const spent = new Map(insightSummary(movementsOf(userId), repo.corrections(userId), "month", now()).spending.map((c) => [c.category as string, Number(c.amount)]));
+    return rows.map((r) => ({ category: r.category, max_minor: r.max_minor, spent_minor: spent.get(r.category) ?? 0 }));
+  };
+  router.add("GET", "/insights/budgets", signed(async (_r, _p, userId) => json(200, { budgets: budgets(userId) })));
+  router.add(
+    "PUT",
+    "/insights/budgets/:category",
+    signed(async (request, params, userId) => {
+      const category = params.category!;
+      if (!(OUT_CATEGORIES as readonly string[]).includes(category) || category === "savings") return problem(400, "invalid_category", "Choose one of the spending categories.");
+      const body = z.strictObject({ max_minor: z.number().int().positive().max(100_000_000) }).safeParse(request.body);
+      if (!body.success) return badRequest(body.error.issues);
+      const at = now().toISOString();
+      deps.db
+        .prepare("INSERT INTO category_budgets (user_id, category, max_minor, created_at, updated_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT (user_id, category) DO UPDATE SET max_minor = excluded.max_minor, updated_at = excluded.updated_at")
+        .run(userId, category, body.data.max_minor, at, at);
+      return json(200, { budget: budgets(userId).find((b) => b.category === category) });
+    }),
+  );
+  router.add(
+    "DELETE",
+    "/insights/budgets/:category",
+    signed(async (_r, params, userId) => {
+      const removed = Number(deps.db.prepare("DELETE FROM category_budgets WHERE user_id = ? AND category = ?").run(userId, params.category!).changes);
+      return removed ? json(200, { removed: true }) : problem(404, "not_found", "No budget for that.");
     }),
   );
 

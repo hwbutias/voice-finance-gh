@@ -17,6 +17,23 @@ describe("understanding a reminder", () => {
   it("every morning, daily", () => {
     expect(reminderIn("send my mum 20 cedis every morning")).toEqual({ request: "Send my mum 20 cedis", schedule: { kind: "daily", day: null, hour: 8, minute: 0 } });
   });
+  it("the request keeps no leftover words ('of', a leading 'to')", () => {
+    expect(reminderIn("remind me to pay ECG on the 25th of every month")?.request).toBe("Pay ECG");
+    expect(reminderIn("remind me every Friday to pay my susu 50")?.request).toBe("Pay my susu 50");
+  });
+  it("a bill's due day: reminded the day before, every month", () => {
+    expect(reminderIn("My DStv is due on the 12th")).toEqual({ request: "Pay my DStv bill", schedule: { kind: "monthly", day: 11, hour: 9, minute: 0 } });
+    expect(reminderIn("ECG bill is due on the 25th of every month")).toEqual({ request: "Pay my ECG bill", schedule: { kind: "monthly", day: 24, hour: 9, minute: 0 } });
+    // Due on the 1st: the 28th before (monthly days stop at 28 so no month is skipped).
+    expect(reminderIn("my rent is due on the 1st")).toEqual({ request: "Pay my rent", schedule: { kind: "monthly", day: 28, hour: 9, minute: 0 } });
+    expect(reminderIn("my rent is due on the 40th")).toBeNull();
+  });
+  it("one date named with its month: the next one", () => {
+    const now = new Date("2026-12-25T10:00:00Z");
+    expect(reminderIn("remind me to pay school fees on 10 January", now)).toEqual({ request: "Pay school fees", schedule: { kind: "once", day: null, on: "2027-01-10", hour: 9, minute: 0 } });
+    expect(reminderIn("remind me to send Ama 50 on December 31st at 6pm", now)).toEqual({ request: "Send Ama 50", schedule: { kind: "once", day: null, on: "2026-12-31", hour: 18, minute: 0 } });
+    expect(reminderIn("remind me to pay rent on 31 February", now)).toBeNull();
+  });
   it("a plain request, or a repeat without a payment, is not a reminder", () => {
     expect(reminderIn("Send Ama 50 cedis")).toBeNull();
     expect(reminderIn("remind me every Friday")).toBeNull();

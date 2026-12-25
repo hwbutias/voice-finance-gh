@@ -14,6 +14,7 @@ import { z } from "zod";
 import type { Database } from "../db/index.js";
 import { isSecretMessage, parseMomoSms } from "../momo-sms.js";
 import { settleFromWallet } from "./debts.js";
+import { susuFromWallet } from "./susu.js";
 import type { StoredNotification } from "../notifications.js";
 import { badRequest, json, problem, Router, signedIn, type Authenticate, type Handler } from "./http.js";
 
@@ -140,6 +141,7 @@ export function createWalletApi(deps: { db: Database; authenticate: Authenticate
           kept.push(row);
           if (row.direction === "out") confirmMenuPayment(deps.db, userId, row, at);
           settleFromWallet(deps.db, userId, row, at);
+          susuFromWallet(deps.db, userId, row, at);
         } else duplicate++;
       }
       if (added) await checkBalanceAlert(deps.db, userId, at, deps.notify);
