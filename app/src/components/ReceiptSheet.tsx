@@ -1,4 +1,5 @@
 import { LIVE } from "../live";
+import { saveTextFile } from "../native/bridge";
 import { DemoBadge } from "./DemoBadge";
 import { useState } from "react";
 import { createPortal } from "react-dom";
@@ -67,14 +68,7 @@ export function ReceiptSheet({ receipt, t, hidden = false, onClose }: Props) {
     }
   };
 
-  const download = () => {
-    const url = URL.createObjectURL(new Blob([text], { type: "text/plain;charset=utf-8" }));
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `${receipt.number}.txt`;
-    link.click();
-    URL.revokeObjectURL(url);
-  };
+  const download = () => void saveTextFile(`${receipt.number.replace(/[^A-Za-z0-9._-]/g, "-")}.txt`, "text/plain", text);
 
   const button =
     "flex min-h-12 flex-1 items-center justify-center gap-2 rounded-2xl glass px-4 font-medium hover:border-accent focus-visible:outline-2 focus-visible:outline-accent";

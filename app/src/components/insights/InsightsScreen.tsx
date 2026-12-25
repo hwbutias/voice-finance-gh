@@ -1,4 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
+import { saveTextFile } from "../../native/bridge";
 import { ArrowLeft, Download, Info, Repeat, TriangleAlert, Volume2, X } from "lucide-react";
 import { IN_CATEGORIES, INSIGHT_PERIODS, OUT_CATEGORIES, statementCsv, type InsightPeriod, type CategoryTotal, type InsightCategory, type InsightGap, type Totals } from "../../../../src/insights.js";
 import { formatCedis, subtract, type Pesewas } from "../../../../src/money.js";
@@ -15,17 +16,11 @@ import { Money } from "../Money";
 type Props = { store: InsightsBackend; t: Strings; language: Language; hidden: boolean; onBack: () => void; voice?: SpeechOutput; speech?: SpeechInput; question?: string | null };
 
 /** Save one period's payments as a CSV file on this device. */
-export function downloadStatement(data: PeriodData, t: Strings): void {
+export function downloadStatement(data: PeriodData, t: Strings): Promise<boolean> {
   const corrections = new Map(data.movements.map((m) => [m.id, m.category]));
   const csv = statementCsv(data.movements, corrections, data.summary.range, { ...t.insights.statement, category: t.insights.categories });
-  const url = URL.createObjectURL(new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8" }));
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = `statement-${data.summary.range.from}-to-${data.summary.range.to}.csv`;
-  document.body.append(link);
-  link.click();
-  link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1_000);
+  // The BOM lets Excel read names with Twi letters correctly.
+  return saveTextFile(`statement-${data.summary.range.from}-to-${data.summary.range.to}.csv`, "text/csv", "\uFEFF" + csv);
 }
 
 /** INS-001: where the money went, from the user's own records. */
