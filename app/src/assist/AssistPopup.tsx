@@ -35,8 +35,8 @@ function close(): void {
 
 type Phase = "listening" | "thinking" | "done" | "idle";
 const WORDS = {
-  en: { listening: "Listening", speaking: "Speaking", help: ["How can I ", "help"], thinking: "Thinking…", tap: "Tap the mic and talk", open: "Open the app", cont: "Continue in the app", money: "I'll open the app so you can check it and finish. You type your PIN on your network's own screen.", signIn: "Open the app once to sign in, then hold the power button to talk to me.", consent: "Open the app once to turn on voice, then hold the power button to talk to me.", noHear: "I didn't hear anything. Tap the mic and try again." },
-  tw: { listening: "Meretie", speaking: "Merekasa", help: ["Mɛboa wo ", "dɛn"], thinking: "Merete ase…", tap: "Mia mic no na kasa", open: "Bue app no", cont: "Kɔ so wɔ app no mu", money: "Mɛbue app no ma woahwɛ na woawie. Wobɛkyerɛw wo PIN wɔ wo network screen no so.", signIn: "Bue app no prɛko na kɔ mu, na afei mia power button no kasa kyerɛ me.", consent: "Bue app no prɛko na ma kasa ho kwan, na afei mia power button no kasa kyerɛ me.", noHear: "Mante hwee. Mia mic no na san kasa." },
+  en: { listening: "Listening", speaking: "Speaking", help: ["How can I ", "help"], thinking: "Thinking…", tap: "Tap the mic and talk", open: "Open the app", cont: "Continue in the app", money: "I'll open the app so you can check it and finish. You type your PIN on your network's own screen.", signIn: "Open the app once to sign in, then hold the power button to talk to me.", consent: "Open the app once to turn on voice, then hold the power button to talk to me.", noHear: "I didn't hear anything. Tap the mic and try again.", connecting: "Connecting to Twi listening… one moment.", micDenied: "The microphone isn't allowed. Open the app once and allow the microphone.", twiFailed: "Twi listening didn't work just now. Tap the mic to try again, or tap EN." },
+  tw: { listening: "Meretie", speaking: "Merekasa", help: ["Mɛboa wo ", "dɛn"], thinking: "Merete ase…", tap: "Mia mic no na kasa", open: "Bue app no", cont: "Kɔ so wɔ app no mu", money: "Mɛbue app no ma woahwɛ na woawie. Wobɛkyerɛw wo PIN wɔ wo network screen no so.", signIn: "Bue app no prɛko na kɔ mu, na afei mia power button no kasa kyerɛ me.", consent: "Bue app no prɛko na ma kasa ho kwan, na afei mia power button no kasa kyerɛ me.", noHear: "Mante hwee. Mia mic no na san kasa.", connecting: "Merekɔ Twi tie no mu… twɛn kakra.", micDenied: "Mic no nni kwan. Bue app no prɛko na ma mic no kwan.", twiFailed: "Twi tie no anyɛ adwuma seesei. Mia mic no bio, anaa mia EN." },
 };
 
 export function AssistPopup() {
@@ -59,6 +59,9 @@ export function AssistPopup() {
   const [assistant] = useState(() => new ApiTextAssistant(new ApiClient()));
   const [voice] = useState(() => new AppVoice());
   const english = useRef<SpeechInput>(new BrowserSpeech());
+  /** Whether the server said if Twi listening is on (until then, Twi waits; it never uses the English recogniser). */
+  const twiKnown = useRef(false);
+  const statusReady = useRef<Promise<void>>(Promise.resolve());
   const twi = useRef<SpeechInput | null>(null);
   const started = useRef(false);
   const listening = useRef(false);
@@ -84,18 +87,31 @@ export function AssistPopup() {
   useEffect(() => {
     document.documentElement.style.background = "transparent";
     document.body.style.background = "transparent";
-    const status = new ApiClient().call<{ twi?: boolean; twiVoice?: boolean; englishVoice?: boolean }>("GET", "/speech/status").then((a) => {
-      if (!a.ok) return;
-      voice.twiOn = a.body.twiVoice === true;
-      voice.englishOn = a.body.englishVoice === true;
-      if (a.body.twi === true) twi.current = new ServerSpeech(new BrowserRecorder(), serverTranscribe());
-    }, () => {});
+    // Asked again until the server answers: the free server can take a while to wake (or be restarting).
+    const status = (async () => {
+      for (let i = 0; i < 20; i++) {
+        try {
+          const a = await new ApiClient().call<{ twi?: boolean; twiVoice?: boolean; englishVoice?: boolean }>("GET", "/speech/status");
+          if (a.ok) {
+            voice.twiOn = a.body.twiVoice === true;
+            voice.englishOn = a.body.englishVoice === true;
+            if (a.body.twi === true) twi.current = new ServerSpeech(new BrowserRecorder(), serverTranscribe());
+            twiKnown.current = true;
+            return;
+          }
+        } catch {
+          /* not awake yet */
+        }
+        await new Promise((r) => setTimeout(r, 2000));
+      }
+    })();
+    statusReady.current = status;
     // Once per opening (React's development mode runs this twice). In Twi, wait (briefly) to know
     // whether Twi listening is on, or the first words would go to the English recogniser.
     if (signedIn && consent && !started.current) {
       started.current = true;
       begin.current = () => {
-        if (langRef.current === "tw") void Promise.race([status, new Promise((r) => setTimeout(r, 3000))]).then(() => listen());
+        if (langRef.current === "tw") void listen();
         else void listen();
       };
       if (!opening) appear();
@@ -130,7 +146,14 @@ export function AssistPopup() {
     // The last words stay on screen until new ones are heard.
     if (!echo && !auto) setHeard("");
     setPhase("listening");
-    // Twi listening (Khaya, through our server) when the app is set to Twi; the phone's otherwise.
+    // Twi: wait for the server to say whether Twi listening (Khaya) is on, instead of using the
+    // phone's recogniser before it answers (the free server can take a while to wake).
+    if (langRef.current === "tw" && !twi.current && !twiKnown.current) {
+      setNote(WORDS.tw.connecting);
+      await statusReady.current;
+      if (mine !== turn.current) return;
+      setNote(null);
+    }
     const input = langRef.current === "tw" && twi.current ? twi.current : english.current;
     let cut = false;
     const heardNow = input.listen((partial) => {
@@ -156,7 +179,10 @@ export function AssistPopup() {
     if (!result.ok) {
       setPhase("idle");
       // Listening again by itself after an answer and nothing came: just stop (the mic is a tap away).
-      if (result.error !== "aborted" && !auto) setNote(WORDS[langRef.current].noHear);
+      if (result.error !== "aborted" && !auto) {
+        const w = WORDS[langRef.current];
+        setNote(result.error === "not_allowed" ? w.micDenied : langRef.current === "tw" && (result.error === "service" || result.error === "failed") ? w.twiFailed : w.noHear);
+      }
       return;
     }
     setOutcome(null);

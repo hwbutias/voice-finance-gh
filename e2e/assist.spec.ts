@@ -171,3 +171,33 @@ test("switching language while it listens: it listens again in the new one and h
   // The old listening's late "stopped" must not switch the new one off.
   await expect(page.getByText("hello there").first()).toBeVisible({ timeout: 5000 });
 });
+
+test("Twi while the server is still waking up: it says it's connecting and never uses the phone's English recogniser", async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem("voiceConsent", "2026-12-22T00:00:00Z");
+    localStorage.setItem("lang", "tw");
+    const w = window as unknown as Record<string, unknown>;
+    w.__englishStarts = 0;
+    class CountingRecognition {
+      lang = "";
+      interimResults = false;
+      continuous = false;
+      maxAlternatives = 1;
+      onresult: ((e: unknown) => void) | null = null;
+      onerror: ((e: unknown) => void) | null = null;
+      onend: (() => void) | null = null;
+      start() {
+        (w.__englishStarts as number)++;
+      }
+      abort() {}
+      stop() {}
+    }
+    w.SpeechRecognition = CountingRecognition;
+  });
+  // The free server is asleep: /speech/status doesn't answer yet.
+  await page.route("**/speech/status", (r) => r.fulfill({ status: 503, json: { error: "waking" } }));
+  await page.goto("/assist.html");
+  await expect(page.getByTestId("popup-lang-tw")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByText("Merekɔ Twi tie no mu")).toBeVisible({ timeout: 8000 });
+  expect(await page.evaluate(() => (window as unknown as { __englishStarts: number }).__englishStarts)).toBe(0);
+});
