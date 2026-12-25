@@ -42,3 +42,15 @@ describe("reading a MoMo transaction message", () => {
     expect(looksLikeMomoSms("Send 50 cedis to Ama")).toBe(false);
   });
 });
+
+describe("the networks' own 'never share your PIN' line (cut before the secret check)", () => {
+  it("a real payment message with the safety line is still read", () => {
+    expect(parseMomoSms("Payment made for GHS 20.00 to KOFI BOATENG. Current Balance: GHS 80.00. Transaction ID: 51234567899. Never share your PIN or OTP with anyone.", "MobileMoney")).toMatchObject({ direction: "out", amountMinor: 2000, balanceMinor: 8000 });
+  });
+  it("a code is never let through, however the warning is worded", () => {
+    expect(parseMomoSms("Your PIN reset code is 482913. Never share your PIN. GHS 10.00", "MobileMoney")).toBeNull();
+    expect(parseMomoSms("Your OTP: 4829. Do not share this code with anyone. Payment received for GHS 10.00. Balance: GHS 20.00", "MobileMoney")).toBeNull();
+    expect(parseMomoSms("Do not share code 482913 with anyone. Payment received for GHS 10.00. Balance GHS 20.00", "MobileMoney")).toBeNull();
+    expect(parseMomoSms("Never share your PIN or this code: 4821. Payment received for GHS 10.00. Balance GHS 20.00", "MobileMoney")).toBeNull();
+  });
+});
