@@ -940,7 +940,7 @@ export function App() {
                 onName={(name) => setProfile(updateProfile({ name }) ?? profile)}
                 onManageAccounts={() => setShowAccounts(true)}
                 onRecipients={() => setShowRecipients(true)}
-                momoLine={LIVE}
+               
                 onSafety={() => setShowSafety("screen")}
                 devices={devices}
                 onSignOutDevice={(id) => void new ApiClient().call("DELETE", `/auth/sessions/${id}`).then(loadDevices)}

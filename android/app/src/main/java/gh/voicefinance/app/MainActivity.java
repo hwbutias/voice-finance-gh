@@ -1013,6 +1013,28 @@ public class MainActivity extends Activity implements UssdSession.Listener {
             }
         }
 
+        /** The active SIMs (see UssdLauncher.simCards) as a JSON array; the page works out each network. */
+        @JavascriptInterface
+        public String simCards() {
+            try {
+                org.json.JSONArray out = new org.json.JSONArray();
+                for (java.util.Map<String, Object> card : launcher().simCards()) out.put(new JSONObject(card));
+                return out.toString();
+            } catch (RuntimeException e) {
+                return "[]";
+            }
+        }
+
+        /** Dials MoMo on the SIM with this subscription id from now on; true when saved. */
+        @JavascriptInterface
+        public boolean useSim(int subscriptionId) {
+            try {
+                return launcher().useSubscription(subscriptionId);
+            } catch (RuntimeException e) {
+                return false;
+            }
+        }
+
         /** Asks which SIM is the MoMo line (from Profile); answers {"type":"sim","id","label"|null}. */
         @JavascriptInterface
         public void chooseSim(String id) {

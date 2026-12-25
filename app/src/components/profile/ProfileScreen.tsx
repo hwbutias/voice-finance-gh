@@ -1,5 +1,4 @@
 import { LIVE } from "../../live";
-import { MomoLine } from "./MomoLine";
 import { DemoBadge } from "../DemoBadge";
 import { useState, useSyncExternalStore } from "react";
 import { ChevronRight, CircleX, LogOut, ShieldCheck, Trash2, UserRound } from "lucide-react";
@@ -44,8 +43,6 @@ type Props = {
   onManageAccounts: () => void;
   onRecipients: () => void;
   /** Real mode: MTN, Telecel and AT side by side (components/networks). */
-  /** Real mode: the network and, on two-SIM phones, the SIM used for MoMo. */
-  momoLine?: boolean;
   /** FRAUD-001: Safety and scams. */
   onSafety: () => void;
   /** Absent in real mode (agent mode needs the networks' agent service). */
@@ -197,7 +194,7 @@ export function ProfileScreen(props: Props) {
           </form>
         )}
 
-        {props.momoLine && <MomoLine t={t} />}
+        
 
         {canBeAssistant() && (
           <button type="button" data-testid="make-assistant" onClick={openAssistantSettings} className="mt-3 flex min-h-14 w-full items-center justify-between gap-3 rounded-2xl glass px-4 py-3 text-left focus-visible:outline-2 focus-visible:outline-accent">
