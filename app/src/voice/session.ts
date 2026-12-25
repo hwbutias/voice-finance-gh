@@ -2317,7 +2317,8 @@ export class VoiceSession {
 
   /** Twi replies for Twi, and for Twi mixed with English ("Mepɛ sɛ me send 20 cedis kɔma Ama"). */
   private repliesInTwi(): boolean {
-    return this.state.language === "tw" || (this.state.language === "mixed" && soundsTwi(this.lastWords));
+    // Twi words in what was just said (ɛ/ɔ or common Twi words) answer in Twi, on every path.
+    return this.state.language === "tw" || soundsTwi(this.lastWords);
   }
 
   private record(providerReference: string, status: string, channel: ProviderCallback["channel"]): void {

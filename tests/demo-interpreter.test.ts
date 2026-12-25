@@ -304,3 +304,12 @@ describe("data bundles named by size", () => {
     expect((interpretWithRules({ text: "buy 500MB data for 5 cedis", accounts: [] }) as { amount_cedis: string | null }).amount_cedis).toBe("5");
   });
 });
+
+describe("found in a full sweep of everyday phrases", () => {
+  it("'send my sister 50' names a relation, so the app asks who", () => {
+    expect((interpretWithRules({ text: "I beg send my sister 50", accounts: [] }) as { recipient: unknown }).recipient).toEqual({ type: "contact_name", name: "sister" });
+  });
+  it("the PRD's spending questions are spending questions", () => {
+    for (const t of ["What did I spend the most on?", "Show me my transactions this month", "Where does my money go?"]) expect((interpretWithRules({ text: t, accounts: [] }) as { intent: string }).intent).toBe("financial_summary");
+  });
+});
