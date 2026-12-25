@@ -15,6 +15,9 @@ describe("the SIM's network", () => {
     const sims = [{ slot: 0, mccmnc: "62002" }, { slot: 1, mccmnc: "62001", isDefaultVoice: true, number: "0244001250" }];
     expect(suggestedSim(sims)).toEqual({ network: "mtn", number: "0244001250" });
     expect(suggestedSim([{ carrierName: "Glo" }])).toBeNull();
+    // The SIM with the person's own number wins over the default calling SIM.
+    expect(suggestedSim(sims, "0201234567")).toMatchObject({ network: "mtn" });
+    expect(suggestedSim([{ slot: 1, mccmnc: "62002", number: "+233201234567" }, { slot: 2, mccmnc: "62001", isDefaultVoice: true }], "020 123 4567")).toMatchObject({ network: "telecel" });
   });
   it("reads the phone's list safely", () => {
     expect(simCardsFrom({ simCards: () => JSON.stringify([{ mccmnc: "62001" }]) })).toEqual([{ mccmnc: "62001" }]);

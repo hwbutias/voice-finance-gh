@@ -35,7 +35,7 @@ export function WalletCard({ t, backend, hidden, onPaste, refreshKey, onLinked, 
   useEffect(load, [backend, refreshKey]);
   const money = (n: number) => (hidden ? "GH₵ ••••" : formatCedis(pesewas(n)));
   // Linking the number: the SIM's network and number when the phone reports them.
-  const sim = suggestedSim(simCards());
+  const sim = suggestedSim(simCards(), signInPhone);
   const [step, setStep] = useState<"none" | "number" | "code">("none");
   const [number, setNumber] = useState(() => sim?.number ?? signInPhone ?? "");
   const [network, setNetwork] = useState<MomoNetwork | null>(() => sim?.network ?? savedNetwork);

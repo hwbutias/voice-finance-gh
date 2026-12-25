@@ -306,7 +306,7 @@ export function App() {
   // is Telecel" always wins), and MoMo is dialled on that SIM. Read from the SIM, never guessed.
   useEffect(() => {
     if (!LIVE || savedNetwork.get()) return;
-    const sim = suggestedSim(simCards());
+    const sim = suggestedSim(simCards(), loadProfile()?.phone ?? null);
     if (!sim) return;
     savedNetwork.set(sim.network);
     if (sim.subscriptionId !== undefined) dialOnSim(sim.subscriptionId);

@@ -30,9 +30,15 @@ export function simCardsFrom(native: unknown): SimCard[] {
   }
 }
 
-/** The MoMo SIM to suggest: the default calling SIM with a known network, else the first one known. */
-export function suggestedSim(sims: readonly SimCard[]): { network: SimNetwork; number: string | null; subscriptionId?: number } | null {
+const digits9 = (n: string | null | undefined) => (n ?? "").replace(/\D/g, "").slice(-9);
+
+/**
+ * The MoMo SIM to suggest: the one whose number is the person's own (their sign-in number), else
+ * the default calling SIM, else the first with a known network.
+ */
+export function suggestedSim(sims: readonly SimCard[], ownNumber: string | null = null): { network: SimNetwork; number: string | null; subscriptionId?: number } | null {
   const known = sims.map((s) => ({ s, network: networkFromSim(s) })).filter((x): x is { s: SimCard; network: SimNetwork } => x.network !== null);
-  const pick = known.find((x) => x.s.isDefaultVoice) ?? known[0];
+  const own = digits9(ownNumber);
+  const pick = (own.length === 9 ? known.find((x) => digits9(x.s.number) === own) : undefined) ?? known.find((x) => x.s.isDefaultVoice) ?? known[0];
   return pick ? { network: pick.network, number: pick.s.number?.trim() || null, ...(pick.s.subscriptionId !== undefined ? { subscriptionId: pick.s.subscriptionId } : {}) } : null;
 }
