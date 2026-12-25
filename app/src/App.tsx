@@ -62,7 +62,8 @@ import { DebtsCard } from "./components/debts/DebtsCard";
 import { SpendCard } from "./components/insights/SpendCard";
 import { WalletCard } from "./components/wallet/WalletCard";
 import { ApiWallet, followPhoneMessages } from "./wallet/wallet";
-import { momoSmsStatus, setOwnPhone } from "./native/bridge";
+import { suggestedSim } from "./wallet/sim";
+import { momoSmsStatus, setOwnPhone, simCards, useSim as dialOnSim } from "./native/bridge";
 
 const apiReminders = new ApiReminders();
 const apiMenuActivity = new ApiMenuActivity();
@@ -301,6 +302,15 @@ export function App() {
   const [walletVersion, setWalletVersion] = useState(0);
   const [walletFollow, setWalletFollow] = useState(0);
   const [walletLinked, setWalletLinked] = useState(false);
+  // The network from the SIM (Android 0.4.8+): used when the person hasn't named one ("My network
+  // is Telecel" always wins), and MoMo is dialled on that SIM. Read from the SIM, never guessed.
+  useEffect(() => {
+    if (!LIVE || savedNetwork.get()) return;
+    const sim = suggestedSim(simCards());
+    if (!sim) return;
+    savedNetwork.set(sim.network);
+    if (sim.subscriptionId !== undefined) dialOnSim(sim.subscriptionId);
+  }, []);
   useEffect(() => {
     // Only once signed in on the server, so no message is read before it can be kept.
     if (!LIVE || apiStatus !== "connected" || !profile || momoSmsStatus() !== "on") return;

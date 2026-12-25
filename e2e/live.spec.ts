@@ -1113,6 +1113,41 @@ test("on the website, a supermarket receipt with only a total says the total and
   await expect(page.getByTestId("ussd-confirm")).toHaveCount(0);
 });
 
+test.describe("inside the Android app: the network from the SIM", () => {
+  test.use({ userAgent: "Mozilla/5.0 (Linux; Android 14; Pixel 7; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/131.0.0.0 Mobile Safari/537.36 VoiceFinanceApp/0.4.9" });
+  test("no network chosen: the SIM's network is used (never asked, never guessed from the number), and MoMo dials on that SIM", async ({ page }) => {
+    await page.addInitScript(() => {
+      sessionStorage.setItem("askNetwork", "1");
+      localStorage.removeItem("momoNetwork");
+    });
+    await page.addInitScript(fakeAndroidApp(), { phrases: [], mtnSays: "" });
+    await page.addInitScript(() => {
+      const w = window as unknown as Record<string, any>;
+      w.__usedSim = null;
+      const install = (): void => {
+        if (!w.VFNative) {
+          setTimeout(install, 5);
+          return;
+        }
+        w.VFNative.simCards = () => JSON.stringify([{ slot: 0, subscriptionId: 3, carrierName: "Telecel GH", mccmnc: "62002", number: "", isDefaultVoice: true }]);
+        w.VFNative.useSim = (id: number) => ((w.__usedSim = id), true);
+      };
+      install();
+    });
+    await signInLive(page, THIRD_PHONE);
+    const box = page.locator("#assistant-text");
+    await box.fill("Send 5 cedis to 0207654321");
+    await box.press("Enter");
+    await expect(page.getByTestId("ussd-confirm")).toContainText("Telecel Cash");
+    expect(await page.evaluate(() => (window as unknown as { __usedSim: number | null }).__usedSim)).toBe(3);
+    await page.getByRole("button", { name: "Money", exact: true }).click();
+    const card = page.getByTestId("wallet-card");
+    if (await card.getByText("Unlink and delete what was read").isVisible()) await card.getByText("Unlink and delete what was read").click();
+    await card.getByTestId("wallet-start").click();
+    await expect(card.getByTestId("wallet-sim-network")).toContainText("Telecel Cash, from your SIM");
+  });
+});
+
 test.describe("on an Android phone", () => {
   test.use({ userAgent: "Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36" });
   test("MTN's menu opens by itself right after typing", async ({ page }) => {

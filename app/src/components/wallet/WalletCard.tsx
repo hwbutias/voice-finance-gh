@@ -11,9 +11,9 @@ import { useEffect, useState } from "react";
 import { Wallet } from "lucide-react";
 import { formatCedis, pesewas } from "../../../../src/money.js";
 import type { Strings } from "../../i18n";
-import { canReadMomoSms, momoSmsStatus, nativeApi, startMomoSms, stopMomoSms } from "../../native/bridge";
+import { canReadMomoSms, momoSmsStatus, simCards, startMomoSms, stopMomoSms } from "../../native/bridge";
 import { MOMO_NETWORKS, networkName, type MomoNetwork } from "../../voice/ussd";
-import { simCardsFrom, suggestedSim } from "../../wallet/sim";
+import { suggestedSim } from "../../wallet/sim";
 import { importPhoneHistory, type WalletBackend, type WalletView } from "../../wallet/wallet";
 import { ICON } from "../icon";
 
@@ -35,7 +35,7 @@ export function WalletCard({ t, backend, hidden, onPaste, refreshKey, onLinked, 
   useEffect(load, [backend, refreshKey]);
   const money = (n: number) => (hidden ? "GH₵ ••••" : formatCedis(pesewas(n)));
   // Linking the number: the SIM's network and number when the phone reports them.
-  const sim = suggestedSim(simCardsFrom(nativeApi()));
+  const sim = suggestedSim(simCards());
   const [step, setStep] = useState<"none" | "number" | "code">("none");
   const [number, setNumber] = useState(() => sim?.number ?? signInPhone ?? "");
   const [network, setNetwork] = useState<MomoNetwork | null>(() => sim?.network ?? savedNetwork);
