@@ -1388,6 +1388,23 @@ const en = {
     paid: (paid: string, of: string) => `${paid} of ${of} paid`,
     note: "Your own record: no money moves and nobody is contacted.",
   },
+  budgets: {
+    title: "Monthly budgets",
+    empty: "Set a monthly budget for food, transport, bills or anything else, and see how much is left. Say “set a 300 budget for food”.",
+    start: "Set one in the chat",
+    near: (left: string) => `Nearly there: ${left} left this month`,
+    over: (by: string) => `Over by ${by} this month`,
+    note: "Counts payments made here and your linked MoMo messages. A budget only warns you; it never stops a payment.",
+  },
+  susu: {
+    title: "Susu",
+    empty: "Keep count of your susu: what you've paid in and when it's your turn. Say “I pay 50 into my susu every week”.",
+    start: "Add one in the chat",
+    every: (amount: string, frequency: "daily" | "weekly" | "monthly") => `${amount} ${{ daily: "a day", weekly: "a week", monthly: "a month" }[frequency]}`,
+    times: (n: number) => `paid ${n} time${n === 1 ? "" : "s"}`,
+    received: (amount: string) => `You received ${amount}`,
+    note: "The money is with your group or collector; the app only keeps count. A MoMo payment to the collector is counted from the network's message.",
+  },
   goals: {
     title: "Savings goals",
     empty: "No goals yet. Tell me what you're saving for, like “Save 500 cedis for school fees by March”.",
@@ -3098,6 +3115,23 @@ const tw: Strings = {
     unreachable: "Yɛantumi anka server no seesei; nkra foforɔ deɛ ɛbɛkenkan.",
   },
   spendCard: { title: "Ɔsram yi", count: (n: number) => `tua ${n} a afiri wo menu ne app no mu` },
+  budgets: {
+    title: "Bosome biara budget",
+    empty: "Fa budget si hɔ ma aduane, kwan so ka, bills anaa biribi foforɔ, na hu deɛ aka. Ka “fa sidi 300 budget ma aduane”.",
+    start: "Yɛ bi wɔ chat mu",
+    near: (left: string) => `Ɛreduru: aka ${left} bosome yi`,
+    over: (by: string) => `Woaboro so ${by} bosome yi`,
+    note: "Ɛkan tua a woyɛ wɔ ha ne wo MoMo nkra. Budget kyerɛ wo nko ara; ɛnsi tua biara kwan.",
+  },
+  susu: {
+    title: "Susu",
+    empty: "Kan wo susu: deɛ woatua ne bere a ɛbɛduru wo so. Ka “Metua sidi 50 wɔ me susu mu nnawɔtwe biara”.",
+    start: "Fa bi ka ho wɔ chat mu",
+    every: (amount: string, frequency: "daily" | "weekly" | "monthly") => `${amount} ${{ daily: "da biara", weekly: "nnawɔtwe biara", monthly: "bosome biara" }[frequency]}`,
+    times: (n: number) => `woatua mprɛ ${n}`,
+    received: (amount: string) => `Wonyaa ${amount}`,
+    note: "Sika no wɔ wo kuo anaa susu boafoɔ nkyɛn; app no kan nko ara.",
+  },
   debts: {
     title: "Hwan na ɔde hwan ka",
     empty: "Hyɛ sika a wode bɔ bosea ne deɛ wobɔ no nsow. Ka “Ama de me ka 50” anaa “Mede Kofi ka 20”. Sɛ wɔtua wɔ MoMo so a, ɛbɛhyɛ no nsow sɛ wɔatua.",
@@ -4014,6 +4048,59 @@ function replyText(message: AssistantMessage, language: Language, n: number): st
         : message.error === "settled"
           ? en ? "That one is already paid in full." : "Wɔatua no nyinaa dada."
           : en ? "I couldn't reach the server to save that. Please try again in a moment." : "Mantumi anyɛ saa seesei. Yɛ sɛ san sɔ bio.";
+    case "budget_set": {
+      const name = STRINGS[language].insights.categories[message.category as keyof Strings["insights"]["categories"]] ?? message.category;
+      const left = message.max - message.spent;
+      return en
+        ? `Done: ${formatCedis(message.max)} a month for ${name.toLowerCase()}. So far this month: ${formatCedis(message.spent)}${left >= 0 ? `, ${formatCedis(pesewas(left))} left` : `, ${formatCedis(pesewas(-left))} over`}. It counts payments made here and your linked MoMo messages. A budget only warns you; it never stops a payment.`
+        : `Ɛyɛ: ${formatCedis(message.max)} bosome biara ma ${name}. Bosome yi woasɛe ${formatCedis(message.spent)}${left >= 0 ? `, aka ${formatCedis(pesewas(left))}` : `, woaboro so ${formatCedis(pesewas(-left))}`}. Ɛkyerɛ wo nko ara; ɛnsi tua biara kwan.`;
+    }
+    case "budget_list": {
+      if (message.items.length === 0) return en ? "You have no budgets. Try “set a 300 budget for food”." : "Wonni budget biara. Sɔ “fa sidi 300 budget ma aduane”.";
+      const cat = (c: string) => STRINGS[language].insights.categories[c as keyof Strings["insights"]["categories"]] ?? c;
+      return (en ? "This month: " : "Bosome yi: ") + message.items
+        .map((b) => en
+          ? `${cat(b.category)} ${formatCedis(b.spent)} of ${formatCedis(b.max)}${b.spent > b.max ? " (over)" : b.spent >= b.max * 0.8 ? " (nearly there)" : ""}`
+          : `${cat(b.category)} ${formatCedis(b.spent)} wɔ ${formatCedis(b.max)} mu${b.spent > b.max ? " (aboro so)" : ""}`)
+        .join("; ") + ".";
+    }
+    case "budget_removed": {
+      const name = STRINGS[language].insights.categories[message.category as keyof Strings["insights"]["categories"]] ?? message.category;
+      return message.found ? (en ? `Removed your ${name.toLowerCase()} budget.` : `Mayi ${name} budget no.`) : en ? `You had no ${name.toLowerCase()} budget.` : `Wonni ${name} budget.`;
+    }
+    case "susu_started": {
+      const often = en ? { daily: "a day", weekly: "a week", monthly: "a month" }[message.frequency] : { daily: "da biara", weekly: "nnawɔtwe biara", monthly: "bosome biara" }[message.frequency];
+      const auto = message.collector
+        ? en ? ` When you pay ${message.collector} by MoMo, I'll count it from the network's message.` : ` Sɛ wotua ${message.collector} wɔ MoMo so a, mɛkan.`
+        : en ? " Each time you pay, tell me “I paid my susu”." : " Sɛ wotua biara a, ka “matua me susu”.";
+      return en
+        ? `${message.updated ? "Changed" : "Noted"}: ${message.name}, ${formatCedis(message.amount)} ${often}.${auto} When it's your turn, say “I got my susu money, 1000”. I only keep count; the money is with your group.`
+        : `${message.updated ? "Masesa" : "Mahyɛ no nsow"}: ${message.name}, ${formatCedis(message.amount)} ${often}.${auto}`;
+    }
+    case "susu_paid":
+      return en
+        ? `Noted: ${formatCedis(message.paid)} into ${message.name}. That's ${formatCedis(message.total)} in ${message.count} payment${message.count === 1 ? "" : "s"}.`
+        : `Mahyɛ no nsow: ${formatCedis(message.paid)} kɔɔ ${message.name} mu. Ne nyinaa yɛ ${formatCedis(message.total)} (mprɛ ${message.count}).`;
+    case "susu_payout": {
+      const diff = message.amount - message.paidIn;
+      return en
+        ? `Congratulations: ${formatCedis(message.amount)} from ${message.name}. You had paid in ${formatCedis(message.paidIn)}${message.paidIn > 0 && diff !== 0 ? ` (${diff > 0 ? `${formatCedis(pesewas(diff))} more than you put in, so far` : `${formatCedis(pesewas(-diff))} less than you put in; the collector's fee may be part of it`})` : ""}.`
+        : `Ayekoo: ${formatCedis(message.amount)} fi ${message.name}. Na wode ${formatCedis(message.paidIn)} ato mu.`;
+    }
+    case "susu_list": {
+      if (message.items.length === 0) return en ? "You have no susu written down. Try “I pay 50 into my susu every week”." : "Wonni susu biara. Sɔ “Metua sidi 50 wɔ me susu mu nnawɔtwe biara”.";
+      return message.items
+        .map((g) => en
+          ? `${g.name}: ${formatCedis(g.amount)} ${{ daily: "a day", weekly: "a week", monthly: "a month" }[g.frequency]}, ${formatCedis(g.paidIn)} paid in (${g.count} time${g.count === 1 ? "" : "s"})${g.paidOut ? `, received ${formatCedis(g.paidOut)}` : ""}.`
+          : `${g.name}: ${formatCedis(g.paidIn)} (mprɛ ${g.count})${g.paidOut ? `, wonyaa ${formatCedis(g.paidOut)}` : ""}.`)
+        .join(" ");
+    }
+    case "susu_removed":
+      return en ? `Removed ${message.name}. No money was moved.` : `Mayi ${message.name}. Sika biara ankɔ baabiara.`;
+    case "susu_which":
+      return message.names.length === 0
+        ? en ? "You have no susu written down yet. Say “I pay 50 into my susu every week” first." : "Wonni susu biara. Ka “Metua sidi 50 wɔ me susu mu nnawɔtwe biara” kane."
+        : en ? `Which one: ${message.names.join(", ")}? Say it with the name, like “I paid the ${message.names[0]} susu”.` : `Ɛwhea: ${message.names.join(", ")}?`;
     case "limit_removed":
       return message.count === 0
         ? en ? "You had no limit like that." : "Wonni limit a ɛte saa."

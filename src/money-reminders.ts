@@ -22,6 +22,7 @@ export type ReminderSchedule = {
 export const MAX_REMINDERS = 10;
 export const MAX_REQUEST_LENGTH = 160;
 
+const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
 const WEEKDAYS = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
 const SEND = /\b(send|sendi|transfer|pay|give|dash|momo|buy|top\s?up|soma|kɔma|koma)\b/i;
 
@@ -82,6 +83,16 @@ function onceIn(text: string, now: Date): string | null {
     return day(/\bnext\s/.test(t) && ahead < 7 ? ahead + 7 : ahead);
   }
   if (/\bend of (?:the |this )?month\b|\bmonth[\s-]end\b/.test(t)) return iso(new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 0)));
+  // "on 10 January", "on the 3rd of March", "on January 10": the next such date (days up to 31).
+  const named = new RegExp(`\\bon\\s+(?:the\\s+)?(?:(\\d{1,2})(?:st|nd|rd|th)?\\s+(?:of\\s+)?(${MONTHS.join("|")})[a-z]*|(${MONTHS.join("|")})[a-z]*\\s+(\\d{1,2})(?:st|nd|rd|th)?)\\b`).exec(t);
+  if (named) {
+    const d = Number(named[1] ?? named[4]);
+    const m = MONTHS.indexOf((named[2] ?? named[3])!);
+    const at = (y: number) => new Date(Date.UTC(y, m, d));
+    if (d < 1 || at(now.getUTCFullYear()).getUTCDate() !== d) return null;
+    const today = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+    return iso(at(now.getUTCFullYear()).getTime() >= today ? at(now.getUTCFullYear()) : at(now.getUTCFullYear() + 1));
+  }
   const date = /\bon\s+the\s+(\d{1,2})(?:st|nd|rd|th)\b/.exec(t);
   if (date) {
     const d = Number(date[1]);
@@ -93,6 +104,22 @@ function onceIn(text: string, now: Date): string | null {
 }
 
 /**
+ * "My DStv is due on the 12th", "ECG bill is due on the 25th of every month", "my rent is due
+ * on the 1st": a monthly reminder the day before it's due, at 9am (monthly days stop at 28).
+ */
+function billDueIn(words: string): { request: string; schedule: ReminderSchedule } | null {
+  const m = /^(?:please\s+)?(?:remind\s+me\s+(?:that\s+|when\s+)?)?(?:my\s+|the\s+|our\s+)?(.{2,40}?)\s+(?:bill\s+|subscription\s+|payment\s+)?(?:is|are)\s+(?:always\s+)?due\s+(?:on\s+)?(?:the\s+)?(\d{1,2})(?:st|nd|rd|th)?(?:\s+(?:of\s+)?(?:every|each|the)\s+month)?(?:\s+every\s+month)?[.!]?$/i.exec(words);
+  if (!m) return null;
+  const due = Number(m[2]);
+  if (due < 1 || due > 31) return null;
+  const day = due === 1 ? 28 : Math.min(28, due - 1);
+  const thing = m[1]!.replace(/\s+bill$/i, "").trim();
+  if (/\d/.test(thing)) return null;
+  const isBill = /\b(?:ecg|dstv|gotv|startimes|water|gwcl|light|electricity|prepaid|internet|wi-?fi|fibre|tv)\b/i.test(thing);
+  return { request: isBill ? `Pay my ${thing} bill` : `Pay my ${thing}`, schedule: { kind: "monthly", day, hour: 9, minute: 0 } };
+}
+
+/**
  * A reminder in some words, or null: a repeat ("every Friday…") or one date ("tomorrow", "on
  * Friday"). With "remind me to…" any task works ("check my spending"); without it, only a payment
  * ("send Ama 50 every Friday"), so "send Ama 50" alone stays an ordinary request. The request is
@@ -100,6 +127,8 @@ function onceIn(text: string, now: Date): string | null {
  */
 export function reminderIn(text: string, now: Date = new Date()): { request: string; schedule: ReminderSchedule } | null {
   const words = text.trim();
+  const due = billDueIn(words);
+  if (due) return due;
   const asked = /^(?:please\s+)?(?:(?:can|could)\s+you\s+)?(?:remind\s+me|set\s+(?:up\s+)?a\s+reminder)\b/i.test(words);
   if (words.length > 300 || (!asked && !SEND.test(words))) return null;
   const once = repeatIn(words) ? null : onceIn(words, now);
@@ -109,14 +138,16 @@ export function reminderIn(text: string, now: Date = new Date()): { request: str
   const request = words
     .replace(/^(?:please\s+)?(?:(?:can|could)\s+you\s+)?(?:set\s+(?:up\s+)?a\s+reminder\s+(?:for\s+me\s+)?to\s+|remind\s+me\s+to\s+|remind\s+me\s+)/i, "")
     .replace(/,?\s*\b(?:remind\s+me|and\s+remind\s+me)\b.*$/i, "")
-    .replace(/\b(?:every|each)\s+(?:day|morning|evening|night|week|month)\b(?:\s+on\s+the\s+\d{1,2}(?:st|nd|rd|th)?)?/gi, " ")
     .replace(/\b(?:on\s+)?(?:the\s+)?\d{1,2}(?:st|nd|rd|th)?\s+(?:of\s+)?(?:every|each|the)\s+month\b/gi, " ")
+    .replace(/\b(?:every|each)\s+(?:day|morning|evening|night|week|month)\b(?:\s+on\s+the\s+\d{1,2}(?:st|nd|rd|th)?)?/gi, " ")
     .replace(/\b(?:every|each|on)\s+(?:sunday|monday|tuesday|wednesday|thursday|friday|saturday)s?\b|\b(?:sunday|monday|tuesday|wednesday|thursday|friday|saturday)s\b/gi, " ")
     .replace(/\b(?:daily|weekly|monthly)\b/gi, " ")
     .replace(/\b(?:tomorrow|today|tonight|this (?:morning|afternoon|evening))\b|\b(?:on|this|next|by)\s+(?:sunday|monday|tuesday|wednesday|thursday|friday|saturday)\b|\b(?:at\s+)?(?:the\s+)?end of (?:the |this )?month\b|\bon\s+the\s+\d{1,2}(?:st|nd|rd|th)\b/gi, " ")
+    .replace(new RegExp(`\\bon\\s+(?:the\\s+)?(?:\\d{1,2}(?:st|nd|rd|th)?\\s+(?:of\\s+)?(?:${MONTHS.join("|")})[a-z]*|(?:${MONTHS.join("|")})[a-z]*\\s+\\d{1,2}(?:st|nd|rd|th)?)\\b`, "gi"), " ")
     .replace(/\bat\s+\d{1,2}(?::\d{2})?\s*(?:am|pm|a\.m\.|p\.m\.)?|\b\d{1,2}(?::\d{2})?\s*(?:am|pm)\b|\b(?:at\s+)?(?:noon|midday)\b|\bin\s+the\s+(?:morning|evening)\b/gi, " ")
     .replace(/\s+/g, " ")
-    .replace(/^[\s,.-]+|[\s,.-]+$/g, "");
+    .replace(/^[\s,.-]+|[\s,.-]+$/g, "")
+    .replace(/^to\s+/i, "");
   if ((!asked && !SEND.test(request)) || request.length < 4 || request.length > MAX_REQUEST_LENGTH) return null;
   return { request: request.charAt(0).toUpperCase() + request.slice(1), schedule: { ...repeat, ...time } };
 }

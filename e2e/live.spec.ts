@@ -22,6 +22,8 @@ const NO_WALLET_PHONE = "0208000111";
 const THIRD_PHONE = "0244001260";
 /** A fourth invited number, for the wallet's harder cases (each number gets 10 sign-in codes a day). */
 const FOURTH_PHONE = "0244001270";
+/** Budgets, susu and bill reminders. */
+const FIFTH_PHONE = "0244001280";
 
 async function smsCode(phone = PHONE): Promise<string> {
   const r = (await (await fetch(`${LIVE_SITE}/__test/sms?to=${encodeURIComponent("+233" + phone.slice(1))}`)).json()) as { text: string | null };
@@ -1067,4 +1069,57 @@ test.describe("inside the Android app: scanning a bill", () => {
     await check.getByRole("button", { name: /Pay GH₵120.50/ }).click();
     await expect.poll(() => page.evaluate(() => (window as unknown as { __phone: { asked: string[] } }).__phone.asked)).toEqual(["*170#"]);
   });
+});
+
+test("budgets by category from MoMo messages, a susu counted from a payment to the collector, a bill's due day", async ({ page }) => {
+  await signInLive(page, FIFTH_PHONE);
+  const box = page.locator("#assistant-text");
+  const say = async (words: string) => {
+    await box.fill(words);
+    await box.press("Enter");
+  };
+  const last = () => page.locator("li").last();
+  await say("Set a 100 budget for transport");
+  await expect(last()).toContainText("GH₵100.00 a month for transport");
+  // A ride and fuel paid by MoMo: sorted into transport by who was paid.
+  await say("Payment made for GHS 40.00 to BOLT TECHNOLOGY. Current Balance: GHS 160.00. Transaction ID: 91234567201.");
+  await expect(last()).toContainText("GH₵40.00");
+  await say("Payment made for GHS 70.00 to GOIL ACHIMOTA. Current Balance: GHS 90.00. Transaction ID: 91234567202.");
+  await expect(last()).toContainText("GH₵70.00");
+  await say("How is my budget?");
+  await expect(last()).toContainText("GH₵110.00 of GH₵100.00 (over)");
+
+  await say("I pay 20 into my susu every week to Akos");
+  await expect(last()).toContainText("Akos, GH₵20.00 a week");
+  await say("Payment made for GHS 20.00 to AKOSUA AKOS. Current Balance: GHS 70.00. Transaction ID: 91234567203.");
+  await expect(last()).toContainText("GH₵20.00");
+  await say("I paid my susu");
+  await expect(last()).toContainText("GH₵40.00 in 2 payments");
+
+  await say("My DStv is due on the 12th");
+  await expect(last()).toContainText("the 11th of every month");
+  await expect(last()).toContainText("Pay my DStv bill");
+
+  await page.getByRole("button", { name: "Money", exact: true }).click();
+  const budgets = page.getByTestId("budgets-card");
+  await expect(budgets.getByTestId("budget")).toHaveAttribute("data-state", "over");
+  await expect(budgets).toContainText("Over by GH₵10.00");
+  // The susu payment is saving, not spending: only the two rides count this month.
+  await expect(page.getByText("Sent to people")).toHaveCount(0);
+  const susu = page.getByTestId("susu-card");
+  await expect(susu.getByTestId("susu")).toContainText("GH₵40.00");
+  await expect(susu).toContainText("paid 2 times");
+  await budgets.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: "test-results/budgets-susu.png" });
+  await susu.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: "test-results/susu-card.png" });
+  // Clean up so the test can run again.
+  await page.getByRole("button", { name: "Chat", exact: true }).click();
+  await say("Remove my transport budget");
+  await expect(last()).toContainText("Removed your transport budget");
+  await say("Remove my susu");
+  await expect(last()).toContainText("Removed Akos");
+  await say("my reminders");
+  await say("stop reminder 1");
+  await expect(last()).toContainText("Stopped");
 });

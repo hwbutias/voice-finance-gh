@@ -34,6 +34,8 @@ import { asksIfReal, looksLikeScam, momoScamSigns, type ScamSign } from "../../.
 import { balanceAlertIn, type WalletBackend } from "../wallet/wallet";
 import { findGoal, goalIn, perWeek, type GoalError, type SavingsGoalsBackend } from "./savings";
 import { debtIn, findDebt, type DebtError, type DebtsBackend } from "./debts";
+import { budgetIn, type BudgetsBackend } from "./budgets";
+import { findSusu, susuIn, type Susu, type SusuBackend } from "./susu";
 import { receivedIn, type MoneyCheckBackend } from "../wallet/check";
 import { bundleChoice, networkIn, ussdAvailable, ussdCode, ussdShortcut, type MomoNetwork, type UssdHandoff, type UssdPurpose } from "./ussd";
 import { smallTalk, soundsTwi, type SmallTalkTopic } from "./smalltalk";
@@ -147,6 +149,15 @@ export type AssistantMessage =
   | { kind: "debt_removed"; name: string }
   | { kind: "debt_unknown"; name: string; owedToMe: boolean | null }
   | { kind: "debt_error"; error: DebtError }
+  | { kind: "budget_set"; category: string; max: Pesewas; spent: Pesewas }
+  | { kind: "budget_list"; items: Array<{ category: string; max: Pesewas; spent: Pesewas }> }
+  | { kind: "budget_removed"; category: string; found: boolean }
+  | { kind: "susu_started"; name: string; amount: Pesewas; frequency: "daily" | "weekly" | "monthly"; collector: string | null; updated: boolean }
+  | { kind: "susu_paid"; name: string; paid: Pesewas; total: Pesewas; count: number }
+  | { kind: "susu_payout"; name: string; amount: Pesewas; paidIn: Pesewas }
+  | { kind: "susu_list"; items: Array<{ name: string; amount: Pesewas; frequency: "daily" | "weekly" | "monthly"; paidIn: Pesewas; count: number; paidOut: Pesewas | null }> }
+  | { kind: "susu_removed"; name: string }
+  | { kind: "susu_which"; names: string[] }
   /** "Did Kofi send me 200?": yes, from the network's own MoMo message(s). */
   | { kind: "received_yes"; items: Array<{ network: "mtn" | "telecel" | "at" | null; amount: Pesewas; from: string | null; at: string; txnId: string | null; pasted: boolean }>; mistake: boolean }
   /** No MoMo message shows it (linked false: no wallet linked, so nothing to check against). */
@@ -407,6 +418,10 @@ export type SessionOptions = {
   savingsGoals?: SavingsGoalsBackend;
   /** Who owes the person money and whom they owe (their own record; no money moves). */
   debts?: DebtsBackend;
+  /** Monthly budgets per spending category (LIVE). */
+  budgets?: BudgetsBackend;
+  /** Susu contributions the person keeps count of (LIVE). */
+  susu?: SusuBackend;
   /** "Did Kofi send me 200?", checked against the linked MoMo messages only. */
   moneyCheck?: MoneyCheckBackend;
   /** ACC-04: pay from this account when the user doesn't name one (they chose it in Accounts). Absent: ask each time. */
@@ -541,6 +556,8 @@ export class VoiceSession {
   private readonly spendLimits: SpendLimitsBackend | null;
   private readonly savingsGoals: SavingsGoalsBackend | null;
   private readonly debts: DebtsBackend | null;
+  private readonly budgets: BudgetsBackend | null;
+  private readonly susu: SusuBackend | null;
   private readonly moneyCheck: MoneyCheckBackend | null;
   private readonly wallet: WalletBackend | null;
   /** The Activity record for each menu hand-off, once the server has made it. */
@@ -587,6 +604,8 @@ export class VoiceSession {
     this.spendLimits = options.spendLimits ?? null;
     this.savingsGoals = options.savingsGoals ?? null;
     this.debts = options.debts ?? null;
+    this.budgets = options.budgets ?? null;
+    this.susu = options.susu ?? null;
     this.moneyCheck = options.moneyCheck ?? null;
     this.wallet = options.wallet ?? null;
     this.defaultAccountId = options.defaultAccountId ?? null;
@@ -849,6 +868,16 @@ export class VoiceSession {
     if (this.moneyCheck) {
       const asked = receivedIn(words);
       if (asked) return this.receivedWords(run, asked);
+    }
+    // Susu: "I pay 50 into my susu every week", "I paid my susu", "I got my susu money, 1000".
+    if (this.susu) {
+      const asked = susuIn(words);
+      if (asked) return this.susuWords(run, asked);
+    }
+    // Category budgets: "set a 300 budget for food", "my budgets" (before the daily/weekly limits).
+    if (this.budgets) {
+      const asked = budgetIn(words);
+      if (asked) return this.budgetWords(run, asked);
     }
     // Debts: "Ama owes me 50", "I owe Kofi 20", "Ama paid me back", "who owes me".
     if (this.debts) {
@@ -1462,6 +1491,59 @@ export class VoiceSession {
         "ready",
       );
     return this.speak(run, { kind: "received_no", name: asked.name, amount: asked.amountMinor === null ? null : pesewas(asked.amountMinor), linked: r.linked, mistake: asked.mistake }, "ready");
+  }
+
+  private async budgetWords(run: number, asked: NonNullable<ReturnType<typeof budgetIn>>): Promise<void> {
+    const backend = this.budgets!;
+    const view = (b: { category: string; max_minor: number; spent_minor: number }) => ({ category: b.category, max: pesewas(b.max_minor), spent: pesewas(b.spent_minor) });
+    if ("set" in asked) {
+      const b = await backend.set(asked.set.category, asked.set.maxMinor);
+      this.check(run);
+      if (!b) return this.speak(run, { kind: "debt_error", error: "unreachable" }, "ready");
+      return this.speak(run, { kind: "budget_set", ...view(b) }, "ready");
+    }
+    if ("remove" in asked) {
+      const ok = await backend.remove(asked.remove);
+      this.check(run);
+      return this.speak(run, { kind: "budget_removed", category: asked.remove, found: ok }, "ready");
+    }
+    const all = await backend.list();
+    this.check(run);
+    if (!all) return this.speak(run, { kind: "debt_error", error: "unreachable" }, "ready");
+    return this.speak(run, { kind: "budget_list", items: all.map(view) }, "ready");
+  }
+
+  private async susuWords(run: number, asked: NonNullable<ReturnType<typeof susuIn>>): Promise<void> {
+    const backend = this.susu!;
+    const unreachable = () => this.speak(run, { kind: "debt_error", error: "unreachable" }, "ready");
+    if ("start" in asked) {
+      const r = await backend.start(asked.start.name, asked.start.amountMinor, asked.start.frequency, asked.start.collector);
+      this.check(run);
+      if (!r) return unreachable();
+      return this.speak(run, { kind: "susu_started", name: r.susu.name, amount: pesewas(r.susu.amount_minor), frequency: r.susu.frequency, collector: r.susu.collector, updated: r.updated }, "ready");
+    }
+    const all = await backend.list();
+    this.check(run);
+    if (!all) return unreachable();
+    if ("list" in asked)
+      return this.speak(run, { kind: "susu_list", items: all.map((g) => ({ name: g.name, amount: pesewas(g.amount_minor), frequency: g.frequency, paidIn: pesewas(g.paid_in_minor), count: g.contributions, paidOut: g.paid_out_minor === null ? null : pesewas(g.paid_out_minor) })) }, "ready");
+    const which = "paid" in asked ? asked.paid.which : "payout" in asked ? asked.payout.which : asked.remove;
+    const g: Susu | null = findSusu(all, which);
+    if (!g) return this.speak(run, { kind: "susu_which", names: all.map((x) => x.name) }, "ready");
+    if ("remove" in asked) {
+      const ok = await backend.remove(g.id);
+      this.check(run);
+      return ok ? this.speak(run, { kind: "susu_removed", name: g.name }, "ready") : unreachable();
+    }
+    if ("payout" in asked) {
+      const r = await backend.payout(g.id, asked.payout.amountMinor);
+      this.check(run);
+      return r ? this.speak(run, { kind: "susu_payout", name: r.name, amount: pesewas(asked.payout.amountMinor), paidIn: pesewas(r.paid_in_minor) }, "ready") : unreachable();
+    }
+    const amount = asked.paid.amountMinor ?? g.amount_minor;
+    const r = await backend.contribute(g.id, amount);
+    this.check(run);
+    return r ? this.speak(run, { kind: "susu_paid", name: r.name, paid: pesewas(amount), total: pesewas(r.paid_in_minor), count: r.contributions }, "ready") : unreachable();
   }
 
   /** Debts. False: a "Ama paid me 20" with no record for Ama (handled as an ordinary request). */
