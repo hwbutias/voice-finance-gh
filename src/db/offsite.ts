@@ -17,6 +17,7 @@
  * for that one repository, Contents: read and write), VF_BACKUP_KEY, VF_OFFSITE_MINUTES (10).
  */
 
+import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { encryptedSnapshot, restoreFromBytes, type RestoreCheck } from "./backup.js";
 import type { Database } from "./database.js";
@@ -125,6 +126,21 @@ export async function restoreIfMissing(dbPath: string, store: OffsiteStore, key:
 /** How much this connection has written so far (the server keeps one connection open). */
 const writes = (db: Database) => Number((db.prepare("SELECT total_changes() AS n").get() as { n: number }).n);
 
+/**
+ * A fingerprint of what the database holds (every table's rows). Writes that end up changing
+ * nothing (a row written back as it was, a cleanup that found nothing) leave it the same, so the
+ * same data isn't uploaded again and again.
+ */
+export function contentHash(db: Database): string {
+  const hash = createHash("sha256");
+  const tables = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name").all() as Array<{ name: string }>;
+  for (const { name } of tables) {
+    hash.update(`\u0000${name}\u0000`);
+    for (const row of db.prepare(`SELECT * FROM "${name.replace(/"/g, '""')}" ORDER BY rowid`).iterate()) hash.update(JSON.stringify(row, (_k, v) => (typeof v === "bigint" ? v.toString() : v instanceof Uint8Array ? Buffer.from(v).toString("base64") : v)));
+  }
+  return hash.digest("hex");
+}
+
 export type OffsiteSync = { flush(): Promise<boolean>; stop(): void };
 
 /**
@@ -136,6 +152,7 @@ export function startOffsiteSync(db: Database, store: OffsiteStore, key: Buffer,
   const now = options.now ?? (() => new Date());
   const keep = options.keep ?? OFFSITE_KEEP;
   let saved = writes(db);
+  let savedHash = contentHash(db);
   let running: Promise<boolean> | null = null;
   const flush = (): Promise<boolean> => {
     if (running) return running;
@@ -143,9 +160,16 @@ export function startOffsiteSync(db: Database, store: OffsiteStore, key: Buffer,
     if (before === saved) return Promise.resolve(false);
     running = (async () => {
       try {
+        const hash = contentHash(db);
+        if (hash === savedHash) {
+          // Written to, but nothing actually changed: no new copy.
+          saved = before;
+          return false;
+        }
         const data = await encryptedSnapshot(db, key);
         await store.put(stamp(now()), data, keep);
         saved = before;
+        savedHash = hash;
         log(`Off-site copy saved to ${store.name} (${data.length} bytes).`);
         return true;
       } catch (error) {

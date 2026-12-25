@@ -69,6 +69,9 @@ describe("off-site copy", () => {
     addUser("1");
     expect(await sync.flush()).toBe(true);
     expect(await sync.flush()).toBe(false); // no change since
+    // Written to, but the data ends up the same (a row written back as it was): no new copy.
+    db.prepare("UPDATE users SET display_name = display_name WHERE id = '1'").run();
+    expect(await sync.flush()).toBe(false);
     sync.stop();
     expect(gh.state.assets.map((a) => a.name)).toEqual(["vf-20261222T100000Z.vfbak"]);
     const bytes = gh.state.assets[0]!.data;
