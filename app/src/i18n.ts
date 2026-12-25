@@ -1378,7 +1378,7 @@ const en = {
     unavailable: "This app version can't read messages yet. Update the Android app.",
     unreachable: "Couldn't reach the server just now; new messages will still be read.",
   },
-  spendCard: { title: "This month", count: (n: number) => `${n} payment${n === 1 ? "" : "s"} out through your menus and the app` },
+  spendCard: { title: "This month", count: (n: number) => `${n} payment${n === 1 ? "" : "s"} out: your MoMo messages, your menus and the app` },
   debts: {
     title: "Who owes who",
     empty: "Keep track of money lent and borrowed. Say “Ama owes me 50” or “I owe Kofi 20”. When they pay by MoMo, it's marked paid from the network's message.",
@@ -3114,7 +3114,7 @@ const tw: Strings = {
     unavailable: "App yi version ntumi nkenkan nkra nnya. Yɛ Android app no foforɔ.",
     unreachable: "Yɛantumi anka server no seesei; nkra foforɔ deɛ ɛbɛkenkan.",
   },
-  spendCard: { title: "Ɔsram yi", count: (n: number) => `tua ${n} a afiri wo menu ne app no mu` },
+  spendCard: { title: "Ɔsram yi", count: (n: number) => `tua ${n} a afiri wo MoMo nkra, wo menu ne app no mu` },
   budgets: {
     title: "Bosome biara budget",
     empty: "Fa budget si hɔ ma aduane, kwan so ka, bills anaa biribi foforɔ, na hu deɛ aka. Ka “fa sidi 300 budget ma aduane”.",

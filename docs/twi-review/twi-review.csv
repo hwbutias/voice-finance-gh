@@ -1290,7 +1290,7 @@ wallet.historyDenied,wallet,Change freely,,"Linked for new messages. To also rea
 wallet.unavailable,wallet,Change freely,,This app version can't read messages yet. Update the Android app.,App yi version ntumi nkenkan nkra nnya. Yɛ Android app no foforɔ.,,,,
 wallet.unreachable,wallet,Change freely,,Couldn't reach the server just now; new messages will still be read.,Yɛantumi anka server no seesei; nkra foforɔ deɛ ɛbɛkenkan.,,,,
 spendCard.title,spendCard,Change freely,,This month,Ɔsram yi,,,,
-spendCard.count,spendCard,Keep every {gap},{n},{n} payments out through your menus and the app  /  1 payment out through your menus and the app,tua {n} a afiri wo menu ne app no mu,,,,
+spendCard.count,spendCard,Keep every {gap},{n},"{n} payments out: your MoMo messages, your menus and the app  /  1 payment out: your MoMo messages, your menus and the app","tua {n} a afiri wo MoMo nkra, wo menu ne app no mu",,,,
 debts.title,debts,Change freely,,Who owes who,Hwan na ɔde hwan ka,,,,
 debts.empty,debts,Change freely,,"Keep track of money lent and borrowed. Say “Ama owes me 50” or “I owe Kofi 20”. When they pay by MoMo, it's marked paid from the network's message.","Hyɛ sika a wode bɔ bosea ne deɛ wobɔ no nsow. Ka “Ama de me ka 50” anaa “Mede Kofi ka 20”. Sɛ wɔtua wɔ MoMo so a, ɛbɛhyɛ no nsow sɛ wɔatua.",,,,
 debts.start,debts,Change freely,,Add one in the chat,Fa bi ka ho wɔ chat no mu,,,,

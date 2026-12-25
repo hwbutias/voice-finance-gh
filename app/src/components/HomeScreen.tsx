@@ -13,6 +13,8 @@ import { RecentActivity } from "./RecentActivity";
 import { RulesPreview } from "./RulesPreview";
 
 type Props = {
+  /** Real mode: the MoMo wallet is linked from the network's messages (its card shows the balance). */
+  walletLinked?: boolean;
   /** Savings goals card (real mode), shown under the assistant. */
   goals?: React.ReactNode;
   t: Strings;
@@ -88,7 +90,7 @@ function BigAction({ Icon, label, hint, onClick }: { Icon: typeof Mic; label: st
   );
 }
 
-export function HomeScreen({ goals, t, language, onLanguageChange, now, onOpenActivity, rules = DEMO_RULES, onOpenRules, onType, hidden: hiddenProp, onToggleHidden, loadAccounts = loadDemoAccounts, accountsVersion, onManageAccounts, activity = DEMO_ACTIVITY, openableActivity = [DEMO_DELAYED_ACTIVITY_ID], onSeeAllActivity, onPayBills, onWithdraw, onScan, unread = 0, onOpenNotifications, onOpenInsights, name = "Akua", simple = false, onSpeak, waitingDrafts = 0, onOpenDrafts, online = true, lowData = false, onRefreshBalances, balancesKey = 0, showRules = true }: Props) {
+export function HomeScreen({ goals, walletLinked = false, t, language, onLanguageChange, now, onOpenActivity, rules = DEMO_RULES, onOpenRules, onType, hidden: hiddenProp, onToggleHidden, loadAccounts = loadDemoAccounts, accountsVersion, onManageAccounts, activity = DEMO_ACTIVITY, openableActivity = [DEMO_DELAYED_ACTIVITY_ID], onSeeAllActivity, onPayBills, onWithdraw, onScan, unread = 0, onOpenNotifications, onOpenInsights, name = "Akua", simple = false, onSpeak, waitingDrafts = 0, onOpenDrafts, online = true, lowData = false, onRefreshBalances, balancesKey = 0, showRules = true }: Props) {
   const [accounts, setAccounts] = useState<DemoAccount[] | null>(null);
   const [hiddenLocal, setHiddenLocal] = useState(false);
   const hidden = hiddenProp ?? hiddenLocal;
@@ -112,6 +114,10 @@ export function HomeScreen({ goals, t, language, onLanguageChange, now, onOpenAc
   }, [loadAccounts, accountsVersion, online, balancesKey]);
 
   const summary = useMemo(() => (accounts ? summarizeBalances(accounts) : null), [accounts]);
+  // The wallet is linked from MoMo messages and no partner account exists: its card above shows the
+  // real balance, so the empty partner balance (GH₵0.00), "no wallet linked yet" and an empty
+  // recent list would only contradict it.
+  const viaMessages = LIVE && walletLinked && (accounts?.length ?? 0) === 0;
 
   return (
     <>
@@ -151,6 +157,7 @@ export function HomeScreen({ goals, t, language, onLanguageChange, now, onOpenAc
       {goals}
       {accounts && summary ? (
         <>
+          {!viaMessages && (
           <div className="mt-2">
             <BalanceCard summary={summary} accounts={accounts} hidden={hidden} t={t} />
             {lowData && onRefreshBalances && (
@@ -162,6 +169,7 @@ export function HomeScreen({ goals, t, language, onLanguageChange, now, onOpenAc
               </p>
             )}
           </div>
+          )}
           {simple ? (
             <>
               <section className="mt-5 space-y-3 px-5" aria-label={t.quickActions}>
@@ -203,8 +211,8 @@ export function HomeScreen({ goals, t, language, onLanguageChange, now, onOpenAc
                   <QrCode {...ICON} size={20} /> {t.scan.open}
                 </button>
               )}
-              <AccountsStrip accounts={accounts} hidden={hidden} t={t} {...(onManageAccounts ? { onManage: onManageAccounts } : {})} />
-              {accounts.length === 0 && onManageAccounts && (
+              {!viaMessages && <AccountsStrip accounts={accounts} hidden={hidden} t={t} {...(onManageAccounts ? { onManage: onManageAccounts } : {})} />}
+              {accounts.length === 0 && onManageAccounts && !viaMessages && (
                 <button type="button" onClick={onManageAccounts} className="mx-5 mt-1 min-h-12 w-[calc(100%-2.5rem)] rounded-2xl border border-dashed border-line px-4 text-left text-sm text-muted hover:border-accent">
                   {LIVE ? t.accounts.noneYetLive : t.accounts.noneYet}
                 </button>
@@ -225,14 +233,14 @@ export function HomeScreen({ goals, t, language, onLanguageChange, now, onOpenAc
                   </span>
                 </button>
               )}
-              <RecentActivity
+              {!(viaMessages && activity.length === 0) && <RecentActivity
                 items={activity}
                 hidden={hidden}
                 t={t}
                 openable={openableActivity}
                 onOpen={onOpenActivity}
                 {...(onSeeAllActivity ? { onSeeAll: onSeeAllActivity } : {})}
-              />
+              />}
             </>
           )}
         </>
