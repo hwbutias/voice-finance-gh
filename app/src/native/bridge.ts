@@ -37,6 +37,7 @@ export type NativeApi = {
   /** The last 30 days (Android asks for READ_SMS): a "momo_sms_history" event. */
   momoHistory?(id: string): void;
   setOwnPhone?(e164: string): void;
+  saveFile?(id: string, name: string, mime: string, text: string): void;
   simInfo?(): string;
   chooseSim?(id: string): void;
 };
@@ -77,6 +78,7 @@ type NativeEvent =
   | { type: "momo_sms"; id: string; sender: string; body: string; at: number }
   | { type: "momo_sms_status"; id: string; status: "on" | "no_permission" }
   | { type: "sim"; id: string; label: string | null; sims?: number }
+  | { type: "file_saved"; id: string; ok: boolean; name?: string }
   | { type: "momo_sms_history"; id: string; status: "ok" | "no_permission"; messages: MomoMessage[]; from_momo?: number; with_secret?: number; unlisted?: string[] };
 
 /** A MoMo network's own transaction message, from the phone (only MoMo senders; never a PIN or code). */
@@ -575,4 +577,36 @@ export function chooseSim(timeoutMs = 120_000): Promise<{ label: string | null; 
     });
     api.chooseSim!(id);
   });
+}
+
+// ---- Saving a file (statements, receipts) ----
+
+/**
+ * Saves a text file: in the Android app into the phone's Downloads folder (a download link does
+ * nothing there), elsewhere as an ordinary browser download. Answers true when saved.
+ */
+export function saveTextFile(name: string, mime: "text/csv" | "text/plain", text: string, timeoutMs = 30_000): Promise<boolean> {
+  const api = nativeApi();
+  if (api?.saveFile) {
+    const id = nextId("f");
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => (off(), resolve(false)), timeoutMs);
+      const off = onNative((e) => {
+        if (e.type !== "file_saved" || e.id !== id) return;
+        clearTimeout(timer);
+        off();
+        resolve(e.ok === true);
+      });
+      api.saveFile!(id, name, mime, text);
+    });
+  }
+  const url = URL.createObjectURL(new Blob([text], { type: `${mime};charset=utf-8` }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = name;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1_000);
+  return Promise.resolve(true);
 }

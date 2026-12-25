@@ -23,6 +23,7 @@ import {
 } from "./lazy-screens";
 import { Moon, Sun } from "lucide-react";
 import { BottomNav } from "./components/BottomNav";
+import { IphoneHint } from "./components/install/IphoneHint";
 import { ApiInsights, LocalInsights, type InsightsBackend } from "./insights/store";
 import { answerInsightCommand } from "./insights/answers";
 import { parseInsightCommand } from "../../src/insight-commands.js";
@@ -773,6 +774,7 @@ export function App() {
             {...(chatHome ? { home: { onNewChat: newChat, listenNow, onListened: () => setListenNow(false) } } : {})}
           />
           </div>
+          {chatHome && <IphoneHint t={t} />}
           {chatHome && <BottomNav active="home" t={t} onVoice={barMic} onTab={changeTab} simple={simpleMode} noRules={LIVE} chatHome />}
           </>
         ) : chatHome && tab === "home" && mode === "personal" && !voiceAway ? (

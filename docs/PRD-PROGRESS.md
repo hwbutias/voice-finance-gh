@@ -1098,3 +1098,6 @@ Chosen after looking at what other money apps offer (FlowWise and Pesalytics rea
 - **Christmas pop-up:** tapping "Tap to talk now" closed the pop-up (the tap reached the backdrop). Fixed; the test now fails without the fix.
 - **Shorter app:** the Networks screen is no longer linked (Profile and chat menu); savings goals, budgets, who owes who and susu cards appear only once used (all still work by voice).
 - Android 0.4.8 (versionCode 21), signed with the pilot key.
+- **Download statement / receipt in the Android app** did nothing (a WebView ignores download links). The app now saves the file in the phone's Downloads folder (`saveFile` bridge, `saveTextFile()` in app/src/native/bridge.ts) and says "Saved in Downloads". The website still downloads as usual. Used for the spending statement, receipts and business records.
+- **"Paste a MoMo message"** removed from the Android app's linking card ("Read my messages again" reads the phone's texts by itself); kept on the website, where it's the only way.
+- **iPhone:** no App Store app (needs a Mac and a paid Apple account, and iPhones don't allow reading texts or the MoMo menu). The website installs to the Home Screen from Safari and opens full screen as "Voice Finance"; a one-time tip on iPhone Safari explains how.

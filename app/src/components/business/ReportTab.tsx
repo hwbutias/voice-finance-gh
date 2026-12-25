@@ -1,4 +1,5 @@
 import { useState, useSyncExternalStore } from "react";
+import { saveTextFile } from "../../native/bridge";
 import { Download, Volume2 } from "lucide-react";
 import { businessReport, entriesCsv, REPORT_PERIODS, reportRange, type ReportPeriod } from "../../../../src/business-reports.js";
 import { formatCedis, type Pesewas } from "../../../../src/money.js";
@@ -22,18 +23,9 @@ export function ReportTab({ store, t, language, period, onPeriod, voice: voiceIn
   const prevEmpty = p.gaps.some((gap) => gap.kind === "no_records");
   const range = (x: { from: string; to: string }) => r.range(dayLabel(x.from), dayLabel(x.to));
 
-  const download = () => {
+  const download = () =>
     // The BOM lets Excel read names with Twi letters correctly.
-    const blob = new Blob(["﻿" + entriesCsv(entries, invoices, customers, report.range)], { type: "text/csv;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `${(profile?.name ?? "business").replace(/[^A-Za-z0-9]+/g, "-").replace(/^-|-$/g, "")}-records-${report.range.from}-to-${report.range.to}.csv`;
-    document.body.append(link);
-    link.click();
-    link.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1_000);
-  };
+    void saveTextFile(`${(profile?.name ?? "business").replace(/[^A-Za-z0-9]+/g, "-").replace(/^-|-$/g, "")}-records-${report.range.from}-to-${report.range.to}.csv`, "text/csv", "\uFEFF" + entriesCsv(entries, invoices, customers, report.range));
 
   const Row = ({ label, now: value, before }: { label: string; now: Pesewas; before: Pesewas }) => (
     <div className="flex justify-between gap-2 py-1">

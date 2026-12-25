@@ -107,9 +107,6 @@ export function WalletCard({ t, backend, hidden, onPaste, refreshKey, onLinked, 
           <button type="button" disabled={busy} onClick={() => void readAgain()} data-testid="wallet-read-again" className="mt-3 min-h-11 rounded-full border border-line px-4 text-sm font-medium hover:border-accent disabled:opacity-60">
             {busy ? w.linking : w.readAgain}
           </button>
-          <button type="button" onClick={onPaste} className="ml-2 mt-3 min-h-11 rounded-full border border-line px-4 text-sm font-medium hover:border-accent">
-            {w.paste}
-          </button>
           <br />
           <button type="button" onClick={() => void turnOff()} className="mt-2 min-h-11 text-sm font-medium text-muted underline underline-offset-2">
             {w.turnOff}

@@ -1378,8 +1378,8 @@ const en = {
     unreachable: "Couldn't send them to the server just now. Check your internet and tap “Read my messages again”; new messages will still be read.",
     readAgain: "Read my messages again",
     read: (n: number) => `Read ${n} MoMo message${n === 1 ? "" : "s"} from the last 30 days.`,
-    unreadable: (n: number) => `Found ${n} MoMo message${n === 1 ? "" : "s"} but couldn't read ${n === 1 ? "it" : "them"} yet. Please paste one in the chat: that links your wallet now and helps us fix the reader.`,
-    unlisted: (names: string) => `Messages that look like MoMo came from “${names}”, a sender name the app doesn't know yet. Paste one of them in the chat to link now; the next update will read them by itself.`,
+    unreadable: (n: number) => `Found ${n} MoMo message${n === 1 ? "" : "s"} but couldn't read ${n === 1 ? "it" : "them"} yet. The next app update will read ${n === 1 ? "it" : "them"}; new messages are still watched.`,
+    unlisted: (names: string) => `Messages that look like MoMo came from “${names}”, a sender name the app doesn't know yet. Tell us that name; the next update will read them by itself.`,
     onlySecret: (n: number) => `Found ${n} MoMo message${n === 1 ? "" : "s"}, all about a PIN or code, so none were read (on purpose). Your balance appears with your next MoMo payment.`,
   },
   spendCard: { title: "This month", count: (n: number) => `${n} payment${n === 1 ? "" : "s"} out: your MoMo messages, your menus and the app` },
@@ -1422,6 +1422,11 @@ const en = {
     sim: "SIM for MoMo",
     simAsk: "The SIM with the number you signed in with; if the phone can't tell, it asks the first time.",
     change: "Change",
+  },
+  iphoneHint: {
+    title: "Add Voice Finance to your Home Screen",
+    body: "Tap the Share button below, then “Add to Home Screen”. It then opens like an app.",
+    close: "Close",
   },
   networks: {
     title: "Networks",
@@ -3169,6 +3174,11 @@ const tw: Strings = {
     sim: "SIM a wode yɛ MoMo",
     simAsk: "SIM a wo nɔma a wode kɔɔ mu wɔ so; sɛ fon no ntumi nhu a, ɛbisa wo kane.",
     change: "Sesa",
+  },
+  iphoneHint: {
+    title: "Fa Voice Finance to wo Home Screen so",
+    body: "Mia Share button no a ɛwɔ aseɛ, na paw “Add to Home Screen”. Afei ebue te sɛ app.",
+    close: "To mu",
   },
   networks: {
     title: "Networks",

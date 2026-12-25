@@ -938,6 +938,60 @@ public class MainActivity extends Activity implements UssdSession.Listener {
             });
         }
 
+        /**
+         * Saves a file the page made (a statement or receipt) in the phone's Downloads folder: a
+         * download link does nothing inside the app. Plain text only (CSV or TXT), at most 2 MB.
+         * Answers {"type":"file_saved","id","ok","name"}.
+         */
+        @JavascriptInterface
+        public void saveFile(String id, String name, String mime, String text) {
+            main.post(() -> {
+                if (!onOurPage()) return;
+                boolean okName = name != null && name.matches("[A-Za-z0-9._-]{1,80}") && (name.endsWith(".csv") || name.endsWith(".txt"));
+                boolean okMime = "text/csv".equals(mime) || "text/plain".equals(mime);
+                if (!okName || !okMime || text == null || text.length() > 2_000_000) {
+                    emit(event("file_saved").putSafe("id", id).putSafe("ok", false).putSafe("name", name));
+                    return;
+                }
+                new Thread(() -> {
+                    boolean ok = false;
+                    try {
+                        byte[] bytes = text.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                        if (android.os.Build.VERSION.SDK_INT >= 29) {
+                            android.content.ContentValues v = new android.content.ContentValues();
+                            v.put(android.provider.MediaStore.Downloads.DISPLAY_NAME, name);
+                            v.put(android.provider.MediaStore.Downloads.MIME_TYPE, mime);
+                            v.put(android.provider.MediaStore.Downloads.IS_PENDING, 1);
+                            android.net.Uri uri = getContentResolver().insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
+                            if (uri != null) {
+                                try (java.io.OutputStream out = getContentResolver().openOutputStream(uri)) {
+                                    if (out != null) { out.write(bytes); ok = true; }
+                                }
+                                v.clear();
+                                v.put(android.provider.MediaStore.Downloads.IS_PENDING, 0);
+                                getContentResolver().update(uri, v, null, null);
+                            }
+                        } else {
+                            java.io.File dir = getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS);
+                            if (dir != null && (dir.isDirectory() || dir.mkdirs())) {
+                                try (java.io.FileOutputStream out = new java.io.FileOutputStream(new java.io.File(dir, name))) {
+                                    out.write(bytes);
+                                    ok = true;
+                                }
+                            }
+                        }
+                    } catch (java.io.IOException | RuntimeException e) {
+                        UssdLog.w("Files", "could not save a file", e);
+                    }
+                    final boolean saved = ok;
+                    main.post(() -> {
+                        if (saved) android.widget.Toast.makeText(MainActivity.this, "Saved in Downloads: " + name, android.widget.Toast.LENGTH_LONG).show();
+                        emit(event("file_saved").putSafe("id", id).putSafe("ok", saved).putSafe("name", name));
+                    });
+                }).start();
+            });
+        }
+
         /** The number the person signed in with: on a two-SIM phone, the SIM with this number is used for MoMo. */
         @JavascriptInterface
         public void setOwnPhone(String e164) {

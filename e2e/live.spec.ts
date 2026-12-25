@@ -24,6 +24,8 @@ const THIRD_PHONE = "0244001260";
 const FOURTH_PHONE = "0244001270";
 /** Budgets, susu and bill reminders. */
 const FIFTH_PHONE = "0244001280";
+/** Statement download (its payment would change the budget test's totals). */
+const SIXTH_PHONE = "0244001290";
 
 async function smsCode(phone = PHONE): Promise<string> {
   const r = (await (await fetch(`${LIVE_SITE}/__test/sms?to=${encodeURIComponent("+233" + phone.slice(1))}`)).json()) as { text: string | null };
@@ -416,6 +418,41 @@ test("your MoMo line in Profile: change network with one tap (no separate Networ
   // No SIM choice on a website (only the Android app dials).
   await expect(line.getByTestId("momo-sim")).toHaveCount(0);
   await page.getByTestId("momo-network-mtn").click();
+});
+
+test.describe("inside the Android app: download statement", () => {
+  test.use({ userAgent: "Mozilla/5.0 (Linux; Android 14; Pixel 7; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/131.0.0.0 Mobile Safari/537.36 VoiceFinanceApp/0.4.8" });
+  test("the statement is handed to the app to save in Downloads (a download link does nothing there)", async ({ page }) => {
+    await page.addInitScript(fakeAndroidApp(), { phrases: [], mtnSays: "" });
+    await page.addInitScript(() => {
+      const w = window as unknown as Record<string, any>;
+      w.__saved = null;
+      const install = (): void => {
+        if (!w.VFNative) {
+          setTimeout(install, 5);
+          return;
+        }
+        w.VFNative.saveFile = (id: string, name: string, mime: string, text: string) => {
+          w.__saved = { name, mime, text };
+          setTimeout(() => w.__vfNative?.emit(JSON.stringify({ type: "file_saved", id, ok: true, name })), 20);
+        };
+      };
+      install();
+    });
+    await signInLive(page, SIXTH_PHONE);
+    const box = page.locator("#assistant-text");
+    await box.fill("Payment made for GHS 25.00 to BOLT TECHNOLOGY. Current Balance: GHS 75.00. Transaction ID: 91234567301.");
+    await box.press("Enter");
+    await expect(page.locator("li").last()).toContainText("GH₵25.00");
+    await page.getByRole("button", { name: "Money", exact: true }).click();
+    await page.getByText("This month").click();
+    await page.getByRole("button", { name: /Download statement/ }).click();
+    await expect.poll(() => page.evaluate(() => (window as unknown as { __saved: unknown }).__saved)).not.toBeNull();
+    const file = await page.evaluate(() => (window as unknown as { __saved: { name: string; mime: string; text: string } }).__saved);
+    expect(file.name).toMatch(/^statement-\d{4}-\d{2}-\d{2}-to-\d{4}-\d{2}-\d{2}\.csv$/);
+    expect(file.mime).toBe("text/csv");
+    expect(file.text).toContain("BOLT TECHNOLOGY");
+  });
 });
 
 test.describe("inside the Android app: two SIMs", () => {
@@ -1165,4 +1202,19 @@ test("budgets by category from MoMo messages, a susu counted from a payment to t
   await expect(last()).toContainText("Your reminders: 1.");
   await say("stop reminder 1");
   await expect(last()).toContainText("Stopped");
+});
+
+test.describe("on an iPhone in Safari", () => {
+  test.use({ userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1", viewport: { width: 390, height: 844 } });
+  test("a one-time tip to add the website to the Home Screen", async ({ page }) => {
+    await signInLive(page, SIXTH_PHONE);
+    const hint = page.getByTestId("iphone-hint");
+    await expect(hint).toContainText("Add to Home Screen");
+    await page.screenshot({ path: "test-results/iphone-hint.png" });
+    await hint.getByRole("button", { name: "Close" }).click();
+    await expect(hint).toHaveCount(0);
+    await page.reload();
+    await expect(page.locator("#assistant-text")).toBeVisible();
+    await expect(page.getByTestId("iphone-hint")).toHaveCount(0);
+  });
 });
