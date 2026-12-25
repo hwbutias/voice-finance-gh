@@ -567,6 +567,9 @@ test("wallet linked for free on the website: a pasted MoMo message gives the bal
   await page.getByRole("button", { name: "Money", exact: true }).click();
   await expect(page.getByTestId("wallet-balance")).toContainText("GH₵100.30");
   await expect(page.getByTestId("wallet-recent")).toContainText("To KOFI BOATENG");
+  // Linked from messages: no contradicting GH₵0.00 partner balance or "no wallet linked yet" below it.
+  await expect(page.getByText("Total accessible balance")).toHaveCount(0);
+  await expect(page.getByText(/No wallet linked yet/)).toHaveCount(0);
   // And in Activity, searchable, marked as done by the network's own message.
   await page.getByRole("navigation").getByRole("button", { name: "Activity" }).click();
   const fromMessages = page.getByTestId("wallet-activity");

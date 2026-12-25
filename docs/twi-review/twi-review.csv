@@ -1294,7 +1294,7 @@ wallet.unreadable,wallet,Keep every {gap},{n},Found {n} MoMo messages but couldn
 wallet.unlisted,wallet,Keep every {gap},{names},"Messages that look like MoMo came from “{names}”, a sender name the app doesn't know yet. Paste one of them in the chat to link now; the next update will read them by itself.","Nkra a ɛte sɛ MoMo fi “{names}”, din a app no nnim. Fa baako to chat no mu.",,,,
 wallet.onlySecret,wallet,Keep every {gap},{n},"Found {n} MoMo messages, all about a PIN or code, so none were read (on purpose). Your balance appears with your next MoMo payment.  /  Found 1 MoMo message, all about a PIN or code, so none were read (on purpose). Your balance appears with your next MoMo payment.","Mahu MoMo nkra {n}, ne nyinaa fa PIN anaa code ho, enti menkenkan biara.",,,,
 spendCard.title,spendCard,Change freely,,This month,Ɔsram yi,,,,
-spendCard.count,spendCard,Keep every {gap},{n},{n} payments out through your menus and the app  /  1 payment out through your menus and the app,tua {n} a afiri wo menu ne app no mu,,,,
+spendCard.count,spendCard,Keep every {gap},{n},"{n} payments out: your MoMo messages, your menus and the app  /  1 payment out: your MoMo messages, your menus and the app","tua {n} a afiri wo MoMo nkra, wo menu ne app no mu",,,,
 debts.title,debts,Change freely,,Who owes who,Hwan na ɔde hwan ka,,,,
 debts.empty,debts,Change freely,,"Keep track of money lent and borrowed. Say “Ama owes me 50” or “I owe Kofi 20”. When they pay by MoMo, it's marked paid from the network's message.","Hyɛ sika a wode bɔ bosea ne deɛ wobɔ no nsow. Ka “Ama de me ka 50” anaa “Mede Kofi ka 20”. Sɛ wɔtua wɔ MoMo so a, ɛbɛhyɛ no nsow sɛ wɔatua.",,,,
 debts.start,debts,Change freely,,Add one in the chat,Fa bi ka ho wɔ chat no mu,,,,

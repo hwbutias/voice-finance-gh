@@ -299,6 +299,7 @@ export function App() {
   // the person turned it on in the wallet card; the phone sends nothing otherwise).
   const [walletVersion, setWalletVersion] = useState(0);
   const [walletFollow, setWalletFollow] = useState(0);
+  const [walletLinked, setWalletLinked] = useState(false);
   useEffect(() => {
     // Only once signed in on the server, so no message is read before it can be kept.
     if (!LIVE || apiStatus !== "connected" || !profile || momoSmsStatus() !== "on") return;
@@ -1047,7 +1048,8 @@ export function App() {
                 {...(LIVE ? {} : { onScan: () => setShowScan(true) })}
                 simple={simpleMode}
                 onSpeak={barMic}
-                {...(LIVE ? { goals: (<><WalletCard t={t} backend={apiWallet} hidden={hidden} onPaste={chatTyping} refreshKey={`${tab}-${walletVersion}`} onLinked={() => setWalletFollow((n) => n + 1)} /><SpendCard t={t} hidden={hidden} onOpen={() => setShowInsights(true)} refreshKey={`${tab}-${walletVersion}`} /><BudgetsCard t={t} backend={apiBudgets} hidden={hidden} onAsk={chatTyping} refreshKey={`${tab}-${walletVersion}`} /><GoalsCard t={t} backend={apiSavingsGoals} hidden={hidden} onAsk={chatTyping} refreshKey={tab} /><DebtsCard t={t} backend={apiDebts} hidden={hidden} onAsk={chatTyping} refreshKey={`${tab}-${walletVersion}`} /><SusuCard t={t} backend={apiSusu} hidden={hidden} onAsk={chatTyping} refreshKey={`${tab}-${walletVersion}`} /></>) } : {})}
+                walletLinked={walletLinked}
+                {...(LIVE ? { goals: (<><WalletCard onView={setWalletLinked} t={t} backend={apiWallet} hidden={hidden} onPaste={chatTyping} refreshKey={`${tab}-${walletVersion}`} onLinked={() => setWalletFollow((n) => n + 1)} /><SpendCard t={t} hidden={hidden} onOpen={() => setShowInsights(true)} refreshKey={`${tab}-${walletVersion}`} /><BudgetsCard t={t} backend={apiBudgets} hidden={hidden} onAsk={chatTyping} refreshKey={`${tab}-${walletVersion}`} /><GoalsCard t={t} backend={apiSavingsGoals} hidden={hidden} onAsk={chatTyping} refreshKey={tab} /><DebtsCard t={t} backend={apiDebts} hidden={hidden} onAsk={chatTyping} refreshKey={`${tab}-${walletVersion}`} /><SusuCard t={t} backend={apiSusu} hidden={hidden} onAsk={chatTyping} refreshKey={`${tab}-${walletVersion}`} /></>) } : {})}
               />
             </main>
             <BottomNav active={chatHome ? "money" : "home"} t={t} onVoice={barMic} onTab={changeTab} simple={simpleMode} noRules={LIVE} chatHome={chatHome} />

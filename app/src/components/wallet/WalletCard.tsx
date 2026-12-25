@@ -15,13 +15,17 @@ import { ICON } from "../icon";
 
 const when = (iso: string) => new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
-export function WalletCard({ t, backend, hidden, onPaste, refreshKey, onLinked }: { t: Strings; backend: WalletBackend; hidden: boolean; onPaste: () => void; refreshKey?: unknown; onLinked?: () => void }) {
+export function WalletCard({ t, backend, hidden, onPaste, refreshKey, onLinked, onView }: { t: Strings; backend: WalletBackend; hidden: boolean; onPaste: () => void; refreshKey?: unknown; onLinked?: () => void; onView?: (linked: boolean) => void }) {
   const w = t.wallet;
   const [view, setView] = useState<WalletView | null>(null);
   const [phone, setPhone] = useState(() => momoSmsStatus());
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
-  const load = () => void backend.get().then(setView);
+  const load = () =>
+    void backend.get().then((v) => {
+      setView(v);
+      if (v) onView?.(v.linked);
+    });
   useEffect(load, [backend, refreshKey]);
   const money = (n: number) => (hidden ? "GH₵ ••••" : formatCedis(pesewas(n)));
 
@@ -86,7 +90,7 @@ export function WalletCard({ t, backend, hidden, onPaste, refreshKey, onLinked }
               {view.recent.slice(0, 3).map((r) => (
                 <li key={r.id} className="flex justify-between gap-3">
                   <span className="truncate text-muted">{r.direction === "in" ? w.from(r.counterparty) : w.to(r.counterparty)}</span>
-                  <span className={`money ${r.direction === "in" ? "text-success" : ""}`}>{r.direction === "in" ? "+" : "−"}{money(r.amount_minor)}</span>
+                  <span className={`money shrink-0 whitespace-nowrap ${r.direction === "in" ? "text-success" : ""}`}>{r.direction === "in" ? "+" : "−"}{money(r.amount_minor)}</span>
                 </li>
               ))}
             </ul>

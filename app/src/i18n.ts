@@ -1382,7 +1382,7 @@ const en = {
     unlisted: (names: string) => `Messages that look like MoMo came from “${names}”, a sender name the app doesn't know yet. Paste one of them in the chat to link now; the next update will read them by itself.`,
     onlySecret: (n: number) => `Found ${n} MoMo message${n === 1 ? "" : "s"}, all about a PIN or code, so none were read (on purpose). Your balance appears with your next MoMo payment.`,
   },
-  spendCard: { title: "This month", count: (n: number) => `${n} payment${n === 1 ? "" : "s"} out through your menus and the app` },
+  spendCard: { title: "This month", count: (n: number) => `${n} payment${n === 1 ? "" : "s"} out: your MoMo messages, your menus and the app` },
   debts: {
     title: "Who owes who",
     empty: "Keep track of money lent and borrowed. Say “Ama owes me 50” or “I owe Kofi 20”. When they pay by MoMo, it's marked paid from the network's message.",
@@ -3129,7 +3129,7 @@ const tw: Strings = {
     unlisted: (names: string) => `Nkra a ɛte sɛ MoMo fi “${names}”, din a app no nnim. Fa baako to chat no mu.`,
     onlySecret: (n: number) => `Mahu MoMo nkra ${n}, ne nyinaa fa PIN anaa code ho, enti menkenkan biara.`,
   },
-  spendCard: { title: "Ɔsram yi", count: (n: number) => `tua ${n} a afiri wo menu ne app no mu` },
+  spendCard: { title: "Ɔsram yi", count: (n: number) => `tua ${n} a afiri wo MoMo nkra, wo menu ne app no mu` },
   budgets: {
     title: "Bosome biara budget",
     empty: "Fa budget si hɔ ma aduane, kwan so ka, bills anaa biribi foforɔ, na hu deɛ aka. Ka “fa sidi 300 budget ma aduane”.",
