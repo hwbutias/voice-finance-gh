@@ -92,6 +92,50 @@ class UssdLauncher(private val context: Context) {
         }
     }
 
+    /**
+     * The active SIMs for the page to work out the network: slot (1-based), subscription id,
+     * carrier name, MCC+MNC, the SIM's number when the phone knows it (often empty), and whether
+     * it is the default calling SIM. No network is guessed here. Empty without READ_PHONE_STATE.
+     */
+    @SuppressLint("MissingPermission")
+    fun simCards(): List<Map<String, Any?>> {
+        if (context.checkSelfPermission(Manifest.permission.READ_PHONE_STATE) != PackageManager.PERMISSION_GRANTED) return emptyList()
+        return try {
+            val sm = context.getSystemService(SubscriptionManager::class.java) ?: return emptyList()
+            val defaultVoice = SubscriptionManager.getDefaultVoiceSubscriptionId()
+            val tm = context.getSystemService(android.telephony.TelephonyManager::class.java)
+            sm.activeSubscriptionInfoList.orEmpty().sortedBy { it.simSlotIndex }.map { info ->
+                val mccmnc = if (android.os.Build.VERSION.SDK_INT >= 29) listOfNotNull(info.mccString, info.mncString).joinToString("")
+                else try { tm?.createForSubscriptionId(info.subscriptionId)?.simOperator.orEmpty() } catch (e: RuntimeException) { "" }
+                mapOf(
+                    "slot" to info.simSlotIndex + 1,
+                    "subscriptionId" to info.subscriptionId,
+                    "carrierName" to (info.carrierName?.toString()?.takeIf { it.isNotBlank() } ?: info.displayName?.toString().orEmpty()),
+                    "mccmnc" to mccmnc,
+                    "number" to (simNumber(info.subscriptionId, info) ?: ""),
+                    "isDefaultVoice" to (info.subscriptionId == defaultVoice),
+                )
+            }
+        } catch (e: SecurityException) {
+            UssdLog.w(AREA, "cannot list SIM cards", e)
+            emptyList()
+        }
+    }
+
+    /** Saves the SIM with this subscription id as the MoMo line (the page chose it from [simCards]). */
+    fun useSubscription(subscriptionId: Int): Boolean {
+        if (context.checkSelfPermission(Manifest.permission.READ_PHONE_STATE) != PackageManager.PERMISSION_GRANTED) return false
+        return try {
+            val subs = context.getSystemService(SubscriptionManager::class.java)?.activeSubscriptionInfoList.orEmpty()
+            val sub = subs.firstOrNull { it.subscriptionId == subscriptionId } ?: return false
+            val handle = telecom.callCapablePhoneAccounts.firstOrNull { it.id == sub.subscriptionId.toString() || (sub.iccId ?: "").isNotEmpty() && it.id == sub.iccId } ?: return false
+            saveMtnSim(handle)
+            true
+        } catch (e: SecurityException) {
+            false
+        }
+    }
+
     /** The SIM's own number, when the phone knows it (READ_PHONE_NUMBERS); else null. */
     @SuppressLint("MissingPermission")
     @Suppress("DEPRECATION")

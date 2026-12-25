@@ -405,19 +405,13 @@ test("money reminders: set one by typing, see it, stop it (nothing is sent)", as
   await expect(page.locator("li").last()).toContainText(/Stopped/);
 });
 
-test("your MoMo line in Profile: change network with one tap (no separate Networks screen)", async ({ page }) => {
+test("Profile has no network or MoMo line section (the app works the SIM out itself)", async ({ page }) => {
   await signInLive(page, NO_WALLET_PHONE);
   await page.getByRole("navigation").getByRole("button", { name: "Profile" }).click();
   // Personal only: no Business or Agent mode in the real app.
   await expect(page.getByText(/Switch to business|Switch to agent/i)).toHaveCount(0);
   await expect(page.getByTestId("open-networks")).toHaveCount(0);
-  const line = page.getByTestId("momo-line");
-  await expect(page.getByTestId("momo-network-mtn")).toHaveAttribute("aria-pressed", "true"); // chosen before (test setup)
-  await page.getByTestId("momo-network-telecel").click();
-  expect(await page.evaluate(() => localStorage.getItem("momoNetwork"))).toBe("telecel");
-  // No SIM choice on a website (only the Android app dials).
-  await expect(line.getByTestId("momo-sim")).toHaveCount(0);
-  await page.getByTestId("momo-network-mtn").click();
+  await expect(page.getByTestId("momo-line")).toHaveCount(0);
 });
 
 test.describe("inside the Android app: download statement", () => {
@@ -457,35 +451,22 @@ test.describe("inside the Android app: download statement", () => {
 
 test.describe("inside the Android app: two SIMs", () => {
   test.use({ userAgent: "Mozilla/5.0 (Linux; Android 14; Pixel 7; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/131.0.0.0 Mobile Safari/537.36 VoiceFinanceApp/0.4.8" });
-  test("the app is told the signed-in number, and the MoMo SIM can be chosen in Profile", async ({ page }) => {
+  test("the app is told the signed-in number (it picks the SIM with that number)", async ({ page }) => {
     await page.addInitScript(fakeAndroidApp(), { phrases: [], mtnSays: "" });
     await page.addInitScript(() => {
       const w = window as unknown as Record<string, any>;
-      let saved: string | null = null;
       w.__ownPhone = null;
-      const emit = (e: object) => setTimeout(() => w.__vfNative?.emit(JSON.stringify(e)), 20);
       const install = (): void => {
         if (!w.VFNative) {
           setTimeout(install, 5);
           return;
         }
         w.VFNative.setOwnPhone = (n: string) => (w.__ownPhone = n);
-        w.VFNative.simInfo = () => JSON.stringify({ sims: 2, saved });
-        w.VFNative.chooseSim = (id: string) => {
-          saved = "SIM 2 · MTN · 024 400 1280";
-          emit({ type: "sim", id, label: saved, sims: 2 });
-        };
       };
       install();
     });
     await signInLive(page, FIFTH_PHONE);
     await expect.poll(() => page.evaluate(() => (window as unknown as { __ownPhone: string | null }).__ownPhone)).toBe("+233244001280");
-    await page.getByRole("navigation").getByRole("button", { name: "Profile" }).click();
-    const sim = page.getByTestId("momo-sim");
-    await expect(sim).toContainText("The SIM with the number you signed in with");
-    await sim.getByRole("button", { name: "Change" }).click();
-    await expect(sim).toContainText("SIM 2 · MTN · 024 400 1280");
-    await page.getByTestId("momo-line").screenshot({ path: "test-results/momo-line.png" });
   });
 });
 

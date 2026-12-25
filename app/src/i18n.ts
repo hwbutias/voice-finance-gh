@@ -1416,13 +1416,7 @@ const en = {
     by: (date: string) => `By ${date}`,
     note: "The money stays where you save it (your wallet, a bank or a susu). The app only keeps count of what you tell it.",
   },
-  momoLine: {
-    title: "Your MoMo line",
-    network: "Your network: the assistant opens this network's MoMo menu. You can also say “My network is Telecel”.",
-    sim: "SIM for MoMo",
-    simAsk: "The SIM with the number you signed in with; if the phone can't tell, it asks the first time.",
-    change: "Change",
-  },
+
   iphoneHint: {
     title: "Add Voice Finance to your Home Screen",
     body: "Tap the Share button below, then “Add to Home Screen”. It then opens like an app.",
@@ -3168,13 +3162,7 @@ const tw: Strings = {
     by: (date: string) => `Ansa na ${date} aduru`,
     note: "Sika no da baabi a wokora (wo wallet, bank anaa susu). App no kan deɛ woka kyerɛ no nko ara.",
   },
-  momoLine: {
-    title: "Wo MoMo line",
-    network: "Wo network: ɔboafoɔ no bue saa network yi MoMo menu. Wobɛtumi aka nso sɛ “Me network yɛ Telecel”.",
-    sim: "SIM a wode yɛ MoMo",
-    simAsk: "SIM a wo nɔma a wode kɔɔ mu wɔ so; sɛ fon no ntumi nhu a, ɛbisa wo kane.",
-    change: "Sesa",
-  },
+
   iphoneHint: {
     title: "Fa Voice Finance to wo Home Screen so",
     body: "Mia Share button no a ɛwɔ aseɛ, na paw “Add to Home Screen”. Afei ebue te sɛ app.",

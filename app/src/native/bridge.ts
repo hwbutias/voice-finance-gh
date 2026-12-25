@@ -38,6 +38,8 @@ export type NativeApi = {
   momoHistory?(id: string): void;
   setOwnPhone?(e164: string): void;
   saveFile?(id: string, name: string, mime: string, text: string): void;
+  simCards?(): string;
+  useSim?(subscriptionId: number): boolean;
   simInfo?(): string;
   chooseSim?(id: string): void;
 };
@@ -609,4 +611,32 @@ export function saveTextFile(name: string, mime: "text/csv" | "text/plain", text
   link.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1_000);
   return Promise.resolve(true);
+}
+
+// ---- SIM cards (0.4.8 and later) ----
+
+export type SimCard = { slot: number; subscriptionId: number; carrierName: string; mccmnc: string; number: string; isDefaultVoice: boolean };
+
+/** The phone's active SIMs, so the page can work out each one's network. [] outside the app or without permission. */
+export function simCards(): SimCard[] {
+  try {
+    const raw = nativeApi()?.simCards?.();
+    const list: unknown = raw ? JSON.parse(raw) : [];
+    if (!Array.isArray(list)) return [];
+    return list.filter(
+      (c): c is SimCard =>
+        typeof c === "object" && c !== null && typeof c.slot === "number" && typeof c.subscriptionId === "number" && typeof c.carrierName === "string" && typeof c.mccmnc === "string",
+    ).map((c) => ({ ...c, number: typeof c.number === "string" ? c.number : "", isDefaultVoice: c.isDefaultVoice === true }));
+  } catch {
+    return [];
+  }
+}
+
+/** Dials MoMo on this SIM from now on (a subscriptionId from simCards()); false outside the app. */
+export function useSim(subscriptionId: number): boolean {
+  try {
+    return nativeApi()?.useSim?.(subscriptionId) === true;
+  } catch {
+    return false;
+  }
 }
