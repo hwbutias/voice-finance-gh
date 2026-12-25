@@ -1162,6 +1162,7 @@ test("budgets by category from MoMo messages, a susu counted from a payment to t
   await say("Remove my susu");
   await expect(last()).toContainText("Removed Akos");
   await say("my reminders");
+  await expect(last()).toContainText("Your reminders: 1.");
   await say("stop reminder 1");
   await expect(last()).toContainText("Stopped");
 });
