@@ -61,7 +61,7 @@ import { DebtsCard } from "./components/debts/DebtsCard";
 import { SpendCard } from "./components/insights/SpendCard";
 import { WalletCard } from "./components/wallet/WalletCard";
 import { ApiWallet, followPhoneMessages } from "./wallet/wallet";
-import { momoSmsStatus } from "./native/bridge";
+import { momoSmsStatus, setOwnPhone } from "./native/bridge";
 
 const apiReminders = new ApiReminders();
 const apiMenuActivity = new ApiMenuActivity();
@@ -273,6 +273,11 @@ export function App() {
   );
   // First open: onboarding (AUTH-001). Screenshot links that jump to a screen skip it; ?onboarding=1 forces it.
   const [profile, setProfile] = useState<Profile | null>(loadProfile);
+  // On a two-SIM phone, the Android app uses the SIM with the number the person signed in with.
+  useEffect(() => {
+    const own = normalizeGhanaPhone(profile?.phone ?? "");
+    if (LIVE && own.ok) setOwnPhone(own.phone.e164);
+  }, [profile?.phone]);
   const [onboarding, setOnboarding] = useState(() => {
     const query = new URLSearchParams(window.location.search);
     if (query.get("onboarding") === "1") return true;
@@ -760,7 +765,6 @@ export function App() {
               setVoiceAway(true);
               setTab("automation");
             }}
-            {...(LIVE ? { onOpenNetworks: () => setShowNetworks(true) } : {})}
             onOpenSafety={(report) => {
               setVoiceAway(true);
               setShowSafety(report ? "report" : "screen");
@@ -785,7 +789,7 @@ export function App() {
             }}
           />
         ) : showAccounts ? (
-          <AccountsScreen store={accountsStore} t={t} onBack={() => setShowAccounts(false)} />
+          <AccountsScreen store={accountsStore} t={t} onBack={() => setShowAccounts(false)} {...(LIVE ? { wallet: <WalletCard t={t} backend={apiWallet} hidden={hidden} onPaste={() => (setShowAccounts(false), chatTyping())} refreshKey={walletVersion} onLinked={() => setWalletFollow((n) => n + 1)} /> } : {})} />
         ) : showScan && LIVE ? (
           <NotLiveYet t={t} feature="scan" onBack={() => setShowScan(false)} />
         ) : showBills && LIVE ? (
@@ -933,7 +937,7 @@ export function App() {
                 onName={(name) => setProfile(updateProfile({ name }) ?? profile)}
                 onManageAccounts={() => setShowAccounts(true)}
                 onRecipients={() => setShowRecipients(true)}
-                onNetworks={LIVE ? () => setShowNetworks(true) : undefined}
+                momoLine={LIVE}
                 onSafety={() => setShowSafety("screen")}
                 devices={devices}
                 onSignOutDevice={(id) => void new ApiClient().call("DELETE", `/auth/sessions/${id}`).then(loadDevices)}

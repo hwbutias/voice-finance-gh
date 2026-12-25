@@ -36,6 +36,9 @@ export type NativeApi = {
   momoSmsReady?(): void;
   /** The last 30 days (Android asks for READ_SMS): a "momo_sms_history" event. */
   momoHistory?(id: string): void;
+  setOwnPhone?(e164: string): void;
+  simInfo?(): string;
+  chooseSim?(id: string): void;
 };
 
 export type UssdStatus =
@@ -73,7 +76,8 @@ type NativeEvent =
   | { type: "scan"; id: string; text: string | null; error: string | null }
   | { type: "momo_sms"; id: string; sender: string; body: string; at: number }
   | { type: "momo_sms_status"; id: string; status: "on" | "no_permission" }
-  | { type: "momo_sms_history"; id: string; status: "ok" | "no_permission"; messages: MomoMessage[] };
+  | { type: "sim"; id: string; label: string | null; sims?: number }
+  | { type: "momo_sms_history"; id: string; status: "ok" | "no_permission"; messages: MomoMessage[]; from_momo?: number; with_secret?: number; unlisted?: string[] };
 
 /** A MoMo network's own transaction message, from the phone (only MoMo senders; never a PIN or code). */
 export type MomoMessage = { sender: string; body: string; at: number };
@@ -511,7 +515,10 @@ export function onMomoSms(fn: (m: MomoMessage & { id: string }) => void): () => 
 }
 
 /** The last 30 days of MoMo messages (Android asks for permission to read them first). */
-export function momoSmsHistory(timeoutMs = 60_000): Promise<{ status: "ok" | "no_permission" | "unavailable"; messages: MomoMessage[] }> {
+/** What the phone found: messages from MoMo senders, those dropped for a code, and (names only) unlisted senders whose texts look like MoMo. */
+export type MomoHistory = { status: "ok" | "no_permission" | "unavailable"; messages: MomoMessage[]; fromMomo?: number; withSecret?: number; unlisted?: string[] };
+
+export function momoSmsHistory(timeoutMs = 60_000): Promise<MomoHistory> {
   const api = nativeApi();
   if (!api?.momoHistory) return Promise.resolve({ status: "unavailable", messages: [] });
   const id = nextId("h");
@@ -524,8 +531,48 @@ export function momoSmsHistory(timeoutMs = 60_000): Promise<{ status: "ok" | "no
       const messages = Array.isArray(e.messages)
         ? e.messages.filter((m) => typeof m?.sender === "string" && typeof m?.body === "string").map((m) => ({ sender: m.sender, body: m.body, at: Number(m.at) }))
         : [];
-      resolve({ status: e.status === "no_permission" ? "no_permission" : "ok", messages });
+      const count = (n: unknown) => (typeof n === "number" && Number.isFinite(n) && n >= 0 ? Math.floor(n) : undefined);
+      const unlisted = Array.isArray(e.unlisted) ? e.unlisted.filter((x): x is string => typeof x === "string").map((x) => x.slice(0, 20)).slice(0, 3) : undefined;
+      const fromMomo = count(e.from_momo);
+      const withSecret = count(e.with_secret);
+      resolve({ status: e.status === "no_permission" ? "no_permission" : "ok", messages, ...(fromMomo !== undefined ? { fromMomo } : {}), ...(withSecret !== undefined ? { withSecret } : {}), ...(unlisted ? { unlisted } : {}) });
     });
     api.momoHistory!(id);
+  });
+}
+
+// ---- Two-SIM phones: the MoMo SIM ----
+
+/** Tells the Android app the signed-in number, so on a two-SIM phone it uses the SIM with that number. */
+export function setOwnPhone(e164: string): void {
+  nativeApi()?.setOwnPhone?.(e164);
+}
+
+/** How many SIMs the app can see, and the one used for MoMo; null outside the Android app. */
+export function simInfo(): { sims: number; saved: string | null } | null {
+  const raw = nativeApi()?.simInfo?.();
+  if (typeof raw !== "string") return null;
+  try {
+    const v = JSON.parse(raw) as { sims?: unknown; saved?: unknown };
+    return { sims: typeof v.sims === "number" ? v.sims : 0, saved: typeof v.saved === "string" ? v.saved.slice(0, 60) : null };
+  } catch {
+    return null;
+  }
+}
+
+/** Asks (on the phone) which SIM is the MoMo line. Answers the chosen label, or null. */
+export function chooseSim(timeoutMs = 120_000): Promise<{ label: string | null; sims: number } | null> {
+  const api = nativeApi();
+  if (!api?.chooseSim) return Promise.resolve(null);
+  const id = nextId("s");
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => (off(), resolve(null)), timeoutMs);
+    const off = onNative((e) => {
+      if (e.type !== "sim" || e.id !== id) return;
+      clearTimeout(timer);
+      off();
+      resolve({ label: typeof e.label === "string" ? e.label.slice(0, 60) : null, sims: typeof e.sims === "number" ? e.sims : 0 });
+    });
+    api.chooseSim!(id);
   });
 }

@@ -15,8 +15,8 @@ android {
         // 26 (Android 8): the first with TelephonyManager.sendUssdRequest.
         minSdk 26
         targetSdk 35
-        versionCode 20
-        versionName "0.4.7"
+        versionCode 21
+        versionName "0.4.8"
         buildConfigField "String", "APP_URL", "\"${appUrl}\""
         // The official signing certificate (SHA-256): the app refuses to run if it was re-signed by someone else.
         buildConfigField "String", "OFFICIAL_SIGNER", "\"${System.getenv("VF_SIGNING_PASSWORD") ? rootProject.file("pilot-cert.sha256").text.trim() : ""}\""

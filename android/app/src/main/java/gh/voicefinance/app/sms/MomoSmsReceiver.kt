@@ -20,10 +20,11 @@ class MomoSmsReceiver : BroadcastReceiver() {
         // One message can arrive in several parts: join them per sender.
         parts.groupBy { it.displayOriginatingAddress ?: it.originatingAddress }.forEach { (sender, pieces) ->
             val body = pieces.joinToString("") { it.displayMessageBody ?: it.messageBody ?: "" }
-            if (sender == null || !MomoSms.allowed(sender, body)) return@forEach
+            val clean = MomoSms.cleaned(sender, body)
+            if (sender == null || clean == null) return@forEach
             val at = pieces.first().timestampMillis
             val live = deliver
-            if (live != null) live(sender, body, at) else MomoSms.keep(context, sender, body, at)
+            if (live != null) live(sender, clean, at) else MomoSms.keep(context, sender, clean, at)
             UssdLog.i("MoMo SMS", "one message from a MoMo sender passed on")
         }
     }
@@ -34,9 +35,15 @@ class MomoSmsReceiver : BroadcastReceiver() {
         var deliver: ((sender: String, body: String, at: Long) -> Unit)? = null
 
         /** The last 30 days of MoMo messages in the inbox (READ_SMS, asked for separately), newest first, at most 200. */
-        fun history(resolver: ContentResolver, now: Long = System.currentTimeMillis()): List<Triple<String, String, Long>> {
+        /** What was found on the phone: counts and, at most 3, the names of unlisted senders (never texts). */
+        class Found(val messages: List<Triple<String, String, Long>>, val fromMomo: Int, val withSecret: Int, val unlisted: List<String>)
+
+        fun history(resolver: ContentResolver, now: Long = System.currentTimeMillis()): Found {
             val since = now - 30L * 24 * 60 * 60 * 1000
             val out = ArrayList<Triple<String, String, Long>>()
+            var fromMomo = 0
+            var withSecret = 0
+            val unlisted = LinkedHashSet<String>()
             resolver.query(
                 Telephony.Sms.Inbox.CONTENT_URI,
                 arrayOf(Telephony.Sms.ADDRESS, Telephony.Sms.BODY, Telephony.Sms.DATE),
@@ -47,10 +54,16 @@ class MomoSmsReceiver : BroadcastReceiver() {
                 while (c.moveToNext() && out.size < 200) {
                     val sender = c.getString(0)
                     val body = c.getString(1)
-                    if (MomoSms.allowed(sender, body)) out.add(Triple(sender, body, c.getLong(2)))
+                    if (MomoSms.isMomoSender(sender)) {
+                        fromMomo++
+                        val clean = MomoSms.cleaned(sender, body)
+                        if (clean != null) out.add(Triple(sender, clean, c.getLong(2))) else if (body != null && MomoSms.hasSecret(body)) withSecret++
+                    } else if (unlisted.size < 3 && sender != null && !sender.any { it.isDigit() } && MomoSms.looksLikeMomo(body)) {
+                        unlisted.add(sender.take(20))
+                    }
                 }
             }
-            return out
+            return Found(out, fromMomo, withSecret, unlisted.toList())
         }
     }
 }

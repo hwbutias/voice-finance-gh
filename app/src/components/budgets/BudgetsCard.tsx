@@ -20,7 +20,8 @@ export function BudgetsCard({ t, backend, hidden, onAsk, refreshKey }: { t: Stri
       live = false;
     };
   }, [backend, refreshKey]);
-  if (items === null) return null;
+  // Shown once there is something in it (the Money tab stays short); started in the chat.
+  if (items === null || items.length === 0) return null;
   const money = (n: number) => (hidden ? "GH₵ ••••" : formatCedis(pesewas(n)));
   const name = (c: string) => t.insights.categories[c as keyof Strings["insights"]["categories"]] ?? c;
   return (

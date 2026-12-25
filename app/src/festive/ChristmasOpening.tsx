@@ -57,7 +57,12 @@ export function ChristmasOpening({ language, onDone }: { language: "en" | "tw"; 
       data-testid="christmas-opening"
       role="img"
       aria-label={`${w.eyebrow}. ${w.title}.`}
-      onClick={finish}
+      onClick={(e) => {
+        // The tap means "let me talk now": it must not also reach whatever is behind the opening
+        // (in the power-button pop-up, a tap on the backdrop closes it).
+        e.stopPropagation();
+        finish();
+      }}
     >
       {!still &&
         lights.map((l, i) => (

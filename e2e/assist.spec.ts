@@ -74,8 +74,16 @@ test("Christmas: the opening plays first (star, 'Christ is born'), then the pop-
   await expect(opening.getByText("Tap to talk now")).toBeVisible();
   await page.waitForTimeout(1500);
   await expect(opening).toBeVisible();
-  await opening.click();
+  // Count the pop-up closing (the Android app closes it then).
+  await page.evaluate(() => {
+    const w = window as unknown as { __closed: number };
+    w.__closed = 0;
+    window.addEventListener("vf-assist-close", () => w.__closed++);
+  });
+  await opening.getByText("Tap to talk now").click();
   await expect(opening).toHaveCount(0, { timeout: 3_000 });
+  // The tap opens the mic; it must not also close the pop-up.
+  expect(await page.evaluate(() => (window as unknown as { __closed: number }).__closed)).toBe(0);
   await expect(page.getByText("“What is the capital of Ghana?”")).toBeVisible();
   await expect(page.getByTestId("glow")).toBeVisible();
   await page.screenshot({ path: "test-results/popup-lux-answer.png" });

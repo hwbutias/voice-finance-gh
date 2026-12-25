@@ -10,9 +10,13 @@ import android.net.Uri
 import android.os.Bundle
 import android.telecom.PhoneAccountHandle
 import android.telecom.TelecomManager
+import android.telephony.SubscriptionManager
 
-/** A SIM the person can pick for MTN MoMo (one call-capable phone account). */
-data class SimOption(val handle: PhoneAccountHandle, val label: String)
+/**
+ * A SIM the person can pick for MoMo (one call-capable phone account). [number] only when the
+ * phone knows the SIM's own number (many Ghana SIMs don't store it).
+ */
+data class SimOption(val handle: PhoneAccountHandle, val label: String, val number: String? = null)
 
 sealed class DialResult {
     /** Handed to the system: the USSD screen opens without tapping Call. */
@@ -40,9 +44,10 @@ class UssdLauncher(private val context: Context) {
         val sims = simOptions()
         val chosen: SimOption? = when {
             sims.size <= 1 -> null // one SIM, or the SIM list isn't allowed: the default SIM dials
-            else -> savedMtnSim(sims) ?: return DialResult.NeedsSimChoice(sims).also {
-                UssdLog.i(AREA, "${sims.size} SIMs and none saved: asking which is MTN")
-            }
+            else -> savedMtnSim(sims) ?: ownNumberSim(sims)?.also { saveMtnSim(it.handle); UssdLog.i(AREA, "chose the SIM with the number the person signed in with") }
+                ?: return DialResult.NeedsSimChoice(sims).also {
+                    UssdLog.i(AREA, "${sims.size} SIMs and none saved: asking which is the MoMo line")
+                }
         }
         val uri = ussdUri(code)
         return try {
@@ -63,19 +68,55 @@ class UssdLauncher(private val context: Context) {
         }
     }
 
-    /** Call-capable SIMs with the phone's own labels; empty without READ_PHONE_STATE. */
+    /**
+     * Call-capable SIMs, labelled "SIM 1 · MTN · 0244 123 456" (slot, the phone's own name for it,
+     * and its number when the phone knows it); empty without READ_PHONE_STATE.
+     */
     @SuppressLint("MissingPermission")
     fun simOptions(): List<SimOption> {
         if (context.checkSelfPermission(Manifest.permission.READ_PHONE_STATE) != PackageManager.PERMISSION_GRANTED) return emptyList()
         return try {
-            telecom.callCapablePhoneAccounts.map { handle ->
-                SimOption(handle, telecom.getPhoneAccount(handle)?.label?.toString()?.takeIf { it.isNotBlank() } ?: "SIM ${handle.id}")
-            }
+            val subs = try { context.getSystemService(SubscriptionManager::class.java)?.activeSubscriptionInfoList.orEmpty() } catch (e: SecurityException) { emptyList() }
+            telecom.callCapablePhoneAccounts.mapIndexed { i, handle ->
+                val name = telecom.getPhoneAccount(handle)?.label?.toString()?.takeIf { it.isNotBlank() }
+                // On most phones the account id is the subscription id (older ones: the SIM's ICCID).
+                val sub = subs.firstOrNull { it.subscriptionId.toString() == handle.id || (it.iccId ?: "").isNotEmpty() && it.iccId == handle.id }
+                val slot = (sub?.simSlotIndex ?: i) + 1
+                val number = sub?.let { simNumber(it.subscriptionId, it) }
+                val label = listOfNotNull("SIM $slot", name?.takeIf { !it.equals("SIM $slot", true) }, number?.let(::spaced)).joinToString(" · ")
+                SimOption(handle, label, number)
+            }.sortedBy { it.label }
         } catch (e: SecurityException) {
             UssdLog.w(AREA, "cannot list SIMs", e)
             emptyList()
         }
     }
+
+    /** The SIM's own number, when the phone knows it (READ_PHONE_NUMBERS); else null. */
+    @SuppressLint("MissingPermission")
+    @Suppress("DEPRECATION")
+    private fun simNumber(subId: Int, info: android.telephony.SubscriptionInfo): String? = try {
+        val n = if (android.os.Build.VERSION.SDK_INT >= 33) context.getSystemService(SubscriptionManager::class.java)?.getPhoneNumber(subId) else info.number
+        n?.takeIf { it.count(Char::isDigit) >= 9 }
+    } catch (e: SecurityException) {
+        null
+    } catch (e: RuntimeException) {
+        null
+    }
+
+    /** The number the person signed in with (set by the app), to find their MoMo SIM by itself. */
+    fun setOwnNumber(e164: String?) {
+        prefs.edit().apply { if (e164 == null) remove(KEY_OWN) else putString(KEY_OWN, e164) }.apply()
+    }
+
+    /** The one SIM whose number is the signed-in number; null when unknown or not exactly one. */
+    private fun ownNumberSim(options: List<SimOption>): SimOption? {
+        val own = prefs.getString(KEY_OWN, null)?.let(::lastNine) ?: return null
+        return options.filter { it.number != null && lastNine(it.number) == own }.singleOrNull()
+    }
+
+    /** The saved MoMo SIM's label, or null (none saved, or it was removed). */
+    fun savedLabel(): String? = savedMtnSim(simOptions())?.label
 
     fun saveMtnSim(handle: PhoneAccountHandle) {
         prefs.edit().putString(KEY_COMPONENT, handle.componentName.flattenToString()).putString(KEY_ID, handle.id).apply()
@@ -103,6 +144,13 @@ class UssdLauncher(private val context: Context) {
         private const val PREFS = "ussd_launcher"
         private const val KEY_COMPONENT = "mtn_sim_component"
         private const val KEY_ID = "mtn_sim_id"
+        private const val KEY_OWN = "own_number"
+
+        /** "+233244123456", "0244123456", "233 24 412 3456" → "244123456" (Ghana numbers: the last 9 digits). */
+        @JvmStatic
+        fun lastNine(n: String): String? = n.filter(Char::isDigit).takeIf { it.length >= 9 }?.takeLast(9)
+
+        private fun spaced(n: String): String = lastNine(n)?.let { "0${it.take(2)} ${it.substring(2, 5)} ${it.substring(5)}" } ?: n
         private val VALID = Regex("""\*[0-9*]{1,20}#""")
 
         /** "tel:*170%23": '#' encoded, or the phone drops everything after it. */

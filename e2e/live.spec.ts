@@ -115,7 +115,7 @@ test("real mode: invite-only SMS sign-in, connect a real account, pay with appro
   await page.getByRole("button", { name: "Money", exact: true }).click();
   await expect(page.getByTestId("live-badge")).toHaveText("Live");
   await expect(page.getByText("GH₵0.00")).toBeVisible();
-  await expect(page.getByText("No wallet linked yet. Until linking opens, send money from the chat with your MTN MoMo menu.")).toBeVisible();
+  await expect(page.getByText("No wallet linked yet. Link your MoMo wallet for free on the Money tab; send money from the chat with your MoMo menu.")).toBeVisible();
   // No smart rules in real mode: the networks don't share balances, and each transfer needs approval.
   await expect(page.getByText("No rules yet.")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Automation" })).toHaveCount(0);
@@ -403,28 +403,53 @@ test("money reminders: set one by typing, see it, stop it (nothing is sent)", as
   await expect(page.locator("li").last()).toContainText(/Stopped/);
 });
 
-test("Networks screen: MTN, Telecel and AT side by side; switch network; start a service in the chat", async ({ page }) => {
+test("your MoMo line in Profile: change network with one tap (no separate Networks screen)", async ({ page }) => {
   await signInLive(page, NO_WALLET_PHONE);
   await page.getByRole("navigation").getByRole("button", { name: "Profile" }).click();
   // Personal only: no Business or Agent mode in the real app.
   await expect(page.getByText(/Switch to business|Switch to agent/i)).toHaveCount(0);
-  await page.getByTestId("open-networks").click();
-  await expect(page.getByRole("heading", { name: "Networks" })).toBeVisible();
-  await expect(page.getByTestId("network-mine")).toBeVisible(); // MTN, chosen before (test setup)
-  // Only your network is shown; the others are one tap away.
-  await expect(page.getByTestId("network-tab-telecel")).toHaveCount(0);
-  await page.getByTestId("network-others").click();
-  await page.getByTestId("network-tab-telecel").click();
-  await page.getByRole("button", { name: /Send money/ }).click();
-  await expect(page.getByTestId("network-services")).toContainText("Telecel Cash User");
-  await page.getByRole("button", { name: /Loans/ }).count();
-  await expect(page.getByTestId("network-services")).toContainText("Telecel doesn't publish this");
-  await page.getByTestId("network-use").click();
-  await expect(page.getByTestId("network-mine")).toBeVisible();
+  await expect(page.getByTestId("open-networks")).toHaveCount(0);
+  const line = page.getByTestId("momo-line");
+  await expect(page.getByTestId("momo-network-mtn")).toHaveAttribute("aria-pressed", "true"); // chosen before (test setup)
+  await page.getByTestId("momo-network-telecel").click();
   expect(await page.evaluate(() => localStorage.getItem("momoNetwork"))).toBe("telecel");
-  // Start it in the chat: the assistant asks for the details as usual.
-  await page.getByRole("button", { name: "Do it in the chat" }).click();
-  await expect(page.locator("li").last()).toContainText(/How much, and to whom|Who should get it|name or number, and the amount/);
+  // No SIM choice on a website (only the Android app dials).
+  await expect(line.getByTestId("momo-sim")).toHaveCount(0);
+  await page.getByTestId("momo-network-mtn").click();
+});
+
+test.describe("inside the Android app: two SIMs", () => {
+  test.use({ userAgent: "Mozilla/5.0 (Linux; Android 14; Pixel 7; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/131.0.0.0 Mobile Safari/537.36 VoiceFinanceApp/0.4.8" });
+  test("the app is told the signed-in number, and the MoMo SIM can be chosen in Profile", async ({ page }) => {
+    await page.addInitScript(fakeAndroidApp(), { phrases: [], mtnSays: "" });
+    await page.addInitScript(() => {
+      const w = window as unknown as Record<string, any>;
+      let saved: string | null = null;
+      w.__ownPhone = null;
+      const emit = (e: object) => setTimeout(() => w.__vfNative?.emit(JSON.stringify(e)), 20);
+      const install = (): void => {
+        if (!w.VFNative) {
+          setTimeout(install, 5);
+          return;
+        }
+        w.VFNative.setOwnPhone = (n: string) => (w.__ownPhone = n);
+        w.VFNative.simInfo = () => JSON.stringify({ sims: 2, saved });
+        w.VFNative.chooseSim = (id: string) => {
+          saved = "SIM 2 · MTN · 024 400 1280";
+          emit({ type: "sim", id, label: saved, sims: 2 });
+        };
+      };
+      install();
+    });
+    await signInLive(page, FIFTH_PHONE);
+    await expect.poll(() => page.evaluate(() => (window as unknown as { __ownPhone: string | null }).__ownPhone)).toBe("+233244001280");
+    await page.getByRole("navigation").getByRole("button", { name: "Profile" }).click();
+    const sim = page.getByTestId("momo-sim");
+    await expect(sim).toContainText("The SIM with the number you signed in with");
+    await sim.getByRole("button", { name: "Change" }).click();
+    await expect(sim).toContainText("SIM 2 · MTN · 024 400 1280");
+    await page.getByTestId("momo-line").screenshot({ path: "test-results/momo-line.png" });
+  });
 });
 
 test("your name: set in Profile, used in the greeting", async ({ page }) => {
@@ -573,8 +598,21 @@ test.describe("inside the Android app: wallet from MoMo messages", () => {
         };
         w.VFNative.momoSmsStop = () => (on = false);
         w.VFNative.momoSmsReady = () => {};
+        // A month of real-sized messages (well over the server's 16 KB per request), each with the
+        // networks' safety line, which must not hide them.
         w.VFNative.momoHistory = (id: string) =>
-          emit({ type: "momo_sms_history", id, status: "ok", messages: [{ sender: "MobileMoney", body: "Payment received for GHS 50.00 from AMA MENSAH. Current Balance: GHS 70.00. Transaction ID: 61234567890.", at: Date.now() - 3_600_000 }] });
+          emit({
+            type: "momo_sms_history",
+            id,
+            status: "ok",
+            from_momo: 90,
+            with_secret: 0,
+            messages: Array.from({ length: 90 }, (_, i) => ({
+              sender: "MobileMoney",
+              body: `Payment received for GHS 1.00 from AMA MENSAH. Current Balance: GHS ${(70 + i).toFixed(2)}. Available Balance: GHS ${(70 + i).toFixed(2)}. Reference: susu ${i}. Transaction ID: ${61234567000 + i}. TRANSACTION FEE: 0.00. Never share your PIN or OTP with anyone. MTN will never ask for your PIN.`,
+              at: Date.now() - 3_600_000 * (i + 1),
+            })),
+          });
         w.__newMomo = () => emit({ type: "momo_sms", id: "momo1", sender: "MobileMoney", body: "Payment made for GHS 15.00 to JOE STORES. Current Balance: GHS 55.00. Transaction ID: 61234567891.", at: Date.now() });
       };
       install();
@@ -586,6 +624,7 @@ test.describe("inside the Android app: wallet from MoMo messages", () => {
     if (await card.getByText("Unlink and delete what was read").isVisible()) await card.getByText("Unlink and delete what was read").click();
     await card.getByTestId("wallet-link").click();
     await expect(page.getByTestId("wallet-balance")).toContainText("GH₵70.00");
+    await expect(card.getByRole("status")).toContainText("Read 90 MoMo messages");
     await page.evaluate(() => (window as unknown as { __newMomo: () => void }).__newMomo());
     await expect(page.getByTestId("wallet-balance")).toContainText("GH₵55.00");
     await expect(page.getByTestId("wallet-recent")).toContainText("To JOE STORES");

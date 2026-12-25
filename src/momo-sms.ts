@@ -27,8 +27,20 @@ const minor = (s: string | undefined): number | null => {
   return Number.isFinite(n) && n >= 0 && n <= 10_000_000 ? Math.round(n * 100) : null;
 };
 
-/** A message about a PIN, a one-time code or a verification: never read. */
-export const isSecretMessage = (text: string) => /\b(?:PIN|OTP|one[-\s]?time|verification\s+code|passcode|password|code\s+is)\b/i.test(text);
+/**
+ * A safety line the networks add to ordinary transaction messages ("Never share your PIN or OTP
+ * with anyone", "MTN will never ask for your PIN"): no code in it. Cut off before anything else
+ * is checked; the same rule as the Android app (MomoSms.withoutWarnings).
+ */
+const WARNING = /[^.!\n]*\b(?:never|not|don'?t|dont|n't)\b[^.!\n]{0,40}\b(?:share|give|disclose|tell|reveal|send|ask|request)\b[^.!\n]*\b(?:pin|otp|code|password|passcode)\b[^.!\n]*[.!]?/gi;
+// A sentence with 4 or more digits in a row may hold a code: it is never cut off.
+export const withoutWarnings = (text: string) => text.replace(WARNING, (m) => (/\d{4,}/.test(m) ? m : " ")).replace(/\s+/g, " ").trim();
+
+/** A message about a PIN, a one-time code or a verification (once safety lines are cut off): never read. */
+export const isSecretMessage = (text: string) => {
+  const t = withoutWarnings(text);
+  return /\b(?:PIN|OTP|one[-\s]?time|verification\s+code|passcode|password|code\s+is)\b/i.test(t) || /\bcode\b[^.\d]{0,15}\d{4,8}\b|\b\d{4,8}\b[^.\d]{0,15}\bcode\b/i.test(t);
+};
 
 export function networkOf(sender: string | null | undefined, text: string): MomoNetwork | null {
   const s = `${sender ?? ""} ${text}`;
@@ -40,7 +52,7 @@ export function networkOf(sender: string | null | undefined, text: string): Momo
 
 export function parseMomoSms(text: string, sender?: string | null): MomoMessage | null {
   const t = text.replace(/\s+/g, " ").trim();
-  if (t.length < 20 || t.length > 1000 || isSecretMessage(t)) return null;
+  if (t.length < 20 || t.length > 2000 || isSecretMessage(t)) return null;
   const money = [...t.matchAll(new RegExp(MONEY, "gi"))];
   if (money.length === 0) return null;
   const balance = minor(new RegExp(String.raw`(?:current|new|available|your)?\s*bal(?:ance)?\.?\s*(?:is|:|-)?\s*` + MONEY, "i").exec(t)?.[1]);

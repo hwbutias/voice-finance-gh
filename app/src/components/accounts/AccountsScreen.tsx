@@ -1,13 +1,14 @@
 import { LIVE } from "../../live";
 import { DemoBadge } from "../DemoBadge";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { ArrowLeft, CircleAlert, CircleCheck, Landmark, Plus, Smartphone, Star } from "lucide-react";
 import { ALL_DEMO_PROVIDERS } from "../../../../src/provider/demo-data.js";
 import type { AccountItem, AccountsBackend, AccountsNotice } from "../../accounts/store";
 import type { Strings } from "../../i18n";
 import { ICON } from "../icon";
 
-type Props = { store: AccountsBackend; t: Strings; onBack: () => void };
+/** wallet: the free MoMo wallet link (from the networks' messages), shown in real mode. */
+type Props = { store: AccountsBackend; t: Strings; onBack: () => void; wallet?: ReactNode };
 
 const primary =
   "flex min-h-11 items-center justify-center gap-2 rounded-xl bg-brand px-4 font-medium text-white disabled:opacity-50 dark:bg-accent dark:text-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
@@ -19,7 +20,7 @@ const input = "min-h-11 w-full rounded-xl border border-line bg-surface px-3 tex
 const demoNumber = (providerId: string) => ALL_DEMO_PROVIDERS.find((p) => p.providerId === providerId)?.accounts[0]?.number ?? null;
 
 /** Your accounts (PRD ACC-001): add, name, default, reconnect, disconnect. */
-export function AccountsScreen({ store, t, onBack }: Props) {
+export function AccountsScreen({ store, t, onBack, wallet }: Props) {
   const state = useSyncExternalStore(store.subscribe, store.getState);
   const [adding, setAdding] = useState(false);
   const a = t.accounts;
@@ -73,7 +74,7 @@ export function AccountsScreen({ store, t, onBack }: Props) {
           ))}
         </ul>
 
-        {LIVE && state.loaded && state.providers.length === 0 && state.accounts.length === 0 && <p className="mt-5 rounded-2xl border border-line bg-surface p-4 text-sm">{a.noLinkYet}</p>}
+        {LIVE && state.loaded && state.providers.length === 0 && state.accounts.length === 0 && <div className="-mx-5 mt-2">{wallet}</div>}
 
         {!state.pending && !adding && !(LIVE && state.loaded && state.providers.length === 0) && (
           <button type="button" className={`${primary} mt-5 w-full`} onClick={() => setAdding(true)}>

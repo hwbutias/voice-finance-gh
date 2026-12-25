@@ -19,6 +19,25 @@ export interface WalletBackend {
   alert?(): Promise<number | null | undefined>;
 }
 
+/** Messages split so each request stays well under the server's 16 KB limit (and at most 200). */
+export function batches<T>(messages: readonly T[], maxBytes = 12_000): T[][] {
+  const out: T[][] = [];
+  let current: T[] = [];
+  let size = 0;
+  for (const m of messages) {
+    const bytes = new TextEncoder().encode(JSON.stringify(m)).length + 1;
+    if (current.length > 0 && (size + bytes > maxBytes || current.length >= 200)) {
+      out.push(current);
+      current = [];
+      size = 0;
+    }
+    current.push(m);
+    size += bytes;
+  }
+  if (current.length > 0) out.push(current);
+  return out;
+}
+
 export class ApiWallet implements WalletBackend {
   constructor(private readonly client: ApiClient = new ApiClient()) {}
   async get() {
@@ -32,8 +51,9 @@ export class ApiWallet implements WalletBackend {
   async add(messages: Array<{ body: string; sender?: string | null; at?: string | null; source: "phone" | "pasted"; network?: "mtn" | "telecel" | "at" | null }>) {
     try {
       let total: WalletAdded = { added: 0, duplicate: 0, ignored: 0, messages: [] };
-      for (let i = 0; i < messages.length; i += 200) {
-        const r = await this.client.call<WalletAdded>("POST", "/wallet/messages", { messages: messages.slice(i, i + 200) });
+      // Requests to the server are limited in size (16 KB): a month of messages goes in small batches.
+      for (const batch of batches(messages)) {
+        const r = await this.client.call<WalletAdded>("POST", "/wallet/messages", { messages: batch });
         if (!r.ok) return null;
         total = { added: total.added + r.body.added, duplicate: total.duplicate + r.body.duplicate, ignored: total.ignored + r.body.ignored, messages: [...total.messages, ...r.body.messages] };
       }
@@ -75,14 +95,21 @@ export class ApiWallet implements WalletBackend {
   }
 }
 
-const fromPhone = (m: MomoMessage) => ({ body: m.body, sender: m.sender, at: new Date(m.at).toISOString(), source: "phone" as const });
+const fromPhone = (m: MomoMessage) => ({ body: m.body.slice(0, 2000), sender: m.sender.slice(0, 40), at: Number.isFinite(m.at) && m.at > 0 ? new Date(m.at).toISOString() : null, source: "phone" as const });
 
-/** The last 30 days of MoMo messages on the phone, sent to be read (once, when linking). */
-export async function importPhoneHistory(wallet: WalletBackend): Promise<"ok" | "no_permission" | "unavailable" | "unreachable"> {
+/** What linking found, to say plainly (counts only; unlisted sender names never leave the app). */
+export type HistoryResult =
+  | { status: "ok"; found: number; added: number; ignored: number; withSecret: number; fromMomo: number | null; unlisted: string[] }
+  | { status: "no_permission" | "unavailable" | "unreachable" };
+
+/** The last 30 days of MoMo messages on the phone, sent to be read (when linking, or "read again"). */
+export async function importPhoneHistory(wallet: WalletBackend): Promise<HistoryResult> {
   const h = await momoSmsHistory();
-  if (h.status !== "ok") return h.status;
-  if (h.messages.length === 0) return "ok";
-  return (await wallet.add(h.messages.map(fromPhone))) ? "ok" : "unreachable";
+  if (h.status !== "ok") return { status: h.status };
+  const base = { found: h.messages.length, withSecret: h.withSecret ?? 0, fromMomo: h.fromMomo ?? null, unlisted: h.unlisted ?? [] };
+  if (h.messages.length === 0) return { status: "ok", added: 0, ignored: 0, ...base };
+  const r = await wallet.add(h.messages.map(fromPhone));
+  return r ? { status: "ok", added: r.added + r.duplicate, ignored: r.ignored, ...base } : { status: "unreachable" };
 }
 
 /** New MoMo messages as they arrive (only after the person turned it on); returns a stop function. */

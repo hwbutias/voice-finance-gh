@@ -35,7 +35,7 @@ export type WalletRow = {
 
 const Body = z.strictObject({
   messages: z
-    .array(z.strictObject({ body: z.string().min(1).max(1000), sender: z.string().max(40).nullable().optional(), at: z.string().datetime().nullable().optional(), source: z.enum(["phone", "pasted"]), network: z.enum(["mtn", "telecel", "at"]).nullable().optional() }))
+    .array(z.strictObject({ body: z.string().min(1).max(2000), sender: z.string().max(40).nullable().optional(), at: z.string().datetime().nullable().optional(), source: z.enum(["phone", "pasted"]), network: z.enum(["mtn", "telecel", "at"]).nullable().optional() }))
     .min(1)
     .max(200),
 });

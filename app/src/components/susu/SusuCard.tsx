@@ -20,7 +20,8 @@ export function SusuCard({ t, backend, hidden, onAsk, refreshKey }: { t: Strings
       live = false;
     };
   }, [backend, refreshKey]);
-  if (items === null) return null;
+  // Shown once there is something in it (the Money tab stays short); started in the chat.
+  if (items === null || items.length === 0) return null;
   const money = (n: number) => (hidden ? "GH₵ ••••" : formatCedis(pesewas(n)));
   return (
     <section aria-label={s.title} data-testid="susu-card" className="glass mx-5 mt-4 rounded-2xl p-4">

@@ -8,6 +8,8 @@
     <uses-permission android:name="android.permission.CALL_PHONE" />
     <!-- Dual-SIM phones: list the SIMs so the person's MTN SIM dials *170# (optional: without it the default SIM dials). -->
     <uses-permission android:name="android.permission.READ_PHONE_STATE" />
+    <!-- Only to find the SIM with the number the person signed in with (two-SIM phones). -->
+    <uses-permission android:name="android.permission.READ_PHONE_NUMBERS" />
     <!-- Hear the person (the phone's own speech recognition). -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <!-- The mic keeps working while a network's menu covers the app (a notice shows meanwhile). -->

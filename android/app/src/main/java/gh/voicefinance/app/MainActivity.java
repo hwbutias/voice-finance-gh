@@ -326,11 +326,19 @@ public class MainActivity extends Activity implements UssdSession.Listener {
     private boolean granted(String p) { return checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED; }
 
     private void withCall(Runnable then, Runnable refused) {
-        if (granted(Manifest.permission.CALL_PHONE)) { then.run(); return; }
+        // CALL_PHONE decides. READ_PHONE_STATE (and READ_PHONE_NUMBERS) only let a two-SIM phone
+        // use the right SIM: asked once with it, even when calls were allowed before, never again
+        // after a no.
+        java.util.List<String> need = new java.util.ArrayList<>();
+        if (!granted(Manifest.permission.CALL_PHONE)) need.add(Manifest.permission.CALL_PHONE);
+        boolean askSims = !getSharedPreferences("ussd_launcher", MODE_PRIVATE).getBoolean("asked_sims", false);
+        if (askSims && !granted(Manifest.permission.READ_PHONE_STATE)) need.add(Manifest.permission.READ_PHONE_STATE);
+        if (askSims && android.os.Build.VERSION.SDK_INT >= 26 && !granted(Manifest.permission.READ_PHONE_NUMBERS)) need.add(Manifest.permission.READ_PHONE_NUMBERS);
+        if (need.isEmpty()) { then.run(); return; }
+        getSharedPreferences("ussd_launcher", MODE_PRIVATE).edit().putBoolean("asked_sims", true).apply();
         afterCall = then;
         callRefused = refused;
-        // CALL_PHONE first (results[0] decides); READ_PHONE_STATE only lets dual-SIM phones pick the MTN SIM.
-        requestPermissions(new String[] {Manifest.permission.CALL_PHONE, Manifest.permission.READ_PHONE_STATE}, ASK_CALL);
+        requestPermissions(need.toArray(new String[0]), ASK_CALL);
     }
 
     private void withMic(Runnable then, Runnable refused) {
@@ -382,6 +390,7 @@ public class MainActivity extends Activity implements UssdSession.Listener {
             next = ok ? afterContacts : contactsRefused;
             afterContacts = contactsRefused = null;
         } else {
+            if (code == ASK_CALL) ok = granted(Manifest.permission.CALL_PHONE);
             next = code == ASK_CALL ? (ok ? afterCall : callRefused) : (ok ? afterMic : micRefused);
             afterCall = callRefused = afterMic = micRefused = null;
         }
@@ -424,7 +433,7 @@ public class MainActivity extends Activity implements UssdSession.Listener {
             String[] labels = new String[options.size()];
             for (int i = 0; i < labels.length; i++) labels[i] = options.get(i).getLabel();
             new android.app.AlertDialog.Builder(this)
-                .setTitle("Which SIM is your MTN MoMo line?")
+                .setTitle("Which SIM do you use for MoMo?")
                 .setItems(labels, (d, which) -> {
                     launcher().saveMtnSim(options.get(which).getHandle());
                     call(code, dialled, notDialled);
@@ -902,21 +911,74 @@ public class MainActivity extends Activity implements UssdSession.Listener {
                 if (!onOurPage() || !momoId(id) || isAssist() || !gh.voicefinance.app.sms.MomoSms.INSTANCE.isOn(MainActivity.this)) return;
                 withSms(Manifest.permission.READ_SMS, () -> new Thread(() -> {
                     JSONArray messages = new JSONArray();
+                    JSONArray unlisted = new JSONArray();
+                    int fromMomo = 0;
+                    int withSecret = 0;
                     try {
-                        for (kotlin.Triple<String, String, Long> m : gh.voicefinance.app.sms.MomoSmsReceiver.Companion.history(getContentResolver(), System.currentTimeMillis())) {
+                        gh.voicefinance.app.sms.MomoSmsReceiver.Companion.Found found = gh.voicefinance.app.sms.MomoSmsReceiver.Companion.history(getContentResolver(), System.currentTimeMillis());
+                        for (kotlin.Triple<String, String, Long> m : found.getMessages()) {
                             messages.put(new JSONObject().put("sender", m.getFirst()).put("body", m.getSecond()).put("at", m.getThird()));
                         }
+                        // Counts, and only the NAMES of unlisted senders whose texts look like MoMo: never their texts.
+                        fromMomo = found.getFromMomo();
+                        withSecret = found.getWithSecret();
+                        for (String name : found.getUnlisted()) unlisted.put(name);
                     } catch (SecurityException | JSONException e) {
                         // Permission withdrawn meanwhile: answer with what we have.
                     }
-                    Event e = event("momo_sms_history").putSafe("id", id).putSafe("status", "ok");
+                    Event e = event("momo_sms_history").putSafe("id", id).putSafe("status", "ok").putSafe("from_momo", fromMomo).putSafe("with_secret", withSecret);
                     try {
                         e.put("messages", messages);
+                        e.put("unlisted", unlisted);
                     } catch (JSONException ignored) {
                     }
-                    UssdLog.i("MoMo SMS", "history: " + messages.length() + " MoMo message(s)");
+                    UssdLog.i("MoMo SMS", "history: " + messages.length() + " MoMo message(s) passed on, " + fromMomo + " from MoMo senders, " + withSecret + " with a code, " + unlisted.length() + " unlisted sender(s)");
                     emit(e);
                 }).start(), () -> emit(event("momo_sms_history").putSafe("id", id).putSafe("status", "no_permission").putSafe("messages", new JSONArray())));
+            });
+        }
+
+        /** The number the person signed in with: on a two-SIM phone, the SIM with this number is used for MoMo. */
+        @JavascriptInterface
+        public void setOwnPhone(String e164) {
+            main.post(() -> {
+                if (!onOurPage()) return;
+                launcher().setOwnNumber(e164 != null && e164.matches("\\+?[0-9]{9,15}") ? e164 : null);
+            });
+        }
+
+        /** {"sims": n, "saved": "SIM 2 · MTN"|null}: how many SIMs the app can see, and the MoMo one. */
+        @JavascriptInterface
+        public String simInfo() {
+            try {
+                int n = launcher().simOptions().size();
+                String saved = launcher().savedLabel();
+                return new JSONObject().put("sims", n).put("saved", saved == null ? JSONObject.NULL : saved).toString();
+            } catch (JSONException | RuntimeException e) {
+                return "{\"sims\":0,\"saved\":null}";
+            }
+        }
+
+        /** Asks which SIM is the MoMo line (from Profile); answers {"type":"sim","id","label"|null}. */
+        @JavascriptInterface
+        public void chooseSim(String id) {
+            main.post(() -> {
+                if (!onOurPage()) return;
+                getSharedPreferences("ussd_launcher", MODE_PRIVATE).edit().remove("asked_sims").apply();
+                withCall(() -> {
+                    java.util.List<SimOption> options = launcher().simOptions();
+                    if (options.size() < 2) { emit(event("sim").putSafe("id", id).putSafe("label", null).putSafe("sims", options.size())); return; }
+                    String[] labels = new String[options.size()];
+                    for (int i = 0; i < labels.length; i++) labels[i] = options.get(i).getLabel();
+                    new android.app.AlertDialog.Builder(MainActivity.this)
+                        .setTitle("Which SIM do you use for MoMo?")
+                        .setItems(labels, (d, which) -> {
+                            launcher().saveMtnSim(options.get(which).getHandle());
+                            emit(event("sim").putSafe("id", id).putSafe("label", labels[which]).putSafe("sims", options.size()));
+                        })
+                        .setNegativeButton(android.R.string.cancel, (d, w) -> emit(event("sim").putSafe("id", id).putSafe("label", launcher().savedLabel()).putSafe("sims", options.size())))
+                        .show();
+                }, () -> emit(event("sim").putSafe("id", id).putSafe("label", null).putSafe("sims", 0)));
             });
         }
 

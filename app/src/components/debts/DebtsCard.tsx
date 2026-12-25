@@ -20,7 +20,8 @@ export function DebtsCard({ t, backend, hidden, onAsk, refreshKey }: { t: String
       live = false;
     };
   }, [backend, refreshKey]);
-  if (open === null) return null;
+  // Shown once there is something in it (the Money tab stays short); started in the chat.
+  if (open === null || open.length === 0) return null;
   const money = (n: number) => (hidden ? "GH₵ ••••" : formatCedis(pesewas(n)));
   const group = (title: string, items: Debt[], testid: string) =>
     items.length > 0 && (

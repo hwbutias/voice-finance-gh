@@ -4,7 +4,7 @@
  * the parser is to be checked again with real messages as they arrive.
  */
 import { describe, expect, it } from "vitest";
-import { looksLikeMomoSms, parseMomoSms } from "../src/momo-sms.js";
+import { isSecretMessage, looksLikeMomoSms, withoutWarnings, parseMomoSms } from "../src/momo-sms.js";
 
 describe("reading a MoMo transaction message", () => {
   it("money received: amount, who from, new balance, transaction ID", () => {
@@ -27,6 +27,15 @@ describe("reading a MoMo transaction message", () => {
     expect(parseMomoSms("Your one-time code is 4455. GHS 10.00", "MobileMoney")).toBeNull();
     expect(parseMomoSms("Dear customer, enjoy GHS 5.00 bonus airtime this weekend!", "MTN")).toBeNull();
     expect(parseMomoSms("Hello how are you")).toBeNull();
+  });
+  it("a safety line ('never share your PIN') doesn't hide an ordinary transaction; a code always does", () => {
+    const real = "Payment received for GHS 50.00 from AMA MENSAH. Current Balance: GHS 120.50. Transaction ID: 51234567890. Never share your PIN or OTP with anyone. MTN will never ask for your PIN.";
+    expect(parseMomoSms(real, "MobileMoney")).toMatchObject({ direction: "in", amountMinor: 5000, balanceMinor: 12050 });
+    expect(withoutWarnings(real)).not.toMatch(/PIN|OTP/);
+    // A code inside the "don't share" sentence keeps the message secret.
+    expect(isSecretMessage("Your code 482915, don't share your code with anyone.")).toBe(true);
+    expect(isSecretMessage("Your OTP is 4821. Do not share this code with anyone.")).toBe(true);
+    expect(isSecretMessage("Your MoMo PIN has been changed. GHS 0.00")).toBe(true);
   });
   it("knows a pasted transaction message from a request", () => {
     expect(looksLikeMomoSms("Payment received for GHS 50.00 from AMA MENSAH. Current Balance: GHS 120.50. Transaction ID: 51234567890.")).toBe(true);

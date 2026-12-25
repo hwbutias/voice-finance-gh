@@ -42,4 +42,17 @@ class MomoSmsTest {
         assertFalse(MomoSms.allowed("MobileMoney", ""))
         assertFalse(MomoSms.allowed("MobileMoney", "x".repeat(2001)))
     }
+
+    @Test
+    fun safetyLinesAreCutButCodesNeverPass() {
+        val real = "Payment received for GHS 50.00 from AMA MENSAH. Current Balance: GHS 120.50. Transaction ID: 51234567890. Never share your PIN or OTP with anyone."
+        assertTrue(MomoSms.allowed("MobileMoney", real))
+        val clean = MomoSms.cleaned("MobileMoney", real)!!
+        assertFalse(clean.contains("PIN"))
+        assertTrue(clean.contains("Transaction ID: 51234567890"))
+        assertFalse(MomoSms.allowed("MobileMoney", "Your code 482915, don't share your code with anyone."))
+        assertFalse(MomoSms.allowed("MobileMoney", "Your OTP is 4821. Do not share this code with anyone."))
+        assertTrue(MomoSms.looksLikeMomo(real))
+        assertFalse(MomoSms.looksLikeMomo("Hello, see you at 5"))
+    }
 }

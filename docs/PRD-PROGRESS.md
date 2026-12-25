@@ -1087,3 +1087,14 @@ Chosen after looking at what other money apps offer (FlowWise and Pesalytics rea
 - **Off-site backup** no longer uploads the same data again when nothing actually changed (fingerprint of all tables).
 - Database: one migration appended at the end (45): `category_budgets`, `susu_groups`, `susu_contributions`.
 - Tests: tests/susu.test.ts, tests/payee-category.test.ts, budget tests in tests/api-insights.test.ts, reminder tests, app/src/voice/budgets-susu.test.ts, and a live browser test (new invited test number 0244001280). Previews: docs/previews/budgets-card.png, docs/previews/susu-card.png.
+
+## 0.4.8: MoMo linking really links, two-SIM phones, Christmas tap, a shorter app (25 Dec)
+
+- **MoMo linking failed on a real phone** ("Couldn't reach the server"). Cause: requests are limited to 16 KB and a month of MoMo messages was sent in one; the server refused it. Now sent in batches under 12 KB (`batches()`, app/src/wallet/wallet.ts), and the server accepts messages up to 2000 characters, as the phone does. Browser test with 90 real-sized messages.
+- **Safety lines** like "Never share your PIN or OTP with anyone" made every message look secret and dropped. Such a sentence is now cut off on the phone (and on the server, for pasted text) before checking; a sentence with 4+ digits in a row is never cut, and a code next to the word "code" always drops the message. Tests on both sides.
+- **Linking says what it found:** "Read 90 MoMo messages", or "Found N but couldn't read them: paste one", or the NAME of a sender the app doesn't know yet whose texts look like MoMo (names only, never texts), or "all about a PIN or code". "Read my messages again" and "Paste a MoMo message" buttons when nothing was found.
+- **"Linking needs our payment partner"** removed. The Accounts screen now shows the real free MoMo link.
+- **Two SIMs:** the app is told the signed-in number; when the phone knows its SIMs' numbers, the SIM with that number dials MoMo by itself. Otherwise it asks "Which SIM do you use for MoMo?" (labels "SIM 2 · MTN · 024 …"). The permission to see both SIMs is now asked once even when calls were allowed before (that's why a friend's phone used SIM 1). Profile → "Your MoMo line": network (one tap) and the MoMo SIM with "Change".
+- **Christmas pop-up:** tapping "Tap to talk now" closed the pop-up (the tap reached the backdrop). Fixed; the test now fails without the fix.
+- **Shorter app:** the Networks screen is no longer linked (Profile and chat menu); savings goals, budgets, who owes who and susu cards appear only once used (all still work by voice).
+- Android 0.4.8 (versionCode 21), signed with the pilot key.

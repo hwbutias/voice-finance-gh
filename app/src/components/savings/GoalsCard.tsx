@@ -19,7 +19,8 @@ export function GoalsCard({ t, backend, hidden, onAsk, refreshKey }: { t: String
       live = false;
     };
   }, [backend, refreshKey]);
-  if (goals === null) return null;
+  // Shown once there is something in it (the Money tab stays short); started in the chat.
+  if (goals === null || goals.length === 0) return null;
   const money = (n: number) => (hidden ? "GH₵ ••••" : formatCedis(pesewas(n)));
   return (
     <section aria-label={g.title} data-testid="goals-card" className="glass mx-5 mt-4 rounded-2xl p-4">

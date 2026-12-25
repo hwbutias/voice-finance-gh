@@ -35,11 +35,47 @@ object MomoSms {
 
     private val SECRET = Regex("""\b(pin|otp|one[- ]?time|verification code|security code|passcode)\b""", RegexOption.IGNORE_CASE)
 
-    fun hasSecret(body: String): Boolean = SECRET.containsMatchIn(body)
+    /**
+     * A safety line such as "Never share your PIN or OTP with anyone" or "MTN will never ask for
+     * your PIN": the networks add these to ordinary transaction messages. Such a sentence holds no
+     * code; it is cut off here, on the phone, before anything else is checked or sent.
+     */
+    private val WARNING = Regex(
+        """[^.!\n]*\b(?:never|not|don'?t|dont|n't)\b[^.!\n]{0,40}\b(?:share|give|disclose|tell|reveal|send|ask|request)\b[^.!\n]*\b(?:pin|otp|code|password|passcode)\b[^.!\n]*[.!]?""",
+        RegexOption.IGNORE_CASE,
+    )
+
+    // A sentence with 4 or more digits in a row may hold a code: it is never cut off.
+    fun withoutWarnings(body: String): String =
+        WARNING.replace(body) { m -> if (Regex("""\d{4,}""").containsMatchIn(m.value)) m.value else " " }.replace(Regex("""\s+"""), " ").trim()
+
+    /** After the safety lines are cut off, any mention of a PIN, OTP or code drops the message. */
+    private val CODE = Regex("""\bcode\b[^.\d]{0,15}\d{4,8}\b|\b\d{4,8}\b[^.\d]{0,15}\bcode\b""", RegexOption.IGNORE_CASE)
+
+    fun hasSecret(body: String): Boolean = withoutWarnings(body).let { SECRET.containsMatchIn(it) || CODE.containsMatchIn(it) }
 
     /** True for a message the app may receive: a MoMo sender, and nothing secret in it. */
     fun allowed(sender: String?, body: String?): Boolean =
-        body != null && body.isNotBlank() && body.length <= 2000 && isMomoSender(sender) && !hasSecret(body)
+        body != null && body.isNotBlank() && body.length <= 2000 && isMomoSender(sender) && !hasSecret(body) && withoutWarnings(body).isNotBlank()
+
+    /**
+     * What may leave the phone for a message [allowed] accepted: the text without its safety lines,
+     * or null when nothing is left.
+     */
+    fun cleaned(sender: String?, body: String?): String? =
+        if (allowed(sender, body)) withoutWarnings(body!!).takeIf { it.isNotBlank() } else null
+
+    /**
+     * A message whose text reads like a mobile money transaction (cedis, a balance and a
+     * transaction ID) from a sender NOT on the list: only its sender NAME is shown in the app, so
+     * the list can be corrected. The text itself never leaves the phone.
+     */
+    fun looksLikeMomo(body: String?): Boolean {
+        val b = body ?: return false
+        return Regex("""\b(?:GHS|GH¢|GH₵|GHC)\s?\d""", RegexOption.IGNORE_CASE).containsMatchIn(b) &&
+            Regex("""\bbal(?:ance)?\b""", RegexOption.IGNORE_CASE).containsMatchIn(b) &&
+            Regex("""\b(?:transaction|trans\.?|txn|financial transaction)\s*id\b""", RegexOption.IGNORE_CASE).containsMatchIn(b)
+    }
 
     // ---- On/off (the in-app switch) and messages waiting for the app ----
 

@@ -28,6 +28,8 @@ export function openApp(ask = ""): void {
   window.location.href = ask ? `/?ask=${encodeURIComponent(ask)}` : "/";
 }
 function close(): void {
+  // Announced on the page too (the Android app closes the pop-up; a browser test can see it).
+  window.dispatchEvent(new Event("vf-assist-close"));
   native()?.closeAssist?.();
 }
 
