@@ -33,6 +33,9 @@ describe("susu in words", () => {
     expect(susuIn("I pay 50 into my susu every week")).toEqual({ start: { name: "Susu", amountMinor: 5000, frequency: "weekly", collector: null } });
     expect(susuIn("I contribute 20 cedis daily to Auntie Akos susu")).toEqual({ start: { name: "Auntie Akos", amountMinor: 2000, frequency: "daily", collector: "Auntie Akos" } });
     expect(susuIn("I pay 20 into my susu every week to Akos")).toEqual({ start: { name: "Akos", amountMinor: 2000, frequency: "weekly", collector: "Akos" } });
+    // A head count is never the amount.
+    expect(susuIn("Start a susu with 5 people, 100 cedis every week")).toEqual({ start: { name: "Susu", amountMinor: 10000, frequency: "weekly", collector: null } });
+    expect(susuIn("We are 10 members, I pay GHS 30 every month into the susu")).toMatchObject({ start: { amountMinor: 3000, frequency: "monthly" } });
     expect(susuIn("I paid my susu")).toEqual({ paid: { which: null, amountMinor: null } });
     expect(susuIn("I paid 50 into the office susu")).toEqual({ paid: { which: "Office", amountMinor: 5000 } });
     expect(susuIn("I got my susu money, 1000")).toEqual({ payout: { which: null, amountMinor: 100000 } });

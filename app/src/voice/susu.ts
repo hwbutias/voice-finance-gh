@@ -81,7 +81,10 @@ export function susuIn(words: string): SusuAsk | null {
   const w = words.trim().replace(/[?.!]+$/, "");
   if (!SUSU.test(w)) return null;
   if (/^(?:show\s+|check\s+)?(?:my\s+)?(?:susu|sou-?sou|esusu)s?$|^how\s+much\s+(?:have\s+i|did\s+i)\s+(?:paid|pay|put|contributed?)\s+(?:in(?:to)?|to)\s+(?:my\s+|the\s+)?(?:susu|sou-?sou|esusu)|^how(?:'s|\s+is)\s+my\s+(?:susu|sou-?sou|esusu)$/i.test(w)) return { list: true };
-  const amount = amountOf(AMOUNT.exec(w.replace(/\b(?:susu|sou-?sou|esusu)\b/gi, " "))?.[1]);
+  // The money: the figure with cedis/GHS/₵ if one has it; never a head count ("5 people", "10 members").
+  const plain = w.replace(/\b(?:susu|sou-?sou|esusu)\b/gi, " ").replace(/\b\d+\s+(?:people|persons?|members?|of\s+us|friends|women|men)\b/gi, " ");
+  const marked = /(?:gh₵|ghs|ghc|₵)\s*(\d{1,7}(?:\.\d{1,2})?)|(\d{1,7}(?:\.\d{1,2})?)\s*(?:cedis?|ghs|ghc)\b/i.exec(plain);
+  const amount = amountOf(marked ? (marked[1] ?? marked[2]) : AMOUNT.exec(plain)?.[1]);
   if (/\b(?:remove|delete|stop|forget|cancel|left|quit)\b/i.test(w)) return { remove: susuName(w) };
   // "I got my susu money, 1000", "my turn: I collected 1000 from the susu", "I received my susu".
   if (/\b(?:got|received|collected|took|it'?s\s+my\s+turn|my\s+turn)\b/i.test(w) && !/\b(?:paid|pay|contribute)\b/i.test(w)) return amount === null ? null : { payout: { which: susuName(w), amountMinor: amount } };
